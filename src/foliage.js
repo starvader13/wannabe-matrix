@@ -41,8 +41,8 @@ function materials() {
       transformed += vec3(sin(uWind * 1.1 + ph), 0., cos(uWind * .9 + ph)) * .012 * position.y + vec3(sin(uWind * 3.1 + position.y * 9. + ph), cos(uWind * 2.7 + position.x * 8.), sin(uWind * 2.3 + position.z * 9.)) * .009;`);
     // light the cards by the round of the crown, whichever side of a card is showing
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
-      // leaves right in front of the lens thin out, so a tree never hides the fight
-      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if (smoothstep(1.1, 2.6, length(vViewPosition)) < fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard;');
+      // only leaves right against the glass thin out, never a crown that merely stands near the camera
+      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if (smoothstep(.35, 1., length(vViewPosition)) < .02 + .98 * lensB8(gl_FragCoord.xy)) discard;');
   };
   seeThrough(leafM);
   barkM = new THREE.MeshStandardMaterial({ color: '#5b4a3b', roughness: 0.95 });

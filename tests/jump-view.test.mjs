@@ -32,16 +32,17 @@ test('standing behind a tree still opens it, over a few frames', () => {
     if (!spot && open(x, y) && open(x + Math.cos(a) * 3 * T, y + Math.sin(a) * 3 * T)) spot = { x, y, a, t };
   }
   stand(spot.x, spot.y, spot.a, 0.3, false, 0);
-  const id = () => [...look()].filter(([, v]) => v.name === 'leaves' && v.why === 'lens hole').sort((a, b) => a[1].k - b[1].k)[0];
-  let last = 1, worst = 0, first;
+  // The hole itself is a tight oval round her on the screen, so watch how far the crown's hole has opened, not how much crown is left.
+  const see = () => Math.max(0, ...[...look()].filter(([, v]) => v.name === 'leaves').map(([, v]) => v.see));
+  let last = 0, worst = 0, first;
   for (let i = 0; i < 60; i++) {
     step();
-    const k = id()?.[1].k ?? 1; first ??= k;
+    const k = see(); first ??= k;
     worst = Math.max(worst, Math.abs(k - last)); last = k;
   }
-  assert.ok(first > 0.99, `the crown is whole on the first frame (${first})`);
-  assert.ok(last < 0.75, `a second later the hole is open (${last})`);
-  assert.ok(worst < 0.08, `it never changes by more than a few percent a frame (${worst})`);
+  assert.equal(first, 0, 'the crown is whole on the first frame');
+  assert.ok(last > 0.9, `a second later the hole is open (${last})`);
+  assert.ok(worst < 0.12, `it never opens by more than a tenth in a frame (${worst})`);
 });
 
 test('a hole waits before it opens, does not start in the air, and opens and closes by easing', () => {
@@ -52,13 +53,14 @@ test('a hole waits before it opens, does not start in the air, and opens and clo
   assert.ok(run(true, 0.3, { see: 0.5, dwell: 1 }) > 0.8, 'what was already opening carries on');
   const o = { see: 1, dwell: 1 }; for (let i = 0; i < 6; i++) seeStep(o, false, false, 1 / 60);
   assert.ok(o.see > 0.5 && o.see < 1 && o.dwell === 0);
-  // The shader's sum: a closed hole keeps everything, an open one clears the sight line, nothing beyond her is touched.
+  // The shader's sum: a closed hole keeps everything, an open one clears her outline and no more, nothing beyond her is touched.
   const wren = new Vector3(0, 0, -5);
   assert.equal(lensKeep(new Vector3(0, 0, 3), wren, 0), 1);
   assert.equal(lensKeep(new Vector3(0, 0, 3), wren, 1), 0);
   assert.equal(lensKeep(new Vector3(0, 0, 6), wren, 1), 1);
-  assert.equal(lensKeep(new Vector3(2, 0, 3), wren, 1), 1);
-  assert.ok(lensKeep(new Vector3(3, 0, 1.6), wren, 0) === 1, 'a post beside the camera, off the sight line, is left whole');
+  // It is cut on the screen: 0.7 tiles to her side in the picture is whole at any depth, even right by the camera.
+  for (const z of [1.2, 2.5, 4]) assert.equal(lensKeep(new Vector3(0.7 * z / 5, 0, z), wren, 1), 1, `beside her at depth ${z}`);
+  for (const z of [1.2, 2.5, 4]) assert.equal(lensKeep(new Vector3(0.1 * z / 5, 0.4 * z / 5, z), wren, 1), 0, `over her at depth ${z}`);
 });
 
 test('the wall cut slides open and shut, and waits out a wall that only crosses the view in the air', () => {

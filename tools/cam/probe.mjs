@@ -42,7 +42,7 @@ export function kept(e, P, camera) {
     if (all < k) k = all, why = near <= all ? 'near the glass' : 'lens hole';
     q.z = -z;
   }
-  if (e.leaf) { const d = sm(1.1, 2.6, q.length()); if (d < k) k = d, why = 'leaves near the glass'; }
+  if (e.leaf) { const d = sm(.35, 1, q.length()); if (d < k) k = d, why = 'leaves near the glass'; }
   return { k, why };
 }
 // Everything within reach of the camera: id -> { k (mean of what is left on screen), why, name, see (its hole, 0..1) }.
