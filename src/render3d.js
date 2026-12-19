@@ -9,7 +9,7 @@ import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, b
 import { look, locked, down } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHeight, leapDistance } from './traversal.js';
 import { DROP, canSprint } from './player.js';
-import { dressStreet, aimLens } from './street3d.js';
+import { dressStreet, aimLens, watchProps, seeProps } from './street3d.js';
 import { plantTrees, wind } from './foliage.js';
 import { buildBuildings, buildKerbs, buildSkyline, buildSky, buildStreet, buildCars, KERB } from './city3d.js';
 import { clamp, mulberry, TAU, angDiff } from './util.js';
@@ -257,7 +257,7 @@ function signTexture(text, ink) {
 // Keep the plane count fixed, so turning past a corner never compiles
 // another shader. Architecture still casts its full shadow.
 const wallPlanes = Array.from({length:4}, () => new THREE.Plane());
-const cutRoot = new THREE.Vector3();
+const cutRoot = new THREE.Vector3(), cutEase = { k: 0, hold: 0, seen: 0, air: false, dt: 0 };
 function clipWall(o) {
   if (!o.isMesh) return;
   o.material.clippingPlanes = wallPlanes;
@@ -361,6 +361,7 @@ function buildCity() {
     }
   }
   instanced(M.lamp, posts, city);
+  watchProps(city);                               // every prop the lens can open: trees, posts, the things along the kerb
 
   // The cloud's shadow. The same one, on the same path, every forty-five seconds.
   const cc = canvas(256, 128), cx = cc.getContext('2d');
@@ -1385,9 +1386,22 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   cam.floorY = h;
   // Follow Wren exactly across the ground: any lag here turns uneven frame times into a shaking world.
   // Only the height is smoothed (stepping off a kerb), and by elapsed time, not per frame.
-  if (snap || focus.distanceTo(v3) > 8) focus.copy(v3);
-  else if (solid === solidCity && (G.player?.dropT > 0 || G.player?.landing?.big)) focus.copy(v3);
-  else { focus.x = v3.x; focus.z = v3.z; focus.y += (v3.y - focus.y) * (1 - Math.exp(-12 * dt)); }
+  // A jump to somewhere else on the map is a cut. A climb is not: however tall the building, the camera rides up after her.
+  // A fall is followed closely but not rigidly: it trails her a little on the way down and settles after she lands,
+  // instead of stopping dead in the frame she hits the ground.
+  const falling = solid === solidCity && (G.player?.dropT > 0 || G.player?.landing?.big);
+  if (snap || Math.hypot(focus.x - v3.x, focus.z - v3.z) > 8) { focus.copy(v3); cam.fv = 0; }
+  else {
+    focus.x = v3.x; focus.z = v3.z;
+    const y0 = focus.y, gap = y0 - v3.y;
+    const trail = falling && gap > 0;                // only ever from above: knocked back off a wall mid-climb, it still eases
+    if (trail) focus.y -= gap * (1 - Math.exp(-34 * dt));
+    else {                                           // a spring with no bounce: it sets off gently and arrives gently
+      const w = 24, e = Math.exp(-w * dt), t = ((cam.fv || 0) + w * gap) * dt;
+      focus.y = v3.y + (gap + t) * e; cam.fv = ((cam.fv || 0) - w * t) * e;
+    }
+    if (trail && dt > 0) cam.fv = (focus.y - y0) / dt;
+  }
   // In a fight the camera stands back and a little higher, and leans toward the enemy so both are in view.
   const foe = cam.foe, p0 = G.player;
   // The sprint (src/feel.js). Read before framing a fight: a Guard she is only running past is not a fight shot.
@@ -1529,9 +1543,17 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   camera.updateMatrixWorld();
   // Cut from where she stands, not from the eased follow height: just after a climb the focus is
   // still rising to the roof, and a corridor from below it would slice the roof off behind her.
-  cutRoot.set(focus.x, Math.max(focus.y, cam.floorY ?? focus.y), focus.z);
-  cam.cut = !!town && cutWalls(wallPlanes,solid,camera.position,cutRoot);
-  aimLens(camera, focus.x, focus.y + 0.75, focus.z, solid === solidCity);
+  // In a fall it is the other way round: the focus trails above her, and she must not sink out of the corridor.
+  cutRoot.set(focus.x, falling ? cam.floorY : Math.max(focus.y, cam.floorY ?? focus.y), focus.z);
+  // In a jump, a slide, a fall, or while the camera is still riding up after a climb, the view sweeps past things.
+  // Neither the wall cut nor the lens (street3d.js) opens for something that only crosses it.
+  const air = !!town && !!(p0.dodge || p0.vault || p0.wallRun || p0.dropT > 0 || p0.landing?.big || Math.abs(cam.floorY - focus.y) > 1);
+  if (snap) cutEase.k = cutEase.hold = cutEase.seen = 0;
+  cutEase.dt = dt; cutEase.air = air;
+  cam.cut = !!town && cutWalls(wallPlanes,solid,camera.position,cutRoot,cutEase);
+  // The lens looks for her body, wherever in the air it is.
+  aimLens(camera, focus.x, (town ? cam.bodyY ?? focus.y : focus.y) + 0.75, focus.z, solid === solidCity, air);
+  if (town) seeProps();
   // How many pixels a tile is, measured across the screen (along the camera's right), so it does not change with heading.
   v3b.setFromMatrixColumn(camera.matrixWorld, 0); v3b.y = 0;
   const rl = v3b.length() || 1, rx = v3b.x / rl, rz = v3b.z / rl;
@@ -1631,6 +1653,7 @@ function drawCity(sw, sh) {
   // and only a quarter of the leap so the skyline stays readable.
   A0.look(lookFor(p));
   const playerHeight = pose(A0,p,{aim:p.shotCd > 0,busy:!!p.channel,fall:p.ko > 0 ? clamp((2.2-p.ko)*3,0,1) : 0});
+  cam.bodyY = playerHeight;
   aim(p.x,p.y,A0.h + (p.dodge?.leap ? .25*(playerHeight-A0.h) : 0));
   placeSun();
   sky.position.copy(camera.position);

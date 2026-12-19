@@ -12,25 +12,123 @@ const S = 1 / T;
 /* ---------- the lens ---------- */
 
 export const lens = { uWren: { value: new THREE.Vector3(0, 0, -5) }, uLens: { value: 0 } };
+// The hole's shape, shared by the shader below and lensKeep() (the same sum on the CPU, for the tests and tools/cam).
+// IN..OUT: its radius in tiles, gone inside, whole outside. TALL: it is an upright oval. GAP: it stops this far short of her.
+// NEAR: only what is right against the glass thins out by depth alone.
+export const HOLE = { IN: 0.42, OUT: 0.95, TALL: 0.72, GAP: 0.55, NEAR: [0.45, 1.3] };
+const sight = { eye: new THREE.Vector3(), to: new THREE.Vector3(), on: false, air: false, dt: 0, last: 0 };
 const wp = new THREE.Vector3();
-export function aimLens(camera, x, y, z, on) { wp.set(x, y, z).applyMatrix4(camera.matrixWorldInverse); lens.uWren.value.copy(wp); lens.uLens.value = on ? 1 : 0; }
+// air: she is in a jump, a slide, a climb or a fall. The camera sweeps past things then; they only cross the view.
+export function aimLens(camera, x, y, z, on, air = false) {
+  wp.set(x, y, z); sight.eye.copy(camera.position); sight.on = !!on; sight.air = !!air;
+  // The hole ends GAP short of her, so the sight line does too.
+  const d = wp.distanceTo(sight.eye); sight.to.copy(wp).lerp(sight.eye, Math.min(1, HOLE.GAP / Math.max(d, 1e-3)));
+  lens.uWren.value.copy(wp.applyMatrix4(camera.matrixWorldInverse)); lens.uLens.value = on ? 1 : 0;
+}
 
 // Give any lit material a hole along the line from the eye to Wren, plus a fade right at the glass.
-export function seeThrough(m) {
+// The hole only opens in a thing that has stood between the eye and Wren for a moment (aSee for each copy of an
+// instanced prop, uSee for a car), so a post that only flashes past during a dodge is left alone.
+const NONE = { value: 0 }, f = n => n.toFixed(3);
+export function seeThrough(m, see = NONE) {
   if (!m || m.userData.lens || m.isMeshBasicMaterial) return m;
-  m.userData.lens = true;
+  m.userData.lens = true; m.userData.see = see;
   const before = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = function (s, r) {
     before.call(this, s, r);
-    Object.assign(s.uniforms, lens);
-    s.fragmentShader = 'uniform vec3 uWren; uniform float uLens;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    Object.assign(s.uniforms, lens); s.uniforms.uSee = see;
+    s.vertexShader = 'uniform float uSee; varying float vSee;\n#ifdef USE_INSTANCING\nattribute float aSee;\n#endif\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vSee = aSee;
+      #else
+        vSee = uSee;
+      #endif`);
+    s.fragmentShader = 'uniform vec3 uWren; uniform float uLens; varying float vSee;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       { vec3 q = vec3(-vViewPosition.xy, vViewPosition.z); float far = -uWren.z, k = q.z / max(far, .1);
-        float hole = q.z < far - .55 ? smoothstep(.42, .95, length((q.xy - uWren.xy * k) * vec2(1., .72)) / mix(.75, 1., k)) : 1.;
-        float keep = min(hole, smoothstep(.8, 2.1, q.z));
+        float hole = q.z < far - ${f(HOLE.GAP)} ? smoothstep(${f(HOLE.IN)}, ${f(HOLE.OUT)}, length((q.xy - uWren.xy * k) * vec2(1., ${f(HOLE.TALL)})) / mix(.75, 1., k)) : 1.;
+        float keep = min(mix(1., hole, clamp(vSee, 0., 1.)), smoothstep(${f(HOLE.NEAR[0])}, ${f(HOLE.NEAR[1])}, q.z));
         if (uLens > .5 && keep < .999 && keep < .08 + fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard; }`);
   };
-  m.customProgramCacheKey = () => key + '|lens';
+  m.customProgramCacheKey = () => key + '|lens2';
   return m;
+}
+// The shader's sum for one point. q: the point seen from the camera (x right, y up, z depth ahead), wren: lens.uWren.value,
+// see: how far this thing's hole has opened. Returns what is left of it, 1 whole to 0 gone.
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function lensKeep(q, wren, see) {
+  const far = -wren.z, k = q.z / Math.max(far, 0.1);
+  const hole = q.z < far - HOLE.GAP ? sm(HOLE.IN, HOLE.OUT, Math.hypot(q.x - wren.x * k, (q.y - wren.y * k) * HOLE.TALL) / (0.75 + 0.25 * k)) : 1;
+  return Math.min(1 + (hole - 1) * Math.min(1, Math.max(0, see)), sm(HOLE.NEAR[0], HOLE.NEAR[1], q.z));
+}
+
+// Does the sight line pass within Wren's outline of this box? [x0, y0, z0, x1, y1, z1] at `at` in `box`.
+const BODY_W = 0.5, BODY_H = 0.9;
+function blocks(box, at, a = sight.eye, b = sight.to) {
+  let t0 = 0, t1 = 1;
+  for (let i = 0; i < 3; i++) {
+    const pad = i === 1 ? BODY_H : BODY_W, lo = box[at + i] - pad, hi = box[at + 3 + i] + pad, o = a.getComponent(i), d = b.getComponent(i) - o;
+    if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return false; continue; }
+    const u = (lo - o) / d, w = (hi - o) / d;
+    t0 = Math.max(t0, Math.min(u, w)); t1 = Math.min(t1, Math.max(u, w));
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+// One thing's hole, a frame on. o: { see: how far open, 0..1; dwell: seconds it has been in the way }.
+// It must stand in the way for `wait` before it starts to open, so a post she runs past is left whole, and that
+// clock does not run while she is in the air: nothing new opens during a jump. Then it opens and closes by easing.
+export const SEE = { wait: 0.22, open: 0.16, close: 0.24 };
+export function seeStep(o, hit, air, dt) {
+  if (!hit) o.dwell = 0; else if (!air) o.dwell += dt;
+  const go = hit && (o.see > 0 || o.dwell > SEE.wait), k = o.see + ((go ? 1 : 0) - o.see) * (1 - Math.exp(-dt / (go ? SEE.open : SEE.close)));
+  o.see = k < 0.004 && !go ? 0 : k;
+  return o;
+}
+const own = { see: 0, dwell: 0 };
+
+// Every instanced prop that carries the lens gets a number for each copy: how far its hole is open.
+const watched = [], bb = new THREE.Box3(), im = new THREE.Matrix4();
+export function watchProps(scene) {
+  scene.traverse(o => {
+    if (!o.isInstancedMesh || o.userData.see || ![].concat(o.material).some(m => m.userData.lens)) return;
+    // Two sets of traffic lights share one model: each needs its own list, so each gets its own thin copy of the geometry.
+    const src = o.geometry, g = new THREE.BufferGeometry();
+    g.index = src.index; Object.assign(g.attributes, src.attributes); g.groups = src.groups; g.boundingBox = src.boundingBox; g.boundingSphere = src.boundingSphere;
+    const see = new THREE.InstancedBufferAttribute(new Float32Array(o.count), 1); see.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aSee', see); o.geometry = g;
+    if (!g.boundingBox) g.computeBoundingBox();
+    o.userData.see = { see, dwell: new Float32Array(o.count), box: new Float32Array(o.count * 6), stamp: -1 };
+    watched.push(o);
+  });
+}
+function boxes(o, w) {                                 // where each copy stands now (a kicked bin moves)
+  w.stamp = o.instanceMatrix.version; o.updateMatrixWorld();
+  for (let i = 0; i < o.count; i++) {
+    o.getMatrixAt(i, im); bb.copy(o.geometry.boundingBox).applyMatrix4(im.premultiply(o.matrixWorld));
+    bb.min.toArray(w.box, i * 6); bb.max.toArray(w.box, i * 6 + 3);
+  }
+}
+const carBox = [0, 0, 0, 0, 2, 0], ce = new THREE.Vector3(), ct = new THREE.Vector3();
+function carBlocks(c) {                                // the same test in the car's own frame: along its length, then across
+  const turn = (v, out) => { const x = v.x - c.x * S, z = v.z - c.y * S; return out.set(x * c.dx + z * c.dy, v.y, -x * c.dy + z * c.dx); };
+  carBox[0] = -(carBox[3] = c.len * S / 2); carBox[2] = -(carBox[5] = c.wid * S / 2);
+  return blocks(carBox, 0, turn(sight.eye, ce), turn(sight.to, ct));
+}
+// Once a frame, after the camera is aimed and before the cars are drawn. Real time: a hole still opens in bullet time.
+export function seeProps() {
+  const now = performance.now(), dt = sight.dt = Math.min(0.05, sight.last ? (now - sight.last) / 1000 : 0.016); sight.last = now;
+  for (const o of watched) {
+    const w = o.userData.see, a = w.see.array;
+    if (w.stamp !== o.instanceMatrix.version) boxes(o, w);
+    let changed = false;
+    for (let i = 0; i < o.count; i++) {
+      const hit = sight.on && blocks(w.box, i * 6);
+      if (!hit && a[i] === 0) { w.dwell[i] = 0; continue; }
+      own.see = a[i]; own.dwell = w.dwell[i]; seeStep(own, hit, sight.air, dt);
+      w.dwell[i] = own.dwell; if (own.see !== a[i]) { a[i] = own.see; changed = true; }
+    }
+    if (changed) w.see.needsUpdate = true;
+  }
 }
 
 /* ---------- wear ---------- */
@@ -173,11 +271,11 @@ function dentable(m, u, extra = '') {
       .replace('#include <clearcoat_pars_fragment>', '#include <clearcoat_pars_fragment>');
   };
   m.customProgramCacheKey = () => 'car' + (glass ? 'G' : paint ? 'P' : 'T');
-  return seeThrough(m);
+  return seeThrough(m, u.uSee);
 }
 
 export function carLook(g, color) {
-  const u = { uDent: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uPush: { value: [0, 1, 2].map(() => new THREE.Vector3()) } }, seen = new Map(), by = {}, fine = [];
+  const u = { uDent: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uPush: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uSee: { value: 0 } }, seen = new Map(), by = {}, fine = [];
   g.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
@@ -187,7 +285,7 @@ export function carLook(g, color) {
       if (n === 'Paint') m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.25 });
       else if (n === 'Glass') m = new THREE.MeshStandardMaterial({ color: '#0c1215', roughness: 0.04, metalness: 0, transparent: true, opacity: 0.5, envMapIntensity: 2.6, depthWrite: false });
       else m = src.clone();
-      m.name = n; if (wheel) seeThrough(m); else dentable(m, u);
+      m.name = n; if (wheel) seeThrough(m, u.uSee); else dentable(m, u);
       seen.set(src, m); by[n] = m;
     }
     o.material = m; o.castShadow = /Paint|Tyre|Trim/.test(m.name); if (m.name === 'Glass') o.renderOrder = 2;
@@ -208,6 +306,9 @@ export function carShade(c) {                                 // the soft dark u
 export function carDamage(v, c, dt) {
   const near = Math.abs(c.x - G.player.x) < 17 * T && Math.abs(c.y - G.player.y) < 17 * T;      // seams and seats are for close up
   if (near !== v.near) { v.near = near; for (const o of v.fine) o.visible = near; }
+  // Its hole opens only while it stands between the eye and Wren.
+  const hit = near && sight.on && carBlocks(c);
+  if (hit || v.u.uSee.value) { own.see = v.u.uSee.value; own.dwell = v.dwell || 0; seeStep(own, hit, sight.air, sight.dt); v.u.uSee.value = own.see; v.dwell = own.dwell; } else v.dwell = 0;
   for (let i = 0; i < 3; i++) {
     const d = c.dents && c.dents[i], D = v.u.uDent.value[i];
     if (!d || !(c.hurt > 0)) { D.w = 0; continue; }
