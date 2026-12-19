@@ -6,7 +6,7 @@ import { response } from './anim/velocity.js';
 import { down, hit, anyPressed, mouse, moveAxes } from './input.js';
 import { girth, moveEntity, findPath, followPath, places, parkSpots } from './world.js';
 import { ATK, startAttack, updateAttack, newFighter, live, targetable, TELL } from './combat.js';
-import { dist, pick, angDiff } from './util.js';
+import { dist, pick, angDiff, clamp } from './util.js';
 import { sfx } from './audio.js';
 import { fire, boltNear } from './guns.js';
 import { mod } from './deep.js';
@@ -17,6 +17,24 @@ import { think, tally, emit } from './state.js';
 // A flurry: four quick hands, then the kick, held at full reach for a beat.
 const COMBO = ['jab', 'cross', 'uppercut', 'hook', 'round'];   // left, right, left, right, then the kick
 export const DROP = .42; // flat view, where buildings have no measured height
+
+// Stamina, out of 100. Only a sprint she chooses with Shift on the street spends it: about seven seconds
+// flat out. It comes back after a short breath, faster when she walks or stands. Run it dry and she is
+// winded: a jog only, until `back` has returned, so the sprint cannot flicker on and off at empty.
+// up/down: seconds for the run to build to a sprint and to ease back to a jog (never a step in speed).
+export const STAMINA = { drain: 14, jog: 12, rest: 22, wait: .6, back: 30, late: 25, up: .7, down: .5, fight: .22 };
+const ease = u => u*u*(3-2*u);
+// Once a frame, whatever else she is doing: breath comes back, and a pace she can no longer be holding goes.
+// (A dodge, a vault or a wall carries the pace she went in with; the locomotion below moves it otherwise.)
+function tire(p, dt) {
+  if (p.roof) p.gear = 1;
+  else if (G.fade || p.auto || p.channel || p.stun > 0 || p.ko > 0 || knockedDown(p)) p.gear = Math.max(0, p.gear - dt/STAMINA.down);
+  p.restT += dt;
+  if (p.restT > STAMINA.wait) p.stamina = Math.min(100, p.stamina + (Math.hypot(p.vx || 0, p.vy || 0) > 50 ? STAMINA.jog : STAMINA.rest)*dt);
+  if (p.winded && p.stamina >= STAMINA.back) p.winded = false;
+}
+// Can Shift be a sprint right now?
+export const canSprint = p => !p.winded && p.stamina > 0;
 
 // Touching down. A big drop is a three-point landing: down low, held a moment, the street kicking up around her.
 function land(p, big, slip = false) {
@@ -62,7 +80,7 @@ export function resetAction(p, ground = false) {
   p.atk.phase = 'idle'; p.atk.t = 0; p.atk.kind = null; p.atk.hold = 0;
   p.charging = false; p.holdT = 0; p.aimT = null; p.shotCd = 0; p.raiseT = 0;
   p.buffer = { kind: null, t: 0 }; p.counterT = 0; p.perfectT = 0; p.focusOn = false;
-  p.vx = p.vy = 0;
+  p.vx = p.vy = 0; p.gear = 0;
 }
 
 export function makePlayer(x, y, home) {
@@ -74,6 +92,7 @@ export function makePlayer(x, y, home) {
     buffer: { kind: null, t: 0 }, aimT: null, channel: null, ko: 0,
     holdT: 0, charging: false, counterT: 0, atkSpeed: 1, lastMouse: false, stopCd: 0, ammo: 0, shotCd: 0,
     body: 35, away: false,     // body: how fed Wren's real body is, out in the Hall
+    stamina: 100, winded: false, restT: 9, gear: 0,   // gear: 0 a jog, 1 a full sprint
   });
 }
 
@@ -273,6 +292,7 @@ export function updatePlayer(dt) {
   }
   if (p.landing) { p.landing.t -= actionDt; if (p.landing.t <= 0) p.landing = null; }
   if (p.dropT > 0) { p.dropT -= actionDt; if (p.dropT <= 0) { p.dropT = 0; land(p, true); } }
+  tire(p, dt);
   if (p.ko > 0) { p.roof = false; p.vault = p.kickAt = null; p.ko -= dt; if (p.ko <= 0) G.on.respawn(); return; }
   p.dodgeCd -= dt; p.comboT -= dt; p.buffer.t -= dt;
   if (p.perfectT > 0) p.perfectT -= dt;
@@ -409,11 +429,26 @@ export function updatePlayer(dt) {
   }
 
   const planted = !p.dodge && !p.dropT && (!p.landing || p.landing.t <= (p.landing.big ? .18 : .12));
-  if ((takeoff || hit('Space')) && p.dodgeCd <= 0 && planted && (p.roof || !thingAt(p.x,p.y,0))) {
+  // Shift is the free run. Held, she takes what is in her way without a second key: over a bench or a
+  // planter (a car at rank 2) as she reaches it, and off a roof's edge when there is a roof to land on.
+  // Space still does both on demand. With no landing roof she just steps off, as she does without Shift.
+  let auto = false;
+  if (moving && down('ShiftLeft','ShiftRight') && !q && !hit('Space') && planted && p.dodgeCd <= 0 &&
+      p.atk.phase === 'idle' && !p.charging && !p.reaction && !p.channel) {
+    if (p.roof) {
+      const far = leapDistance(1,p.speed*1.18);
+      auto = (p.vx*dx+p.vy*dy) > 60 && !onRoofTile({ x:p.x+dx*(p.r+6), y:p.y+dy*(p.r+6) }) &&
+        onRoofTile({ x:p.x+dx*far, y:p.y+dy*far });
+    } else {
+      const near = vaultAhead(p,dx,dy,30);
+      auto = !!near && (!near.len || G.rank >= 2) && !thingAt(p.x,p.y,0) && !!vaultFrom(p,dx,dy);
+    }
+  }
+  if ((takeoff || auto || hit('Space')) && p.dodgeCd <= 0 && planted && (p.roof || !thingAt(p.x,p.y,0))) {
     p.climbT = 0;
-    const late = !takeoff && G.stage >= 3 && threatened(p);
+    const late = !takeoff && !auto && G.stage >= 3 && threatened(p);
     const sp = Math.hypot(p.vx || 0, p.vy || 0);
-    const reach = !late && moving && !takeoff ? vaultReach(p) : 30;
+    const reach = !late && moving && !takeoff && !auto ? vaultReach(p) : 30;
     const ahead = vaultAhead(p, dx, dy, reach);
     if (ahead?.len && G.rank < 2 && !late && !p.sawCarRank) {
       p.sawCarRank = true;
@@ -442,6 +477,7 @@ export function updatePlayer(dt) {
       sfx('dodge');
       if (late) {
         p.perfectT = p.counterT = p.perfectTotal = 2.3 * mod(p, 'clock'); p.focus = Math.min(100, p.focus + 20);
+        p.stamina = Math.min(100, p.stamina + STAMINA.late);      // a clean slip gives her breath back
         G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 10, t: 0, life: 0.5, color: '#2aa7c9', owner: p });
         say(p, 'BETWEEN TICKS', 1.1);
         sfx('perfect');
@@ -569,13 +605,17 @@ export function updatePlayer(dt) {
   // Jog by default. C is a measured walking pace for lining up a jump
   // or approaching a conversation without overshooting it.
   const fighting = G.stage >= 3 && G.ushers.some(u => u.target === p && !u.leaving);
-  const runs = p.roof || fighting || down('ShiftLeft', 'ShiftRight');
-  const walk = !p.roof && down('KeyC') && !down('ShiftLeft','ShiftRight');
+  // Roofs and fights are run pace for free. On the street Shift is a sprint while she has the breath for it.
+  const shift = down('ShiftLeft', 'ShiftRight'), sprint = shift && !p.roof && !fighting && canSprint(p);
+  const runs = p.roof || fighting || sprint;
+  const walk = !p.roof && down('KeyC') && !shift;
+  // The run builds into a sprint over a few steps and eases back the same way. A fight is quicker.
+  p.gear = clamp(p.gear + (runs && moving && !walk ? dt/(p.roof ? dt : fighting ? STAMINA.fight : STAMINA.up) : -dt/STAMINA.down), 0, 1);
   let tvx = 0, tvy = 0;
   if (moving) {
     // Bullet time slows Wren too, only far less than the world: about 0.6 against its 0.22.
     const pace = (G.slow ? 0.62 : 1) * (p.dropT > 0 ? 0.6 : 1) * (p.landing && p.landing.big && p.landing.t > 0.18 ? 0 : 1);
-    const len = Math.hypot(mx, my), sp = pace * mod(p, 'pace') * (p.atk.phase === 'idle' ? p.speed : p.speed * 0.35) * (walk ? .275 : runs ? 1 : .62) * (G.weak ? 0.78 : 1) * (p.charging ? 0.5 : 1) * (p.roof ? 1.18 : 1);
+    const len = Math.hypot(mx, my), sp = pace * mod(p, 'pace') * (p.atk.phase === 'idle' ? p.speed : p.speed * 0.35) * (walk ? .275 : .62 + .38*ease(p.gear)) * (G.weak ? 0.78 : 1) * (p.charging ? 0.5 : 1) * (p.roof ? 1.18 : 1);
     tvx = mx / len * sp; tvy = my / len * sp;
   }
   const oldX = p.vx || 0, oldY = p.vy || 0;
@@ -591,6 +631,11 @@ export function updatePlayer(dt) {
   } else { p.vx = (p.vx || 0) + (tvx - (p.vx || 0)) * k; p.vy = (p.vy || 0) + (tvy - (p.vy || 0)) * k; }
   if (!moving && p.vx * p.vx + p.vy * p.vy < 25) p.vx = p.vy = 0;
   if (p.vx || p.vy) streetStep(p,dt,moving,runs,oldX,oldY);
+  // Only a sprint that is really covering ground costs anything. Between ticks she barely tires.
+  if (sprint && moving && !walk && Math.hypot(p.vx,p.vy) > 50) {
+    p.stamina -= STAMINA.drain*(G.slow ? .5 : 1)*dt; p.restT = 0;
+    if (p.stamina <= 0) { p.stamina = 0; p.winded = true; say(p, 'WINDED', .9, 'wind'); sfx('deny'); }
+  }
   if (knockedDown(p)) return;
   if (!moving && (p.vx || p.vy)) p.moving = true;           // still slowing to a stop: keep the legs going
   if (p.roof && !onRoofTile(p)) dropOff(p);

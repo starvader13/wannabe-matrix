@@ -28,7 +28,7 @@ function planter(y) {
   return addThing('planter',971,y,9,7,0,[addBox(971,y,9,7)]);
 }
 function run(p) {
-  keys.add('KeyW'); keys.add('ShiftLeft'); p.vy=p.speed;
+  keys.add('KeyW'); keys.add('ShiftLeft'); p.vy=p.speed; p.gear=1;   // already at a full sprint
 }
 
 test('a buffered hop completes at 30, 60 and 120 Hz with one straight, paced catch', () => {

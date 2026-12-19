@@ -157,7 +157,7 @@ test('launch, Shift, corners, sharp cuts and catches keep a stable plant across 
       b.g.position.x+=vx*dt; b.g.position.z+=vz*dt;
       b.update(dt,{v,travelSpeed:actual,yaw,travel:Math.atan2(vx,vz),look:yaw});
       if(frame>=0) {
-        surge=Math.max(surge,b.motion.surge);
+        surge=Math.max(surge,b.motion.launch,b.motion.surge || 0);
         for(const f of b.feet) if(f.locked && !f.landed) {
           pins++;
           assert.ok(f.slide<.001,action+' '+fps+' '+i+' '+f.slide);
@@ -169,7 +169,8 @@ test('launch, Shift, corners, sharp cuts and catches keep a stable plant across 
       });
     }
     assert.ok(pins>=fps*.14);
-    if (action==='shift') assert.ok(surge>.93);
+    // Shift from a jog is no longer an event for the body: no loading dip, no launch.
+    if (action==='shift') assert.equal(surge,0);
     if (action==='shift' || action==='cut' || action==='corner')
       assert.ok(max/dt < 34, action+' angular rate '+max/dt);
     if (action==='stop') assert.ok(b.feet.every(f=>f.locked));

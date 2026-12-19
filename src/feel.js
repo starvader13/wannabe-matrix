@@ -1,5 +1,5 @@
 // How a sprint feels from behind Wren: the lens opens, then the camera closes on her shoulder,
-// so the street rushes past faster; Shift gives one push; a corner tips the horizon a little; wind rises.
+// so the street rushes past faster; Shift gives one slow swell; a corner tips the horizon a little; wind rises.
 // Pure numbers in, numbers out. render3d.js feeds it once a frame and applies the result.
 // It never touches speed, aim or timing. A strike, Q or a calm camera takes it all away.
 import { smooth } from './anim/motion.js';
@@ -52,7 +52,8 @@ export function feel(f, i, dt) {
     f.launchT = 0; f.launchAmp = sp > 3.5 ? .35 : 1; f.launched = true;
   }
   f.lastShift = !!i.shift; f.wasStill = sp < .4 && !i.hold && i.leap == null && !i.landing;
-  const pulse = f.launchAmp * smooth(0, .085, f.launchT) * (1 - smooth(.105, .38, f.launchT));
+  // A slow swell over the first steps, not a kick: the lens used to jump 4 degrees in 85 ms.
+  const pulse = .5 * f.launchAmp * smooth(0, .42, f.launchT) * (1 - smooth(.5, 1.25, f.launchT));
 
   // Off a roof: wider and further back while she is in the air.
   const flight = i.leap == null ? 0 : smooth(0, .2, i.leap) * (1 - smooth(.72, 1, i.leap));

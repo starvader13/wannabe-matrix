@@ -72,7 +72,7 @@ export class Motion {
   turn = 0; bank = 0; push = 0; stop = 0; guard = 0; moving = 0;
   press = 0; lift = 0;
   takeoff = null; lead = 1;
-  clock = 1; surgeT = 1; surge = 0; launch = 0; brake = 0; opening = 1; stopping = 0; settle = 0; brace = 1; carry = 0;
+  clock = 1; launch = 0; brake = 0; opening = 1; stopping = 0; settle = 0; brace = 1; carry = 0;
   doubt = 0; daze = 0; sit = 0; talk = 0; side = 0; back = 0; twist = 0;
   glance = 0; nod = 0; chest = 0; eyes = 0; alert = 0;
   pitch = new Spring(); wrist = new Spring(); neck = new Spring();
@@ -181,7 +181,7 @@ export class Motion {
     this.glance = mix(this.glance, this.eyes, p.keeper ? 5 : 10, dt);
     this.nod = mix(this.nod, clamp(s.nod || 0, -.47, .49), 9, dt);
     this.chest = mix(this.chest, this.glance * .24, 5, dt);
-    const push = p.runner ? .10*this.push+.14*this.launch+.095*this.surge-.105*this.brake : .18*this.push;
+    const push = p.runner ? .10*this.push+.14*this.launch-.105*this.brake : .18*this.push;
     this.pitch.follow(push + p.pitch + .045 * this.run, this.launch > 0 ? 49 : 26, dt*clock);
     this.neck.follow(-.52 * this.pitch.x - .04 * this.stop, 17, dt*clock);
     this.wrist.follow(.17 * this.push + .12 * this.turn, 15, dt);
@@ -201,13 +201,8 @@ export class Motion {
       this.opening = 0;
       this.phase = this.p.side > 0 ? .308 : .808;
     }
-    // Crossing into a sprint while already running: load the next step
-    // without restarting the phase or momentarily fading towards idle.
-    if (reset || !free) this.surgeT = 1;
-    else if (previous < 3.18 && v >= 3.18 && this.opening > .4 && this.surgeT > .46 && this.sprint < .2)
-      this.surgeT = 0;
-    this.surgeT += dt;
-    this.surge = smooth(0,.068,this.surgeT)*(1-smooth(.09,.34,this.surgeT))*smooth(2.65,3.2,v);
+    // Crossing into a sprint while already running is not an event. The
+    // stride lengthens with her speed. A loading dip here read as a flinch.
     // A car can remove one component of travel with the keys still down.
     // Use the catch only for a real release, even as the root coasts.
     const release = v < previous && (s.go == null

@@ -186,8 +186,8 @@ export function animate(b, dt, s) {
   let roll = (m.bank + .057*shift*m.daze - weight*1.42)*free;
   const running = p.runner ? move*m.run*(1-m.shuffle)*free : 0;
   x -= m.bank*.35*running;
-  y -= (.024*m.launch+.012*m.surge+.041*m.brake+(p.runner ? .048*m.sprint*m.shuffle : 0))*free;
-  z += (.018*m.surge+.012*m.launch-.026*m.brake)*free;
+  y -= (.024*m.launch+.041*m.brake+(p.runner ? .048*m.sprint*m.shuffle : 0))*free;
+  z += (.012*m.launch-.026*m.brake)*free;
   roll += (m.bank*.32+.022*m.breath)*running;
   let twist = m.twist*free;
   let bow = 0;

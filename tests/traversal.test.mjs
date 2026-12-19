@@ -20,7 +20,7 @@ function scene(angle=0, run=true) {
   if (run) keys.add('ShiftLeft');
   const p = makePlayer(x,wall-7);
   const yaw = Math.PI/2-angle, speed = run ? 140 : 86.8;
-  Object.assign(p,{vx:speed*Math.cos(yaw),vy:speed*Math.sin(yaw),facing:yaw});
+  Object.assign(p,{vx:speed*Math.cos(yaw),vy:speed*Math.sin(yaw),facing:yaw,gear:run ? 1 : 0});   // gear 1: already at a full sprint
   Object.assign(G,{started:true,realm:'sim',control:'wren',is3d:true,stage:3,rank:2,player:p,ents:[p],
     moveYaw:yaw,shake:0,hitstop:0,slow:false,dialog:null,over:null,fade:null,help:false,code:false,dip:0});
   return p;
@@ -76,7 +76,8 @@ test('head-on sprint bounces from buildings, boxes, round props and cars without
     if (solid==='building') { tiles.fill(BUILD,20*W); G.stage = 2; }
     if (solid==='box') addBox(x,wall+8,100,8);
     if (solid==='post') addSolid(x,wall+4,4);
-    if (solid==='car') car();
+    // From rank 2 a held Shift takes her over a car instead (tested below).
+    if (solid==='car') { car(); G.rank = 1; }
     frame(dt);
     assert.ok(knockedDown(p) && !targetable(p) && p.ky<0 && G.shake>0,solid);
     assert.equal(p.reaction.total,CRASH_DOWN+CRASH_RISE);
