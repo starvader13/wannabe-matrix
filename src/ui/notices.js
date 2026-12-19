@@ -34,7 +34,7 @@ export function controls(c, w, h, d) {
   }
   if (!where && !rows.length) return 0;
   const top = bottom - 19*(rows.length-1);
-  if (d.real || !(G.tallyLine?.until > G.t)) shadow(c,130,bottom-12,425,106);
+  if (d.real || !(G.tallyLine?.until > G.t || G.tickLine?.until > G.t)) shadow(c,130,bottom-12,425,106);
   if (!d.compact && !d.combat && !remind) label(c,where,x,top-24,d.fg,'left',338);
   for (let i=0; i<rows.length; i++) text(c,rows[i],x,top+19*i,13,d.fg);
   return d.compact && rows.length ? h-top+8 : 0;
@@ -42,9 +42,11 @@ export function controls(c, w, h, d) {
 
 let subtitleFade;
 export function subtitleShade(c, w, h) {
-  if (G.dialog || G.realm === 'real' || !G.tallyLine || G.t >= G.tallyLine.until) return;
+  const tick = G.tickLine && G.t < G.tickLine.until && !G.player.away, tally = G.tallyLine && G.t < G.tallyLine.until;
+  if (G.dialog || G.realm === 'real' || !(tally || tick)) return;
   c.save();
-  c.translate(0, h); c.scale(w, 146);
+  // Deep enough for both voices when Tick is talking over Tally.
+  c.translate(0, h); c.scale(w, tally && tick ? 212 : 146);
   if (!subtitleFade) {
     subtitleFade = c.createLinearGradient(0, 0, 0, -1);
     subtitleFade.addColorStop(0, '#080b0cef');
@@ -79,7 +81,6 @@ export function messages(c, w, h, d, unit, footer) {
   const x = d.compact ? 96 : w/2 + 110 - max/2;
   if (calling) {
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - tk.t0) / .15, (tk.until - G.t) / .6));
-    if (!speaking) shadow(c, x + max/2 - 30, tickTop + (said.length-1)*10, max + 150, said.length*20 + 40);
     label(c, 'TICK', x - 23, tickTop + 1, BLUE, 'right');
     rect(c, x - 14, tickTop - 9, 2, (said.length-1)*20 + 18, BLUE);
     for (let i = 0; i < said.length; i++) text(c, said[i], x, tickTop + i * 20, 16, ICE, 500, 'left', max);

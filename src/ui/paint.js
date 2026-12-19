@@ -86,12 +86,26 @@ export function initPaint(makeCanvas) {
   c.scale(2, 1);
   const g = c.createRadialGradient(48, 48, 0, 48, 48, 48);
   // Light enough that the town stays sunlit; the lettering carries its own dark edge (see text).
-  g.addColorStop(0, '#080b0c94'); g.addColorStop(0.5, '#080b0c70');
-  g.addColorStop(0.8, '#080b0c26'); g.addColorStop(1, '#080b0c00');
+  g.addColorStop(0, '#080b0ca6'); g.addColorStop(0.5, '#080b0c80');
+  g.addColorStop(0.8, '#080b0c2c'); g.addColorStop(1, '#080b0c00');
   rect(c, 0, 0, 96, 96, g);
 }
 export function shadow(c, x, y, rx, ry) {
   if (shade) c.drawImage(shade, x - rx, y - ry, 2 * rx, 2 * ry);
+}
+// A slab of shade for a column of instruments in a top corner, so pale lettering and thin meters read over a sunlit
+// wall: darkest in the corner itself, feathered away inward and downward. Drawn straight from a gradient.
+let slabFade;
+export function slab(c, x, y, w, h, right = false) {
+  c.save();
+  c.translate(right ? x + w : x, y); c.scale(right ? -w : w, h);
+  if (!slabFade) {
+    slabFade = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    slabFade.addColorStop(0, '#080b0cc8'); slabFade.addColorStop(0.5, '#080b0ca8');
+    slabFade.addColorStop(0.8, '#080b0c50'); slabFade.addColorStop(1, '#080b0c00');
+  }
+  rect(c, 0, 0, 1, 1, slabFade);
+  c.restore();
 }
 
 // Marks come in groups of five. Empty positions are short feet, never hollow bars.
