@@ -206,7 +206,12 @@ function residents(c, fl, d) {
   for (const m of G.marks) {
     if (!there(m?.ref)) continue;
     c.globalAlpha = d.still ? 1 : limit(m.t / 1.5);
-    if (!arrow(c, m.ref, BONE)) ground(c, m.ref.x, m.ref.y, (m.ref.r || 10) + 12, BONE, true);
+    // A seam Tick has found is green, named, and counts down; anything else he marks is a plain ring.
+    const seam = G.beat?.at === m.ref, color = seam ? EXIT : BONE, title = seam ? 'SEAM · ' + Math.ceil(G.beat.left) + 's' : undefined;
+    if (!arrow(c, m.ref, color, title)) {
+      ground(c, m.ref.x, m.ref.y, (m.ref.r || 10) + 12, color, !seam);
+      if (seam) { const q = over(m.ref, 1.4, 30); if (!q.behind) tag(c, title + ' · touch it', q.x, q.y, EXIT); }
+    }
     c.globalAlpha = 1;
   }
 }

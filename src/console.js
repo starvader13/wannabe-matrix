@@ -5,9 +5,10 @@ import * as W from './weft.js';
 import * as B from './weft_book.js';
 import * as A from './audio.js';
 import * as D from './deep.js';
+import { callNames } from './tick.js';
 
 const LINE_H = 20, PAD = 10, MAX_LINES = 60;
-const TABS = ['wall', 'calls', 'book', 'words', 'log'];
+const TABS = ['start', 'wall', 'calls', 'book', 'words', 'log'];
 const KEYFILE = 4;              // the fifth page in the editor: the key for the wall. It is never on the loom.
 const MARKS = '▖▗▘▙▚▛▜▝▞▟◢◣◤◥◆◇□■△▽';
 
@@ -39,7 +40,7 @@ const KEYWORDS = {
 
 let el = null;          // { root, ta, gutter, errbar, status, ... }
 let open = false, readable = true;
-let cur = KEYFILE, tab = 'wall';
+let cur = 1, tab = 'start';      // a first visit opens on the briefing, beside the thread that answers keys 1 2 3
 let dirty = [false, false, false, false, false];
 let drafts = ['', '', '', '', ''];   // unsaved-to-loom text per slot, this sitting
 let err = null;         // { line, msg } shown in the gutter
@@ -109,7 +110,7 @@ function build() {
     </div>
     <div class="lm-right">
       <div class="lm-tabs" data-k="tabs">
-        <button data-tab="wall">WALL</button><button data-tab="calls">CALLS</button><button data-tab="book">BOOK</button><button data-tab="words">WORDS</button><button data-tab="log">LOG</button>
+        <button data-tab="start">START</button><button data-tab="wall">WALL</button><button data-tab="calls">CALLS</button><button data-tab="book">BOOK</button><button data-tab="words">WORDS</button><button data-tab="log">LOG</button>
       </div>
       <div class="lm-pane" data-k="pane"></div>
     </div>
@@ -195,7 +196,7 @@ export function openConsole(opts = {}) {
   (readable ? el.cmd : ta).focus();
   el.out.scrollTop = el.out.scrollHeight;
   clearInterval(timer);
-  timer = setInterval(() => { if (open) { drawFoot(); if (tab === 'log' && readable) drawPane(); } }, 300);
+  timer = setInterval(() => { if (open) { drawFoot(); if ((tab === 'log' || tab === 'start') && readable) drawPane(); } }, 300);
 }
 
 export function closeConsole() {
@@ -426,6 +427,36 @@ function bookHtml() {
   return html;
 }
 
+// The briefing: who Tick is, what is happening to Wren this second, what he can be asked for and what it costs,
+// and the three things this console is for, simplest first. It is the first pane a new player sees.
+const DOES = { hold: 'every Guard freezes where it stands', blind: 'nobody can tell Tally where she is, and stand-ins go blind', door: 'her own front door becomes a way out, for a minute',
+  feed: 'you fetch a tin for her body', lamp: 'the camp lamp goes out', calm: "takes 30 off Tally's attention", mend: 'gives back some health' };
+function startHtml() {
+  const p = G.player || {}, o = G.op || {}, max = o.slackMax || 100;
+  const on = (G.ushers || []).filter(u => u.target === p && u.alive && !u.leaving).length, heat = Math.round((G.heat && G.heat.get('player')) || 0);
+  const running = (op().slots || []).slice(0, slotCount()).map((s, i) => (slotState(i) === 'running' ? i + 1 : 0)).filter(Boolean);
+  const row = (a, b, c) => `<div class="lm-row"><b>${esc(a)}</b><s>${esc(b)}</s><span>${esc(c)}</span></div>`, two = (a, b) => `<div class="lm-row two"><b>${esc(a)}</b><span>${esc(b)}</span></div>`;
+  let html = `<h3>YOU ARE TICK, WREN'S OPERATOR</h3><p>You sit out here in the Hall. She is inside Evergreen. From this console you reach into the city for her: you hold Guards, blind Tally, open doors. The city is held still while the console is open.</p>`;
+  html += '<h4>RIGHT NOW</h4>'
+    + two('Wren', `${Math.ceil(p.hp || 0)} health · ${on ? on + (on === 1 ? ' Guard' : ' Guards') + ' on her' : 'nobody on her'}` + (G.registrar ? ' · the Keeper is in the street' : ''))
+    + two('Tally', heat >= 30 ? `looking for her (${heat} of 90) · Guards are coming` : heat > 0 ? `half an eye on her (${heat} of 90)` : 'not looking for her')
+    + two('The city', `act ${G.act || 1} · ${G.freed ? G.freed.length : 0} of ${G.goal || 6} people out` + (G.beat ? (G.beat.kind === 'count' ? ' · Tally is counting heads' : ' · a seam is open') : ''))
+    + two('Your loom', (running.length ? `thread${running.length > 1 ? 's' : ''} ${running.join(' and ')} running` : 'nothing running') + (o.auto === false ? ' · PAUSED, press O outside' : '') + ` · slack ${Math.floor(o.slack || 0)} of ${max}`);
+  html += '<h4>WHAT SHE CAN ASK FOR · key, cost in slack</h4>';
+  for (const k of callNames()) html += k.label ? row(`${k.n}  ${k.label}`, k.cost == null ? '?' : String(Math.ceil(k.cost)), DOES[k.verb] || 'whatever your thread says') : row(`${k.n}  unset`, '', 'no running thread answers this key');
+  html += row('4  your offer', '15+', 'you spot a chance and call it: ring the next street, patch her up, hold a seam open, trip the Keeper. She has nine seconds to take it.');
+  html += `<p class="dim">Keys 1 2 3 are three lines in thread 2, on the left. Change a number or a verb, press Weave, and the key does something else.</p>`;
+  html += '<h4>WHAT IT COSTS</h4>'
+    + two('SLACK', `Your one budget, bottom left. Every call spends it and it comes back at about 3 a second. A call you cannot pay for is refused, and Wren is told.`)
+    + two('TRACE', `Only knocking on Tally's walls raises it. If it fills, Tally cuts your line and sends Guards to ask Wren about it.`)
+    + two('The Drone', 'Walks the Hall. If its light finds you away from the console, you are out for 45 seconds and nothing here answers.');
+  html += '<h4>WHAT TO DO HERE · simplest first</h4>'
+    + two('Nothing', 'The two threads already running watch her back. Esc leaves the console, Tab makes you Wren again.')
+    + two('BOOK', 'Short lessons in Weft, the language of the threads. Each one you pass earns a new verb.')
+    + two('WALL', "The long game. Tally built five walls round itself. Knock in the shell below, work out each wall's rule, and break it to change what people are.");
+  return html;
+}
+
 function wordsHtml() {
   let html = '<h4>VERBS · slack</h4>';
   const verbs = H.VERBS || [];
@@ -603,7 +634,7 @@ function drawPane() {
   let html;
   if (!readable) {
     html = `<div class="lm-marks">${esc(marks('weave thread loom slack hold blind door lamp guard sleeper woken raid '.repeat(9)))}</div>`;
-  } else html = tab === 'wall' ? wallHtml() : tab === 'calls' ? callsHtml() : tab === 'words' ? wordsHtml() : tab === 'log' ? logHtml() : bookHtml();
+  } else html = tab === 'start' ? startHtml() : tab === 'wall' ? wallHtml() : tab === 'calls' ? callsHtml() : tab === 'words' ? wordsHtml() : tab === 'log' ? logHtml() : bookHtml();
   if (html === paneKey) return;
   const stick = tab === 'log' && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 30;
   const keep = paneKey.slice(0, 40) === html.slice(0, 40) ? pane.scrollTop : 0;

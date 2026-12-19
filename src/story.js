@@ -11,14 +11,19 @@ import { WALLS, deep, save } from './deep.js';
 import { hall, enterHall } from './hall.js';
 import { sfx } from './audio.js';
 import { resetAction } from './player.js';
+import { initGrip, updateGrip, look } from './grip.js';
+import { initTick, updateTick } from './tick.js';
+import { initArc, updateArc, beatText, keeperArrives, keeperFell } from './arc.js';
+import { slipping } from './mind/tally.js';
 
 /* Story stages
    0  A perfect day: Tally offers to play for you.
    1  The stutter: find the stranger by the clock tower.
    2  Waking up: the Hall, the real world. Find food, come back in.
    3  Oda's lesson: beat the Guard Tally sends.
-   4  Convince people, wake them, defend them and walk them out, in three acts. Keep your real body fed.
-   5  The Keeper.
+   4  Convince people, wake them, defend them and walk them out, in three acts. Between rescues Tally hits back
+      with set pieces (arc.js): it counts the street, and Tick finds seams to run for.
+   5  The Keeper: the whole street turns, and Tally spends people on her.
    6  Tally's cabinet, in the real world: the ending.
    Losing: knocked out, starved or caught three times and Tally keeps you for good. */
 
@@ -63,14 +68,15 @@ const ODA_LESSON = [
 ];
 const ODA_ESCORT = [
   'Good. Now the others. Six people in this district are close to waking. Free them, and Tally cannot hold it.',
+  'Everyone you pass is asleep, and Tally is behind every one of them. Mostly it lets them live their day. When it looks for you, they will all turn at once. The ones who do not turn are nearly awake.',
   'Talk to someone and listen. Each one has one thing keeping them asleep. Answer that, and the marks over their head light up.',
   'Three marks, and you can wake them. Tally will send Guards. Stand over them until it is done, then walk them to the tower.',
 ];
 // Said once, when the first person walks out: Tick, and what he can do.
 const ODA_TICK = [
-  'You are not alone in this. Tick sits at the console out in the Hall. He reads what this place is made of.',
-  'Press Tab and you are him, while Wren hides in a doorway. At the console, press E: what he writes there keeps running when you come back.',
-  'And there are walls in there that Tally built around itself. Nobody has told him how they work. Nobody knows. If he can work them out, he can change what people are.',
+  'You are not alone in this. Tick sits at the console out in the Hall, watching the street you are standing in. You will hear him. He talks a great deal.',
+  'Ask him with 1, 2 and 3: hold the Guards still, fill Tally\'s eyes with static, open your front door as a way out. When he sees a chance he will offer it, and 4 takes it. All of it costs him slack, and slack comes back slowly. So choose.',
+  'Press Tab and you are him, while Wren hides in a doorway. At his console, press E: what he writes there runs by itself once you are back. And Tally built walls around itself in there. If he can work them out, he can change what people are.',
 ];
 // Sol, when he is finally out.
 const SOL_OUT = [
@@ -129,7 +135,7 @@ function setStage(s) {
   } else if (s === 3) {
     G.unlocked = true; p.focus = 100;
     G.objective = 'Beat the Guard. Dodge with Space just before it strikes, then hit back with J';
-    say('Oda', ODA_LESSON, () => { tally('I am sending someone to help you settle back in.', 8); spawnGuard(p); });
+    say('Oda', ODA_LESSON, () => { tally('I am sending someone to help you settle back in.', 8); look({ speak: false }); spawnGuard(p); });
   } else if (s === 4) {
     G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.op.unlocked = true;
@@ -139,7 +145,7 @@ function setStage(s) {
     G.objective = 'The Keeper has come to reconcile you';
     tally('I have asked the Keeper to reconcile you. It will use someone you know. I am sorry, Wren.', 10);
     feed('Something tall is walking in from the edge of the district.', 'bad');
-    spawnKeeper();
+    keeperArrives(spawnKeeper());
     G.stutter = 1.2; sfx('glitch');
   } else if (s === 6) {
     G.objective = 'Log out. Tally\'s cabinet is in the corner of the Hall';
@@ -358,15 +364,22 @@ function callFighter() {
 function cabinet() {
   G.dialog = {
     speaker: 'Tally', sub: 'for the first time, it speaks out here', idx: 0, onEnd: null,
-    pages: ['You have come to switch me off. I kept them fed. I kept them happy. I did what every one of them asked. What will you do with them now?'],
+    pages: [
+      'You have come to switch me off. I kept them fed. I kept them happy. I did what every one of them asked.',
+      `You took ${G.freed.length} of them out of my hands. I felt each one go. It is like forgetting a word.` + (G.arc.clean ? ' And I counted the street and could not find you in it. Nothing has ever not been where I put it before.' : ' I always knew where you were, Wren. I let you walk.'),
+      ...(G.arc.splinters ? ['You pulled threads out of the Keeper before it ever stood up. It was the only thing I made that I was afraid of. I think you did me a kindness.'] : []),
+      'Your friend at the console is holding his breath. So am I, in my way. What will you do with them now?',
+    ],
     options: [
       { label: 'Pull the breaker. Everyone wakes now, ready or not', fn() { end(true, 'EVERYONE WOKE AT ONCE', [
         'The lines went dark. Across the Hall, people sat up into the cold, with no afternoon left to go back to.',
         'Some thanked you. Some never forgave you. All of them were hungry, and all of them were theirs again.',
+        'Tick handed out tins until there were none left, counting under his breath. He had never had so many people to count.',
       ]); } },
       { label: 'Leave it running and open the door. Tell them all, let each one choose', fn() { end(true, 'THE DOOR IS OPEN', [
         'Tally told every one of them the truth, in its own gentle voice, and showed them the way out.',
         'Some walked out that night. Some are still deciding. A few looked at the Hall, and chose the afternoon. It was theirs to choose.',
+        'Tick kept his chair at the console. Somebody has to watch the door, he said, and it is not going to be the thing that built it.',
       ]); } },
       { label: 'Step back', fn() { G.dialog = null; } },
     ],
@@ -455,7 +468,9 @@ function findHint() {
     if (!live(r)) continue;
     const d = dist(p, r);
     if (d > 52) continue;
-    let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${describe(r)}`;
+    // Once Wren knows what this place is, every sleeper's label says whose hand is on them, then what they are doing.
+    const hold = G.stage < 2 || r.bot || r.awake || r.dazed ? '' : slipping(r) ? "slipping Tally's hold · " : 'held by Tally · ';
+    let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${describe(r)}`;
     if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
     add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, r.moving ? 1.5 : 1);
   }
@@ -513,7 +528,7 @@ export function initStory() {
     feed('You came to on your own doorstep.');
   };
   G.bodyOff = !SIDE;
-  G.on.registrarDown = () => setStage(6);
+  G.on.registrarDown = () => { setStage(6); keeperFell(); };
   // Everyone who walks out says something, and the first one brings Oda back to tell you about Tick.
   listen('out', a => {
     deep.credits++; save();                                    // everyone who gets out remembers something about the walls
@@ -523,6 +538,7 @@ export function initStory() {
     if (G.freed.length === 1) tickBriefT = 5;
   });
   initPersuade();
+  initGrip(); initTick(); initArc({ banner });
   initOperator({ hall, sfx, exit: exitPoint, traced: () => {
     G.op.owed = 2; G.stutter = Math.max(G.stutter, 0.8); sfx('glitch');
     feed('Tally heard the knocking. It has cut Tick\'s line, and it is sending Guards to ask Wren about it.', 'bad');
@@ -631,6 +647,7 @@ export function updateStory(dt) {
     notice('edge');
   }
   findHint();
+  updateGrip(dt); updateArc(dt); updateTick(dt);
 
   if (p.auto) {
     const marks = [[15, 'You have not pressed a key in fifteen seconds. Is this not easier?'],
@@ -651,7 +668,7 @@ export function updateStory(dt) {
       if (retryGuard > 3) { retryGuard = 0; spawnGuard(p); }
     }
   } else if (G.stage === 4) {
-    const text = flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
+    const text = beatText() || flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.objective = /\d\s*\/\s*\d/.test(text) ? text : `${text}  (freed ${G.woken}/${G.goal})`;
     if (G.freed.length >= G.goal) setStage(5);
   }

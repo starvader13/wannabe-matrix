@@ -19,7 +19,7 @@ export const VERBS = [
   { name: 'drop', args: 'n', cost: '0', does: 'lets go of a kept call', unlock: 0 },
   { name: 'say', args: 't', cost: '0', does: "puts a line from Tick on Wren's feed", unlock: 0 },
   { name: 'hold', args: 'n', cost: '6 x n', does: 'freezes every Guard for n seconds (1 to 10); double cost while the Keeper is up', unlock: 0 },
-  { name: 'blind', args: 'n', cost: 'n / 2', does: 'stand-ins cannot see Wren for n seconds (up to 60)', unlock: 0 },
+  { name: 'blind', args: 'n', cost: 'n / 2', does: 'static in Tally\'s eyes for n seconds (up to 60): nobody can report Wren, and stand-ins cannot see her', unlock: 0 },
   { name: 'door', args: 'n', cost: '30', does: "holds an exit open at Wren's front door for n seconds (up to 90)", unlock: 0 },
   { name: 'feed', args: '', cost: '10', does: "fetches a tin for Wren's body; it lands 12 seconds later", unlock: 0 },
   { name: 'lamp', args: 'n', cost: '10', does: 'puts the camp lamp out for n seconds (up to 30)', unlock: 0 },
@@ -316,7 +316,7 @@ export function makeHost(world) {
     blind: {
       check: a => num('blind', a[0], 1, 60) || (g.scramble >= a[0] ? 'already blind' : null),
       cost: a => a[0] / 2,
-      run: a => { g.scramble = Math.max(g.scramble, a[0]); say('Tick: The stand-ins cannot see you.', 'good'); },
+      run: a => { g.scramble = Math.max(g.scramble, a[0]); say('Tick: Static in its eyes. Nobody can tell it where you are.', 'good'); },
     },
     door: {
       check: a => num('door', a[0], 1, 90) || (g.tempExit >= a[0] ? 'already open' : null),

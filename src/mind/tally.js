@@ -19,6 +19,9 @@ export function tell(id, x, y, t, by = null, exact = false) {
   BOARD.set(id, n);
   return n;
 }
+// Doubt is a person slipping out of Tally's hold. At two marks it no longer has their eyes or their feet:
+// they do not report her, do not turn with the others, and cannot be steered. A Guard beaten out of someone does the same.
+export const slipping = a => !!a && !a.bot && ((a.doubt | 0) >= 2 || !!a.cracked);
 export function forgetAll() { BOARD.clear(); reports.length = 0; }
 
 // A sleeper (or a stand-in) tells Tally what they saw. Before the hunt begins it is only talk;

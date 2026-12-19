@@ -1,6 +1,6 @@
 import { look, locked } from '../input.js';
 import { G } from '../state.js';
-import { BONE, DARK, FACE, SERIF, limit, font, text, rect, label, tally, wrap, shadow } from './paint.js';
+import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow } from './paint.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
@@ -15,7 +15,7 @@ export function controls(c, w, h, d) {
   else if (p.roof) keys = ['SHIFT  Leap at the edge','SPACE  Leap now','J  Strike','K  Kick','H  Help'];
   else if (G.stage < 3) keys = ['WASD  Move','SHIFT  Run','SPACE  Dodge','T  Let Tally play','H  Help'];
   else if (p.hadGun) keys = ['L  Shoot ('+p.ammo+')','SPACE  Dodge','H  Help'];
-  else if (G.stage >= 4) keys = ['SPACE  Dodge','1 2 3  Call Tick','H  Help'];
+  else if (G.stage >= 4) keys = ['SPACE  Dodge','1 2 3  Ask Tick','4  His offer','H  Help'];
   else keys = ['J  Strike','K  Kick','SPACE  Dodge','H  Help'];
   // Count visible time, not street age. Esc starts a fresh interval.
   const remind = G.is3d && !locked() && look.hint > 0;
@@ -61,9 +61,13 @@ export function messages(c, w, h, d, unit, footer) {
   const max = d.compact ? w-252 : Math.min(600,w-680);
   const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
   const bottom = h-footer-(unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
+  // Tick's line sits where Tally's does, or stacked above it when both are talking. He is only heard inside the game.
+  const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away;
+  const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];
+  const tickTop = (speaking ? top-34 : bottom)-(said.length-1)*20;
   if (th && G.t < th.until) {
     const max = Math.min(600, w - (d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
-    const base = Math.min(h-(d.compact ? 88 : 120),speaking ? top-31 : h-footer-20);
+    const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31 : speaking ? top-31 : h-footer-20);
     const y = base - (rows.length - 1) * 12;
     c.globalAlpha = d.still ? 1 : limit((th.until - G.t) / 1.2);
     shadow(c, w / 2, y, max, rows.length * 24 + 21);
@@ -72,8 +76,16 @@ export function messages(c, w, h, d, unit, footer) {
     }
     c.globalAlpha = 1;
   }
-  if (!speaking) return;
   const x = d.compact ? 96 : w/2 + 110 - max/2;
+  if (calling) {
+    c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - tk.t0) / .15, (tk.until - G.t) / .6));
+    if (!speaking) shadow(c, x + max/2 - 30, tickTop + (said.length-1)*10, max + 150, said.length*20 + 40);
+    label(c, 'TICK', x - 23, tickTop + 1, BLUE, 'right');
+    rect(c, x - 14, tickTop - 9, 2, (said.length-1)*20 + 18, BLUE);
+    for (let i = 0; i < said.length; i++) text(c, said[i], x, tickTop + i * 20, 16, ICE, 500, 'left', max);
+    c.globalAlpha = 1;
+  }
+  if (!speaking) return;
   c.globalAlpha = d.still ? 1 : limit((tl.until - G.t) / .6);
   label(c, 'TALLY', x - 23, top + 1, BONE, 'right');
   rect(c, x - 14, top - 9, 2, bottom - top + 18, d.accent);

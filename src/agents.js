@@ -11,6 +11,7 @@ import { fire } from './guns.js';
 import { BIND, mindOf, mindTick, tickWorld, takeOver, handBack, directed, gossip, newsToShare, planFor, planDone, finishReport, saferPoint, wary, perform, startReport } from './mind/brain.js';
 import { hunt, hunts, brief, lost, ground } from './mind/hunt.js';
 import { tell, known } from './mind/tally.js';
+import { inStep, steered } from './grip.js';
 import { MIND, stir, near, sees } from './mind/senses.js';
 import { pull, dayPart } from './mind/schedule.js';
 import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from './mind/fight.js';
@@ -72,6 +73,7 @@ export function traitName(a) {
 }
 
 export function describe(a) {
+  if (a.inStep && G.t >= a.inStep.from) return 'stopped, in step with the others';
   if (a.dazed) return a.steady ? (a.stay ? 'steady, waiting here' : 'steady, following you') : 'awake, lost and frightened';
   const o = a.act.other, doing = a.act.phase === 'do', part = dayPart(a);
   const them = o === G.player ? 'you' : o && o.name;
@@ -90,7 +92,8 @@ export function describe(a) {
     case 'avoid': return 'keeping well clear of you';
     case 'goto': return o ? (doing ? 'standing with ' : 'making for ') + them : (doing ? 'waiting at the ' : 'on the way to the ') + a.act.label;
     case 'follow': return 'following ' + them;
-    case 'watch': return them ? 'staring at ' + them : 'staring at something';
+    case 'watch': if (steered(a)) return 'stopped by Tally, watching you';
+      return them ? 'staring at ' + them : 'staring at something';
     case 'investigate': return doing ? 'looking round for what that was' : 'going to see what that was';
     case 'report': return 'hand to ear, telling Tally something';
     default: return 'standing still';
@@ -326,6 +329,7 @@ export function updateResident(a, dt) {
   if (!a.awake && G.glitchLv > 0.2 && Math.random() < dt * 0.12 * G.glitchLv) a.lag = rand(0.2, 0.7);
   if (a.stun > 0) return;
   if (a.dazed) { dazed(a, dt); return; }
+  if (inStep(a)) return;            // Tally has everyone standing in step for a moment: the day waits, then goes on
   if (a.bot) watch(a, dt);
   updateAttack(a, dt);
   const act = a.act;

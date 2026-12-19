@@ -2,6 +2,7 @@ import { actionCue, drawAction, ACTION_HEIGHT } from './action.js';
 import { G, compute } from '../state.js';
 import { operator } from '../weft_host.js';
 import { active } from '../deep.js';
+import { callNames } from '../tick.js';
 import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow } from './paint.js';
 
 // UI motion uses wall time, including during hit-stop. Integrate the world rate
@@ -239,8 +240,10 @@ function right(c, w, shade) {
   const early = G.stage < 2, raid = G.raid;
   const calls = active().filter(m => !m.kept).slice(-4);
   const effects = calls.length || G.hold > 0 || G.scramble > 0 || G.tempExit > 0;
-  if (!d.detail && !raid && !effects) return 0;
-  const height = (d.detail ? early ? 64 : op.unlocked ? 196 : 88 : 0) + (raid ? 56 : 0) + (effects ? 48 : 0) + calls.length * 17;
+  // Tick's offer is on a clock: it shows even in a fight, when the rest of this column folds away.
+  const offer = !d.real && G.tick?.offer, loose = offer && !d.detail;
+  if (!d.detail && !raid && !effects && !offer) return 0;
+  const height = (d.detail ? early ? 64 : op.unlocked ? 258 : 88 : 0) + (raid ? 56 : 0) + (effects ? 48 : 0) + calls.length * 17 + (loose ? 40 : 0);
   if (shade) return shadow(c, w - 104, height * .4, early ? 192 : 346, height * 1.27);
   let y = 33;
   if (raid) {
@@ -261,9 +264,10 @@ function right(c, w, shade) {
       line(c, x - 225, y - 10, x, y - 10 + d.error, '#ffffff80');
       const st = G.control === 'tick' ? (op.carrying ? 'carrying a tin for Wren' : 'Tab to return to Wren')
         : op.down > 0 ? 'down · ' + Math.ceil(op.down) + 's' : !op.auto ? 'loom paused · O to resume'
-        : op.fetchT > 0 ? 'fetching you a tin' : G.hold > 0 ? 'holding the Guards' : d.real ? 'weaving' : 'weaving · Tab to play him';
-      text(c, 'TICK   /   ' + st, x, y + 6, 13, fg, 600, 'right', 240);
-      y += 32;
+        : op.fetchT > 0 ? 'fetching you a tin' : G.hold > 0 ? 'holding the Guards' : d.real ? 'at his console' : 'on the line · Tab to play him';
+      label(c, 'TICK   /   YOUR OPERATOR', x - 226, y + 6, fg);
+      text(c, st, x - 226, y + 25, 13, fg, 500, 'left', 236);
+      y += 50;
       if (Number.isFinite(op.slack)) {
         label(c, 'SLACK', x - 226, y, fg);
         meter(c, x - 172, y + 5, 57, 12, 15, op.slack / (op.slackMax || 100), fg);
@@ -276,7 +280,21 @@ function right(c, w, shade) {
           else if (state === 'cut') line(c, tx - 6, y + 7, tx + 6, y - 7, fg, 2);
           else rect(c, tx - 1, y + 9, 2, 2, fg);
         }
-        y += 28;
+        y += 26;
+      }
+      // What he will do if asked, and what it costs him. Greyed while he cannot pay or cannot answer.
+      if (G.stage >= 4 && !d.real) {
+        const names = callNames(), can = op.auto && !(op.down > 0);
+        let tx = x - 226;
+        for (const k of names) {
+          const str = k.n + '  ' + (k.label ? k.label.replace(/ [\d.]+s$/, '') : 'unset') + (k.cost != null ? ' ' + Math.ceil(k.cost) : '');
+          c.globalAlpha = can && k.label && (k.cost ?? 0) <= op.slack ? 1 : .45;
+          text(c, str, tx, y, 12, fg, 600, 'left', 76);
+          tx += 80;
+        }
+        c.globalAlpha = 1;
+        y += 20;
+        y = offer ? offerRow(c, x, y, offer, fg) : (text(c, '4   take his offer, when he makes one', x, y, 12, fg, 400, 'right', 236), y + 22);
       }
       const rows = wrap(c, 'CAMP   /   ' + camp, 236, 13);
       for (const row of rows) { text(c, row, x, y, 13, fg, 500, 'right'); y += 17; }
@@ -290,7 +308,18 @@ function right(c, w, shade) {
       text(c, row, x, y, 13, fg, 600, 'right'); y += 17;
     }
   }
+  if (loose) y = offerRow(c, x, y + 4, offer, fg);
   return y;
+}
+
+// Tick's offer: the key, what it does, what it costs, and how long he will wait.
+function offerRow(c, x, y, offer, fg) {
+  const left = limit((offer.until - G.t) / 9), short = offer.cost > G.op.slack;
+  rect(c, x - 236, y - 11, 22, 22, short ? MUTED : BLUE);
+  text(c, '4', x - 225, y + 1, 14, DARK, 700, 'center');
+  text(c, offer.label + ' · ' + offer.cost, x, y + 1, 13, short ? MUTED : fg, 700, 'right', 204);
+  rect(c, x - 236, y + 14, 236 * left, 2, BLUE);
+  return y + 30;
 }
 
 const signals = { bad: '!', warn: '!', good: '+', info: '·', think: '“' };
@@ -357,6 +386,7 @@ function condensed(c, w, h, flow, floor, boss) {
       status(p.coins+' coins');
       if (G.op.unlocked) status('Tick   '+(!G.op.auto ? 'paused' : Math.floor(G.op.slack)+' slack'));
     }
+    if (G.tick?.offer && !d.real) status('4   '+G.tick.offer.label+' · '+G.tick.offer.cost);
     // Keep urgent notices, even while the player is using time powers.
     if (w >= 920) feed(c,w,row,floor);
     else {

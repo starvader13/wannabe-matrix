@@ -1,0 +1,169 @@
+// Tick, on the line. He sits at the console in the Hall and watches the street Wren is standing in.
+//   his voice    he calls out what she cannot see: a Guard stepping out of someone, a blow from behind, Tally's
+//                attention climbing. One line at a time under the picture, and never while he is down.
+//   keys 1 2 3   standing calls. What each one does is written on his loom; the HUD reads the thread and names them.
+//   key 4        his offer. He reads the moment and proposes one hack with a price in slack: ring the next street
+//                so Tally hunts her there, patch her up, hold a seam open, trip the Keeper. Take it or let it pass.
+// Slack is the one budget for everything he does, so every call is a choice.
+import { G, feed, listen } from './state.js';
+import { hit } from './input.js';
+import { dist } from './util.js';
+import { live } from './combat.js';
+import { randomWalkPoint } from './world.js';
+import { sfx } from './audio.js';
+import { operator, VERBS } from './weft_host.js';
+import { MIND, stir } from './mind/senses.js';
+import { tell } from './mind/tally.js';
+import { hunts, ground } from './mind/hunt.js';
+
+const OFFER_FOR = 9, OFFER_GAP = 10;
+const ready = () => G.op.unlocked && G.op.auto && !(G.op.down > 0);
+const compass = (from, to) => {
+  const a = Math.atan2(to.y - from.y, to.x - from.x);
+  return Math.abs(a) < 0.79 ? 'east' : Math.abs(a) > 2.36 ? 'west' : a > 0 ? 'south' : 'north';
+};
+export const dirTo = to => compass(G.player, to);
+const onWren = () => G.ushers.filter(u => u.target === G.player && live(u) && !u.leaving && !(u.spawnT > 0));
+
+export function initTick() {
+  G.tick = { said: new Map(), offer: null, offerT: 6, scanT: 0, was: 0, names: null, namesT: 0 };
+  G.tickLine = null;
+}
+
+// One line from Tick. key and gap stop him repeating himself; log also writes it to the feed, for lines worth keeping.
+export function tickSay(text, { dur = 5, key = null, gap = 0, log = false } = {}) {
+  const k = G.tick || (initTick(), G.tick);
+  if (!G.op.unlocked || G.op.down > 0) return false;        // down, he says nothing: the silence is the cost
+  if (key) { if (G.t - (k.said.get(key) ?? -999) < gap) return false; k.said.set(key, G.t); }
+  G.tickLine = { text, until: G.t + dur, t0: G.t };
+  if (log) feed('Tick: ' + text);
+  return true;
+}
+
+/* ---------- keys 1 2 3: named from what the loom is running ---------- */
+
+const NAME = { hold: 'HOLD', blind: 'STATIC', door: 'DOOR', feed: 'TIN', lamp: 'LAMP', calm: 'CALM', mend: 'MEND', mark: 'MARK', stun: 'STUN', shed: 'SHED', say: 'SAY' };
+function price(verb, n) {
+  if (verb === 'hold') return 6 * (n || 0) * (G.registrar && G.registrar.alive ? 2 : 1);
+  if (verb === 'blind') return (n || 0) / 2;
+  const v = VERBS.find(x => x.name === verb), c = v && Number(v.cost);
+  return Number.isFinite(c) ? c : null;
+}
+// What 1, 2 and 3 do right now: [{ n, label, cost }], or label null where no running thread answers that key.
+export function callNames() {
+  const k = G.tick || (initTick(), G.tick);
+  if (k.names && G.t - k.namesT < 0.5) return k.names;
+  const src = operator.slots.filter(s => s.state === 'running' && typeof s.woven === 'string').map(s => s.woven).join('\n');
+  k.namesT = G.t;
+  k.names = [1, 2, 3].map(n => {
+    const m = new RegExp('\\bn\\s*=\\s*' + n + '\\s*:\\s*!(\\w+)\\s*([\\d.]+)?').exec(src);
+    if (!m) return { n, label: null, cost: null, verb: null };
+    const arg = m[2] ? Number(m[2]) : null;
+    return { n, verb: m[1], label: (NAME[m[1]] || m[1].toUpperCase()) + (arg && m[1] !== 'door' ? ' ' + arg + 's' : ''), cost: price(m[1], arg) };
+  });
+  return k.names;
+}
+
+/* ---------- key 4: what Tick can do about this moment ---------- */
+
+const OFFERS = [
+  // The Keeper cannot be held for long. It can be tripped.
+  { id: 'trip', label: 'TRIP THE KEEPER', cost: 40, gap: 22,
+    when: p => G.registrar && live(G.registrar) && !(G.registrar.spawnT > 0) && dist(G.registrar, p) < 260,
+    line: () => 'I cannot hold that thing. I can trip it. Three seconds, and it costs me most of what I have.',
+    does: () => { G.hold = Math.max(G.hold, 3); return 'Now. Hit it now.'; } },
+  // A seam about to close: he can keep his thumb on it.
+  { id: 'seam', label: 'HOLD THE SEAM OPEN', cost: 25, gap: 999,
+    when: () => G.beat && G.beat.kind === 'run' && G.beat.left < 14 && !G.beat.held,
+    line: () => 'It is sewing the seam shut. I can keep a thumb in it for fifteen seconds.',
+    does: () => { G.beat.left += 15; G.beat.held = true; return 'Thumb is in. Fifteen more. Run.'; } },
+  // Guards that are hunting her on reports can be sent somewhere else.
+  { id: 'ring', label: 'RING THE NEXT STREET', cost: 20, gap: 25,
+    when: p => { const us = onWren().filter(u => hunts(u, p)); return us.length > 0 && us.every(u => dist(u, p) > 110); },
+    line: () => 'I can ring every phone one street over. Tally will swear you are standing there.',
+    does: p => {
+      // Away from the nearest Guard, a street off: a sighting Tally believes, and a noise the street turns to.
+      const u = onWren().reduce((b, e) => (!b || dist(e, p) < dist(b, p) ? e : b), null);
+      const a = u ? Math.atan2(p.y - u.y, p.x - u.x) + 1.2 : 0;
+      const w = randomWalkPoint(p.x + Math.cos(a) * 380, p.y + Math.sin(a) * 380, 90), pt = ground(w.x, w.y);
+      tell('player', pt.x, pt.y, MIND.now + 0.05, 'tick', true);
+      for (const g of onWren()) if (g.hunt && hunts(g, p) && MIND.now - g.hunt.seenT > 0.4) g.hunt.seenT = -99;
+      stir('alarm', pt.x, pt.y, { r: 300 });
+      G.scramble = Math.max(G.scramble, 8);
+      const h = (G.heat.get('player') || 0) - 20; if (h > 0) G.heat.set('player', h); else G.heat.delete('player');
+      return `Ringing. You are ${compass(p, pt)} of here, as far as it knows. Go the other way.`;
+    } },
+  // Hurt, with a moment to breathe.
+  { id: 'patch', label: 'PATCH YOU UP', cost: 15, gap: 30,
+    when: p => p.hp < p.maxHp * 0.5 && !(p.ko > 0) && G.ents.every(e => !((e.kind === 'usher' || e.kind === 'registrar') && live(e) && !e.leaving && dist(e, p) < 130)),
+    line: p => `You are at ${Math.ceil(p.hp)}. I can paper over that from here.`,
+    does: p => { p.hp = Math.min(p.maxHp, p.hp + 30); return 'Papered over. Do not make me do it twice.'; } },
+];
+
+function scanOffers(k, p) {
+  for (const o of OFFERS) {
+    if (G.t - (k.said.get('offer:' + o.id) ?? -999) < o.gap || o.cost > G.op.slack || !o.when(p)) continue;
+    k.said.set('offer:' + o.id, G.t);
+    k.offer = { id: o.id, label: o.label, cost: o.cost, until: G.t + OFFER_FOR, o };
+    tickSay(o.line(p) + '  Press 4.', { dur: 6 });
+    sfx('ui');
+    return;
+  }
+}
+
+function take(k, p) {
+  const f = k.offer;
+  if (!ready()) { feed(G.op.down > 0 ? `Tick cannot answer key 4: he is down for ${Math.ceil(G.op.down)}s.` : 'Tick cannot answer key 4: the loom is paused (O).', 'warn'); return; }
+  if (!f) { tickSay('Nothing worth your slack right now. I will shout when there is.', { dur: 3, key: 'none', gap: 5 }); return; }
+  if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { dur: 3 }); sfx('deny'); return; }
+  if (!f.o.when(p)) { k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { dur: 3 }); return; }
+  G.op.slack -= f.cost;
+  k.offer = null; k.offerT = OFFER_GAP;
+  const line = f.o.does(p);
+  G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: 'TICK · ' + f.label, t: 0, life: 1 });
+  tickSay(line, { dur: 4, log: true });
+  sfx('weave');
+}
+
+/* ---------- his voice ---------- */
+
+function wire() {
+  listen('guard', u => {
+    const p = G.player;
+    if (!p || u.target !== p || G.realm !== 'sim') return;
+    const d = compass(p, u);
+    if (u.host) tickSay(`It just put on ${u.host.name}. ${d[0].toUpperCase() + d.slice(1)} of you, and walking.`, { key: 'worn', gap: 3 });
+    else if (u.variant === 'caller') tickSay(`Caller, ${d}. Drop it before it finishes the sentence.`, { key: 'caller', gap: 6 });
+    else if (u.variant === 'bulwark') tickSay(`Big one, ${d}. Do not punch it. Kick it, or leave it to me.`, { key: 'bulwark', gap: 6 });
+  });
+  listen('stand', (a, n) => tickSay(`${n} coming for ${a.name}. Stand on top of them. Anything behind you, I will call.`, { key: 'stand' }));
+  listen('steady', a => tickSay(`${a.name} is steady. Tower. I have your back the whole way.`, { key: 'steady' }));
+  listen('resettle', a => tickSay(`It has ${a && a.name ? a.name : 'them'} again. Not your fault. Next one.`, { key: 'lost', dur: 4 }));
+}
+let wired = false;
+
+export function updateTick(dt) {
+  const p = G.player, k = G.tick || (initTick(), G.tick);
+  if (!wired) { wired = true; wire(); }
+  if (!G.op.unlocked || G.stage < 4 || G.realm !== 'sim' || !p || p.away) { k.offer = null; return; }
+  const us = onWren(), heat = G.heat.get('player') || 0;
+  // A blow winding up where she is not looking.
+  for (const u of us) {
+    if (u.atk.phase !== 'windup' || dist(u, p) > 130) continue;
+    const a = Math.atan2(u.y - p.y, u.x - p.x) - p.facing;
+    if (Math.cos(a) < -0.2 && us.length > 1) { tickSay('Behind you!', { dur: 1.6, key: 'behind', gap: 5 }); break; }
+  }
+  if (k.was < 30 && heat >= 30) tickSay('It is looking your way. Break the line: a corner, a roof, anything. They never look up.', { key: 'heat', gap: 45 });
+  k.was = heat;
+  if (p.roof && us.length) tickSay('Good. Stay high. They path like furniture.', { key: 'roof', gap: 90, dur: 4 });
+  const c1 = callNames()[0];
+  if (p.hp < 35 && us.length && ready() && c1.label && c1.cost <= G.op.slack && !(G.hold > 0)) tickSay(`You are leaking. 1 buys you a ${c1.label.toLowerCase()}. I am good for it.`, { key: 'low', gap: 40, dur: 4 });
+
+  // The offer: one at a time, on the clock, and not while he is down or the loom is paused.
+  if (k.offer && (G.t > k.offer.until || !ready())) { k.offer = null; k.offerT = OFFER_GAP; }
+  if (!k.offer && ready()) {
+    k.offerT -= dt; k.scanT -= dt;
+    if (k.offerT <= 0 && k.scanT <= 0) { k.scanT = 0.5; scanOffers(k, p); }
+  }
+  if (hit('Digit4')) take(k, p);
+}
