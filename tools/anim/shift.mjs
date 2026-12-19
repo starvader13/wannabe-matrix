@@ -85,6 +85,19 @@ for (const hz of [30,60,120]) {
       (s.lean[0].toFixed(1)+'..'+s.lean[1].toFixed(1)).padStart(14),s.leanRate.toFixed(1).padStart(8),s.joint.toFixed(1).padStart(11),s.fovRate.toFixed(1).padStart(8),f3(s.boomRate).padStart(9),f3(s.stepRate).padStart(9),f3(s.surge).padStart(7),f3(s.launch).padStart(6)); }
   if (hz===60) result.trace=rows;
 }
+// From standing with W and Shift together, then everything released: how long to top speed and to rest.
+{
+  const rows=run(60,[[.5,()=>{keys.add('KeyW');keys.add('ShiftLeft');}],[3,()=>keys.clear()]],4.5);
+  const at = (t0,test) => (rows.find(r=>r.t>=t0 && test(r))?.t ?? NaN)-t0;
+  result.rest = { toJog: at(.5,r=>r.sp>=2.6), toTop: at(.5,r=>r.sp>=4.3), toStop: at(3,r=>r.sp===0),
+    stopDistance: rows.at(-1).y-rows.find(r=>r.t>=3).y, fovRate: rate(rows,'fov',.5,2,60), boomRate: rate(rows,'boom',.5,2,60), launch: range(rows,'launch',.5,2)[1] };
+  console.log('\nfrom rest, W+Shift:',JSON.stringify(result.rest,(k,v)=>typeof v==='number'?+v.toFixed(3):v));
+  // Stamina: hold the sprint until she is winded, keep Shift down, then stand.
+  const long=run(60,[[0,()=>{keys.add('KeyW');keys.add('ShiftLeft');}],[16,()=>keys.clear()]],22);
+  const dry=long.find(r=>r.stamina<=0)?.t, back=long.find(r=>r.t>dry+1 && r.sp>3.2)?.t, full=long.find(r=>r.t>16 && r.stamina>=100)?.t;
+  result.stamina = { sprintSeconds: dry, joggingUntilSprintAgain: back-dry, standingToFull: full-16, staminaAt16: long.find(r=>r.t>=16).stamina };
+  console.log('stamina:',JSON.stringify(result.stamina,(k,v)=>typeof v==='number'?+v.toFixed(2):v));
+}
 mkdirSync(out,{recursive:true});
 writeFileSync(out+tag+'-shift.json',JSON.stringify(result,(k,v)=>typeof v==='number'?+v.toFixed(5):v));
 

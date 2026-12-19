@@ -91,13 +91,13 @@ const TIPS = {
   windup: 'Its shoulder drew back. Dodge now: Space, just before the blow lands.',
   late: 'Time opened up. Your next blow lands double. Strike with J.',
   hit: 'Keep going. J three times is a combo. K is a heavy sweeping kick.',
-  walls: 'The walls in here are only told to be walls. Face a building squarely. Hold Shift and keep pushing straight into the wall to climb.',
+  walls: 'The walls in here are only told to be walls. Face a building squarely. Hold Shift and keep pushing straight into the wall to climb. Up there, Shift carries you across to the next roof.',
 };
 
 // What Wren gains as people walk out, and how many it takes.
 const RANKS = [null,
   ['FOCUS', 'Press Q to hold time open. It drains the blue meter.'],
-  ['FLYING KICK · WALL KICK · VAULT', 'Strike in the middle of a dodge. Dodge straight into a wall to kick off it, or into a car to go over it.'],
+  ['FLYING KICK · WALL KICK · VAULT', 'Strike in the middle of a dodge. Dodge straight into a wall to kick off it. Run at a car with Shift and you go over it.'],
   ['PALM STRIKE', 'Hold J until the ticks fill. Release to throw a Guard into a wall or another Guard.'],
   ['STOP', 'Press F. Every Guard freezes for four seconds.'],
   ['A TOUCH', 'You can wake people in an instant now.'],

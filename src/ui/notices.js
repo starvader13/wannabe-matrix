@@ -12,8 +12,8 @@ export function controls(c, w, h, d) {
   let keys;
   if (tick) keys = ['WASD  Move','E  Interact','TAB  Wren','O  Loom'];
   else if (d.real) keys = G.stage <= 2 ? [] : ['WASD  Move','E  Interact','H  Help'];
-  else if (p.roof) keys = ['SPACE  Leap','J  Strike','K  Kick','H  Help'];
-  else if (G.stage < 3) keys = ['WASD  Jog','C  Walk','SHIFT  Sprint','SPACE  Dodge','T  Let Tally play','H  Help'];
+  else if (p.roof) keys = ['SHIFT  Leap at the edge','SPACE  Leap now','J  Strike','K  Kick','H  Help'];
+  else if (G.stage < 3) keys = ['WASD  Move','SHIFT  Run','SPACE  Dodge','T  Let Tally play','H  Help'];
   else if (p.hadGun) keys = ['L  Shoot ('+p.ammo+')','SPACE  Dodge','H  Help'];
   else if (G.stage >= 4) keys = ['SPACE  Dodge','1 2 3  Call Tick','H  Help'];
   else keys = ['J  Strike','K  Kick','SPACE  Dodge','H  Help'];

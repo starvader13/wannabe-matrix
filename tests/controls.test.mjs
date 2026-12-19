@@ -36,7 +36,7 @@ test('a buffered hop completes at 30, 60 and 120 Hz with one straight, paced cat
     const p=street(0), pot=planter(658);
     run(p);
     frame(fps);
-    assert.deepEqual(actionCue(p).slice(0,2),['SPACE','Hop']);
+    assert.deepEqual(actionCue(p).slice(0,2),['SHIFT','Hop']);   // the prompt now teaches the free-run key
     frame(fps,'Space');
     assert.equal(p.vaultQ.on,pot);
     let crossings=0;

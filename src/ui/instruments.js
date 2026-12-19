@@ -132,6 +132,19 @@ export function sectors(c, w, h) {
   c.restore();
 }
 
+// Wren's breath for sprinting: a thin line under her health, there only while it is short of full.
+// It runs down as she sprints. Winded, it turns to the alarm colour and blinks until she can sprint again.
+function breath(c, x, y, width) {
+  const p = G.player, d = dial, s = p.stamina ?? 100;
+  if (d.real || s >= 100) return;
+  const blink = p.winded && !d.still ? .55 + .45 * Math.sin(d.now * 9) : 1;
+  c.globalAlpha = limit((100 - s) / 6) * .35;
+  rect(c, x, y, width, 3, d.fg);
+  c.globalAlpha = limit((100 - s) / 6) * blink;
+  rect(c, x, y, width * s / 100, 3, p.winded ? d.accent : d.fg);
+  c.globalAlpha = 1;
+}
+
 function vitals(c, shade) {
   const p = G.player, d = dial, x = 30, fg = d.fg;
   const early = G.stage < 2, body = !early && !G.bodyOff && (d.detail || p.body < 25);
@@ -145,6 +158,7 @@ function vitals(c, shade) {
   text(c, Math.ceil(Math.max(0, p.hp)), x - 2, 72, 47, fg, 200, 'left', 78, FACE);
   label(c, p.hp <= p.maxHp * .25 ? 'HEALTH   /   LOW' : 'HEALTH', x + 88, 57, fg);
   meter(c, x + 89, 87, 139, 20, 40, p.hp / p.maxHp, d.accent, true);
+  breath(c, x + 88, 92, 141);
   let y = 110;
   if (!early) {
     const focus = G.rank >= 1;
@@ -310,6 +324,7 @@ function condensed(c, w, h, flow, floor, boss) {
     label(c,d.real && G.control === 'tick' ? 'TICK' : 'WREN',x,24,fg);
     text(c,Math.max(0,Math.ceil(p.hp)),x+124,24,20,fg,600,'right');
     meter(c,x+1,47,112,14,24,p.hp/p.maxHp,d.accent,true);
+    breath(c,x,51,114);
     if (G.rank >= 1 && !d.real) {
       label(c,p.focusOn ? 'FOCUS  /  ON' : 'Q   FOCUS',x,y,BLUE);
       text(c,Math.floor(p.focus),x+124,y,14,BLUE,600,'right');

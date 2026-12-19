@@ -10,12 +10,12 @@ const roles = ['forager', 'lookout', 'fighter', 'fixer'];
 function contents(step) {
   const later = G.stage >= 4, tick = G.op.unlocked;
   const basics = [
-    ['Move', G.is3d ? 'WASD jogs. Hold C to walk or Shift to sprint. Click to steer, Esc to release. Wheel zooms. ← → turn.' :
-      'WASD or arrows move. Hold C to walk or Shift to sprint.'],
+    ['Move', G.is3d ? 'WASD moves. Hold Shift to run: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she jogs until some comes back. C walks. Click to steer, Esc to release. Wheel zooms. ← → turn.' :
+      'WASD or arrows move. Hold Shift to run. Sprinting spends her breath, the thin line under health. C walks.'],
     ['Interact', 'E to talk, eat, work or use. T lets Tally play for you.'],
     ['Strike', 'J or left click. Three for a combo, five for a flurry ending in a kick. K or right click for a sweeping kick.'],
-    ['Dodge', 'Space to dodge. When a Guard flashes, dodge to slow time. J counters for double damage.'],
-    ...(G.is3d ? [['Street', 'Space hops a bench or planter. Car vaults unlock at rank 2. Cars stop bolts. K beside a bin kicks it at a Guard.']] : []),
+    ['Dodge', 'Space. When a Guard flashes, dodge late to slow time and get your breath back. J counters for double damage.'],
+    ...(G.is3d ? [['Street', 'Running with Shift takes her over a bench or planter. Cars too, from rank 2. Space does the same on the spot. Cars stop bolts. K beside a bin kicks it at a Guard.']] : []),
     ['Camera', 'V turns shake and impact flashes ' + (G.calm ? 'on again.' : 'off.')],
     ...(MODEL.ready ? [['Minds', 'M ' + (MODEL.on ? 'stops a language model helping people talk and react. They think for themselves either way.' : 'lets a language model help people talk and react again.')]] : []),
   ];
@@ -56,8 +56,8 @@ function contents(step) {
     if (who.length) camp.push([who.length + ' ' + role + (who.length > 1 ? 's' : ''),
       (role === 'fixer' && later ? "Tick's slack refills faster" : ROLE_DOES[role]) + ' · ' + who.map(r => r.name).join(', ')]);
   }
-  const powers = [['YOUR POWERS'], ...basics, ['Roofs', 'Stand at a wall, then hold Shift and move into it to climb. Space leaps across streets.']];
-  const ranks = ['Q toggles Focus. You need more than 15 to start.', 'Strike mid-dodge for a flying kick. Dodge into a wall for a wall kick.',
+  const powers = [['YOUR POWERS'], ...basics, ['Roofs', 'Stand at a wall, then hold Shift and move into it to climb. Keep Shift held and she leaps at the edge when there is a roof to land on. Space leaps from anywhere.']];
+  const ranks = ['Q toggles Focus. You need more than 15 to start.', 'Strike mid-dodge for a flying kick. Dodge into a wall for a wall kick. Shift carries you over cars.',
     'Hold J until the ticks fill, then release for a palm strike.', 'Stop (F) freezes every Guard for four seconds.', 'A touch wakes people instantly.'];
   ranks.forEach((t, i) => powers.push([G.rank > i ? 'Yours' : 'Rank ' + (i + 1), t]));
   if (tick) {
