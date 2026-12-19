@@ -205,6 +205,9 @@ export function keeperFell() {
   tickSay('It has let go of the street. Look at them: nobody is driving. Come out, Wren. It wants to say it to your face, and I want to be standing next to you when it does.', { dur: 10, log: true });
 }
 
+// Start a set piece now (the story queues them; tests and the browser console call this).
+export function startBeat(kind) { if (kind === 'count') startCount(G.arc); else startRun(G.arc); return G.beat; }
+
 export function updateArc(dt) {
   const a = G.arc, p = G.player;
   if (!a || G.realm !== 'sim' || !p || p.away) { if (G.beat && (G.realm !== 'sim' || G.stage !== 4)) { if (G.beat.kind === 'run') endRun(G.beat); G.beat = null; } return; }

@@ -30,10 +30,11 @@ function contents(step) {
   ].reverse();
   const people = [
     ['WHO IS WHO'],
-    ['Tally', 'The assistant that runs the game and plays everyone in it. Not cruel: keeping a promise.'],
-    ['Sleepers', later ? 'Marks above a head show doubt. Blue means unconvinced. Amber and three full marks mean ready to wake.' :
+    ['Tally', 'The assistant that runs Evergreen. Everyone asleep lives their own day, makes their own choices, remembers and gossips, and Tally is behind every one of them. Not cruel: keeping a promise.'],
+    G.stage >= 2 && ["Tally's hold", 'Mostly it lets people be. When it looks for you, everyone it holds stops and turns at the same instant, then goes back to their day. One may speak in its voice. While its attention is high it stops whoever is nearest and makes them watch you.'],
+    ['Sleepers', later ? 'Marks above a head show doubt: how far they have slipped out of Tally\'s hold. At two marks they no longer turn with the others, cannot be steered, and tell Tally nothing. Three, and they are ready to wake.' :
       'Everyone wearing a marker is asleep and played by Tally.'],
-    ['Guards', 'White figures sent by Tally. Some step out of the crowd. They put people back to sleep. A dashed red line means a pistol is aimed at you. Dodge the bolt late to slow time.'],
+    ['Guards', 'White figures sent by Tally. Some step out of the crowd: Tally takes the hands of someone it holds. Beat that Guard and the person is left almost awake. They put people back to sleep. A dashed red line means a pistol is aimed at you. Dodge the bolt late to slow time.'],
     G.act >= 2 && ['Callers', 'Pale amber Guards hang back and raise an arm to call another. Stop the call or reach them first.'],
     G.act >= 3 && ['Bulwarks', 'Big grey Guards ignore light blows. Kick, palm or counter.'],
     ['The pistol', 'Beat an armed Guard to take it. L fires at the nearest Guard in sight. Tally hears every shot.'],
@@ -48,7 +49,10 @@ function contents(step) {
     ['01   Convince', 'Talk to a sleeper. Their greeting hints at what keeps them asleep. Answer that or point to something wrong nearby. Three marks of doubt convince them.'],
     ['02   Wake', 'It costs nothing and cannot fail. Tally hears it. The menu tells you how many Guards will come.'],
     ['03   Defend', 'Keep the Guards off them inside the ring. If no Guard touches them, it is a clean wake.'],
-    ['04   Walk out', 'Once steady, they follow on their own. Walk them into the green ring by the clock tower before more Guards come.']);
+    ['04   Walk out', 'Once steady, they follow on their own. Walk them into the green ring by the clock tower before more Guards come.'],
+    ['WHAT TALLY DOES ABOUT YOU'],
+    ['The count', 'Tally stops the street and counts heads. Four times, everyone it holds turns to where it thinks you are. Be out of their sight each time, on a roof, round a corner or behind Tick\'s static, and it loses you completely. Be seen, and Guards step out of the nearest people.'],
+    ['A seam', 'Tick finds a loose stitch across the district. Touch it before the clock runs out. The roofs are the short way. Each seam you pull makes the Keeper arrive weaker.']);
   const camp = [['THE CAMP']];
   if (!G.freed.length) camp.push(['', 'Nobody is out yet. Everyone you free takes a job here.']);
   for (const role of roles) {
@@ -63,11 +67,13 @@ function contents(step) {
   if (tick) {
     const loom = [
       ['TICK & THE LOOM'],
-      ['Tick', 'Your friend outside. Tab to play him or return to Wren. Carry tins to her cot. Mind the Drone.'],
+      ['Tick', 'Your operator, at the console in the Hall, watching your street. He calls out what you cannot see. Everything he does costs slack, shown under his name, and slack comes back slowly.'],
+      ['1 2 3', 'Ask him. As his threads stand: 1 holds every Guard still, 2 fills Tally\'s eyes with static so nobody can report you, 3 opens your front door as a way out. The price of each is on the screen.'],
+      ['4', 'Take his offer. When he sees a chance he says so and it appears under his name with its price: ring the next street to send the hunt there, patch you up, hold a seam open, trip the Keeper. It lasts nine seconds.'],
+      ['Playing him', 'Tab to be Tick, Tab to return. Carry tins to Wren\'s cot. Mind the Drone: caught, he is silent for 45 seconds.'],
       ['The console', 'By the lamp. E to read and write short threads of Weft that act on Evergreen while you fight. Slack refills as you spend it. O pauses the loom.'],
       ['The walls', 'Tally built five walls round itself. Knock on one from the console shell, work out its rule, write a key, and break it. Too much noise and Tally traces you.'],
       ['Deep calls', 'Behind the walls, three-digit numbers change what people are. Find the pattern and you can build your own powers, for Wren, the crew, Tick, or against the Guards.'],
-      ['1 2 3', 'Call Tick from inside. By default his second thread holds Guards still (1), blinds stand-ins (2) or opens your front door as an exit (3). The feed explains if he cannot.'],
     ];
     rescue.push(...loom);
   }

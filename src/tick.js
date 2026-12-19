@@ -57,9 +57,9 @@ export function callNames() {
   k.namesT = G.t;
   k.names = [1, 2, 3].map(n => {
     const m = new RegExp('\\bn\\s*=\\s*' + n + '\\s*:\\s*!(\\w+)\\s*([\\d.]+)?').exec(src);
-    if (!m) return { n, label: null, cost: null };
+    if (!m) return { n, label: null, cost: null, verb: null };
     const arg = m[2] ? Number(m[2]) : null;
-    return { n, label: (NAME[m[1]] || m[1].toUpperCase()) + (arg && m[1] !== 'door' ? ' ' + arg + 's' : ''), cost: price(m[1], arg) };
+    return { n, verb: m[1], label: (NAME[m[1]] || m[1].toUpperCase()) + (arg && m[1] !== 'door' ? ' ' + arg + 's' : ''), cost: price(m[1], arg) };
   });
   return k.names;
 }
