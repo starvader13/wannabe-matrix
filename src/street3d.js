@@ -1,0 +1,243 @@
+// How the street looks and takes damage: car paint, glass and dents, the things along the kerb, and the bits that fly off.
+// Also the lens: whatever comes between the camera and Wren thins out, so nothing on the street ever hides a fight.
+import * as THREE from 'three';
+import { G } from './state.js';
+import { T } from './world.js';
+import { cars } from './traffic.js';
+import { things, bits } from './things.js';
+import { mulberry } from './util.js';
+
+const S = 1 / T;
+
+/* ---------- the lens ---------- */
+
+export const lens = { uWren: { value: new THREE.Vector3(0, 0, -5) }, uLens: { value: 0 } };
+const wp = new THREE.Vector3();
+export function aimLens(camera, x, y, z, on) { wp.set(x, y, z).applyMatrix4(camera.matrixWorldInverse); lens.uWren.value.copy(wp); lens.uLens.value = on ? 1 : 0; }
+
+// Give any lit material a hole along the line from the eye to Wren, plus a fade right at the glass.
+export function seeThrough(m) {
+  if (!m || m.userData.lens || m.isMeshBasicMaterial) return m;
+  m.userData.lens = true;
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = function (s, r) {
+    before.call(this, s, r);
+    Object.assign(s.uniforms, lens);
+    s.fragmentShader = 'uniform vec3 uWren; uniform float uLens;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      { vec3 q = vec3(-vViewPosition.xy, vViewPosition.z); float far = -uWren.z, k = q.z / max(far, .1);
+        float hole = q.z < far - .55 ? smoothstep(.42, .95, length((q.xy - uWren.xy * k) * vec2(1., .72)) / mix(.75, 1., k)) : 1.;
+        float keep = min(hole, smoothstep(.8, 2.1, q.z));
+        if (uLens > .5 && keep < .999 && keep < .08 + fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard; }`);
+  };
+  m.customProgramCacheKey = () => key + '|lens';
+  return m;
+}
+
+/* ---------- wear ---------- */
+
+const NOISE = `
+  float n31(vec3 p) { p = fract(p * vec3(.1031, .103, .0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+  float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(mix(n31(i), n31(i + vec3(1,0,0)), f.x), mix(n31(i + vec3(0,1,0)), n31(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(n31(i + vec3(0,0,1)), n31(i + vec3(1,0,1)), f.x), mix(n31(i + vec3(0,1,1)), n31(i + vec3(1,1,1)), f.x), f.y), f.z); }\n`;
+
+// Painted metal, wood or stone that has stood outside: chips down to rust or primer, grime near the pavement.
+function worn(m, { chip = 0.3, under = '#5a3522', grime = 0.5, grain = 0 } = {}) {
+  const u = new THREE.Color(under), key = [chip, under, grime, grain].join();
+  m.onBeforeCompile = s => {
+    s.vertexShader = 'varying vec3 vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position;');
+    s.fragmentShader = 'varying vec3 vO;\n' + NOISE + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float wn = n3(vO * 24.) * .6 + n3(vO * 61.) * .4, chipK = smoothstep(${(0.86 - chip * 0.3).toFixed(3)}, ${(0.9 - chip * 0.3).toFixed(3)}, wn);
+      ${grain ? `float gr = n3(vec3(vO.x * 5., vO.y * 70., vO.z * 70.)); diffuseColor.rgb *= .62 + .62 * gr;` : 'diffuseColor.rgb *= .88 + .24 * n3(vO * 9.);'}
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${u.r.toFixed(3)}, ${u.g.toFixed(3)}, ${u.b.toFixed(3)}), chipK);
+      diffuseColor.rgb *= 1. - ${grime.toFixed(2)} * exp(-max(0., vO.y) * 5.) * (.5 + .5 * n3(vO * 12.));`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .95, chipK); roughnessFactor = clamp(roughnessFactor + (n3(vO * 17.) - .5) * .12, .05, 1.);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor *= 1. - chipK;');
+  };
+  m.customProgramCacheKey = () => 'worn' + key;
+  return m;
+}
+
+const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+
+// The shelter's poster. Tally pays for all the advertising in Evergreen.
+function poster() {
+  return canvasTex(384, 1024, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#f6c98a'); g.addColorStop(0.55, '#e88d5d'); g.addColorStop(0.56, '#2f5a50'); g.addColorStop(1, '#1d3b36'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#fff0cf'; x.beginPath(); x.arc(w * 0.5, h * 0.44, 92, 0, 7); x.fill();
+    x.fillStyle = '#1d3b36'; for (let i = 0; i < 9; i++) { const bw = 30 + (i * 37) % 26, bh = 60 + (i * 71) % 130; x.fillRect(i * 44 - 6, h * 0.562 - bh, bw, bh + 4); }
+    x.fillStyle = '#f7ecd8'; x.textAlign = 'center'; x.font = '600 66px Avenir Next, Helvetica, sans-serif';
+    ['Stay', 'a little', 'longer.'].forEach((s, i) => x.fillText(s, w / 2, h * 0.69 + i * 72));
+    x.font = '500 23px Avenir Next, Helvetica, sans-serif'; x.fillText('EVERGREEN', w / 2, h * 0.93); x.font = '400 18px Avenir Next, Helvetica, sans-serif'; x.fillText('another lovely day', w / 2, h * 0.955);
+  });
+}
+function signFace() {
+  return canvasTex(512, 380, (x, w, h) => {
+    x.fillStyle = '#1f4b40'; x.fillRect(0, 0, w, h); x.strokeStyle = '#efe7d6'; x.lineWidth = 10; x.strokeRect(20, 20, w - 40, h - 40);
+    x.fillStyle = '#efe7d6'; x.textAlign = 'center'; x.font = '700 64px Avenir Next, Helvetica, sans-serif'; x.fillText('NO NEED', w / 2, 148); x.fillText('TO HURRY', w / 2, 222);
+    x.font = '500 30px Avenir Next, Helvetica, sans-serif'; x.fillText('EVERGREEN', w / 2, 304);
+  });
+}
+
+// Better surfaces for the kerbside models, by material name. Runs once, before they are copied about the city.
+export function dressStreet(M) {
+  const std = (color, roughness, metalness = 0, more = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
+  const enamel = (color, o) => worn(new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.25 }), o);
+  const iron = worn(std('#23292b', 0.5, 0.6), { chip: 0.25, under: '#4a3124', grime: 0.45 }), steel = worn(std('#6d757a', 0.38, 0.85), { chip: 0.1, under: '#3b3a38', grime: 0.4 });
+  const wood = worn(std('#a06c40', 0.7), { chip: 0.12, under: '#3a281b', grime: 0.3, grain: 1 });
+  const pane = std('#b9cdd2', 0.05, 0, { transparent: true, opacity: 0.2, envMapIntensity: 2.2, depthWrite: false, side: THREE.DoubleSide });
+  const sets = {
+    hydrant: { Hydrant: enamel('#b3261c', { chip: 0.5, under: '#5b2f20', grime: 0.6 }), HydrantCap: enamel('#d8d2c2', { chip: 0.4, grime: 0.4 }) },
+    bin: { Bin: enamel('#1f4a3c', { chip: 0.35, grime: 0.6 }), BinTrim: steel, Dark: std('#0c0d0d', 0.95) },
+    bench: { Wood: wood, Dark: iron },
+    bus_stop: { Frame: worn(std('#2a3134', 0.42, 0.6), { chip: 0.12, grime: 0.4 }), Glass: pane, Roof: worn(std('#33393b', 0.9, 0), { chip: -0.4, grime: 0 }), Seat: wood },
+    street_sign: { Metal: steel, SignBack: steel, SignPlate: std('#ffffff', 0.5, 0, { map: signFace() }) },
+    parking_meter: { Metal: steel, MeterBody: enamel('#2b3d49', { chip: 0.3 }), MeterTop: steel, Dark: std('#0c0d0d', 0.9), Display: std('#0b1410', 0.2, 0, { emissive: '#6fe0a0', emissiveIntensity: 0.5 }) },
+    traffic_light: { Housing: enamel('#15191a', { chip: 0.2, grime: 0 }), Metal: iron, Trim: iron },
+    lamp: { Dark: iron }, planter: { Planter: worn(std('#b7ada0', 0.9), { chip: 0.2, under: '#8b8072', grime: 0.7 }) },
+  };
+  for (const k in M) {
+    if (!M[k] || !sets[k] && !/^car_/.test(k)) continue;
+    M[k].traverse(o => { if (o.isMesh) { if (sets[k] && sets[k][o.material.name]) { const n = o.material.name; o.material = sets[k][n]; o.material.name = n; } if (!/^car_/.test(k)) seeThrough(o.material); } });
+  }
+  if (M.bus_stop) {                                           // the poster, both sides of the lit panel
+    const k = 1.1298 / 1.75, mat = std('#ffffff', 0.35, 0, { map: poster() }); mat.emissive.set('#ffffff'); mat.emissiveMap = mat.map; mat.emissiveIntensity = 0.45; mat.name = 'Poster'; seeThrough(mat);
+    for (const s of [-1, 1]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(0.64 * k, 1.72 * k), mat); q.position.set((1.45 + s * 0.092) * k, 1.17 * k, -(0.62 - 0.39) * k); q.rotation.y = s * Math.PI / 2; M.bus_stop.add(q); }
+  }
+}
+
+/* ---------- things along the kerb, when something has happened to them ---------- */
+
+const m4 = new THREE.Matrix4(), tip = new THREE.Matrix4(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3(), none = new THREE.Matrix4().makeScale(0, 0, 0);
+// parts: for each kind, its instanced meshes and the matrix each mesh has inside its model.
+export function poseThings(parts, kerb) {
+  for (const t of things) {
+    if (!(t.hurt > 0) && !t.posed) continue;
+    const list = parts[t.kind]; if (!list) continue;
+    t.posed = t.hurt > 0;
+    axis.set(Math.sin(t.dir), 0, -Math.cos(t.dir));
+    // rolling: once a bin is on its side it turns about its own length
+    qa.setFromAxisAngle(axis, -t.lean); qb.setFromAxisAngle(up, t.rot + (t.roll || 0) * 0.35); qa.multiply(qb);
+    const lift = t.kind === 'bin' ? 0.17 * Math.sin(Math.min(1.57, Math.abs(t.lean))) + (t.fly && t.fly.hot ? 0.22 : 0) : 0;
+    m4.compose(pos.set(t.x * S, kerb + lift, t.y * S), qa, one);
+    for (const { mesh, at } of list) { mesh.setMatrixAt(t.i, mesh.userData.pane && t.hurt > 0 && !t.mending ? none : tip.multiplyMatrices(m4, at)); mesh.instanceMatrix.needsUpdate = true; }
+  }
+}
+
+// The burst main: a column of water that frays as it climbs, falling back as the drops in `bits`.
+let jetM, jetG;
+const jets = new Map();
+export function drawJets(scene, kerb) {
+  for (const t of things) {
+    if (t.kind !== 'hydrant' || !(t.jet > 0) && !jets.has(t)) continue;
+    let j = jets.get(t);
+    if (!j) {
+      jetG ||= new THREE.CylinderGeometry(0.2, 0.035, 1, 20, 14, true).translate(0, 0.5, 0);
+      jetM ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 } },
+        vertexShader: 'uniform float t; varying vec2 vU; varying float vF; void main() { vU = uv; vec3 p = position; float b = uv.y * uv.y; p.x += b * .09 * sin(t * 9. + uv.y * 7.); p.z += b * .09 * cos(t * 7. + uv.y * 6.); vec4 m = modelViewMatrix * vec4(p, 1.); vF = abs(normalize(normalMatrix * normal).z); gl_Position = projectionMatrix * m; }',
+        fragmentShader: `uniform float t; varying vec2 vU; varying float vF;
+          float h(vec2 p) { p = fract(p * vec2(123.3, 456.2)); p += dot(p, p + 45.3); return fract(p.x * p.y); }
+          float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+          void main() { float s = n(vec2(vU.x * 26., vU.y * 5. - t * 11.)) * .6 + n(vec2(vU.x * 60., vU.y * 12. - t * 19.)) * .4;
+            float a = smoothstep(.28 + vU.y * .34, .8, s + .18) * (1. - smoothstep(.7, 1., vU.y)) * smoothstep(.0, .6, vF) * .85; gl_FragColor = vec4(mix(vec3(.62, .74, .78), vec3(1.), s * .9), a); }` });
+      j = new THREE.Mesh(jetG, jetM); j.renderOrder = 3; scene.add(j); jets.set(t, j);
+    }
+    const k = Math.min(1, Math.max(0, t.jet) * 0.8);
+    j.visible = k > 0; jetM.uniforms.t.value = G.wt % 100;
+    j.position.set(t.x * S, kerb + 0.36, t.y * S); j.scale.set(0.6 + k * 0.5, 1.7 * k + 0.01, 0.6 + k * 0.5);
+  }
+}
+
+/* ---------- cars ---------- */
+
+// Paint, glass and trim of one car all give way around the same dents, so nothing floats off the body.
+function dentable(m, u, extra = '') {
+  const glass = m.name === 'Glass', paint = m.name === 'Paint';
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = 'uniform vec4 uDent[3]; uniform vec3 uPush[3]; varying vec3 vO;\n' + s.vertexShader
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec3 give = vec3(0.); for (int i = 0; i < 3; i++) { vec3 r = position - uDent[i].xyz; float w = uDent[i].w * exp(-dot(r, r) * 13.);
+          float fold = .75 + .5 * sin(r.y * 34. + r.z * 21.) * sin(r.z * 27. - r.y * 9.); give += uPush[i] * w * fold; objectNormal += (r * 9. - uPush[i] * fold) * w * 2.2; }
+        objectNormal = normalize(objectNormal);`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position; transformed += give;');
+    s.fragmentShader = 'uniform vec4 uDent[3]; varying vec3 vO;\n' + NOISE + s.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float scar = 0.; for (int i = 0; i < 3; i++) scar += uDent[i].w * 7. * exp(-dot(vO - uDent[i].xyz, vO - uDent[i].xyz) * 30.);
+        ${paint ? `float dust = exp(-max(0., vO.y - .13) * 9.) * (.45 + .55 * n3(vO * 11.)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .165, .13), dust * .75);
+          float scrape = smoothstep(.62, .7, n3(vec3(vO.x * 9., vO.y * 60., vO.z * 9.)) * min(1., scar * 1.3)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .43, .44), scrape);` : ''}
+        ${glass ? `float web = 0.; for (int i = 0; i < 3; i++) if (uDent[i].w > .001) { vec3 r = vO - uDent[i].xyz; float d = length(r), a = atan(r.y, r.x + r.z), ray = abs(fract(a * 2.3 + n3(vec3(floor(a * 2.3), d * 6., float(i))) * .5) - .5), ringy = abs(fract(d * 11. + n3(vec3(a * 2., 3., 1.)) * .7) - .5);
+          web = max(web, (smoothstep(.07, .0, ray * (d * 3. + .15)) + smoothstep(.06, .0, ringy) * .7) * smoothstep(.85, .1, d) * min(1., uDent[i].w * 18.)); }
+          diffuseColor = mix(diffuseColor, vec4(.86, .92, .94, .95), clamp(web, 0., .9));` : ''}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n ${paint ? 'roughnessFactor = mix(roughnessFactor, .9, max(dust * .8, min(1., scar * .4)));' : ''}`)
+      .replace('#include <clearcoat_pars_fragment>', '#include <clearcoat_pars_fragment>');
+  };
+  m.customProgramCacheKey = () => 'car' + (glass ? 'G' : paint ? 'P' : 'T');
+  return seeThrough(m);
+}
+
+export function carLook(g, color) {
+  const u = { uDent: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uPush: { value: [0, 1, 2].map(() => new THREE.Vector3()) } }, seen = new Map(), by = {}, fine = [];
+  g.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    let m = seen.get(o.material);
+    if (!m) {
+      const n = o.material.name, src = o.material, wheel = n === 'Tyre' || n === 'Rim';
+      if (n === 'Paint') m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.4, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.25 });
+      else if (n === 'Glass') m = new THREE.MeshStandardMaterial({ color: '#0c1215', roughness: 0.04, metalness: 0, transparent: true, opacity: 0.5, envMapIntensity: 2.6, depthWrite: false });
+      else m = src.clone();
+      m.name = n; if (wheel) seeThrough(m); else dentable(m, u);
+      seen.set(src, m); by[n] = m;
+    }
+    o.material = m; o.castShadow = /Paint|Tyre|Trim/.test(m.name); if (m.name === 'Glass') o.renderOrder = 2;
+    if (/Interior|Seam|Chrome|Plate/.test(m.name)) fine.push(o);
+  });
+  by.Headlight?.emissive.set('#fff2d0'); by.Taillight?.emissive.set('#ff1206');
+  return { u, by, fine };
+}
+
+let blobT;
+export function carShade(c) {                                 // the soft dark under a car, where the sun's shadow is too crisp
+  blobT ||= canvasTex(128, 128, (x, w) => { const g = x.createRadialGradient(64, 64, 8, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,.85)'); g.addColorStop(0.55, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, w); });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(c.wid * S * 1.3, c.len * S * 1.14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobT, transparent: true, depthWrite: false, opacity: 0.75 }));
+  m.position.y = 0.012; return m;
+}
+
+// What the fight has done to it: dents, a rocking body, an alarm.
+export function carDamage(v, c, dt) {
+  const near = Math.abs(c.x - G.player.x) < 17 * T && Math.abs(c.y - G.player.y) < 17 * T;      // seams and seats are for close up
+  if (near !== v.near) { v.near = near; for (const o of v.fine) o.visible = near; }
+  for (let i = 0; i < 3; i++) {
+    const d = c.dents && c.dents[i], D = v.u.uDent.value[i];
+    if (!d || !(c.hurt > 0)) { D.w = 0; continue; }
+    if (!d.grown) d.grown = 0; d.grown = Math.min(1, d.grown + dt * 14);
+    D.set(d.side, d.h, d.along, d.amt * d.grown * Math.min(1, c.hurt * 2)); v.u.uPush.value[i].set(d.ns, -0.15, d.na);
+  }
+  // springs: the body leans on its wheels when shoved, and dips its nose under the brakes
+  v.roll += v.rollV * dt; v.rollV += (-150 * v.roll - 7 * v.rollV) * dt + (c.rock || 0); c.rock = 0;
+  v.pitch += v.pitchV * dt; v.pitchV += (-120 * (v.pitch + Math.max(-16, Math.min(6, c.acc || 0)) * 0.0028) - 11 * v.pitchV) * dt + (c.dip || 0) * 0.6; c.dip = 0;
+  if (v.body) { v.body.rotation.z = -Math.max(-0.14, Math.min(0.14, v.roll * 0.35)); v.body.rotation.x = Math.max(-0.06, Math.min(0.06, v.pitch)); }
+  const flash = c.alarm > 0 && Math.sin(G.wt * 15) > 0;
+  if (v.by.Taillight) v.by.Taillight.emissiveIntensity = flash ? 3 : c.braking ? 1.3 : 0.25;
+  if (v.by.Headlight) { v.by.Headlight.emissive.set(flash ? '#ffa030' : '#fff2d0'); v.by.Headlight.emissiveIntensity = flash ? 3 : 0.8; }
+}
+
+/* ---------- bits ---------- */
+
+const LOOK = { glass: ['#cfe6ea', 0.05, 0.05, 0.008], metal: ['#8f9496', 0.06, 0.025, 0.02], wood: ['#8a5c38', 0.13, 0.02, 0.025], leaf: ['#5f7f3c', 0.06, 0.045, 0.006], paper: ['#e6dfce', 0.09, 0.07, 0.006], coin: ['#d8b04c', 0.035, 0.035, 0.008], water: ['#cfe3e8', 0.011, 0.028, 0.011] };
+let chips;
+const col = new THREE.Color(), eu = new THREE.Euler(), sc = new THREE.Vector3();
+export function drawBits(scene) {
+  if (!chips) {
+    chips = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.16, metalness: 0.1, envMapIntensity: 1.8 }), 660);
+    chips.setColorAt(0, col); chips.frustumCulled = false; chips.castShadow = true; chips.userData.warm = true; scene.add(chips);
+  }
+  const n = Math.min(660, bits.length);
+  for (let i = 0; i < n; i++) {
+    const b = bits[i], L = LOOK[b.kind] || LOOK.metal, k = b.s * Math.min(1, (b.life - b.age) * 3);
+    qa.setFromEuler(eu.set(b.r, b.r * 0.7, b.r * 1.3)); if (b.kind === 'water') qa.identity();
+    chips.setMatrixAt(i, m4.compose(pos.set(b.x, b.y + 0.12, b.z), qa, sc.set(L[1] * k, L[2] * k, L[3] * k))); chips.setColorAt(i, col.set(L[0]));
+  }
+  chips.count = Math.max(1, n); chips.visible = n > 0; if (!n) chips.setMatrixAt(0, none); chips.instanceMatrix.needsUpdate = true; chips.instanceColor.needsUpdate = true;
+}

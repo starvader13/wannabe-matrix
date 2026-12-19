@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Between Ticks · muted measurement</title>
+<base href="../../">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="ui.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="c"></canvas>
+<script type="module">
+  const url = new URL(location.href);
+  url.searchParams.set('mute','1');
+  history.replaceState(null,'',url);
+  await import('./src/main.js');
+  // Register after the game's frame callback to sample completed JS work.
+  // Nothing leaves the page. Run profile() in the console after playing.
+  const frames=[], starts=[], focus=[];
+  const playing = () => G.started && G.realm==='sim' && !G.over && !G.dialog &&
+    !G.code && !G.help && !G.fade && !G.player.auto && !document.hidden;
+  let move, q, last;
+  addEventListener('keydown', e=>{
+    if (!playing() || e.repeat) return;
+    const p=G.player;
+    if (/^Key[WASD]$/.test(e.code) && !p.moving && !p.vx && !p.vy)
+      move={t:e.timeStamp,x:p.x,y:p.y};
+    if (e.code==='KeyQ') q={t:e.timeStamp,on:p.focusOn};
+  });
+  function record(time) {
+    if (!playing()) last=move=q=null;
+    else {
+      const p=G.player, now=performance.now();
+      if (last!=null) frames.push(time-last);
+      last=time;
+      if (move && (now-move.t>250 || p.x!==move.x || p.y!==move.y)) {
+        if (now-move.t<=250) starts.push(now-move.t);
+        move=null;
+      }
+      if (q && (now-q.t>250 || p.focusOn!==q.on)) {
+        if (now-q.t<=250) focus.push(now-q.t);
+        q=null;
+      }
+    }
+    requestAnimationFrame(record);
+  }
+  requestAnimationFrame(record);
+  function stats(values) {
+    const a=values.slice().sort((a,b)=>a-b);
+    const at=f=>a[Math.floor(f*(a.length-1))]?.toFixed(2);
+    return {samples:a.length,median:at(.5),p95:at(.95),max:at(1)};
+  }
+  window.profile=()=>{
+    console.table({frameMs:stats(frames),startMs:stats(starts),focusMs:stats(focus)});
+    return {over33ms:frames.filter(t=>t>33.34).length,frames,starts,focus};
+  };
+</script>
+</body>
+</html>

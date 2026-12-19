@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Between Ticks · Motion lab</title>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js" } }</script>
+<style>
+:root { color-scheme:dark; --bg:#11171d; --line:#303d49; --ink:#edf3f6; --mute:#a0b0bf; --mint:#78efcc; --hot:#ffbb76; font:14px system-ui,sans-serif }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); display:grid; height:100dvh; grid-template-columns:304px 1fr; grid-template-rows:58px minmax(0,1fr) auto }
+header,footer,.row,fieldset,.actions { display:flex; align-items:center; gap:8px }
+header { grid-column:1/-1; border-bottom:1px solid var(--line); padding:0 18px; gap:12px }
+header svg { width:27px; color:var(--mint) }
+header b { font-size:16px; letter-spacing:-.4px }
+header span { border-left:1px solid var(--line); padding-left:12px; color:var(--mute) }
+a { margin-left:auto; color:var(--mint); text-decoration:none }
+aside { grid-row:2/4; overflow:auto; padding:14px 15px 28px; border-right:1px solid var(--line); scrollbar-width:thin }
+h2,.label,output,.mono { font:11px ui-monospace,Menlo,monospace; letter-spacing:.06em; font-variant-numeric:tabular-nums }
+h2,.label { text-transform:uppercase; color:var(--mute) }
+h2 { margin:18px 0 8px; font-weight:600; letter-spacing:.13em }
+h2:first-child { margin-top:0 }
+button,select { background:#1d2832; border:1px solid var(--line); color:var(--ink); border-radius:6px; padding:7px 10px; font:inherit; cursor:pointer }
+button:hover,select:hover { border-color:#7891a5; background:#253443 }
+button.on,#play { background:var(--mint); color:#0d2722; border-color:var(--mint); font-weight:650 }
+button:disabled { opacity:.4; cursor:default }
+button:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid var(--hot) }
+select { min-width:0; padding:6px 7px }
+aside select { flex:1 }
+.actions { display:grid; grid-template-columns:repeat(3,1fr); gap:5px }
+.actions button { font-size:12px; padding:7px 1px; text-transform:capitalize }
+fieldset { margin:12px 0 0; border:0; padding:0; font-size:12px }
+fieldset label { width:60px; flex:none }
+fieldset output { width:55px; color:var(--mint); text-align:right }
+input[type=range] { min-width:0; flex:1 }
+input { accent-color:var(--mint); cursor:pointer }
+#stage { position:relative; overflow:hidden; touch-action:none; background:#1b252e; user-select:none }
+canvas { width:100%; height:100%; display:block; cursor:grab }
+canvas:active { cursor:grabbing }
+#name,#meter,#views,#status,#sides { position:absolute; pointer-events:none }
+#sides { inset:auto 0 64px 0; display:grid; grid-template-columns:1fr 1fr; text-align:center; font:12px ui-monospace,Menlo,monospace; letter-spacing:.12em; text-transform:uppercase; color:var(--mute) }
+#sides span:last-child { color:var(--mint) }
+#sides::before { content:''; position:absolute; left:50%; bottom:-60px; height:100dvh; border-left:1px solid #46546288 }
+header button { font-size:12px; padding:6px 11px }
+header button.on { background:var(--mint); color:#0d2722; border-color:var(--mint); font-weight:650 }
+#tune { border:1px solid var(--line); border-radius:9px; padding:12px; margin-bottom:16px; background:#151e26 }
+#tune h2 { margin-top:0 }
+#tune fieldset { flex-wrap:wrap; margin-top:10px }
+#tune fieldset label { width:auto; flex:1; cursor:default }
+#tune fieldset output { width:auto }
+#tune fieldset input { flex-basis:100% }
+#tune fieldset.changed label { color:var(--hot) }
+#tune small { display:block; margin-top:8px }
+#tune details { margin-top:12px; font-size:12px }
+#tune summary { cursor:pointer; color:var(--mute) }
+.mute { color:var(--mute) }
+.tools { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; margin-top:14px }
+.tools button { font-size:12px; padding:7px 2px }
+#save { width:100%; margin-top:8px; background:var(--mint); color:#0d2722; border-color:var(--mint); font-weight:650 }
+#save:disabled { background:#1d2832; color:var(--mute); border-color:var(--line) }
+#said { margin:8px 0 0; font-size:12px; color:var(--mute); min-height:1.2em; line-height:1.5 }
+#said.bad { color:var(--hot) }
+#name { top:20px; left:22px }
+h1 { text-transform:capitalize; margin:2px 0; font-weight:520; font-size:clamp(20px,2.4vw,36px); letter-spacing:-.045em }
+#phase { color:var(--mint) }
+#views { top:18px; right:18px; pointer-events:auto }
+#views button { font-size:12px; background:#14202bcc }
+#meter { bottom:15px; left:18px; display:flex; gap:12px; flex-wrap:wrap; background:#0d151ce0; border:1px solid #465462; border-radius:8px; padding:11px 14px }
+#meter output { font-size:12px; letter-spacing:0 }
+#meter i { display:inline-block; width:8px; height:8px; border-radius:50%; background:#657889; margin-right:6px }
+#meter i.lock { background:var(--mint) }
+#status { top:48%; width:100%; text-align:center }
+footer { border-top:1px solid var(--line); padding:14px 20px; flex-direction:column; align-items:stretch; gap:12px }
+#scrub { width:100%; position:relative; height:18px }
+#track { position:absolute; margin:0; width:100% }
+#marks { position:absolute; inset:0 8px; pointer-events:none }
+#marks i { position:absolute; top:-5px; width:2px; height:22px; background:var(--hot) }
+#play { width:72px }
+#time { color:var(--mute); min-width:104px }
+#contact { color:var(--hot) }
+.row label { display:flex; align-items:center; white-space:nowrap; gap:3px; font-size:12px }
+.spacer { flex:1 }
+#control { flex-wrap:wrap }
+small { color:var(--mute); line-height:1.6 }
+@media(max-width:880px) {
+ body { grid-template-columns:245px 1fr }
+ #views { top:auto; bottom:65px; left:14px }
+ #meter { left:14px; padding:9px; gap:7px }
+ #meter .label { display:none }
+ aside { padding:12px 9px }
+}
+@media(max-width:660px) {
+ body { grid-template-columns:100%; grid-template-rows:45px minmax(300px,1fr) auto minmax(120px,31dvh) }
+ aside { grid-row:4; border-top:1px solid var(--line) }
+ .actions { grid-template-columns:repeat(4,1fr) }
+ header { padding:0 12px }
+ footer { padding:10px }
+ #name { top:10px; left:14px }
+ #views { top:10px; right:8px; bottom:auto; left:auto; gap:3px }
+ #views button { font-size:10px; padding:5px }
+ header span { display:none }
+}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2"><circle cx="15" cy="15" r="13"/><path d="M11 9v12M19 9v12M15 1v4M15 25v4"/></svg>
+  <b>Between Ticks</b><span>Motion lab</span><button id="tuneMode" aria-pressed="false">Tune sprint</button><a id="link" href="#">Link to pose ↗</a>
+</header>
+<aside>
+  <section id="tune" hidden>
+    <h2>Wren's sprint</h2>
+    <div class="row"><label class="label" for="preset">Preset</label><select id="preset" aria-label="Preset"></select></div>
+    <div id="body"></div>
+    <small id="steps"></small>
+    <details id="camera"><summary>Camera feel <span class="mute">(use Chase)</span></summary><div id="cam"></div></details>
+    <div class="tools"><button id="undo" title="Undo (⌘Z)">Undo</button><button id="revert" title="Back to what the game has now">Reset</button><button id="factory" title="The sprint as it was made">Original</button></div>
+    <button id="save" title="Save to game (⌘S)">Save to game</button>
+    <p id="said" role="status"></p>
+  </section>
+  <h2>Cast</h2>
+  <div class="row"><select id="model" aria-label="Model"></select><select id="count" aria-label="Cast size"><option value="1">Solo</option><option value="3">Trio</option><option value="5">Five</option><option value="8">Eight</option></select></div>
+  <fieldset><label for="speed">Speed</label><input type="range" id="speed" min="0" max="5.5" step=".0025"><output id="pace"></output></fieldset>
+  <fieldset><label for="gap">Gap</label><input type="range" id="gap" min=".6" max="1.8" step=".01"><output id="distance"></output></fieldset>
+  <fieldset><label for="height">Partner</label><input type="range" id="height" min=".85" max="1.35" step=".01"><output id="size"></output></fieldset>
+  <section id="states"></section>
+  <h2>Review</h2>
+  <small>Drag to orbit. Scroll to zoom. Space toggles playback. Use comma and period to step, C for contact and R to restart. Speed and slip use tiles per second.</small>
+</aside>
+<main id="stage">
+  <canvas id="view" aria-label="Character motion preview"></canvas>
+  <div id="name"><span id="phase" class="label"></span><h1 id="title"></h1></div>
+  <div id="sides" hidden><span>Saved</span><span>Draft</span></div>
+  <div id="views" class="row"><button id="front">Front</button><button id="side">Side</button><button id="back">Back</button><button id="chase" aria-pressed="false">Chase</button><button id="reset">Fit</button></div>
+  <div id="meter" title="Horizontal speed of the first actor's toe during support"><span class="label">Foot slip</span><output><i id="lc"></i>L <span id="left">·</span></output><output><i id="rc"></i>R <span id="right">·</span></output><output id="mean"></output></div>
+  <div id="status" role="status">Loading local rigs…</div>
+</main>
+<footer>
+  <div id="scrub"><input id="track" type="range" min="0" max="4" step=".0001" value="0" aria-label="Pose time"><div id="marks"></div></div>
+  <div class="row" id="control">
+    <button id="play">Pause</button><button id="prev" title="Back one frame">−1</button><button id="next" title="Advance one frame">+1</button>
+    <output id="time"></output><button id="contact">Contact</button>
+    <select id="rate" aria-label="Playback speed"></select>
+    <div class="spacer"></div>
+    <label><input id="bones" type="checkbox">Skeleton</label><label><input id="feet" type="checkbox" checked>Contacts</label><label><input id="ik" type="checkbox" checked>IK</label>
+  </div>
+</footer>
+<script type="module" src="./anim/lab.js"></script>
+</body>
+</html>

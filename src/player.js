@@ -1,0 +1,614 @@
+import { G } from './state.js';
+import { wallImpact, knockedDown } from './reactions.js';
+import { clearCars } from './traffic.js';
+import { DODGE, LEAP, dodgeDistance, leapDistance, descent, dropTime } from './traversal.js';
+import { response } from './anim/velocity.js';
+import { down, hit, anyPressed, mouse, moveAxes } from './input.js';
+import { girth, moveEntity, findPath, followPath, places, parkSpots } from './world.js';
+import { ATK, startAttack, updateAttack, newFighter, live, targetable, TELL } from './combat.js';
+import { dist, pick, angDiff } from './util.js';
+import { sfx } from './audio.js';
+import { fire, boltNear } from './guns.js';
+import { mod } from './deep.js';
+import { vaultFrom, vaultAhead, thingAt, slide, covered, kickable } from './things.js';
+import { lineClear, tileAt, T, BUILD, TOWER, PW, PH, onRoofTile, settle, buildings } from './world.js';
+import { think, tally, emit } from './state.js';
+
+// A flurry: four quick hands, then the kick, held at full reach for a beat.
+const COMBO = ['jab', 'cross', 'uppercut', 'hook', 'round'];   // left, right, left, right, then the kick
+export const DROP = .42; // flat view, where buildings have no measured height
+
+// Touching down. A big drop is a three-point landing: down low, held a moment, the street kicking up around her.
+function land(p, big, slip = false) {
+  if (big) p.vx = p.vy = 0;
+  const total = big ? .5 : slip ? .16 : .22;
+  p.landing = { t:total, total, big, slip };
+  if (slip) return;
+  for (let i = 0; i < (big ? 16 : 7); i++) {
+    const a = Math.random() * 6.283, s = (big ? 90 : 50) + Math.random() * (big ? 120 : 50);
+    G.fx.push({ type: 'dust', x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: 0.5 + Math.random() * 0.4, big, owner: p });
+  }
+  if (big) { G.wave = { x: p.x, y: p.y, at: performance.now(), big: false }; G.shake = Math.max(G.shake, 7); sfx('landBig'); }
+  else sfx('land');
+}
+
+// Off a roof's edge: a short, fast drop (no hanging about on the way down), then she lands hard.
+function dropOff(p, missed = false) {
+  p.roof = false; settle(p);
+  p.dropSpeed = missed ? descent : 0;
+  p.dropT = p.dropTotal = p.roofHeight ? dropTime(p.roofHeight,p.dropSpeed) : DROP;
+  p.vaultQ = null;
+}
+
+// Words over Wren's head. With a key, a new one replaces the last of its kind instead of printing on top of it.
+function say(p, text, life, key) {
+  if (key) G.floaters = G.floaters.filter(f => !(f.owner === p && f.key === key));
+  G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text, t: 0, life, key });
+}
+
+// Drop whatever Wren is in the middle of: a blow, a charge, a dodge, a slide, a wall-run, a landing.
+// Used when she is knocked out, put back, handed to Tally or left behind in another world.
+// ground: off the roof as well, onto the nearest open pavement.
+export function resetAction(p, ground = false) {
+  if (p.vault) { const v = p.vault; p.x = v.on.x + v.bx; p.y = v.on.y + v.by; }      // over to the clear side
+  p.vaultQ = p.dodge = p.vault = p.wallRun = p.landing = p.kickAt = null;
+  p.dropT = p.dropTotal = p.dropSpeed = p.roofHeight = 0; p.climbT = 0; p.bumpCd = 0;
+  if (p.reaction?.wall) {
+    if (p.reaction.fall) p.stun = 0;
+    p.reaction = null;
+    p.kx = p.ky = 0;
+  }
+  if (ground && p.roof) { p.roof = false; settle(p); }
+  p.atk.phase = 'idle'; p.atk.t = 0; p.atk.kind = null; p.atk.hold = 0;
+  p.charging = false; p.holdT = 0; p.aimT = null; p.shotCd = 0; p.raiseT = 0;
+  p.buffer = { kind: null, t: 0 }; p.counterT = 0; p.perfectT = 0; p.focusOn = false;
+  p.vx = p.vy = 0;
+}
+
+export function makePlayer(x, y, home) {
+  return newFighter('player', x, y, {
+    id: 'player', name: 'Wren', hp: 100, maxHp: 100, r: 10, speed: 140, facing: Math.PI / 2,
+    combo: 0, comboT: 0, focus: 0, focusOn: false, perfectT: 0,
+    dodge: null, dodgeCd: 0, coins: 10, home, roof: false, climbT: 0,
+    auto: false, autoT: 0, autoWait: 0, autoStop: 0, path: null,
+    buffer: { kind: null, t: 0 }, aimT: null, channel: null, ko: 0,
+    holdT: 0, charging: false, counterT: 0, atkSpeed: 1, lastMouse: false, stopCd: 0, ammo: 0, shotCd: 0,
+    body: 35, away: false,     // body: how fed Wren's real body is, out in the Hall
+  });
+}
+
+// An enemy is mid wind-up, aimed at the player, close, and about to land: dodging now is a "late" dodge.
+export function threatened(p) {
+  if (boltNear(p)) return true;
+  for (const e of G.ents) {
+    if (e === p || !live(e) || e.target !== p || e.atk.phase !== 'windup') continue;
+    if (e.stun > 0 || (G.hold > 0 && (e.kind === 'usher' || e.kind === 'registrar'))) continue;   // frozen: that blow is not coming
+    if (e.atk.t < TELL && dist(e, p) < ATK[e.atk.kind].range + e.r + 34) return true;
+  }
+  return false;
+}
+
+// Who a blow is meant for. The nearest one fighting her comes first (those she is facing count as a little nearer);
+// with no one like that about, it is whoever stands in front of her. `base` is the way she means to swing.
+function pickTarget(p, base) {
+  let best = null, bs = 1e9, by = null, ys = 1e9;
+  for (const e of G.ents) {
+    if (e === p || !targetable(e) || e.ghost || e.leaving || !!e.roof !== !!p.roof) continue;
+    const d = dist(e, p); if (d > 115 || (!p.roof && !lineClear(p, e))) continue;      // not round a corner
+    const off = Math.abs(angDiff(Math.atan2(e.y - p.y, e.x - p.x), base));
+    if (e.kind === 'usher' || e.kind === 'registrar' || (e.kind === 'resident' && e.act.type === 'fight' && e.act.other === p)) {
+      const s = d * (1 + off * 0.3); if (s < bs) { bs = s; best = e; }
+    } else if (e.kind === 'resident' && !e.dazed && d < 80 && (off < 0.9 || d < 34)) {
+      const s = d * (1 + off); if (s < ys) { ys = s; by = e; }
+    }
+  }
+  return best || by;
+}
+// The way she means to swing: the mouse in the flat view; in third person the way she is running, or where the camera looks.
+function swingDir(p, mouseHit) {
+  if (!mouseHit) return p.facing;
+  if (G.is3d) return p.moving ? p.facing : (G.moveYaw ?? G.camYaw);
+  const w = G.toWorld(mouse.x, mouse.y);
+  return Math.atan2(w.y - p.y, w.x - p.x);
+}
+const REACH = 33;                                    // where she wants to be when a blow lands: an arm's length off
+// Throw a blow at whoever it is meant for. She steps in as she winds up, so it lands on them and not on the air.
+function strike(p, kind, hold = 0) {
+  // A kick with a bin at her feet and a Guard beyond it: the bin goes first.
+  if (kind === 'sweep') {
+    const k = kickable(p), near = k && G.ushers.some(g => targetable(g) && dist(g, p) < 62);
+    if (k && !near && startAttack(p, 'round', Math.atan2(k.t.y - p.y, k.t.x - p.x))) { p.kickAt = k; p.aimT = null; return k.aim; }
+  }
+  const base = swingDir(p, p.lastMouse), t = pickTarget(p, base);
+  const aim = t ? Math.atan2(t.y - p.y, t.x - p.x) : base;
+  if (!startAttack(p, kind, aim, hold)) return aim;
+  p.aimT = t;
+  const gap = t ? dist(t, p) - t.r + 10 - REACH : 0;
+  // A long step takes a touch longer: never quicker than the step itself can cover (900 a second, in stepIn).
+  if (gap > 0) { const a = p.atk; a.t = a.total = Math.max(a.total, gap / 620 * (p.atkSpeed || 1), gap / 850); p.vx = p.vy = 0; }
+  else if (!t) { p.kx += Math.cos(aim) * 110; p.ky += Math.sin(aim) * 110; }
+  return aim;
+}
+// Called each frame of the wind-up: close what is left of the gap in the time that is left.
+function stepIn(p, dt) {
+  const t = p.aimT;
+  if (p.atk.phase !== 'windup' || !t) return;
+  if (!targetable(t)) { p.aimT = null; return; }
+  const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy) || 1, gap = d - t.r + 10 - REACH;
+  p.facing = Math.atan2(dy, dx);
+  if (gap <= 0) return;
+  const go = Math.min(gap, gap * dt / Math.max(dt, p.atk.t), 900 * dt);
+  moveEntity(p, dx / d * go, dy / d * go);
+}
+
+// When Tally plays for you, Wren becomes one more resident on a loop of errands.
+function autopilot(p, dt) {
+  p.autoT += dt;
+  if (p.autoWait > 0) {
+    p.autoWait -= dt;
+    return;
+  }
+  if (!p.path || !p.path.length) {
+    const stops = [places.cafe[0].door, places.workshop[0].door, pick(parkSpots), p.home.door];
+    const s = stops[p.autoStop % stops.length];
+    if (p.autoStop > 0) {
+      const prev = (p.autoStop - 1) % stops.length;
+      if (prev === 0 && p.coins >= 3) { p.coins -= 3; p.hp = Math.min(p.maxHp, p.hp + 40); G.on.ate(true); }
+      if (prev === 1) p.coins += 5;
+    }
+    p.autoStop++;
+    p.path = findPath(p.x, p.y, s.x, s.y);
+    p.autoWait = p.autoStop > 1 ? 3 : 0;
+    return;
+  }
+  followPath(p, dt, p.speed * 0.62);
+}
+
+// Drop whatever Wren is in the middle of; a wake held beside someone says so out loud.
+function breakOff(p) {
+  const c = p.channel;
+  p.channel = null;
+  if (c && c.anchor) { say(p, 'BROKEN OFF', 0.9); sfx('deny'); }
+}
+
+// Include the run-up when W, Shift and Space go down together.
+// The prompt and the buffered press must agree on the approach distance.
+export function vaultReach(p) {
+  const speed = Math.hypot(p.vx || 0,p.vy || 0);
+  const starting = down('ShiftLeft','ShiftRight') && !G.slow ? 95 : 0;
+  return 30 + .46 * Math.max(speed,starting);
+}
+
+// Up and over something low (or a car, at rank 2).
+function startVault(p, over) {
+  p.holdT = 0; p.charging = false;
+  p.vaultQ = null;
+  G.slidLate = true;
+  p.landing = null; p.dodge = null;
+  if (p.reaction?.wall) { p.reaction = null; p.kx = p.ky = 0; }
+  p.vault = over; p.facing = Math.atan2(over.dy, over.dx);
+  if (over.on && over.on.len) emit('noise', 'vault', p.x, p.y, { who: p });      // over a car: people notice that
+  p.atk.phase = 'idle'; p.buffer.t = 0; p.vx = p.vy = 0; p.kickAt = null;
+  if (G.rank >= 1 && !(G.wt - (p.slidT ?? -9) < 4)) { p.slidT = G.wt; p.focus = Math.min(100, p.focus + 8); }
+  if (!G.slidOnce) { G.slidOnce = true; think('Over the top. Your hands knew before you did.', 5); }
+}
+
+// The rejected component of the requested step points into the solid.
+// Measure only voluntary movement, before knockback, crowd separation or
+// traffic. Last frame's approach speed keeps a held key at rest harmless.
+function streetStep(p, dt, moving, runs, oldX, oldY) {
+  const x = p.x, y = p.y, vx = p.vx, vy = p.vy;
+  moveEntity(p, vx*dt, vy*dt);
+  clearCars(p);
+  if (dt <= 0) return;
+  p.vx = (p.x-x)/dt; p.vy = (p.y-y)/dt;
+  if (!moving || !G.started || G.realm !== 'sim' || G.control !== 'wren' || G.dialog || G.fade ||
+      G.help || G.code || G.over || G.hitstop > 0 || G.slow || G.dip > 0 || p.focusOn || p.perfectT > 0 ||
+      p.auto || p.away || p.hidden || p.roof || p.dropT > 0 || p.landing || p.bumpCd > 0 || p.reaction ||
+      p.hitFlash > 0 || Math.abs(p.kx)+Math.abs(p.ky) > 4 || p.atk.phase !== 'idle' ||
+      p.charging || p.shotCd > 0 || p.raiseT > 0) return;
+  const rejected = Math.hypot(p.vx-vx,p.vy-vy);
+  if (rejected < .01) return;
+  const nx = (p.vx-vx)/rejected, ny = (p.vy-vy)/rejected;
+  const speed = Math.hypot(vx,vy), closing = -(nx*vx+ny*vy);
+  if (speed < 48 || closing < 24 || -(nx*oldX+ny*oldY) < 32) return;
+  // A building can stop a run without starting a climb. Let her slide
+  // along the face. Only a sustained push after contact counts below.
+  if (G.stage >= 3 && down('ShiftLeft','ShiftRight') &&
+      tileAt(Math.floor((p.x-nx*(p.r+4))/T),Math.floor((p.y-ny*(p.r+4))/T)) === BUILD) return;
+  // Only a wall or a car floors her. A planter, a bin or a post at her shins is a stumble.
+  const prop = thingAt(p.x-nx*(p.r+4),p.y-ny*(p.r+4),3);
+  const fall = !(prop && !prop.len) && runs && speed > p.speed*.75 && closing >= speed*Math.cos(35*Math.PI/180);
+  wallImpact(p,nx,ny,fall);
+  if (fall) G.shake = Math.max(G.shake,5);
+  sfx(fall ? 'crash' : 'bump');
+  if (fall) emit('noise', 'crash', p.x, p.y, { who: p });
+}
+
+function bufferStrike(p) {
+  const heavy = hit('KeyK','Mouse2');
+  if (!heavy && !hit('KeyJ','Mouse0')) return;
+  p.buffer = { kind: heavy ? 'heavy' : 'strike', t: .25 };
+  p.lastMouse = hit(heavy ? 'Mouse2' : 'Mouse0');
+}
+
+// The same window drives release, the sound and the HUD. In particular,
+// the last kick can still be recovering when the hold clock fills.
+export function palmReady(p) {
+  return G.rank >= 3 && p.charging && p.holdT >= .6 && p.atk.phase === 'idle' &&
+    !p.channel && !p.auto && !p.dodge && !p.vault && !p.wallRun && !G.fade &&
+    !(p.stun > 0 || p.ko > 0 || knockedDown(p));
+}
+
+// Building faces follow the grid. Test the intended direction against
+// each nearby face normal. Sliding along it can be fast even at 45°.
+// Held against the face: no speed left into it (she may still drift along it).
+function againstWall(p, axis) {
+  return axis === 'x' ? Math.abs(p.vx) < 8 : axis === 'y' ? Math.abs(p.vy) < 8 : false;
+}
+
+function pushingWall(p, dx, dy) {
+  const reach = girth(p)+8;
+  const building = (x,y) => x > T && y > T && x < PW-T && y < PH-T &&
+    tileAt(Math.floor(x/T),Math.floor(y/T)) === BUILD;
+  // Within about 35 degrees of square, wherever the camera points. Returns the
+  // face's axis ('x' or 'y') so the caller can check she is held against it.
+  if (!building(p.x+dx*(p.r+14),p.y+dy*(p.r+14))) return null;
+  if (Math.abs(dx) >= .82 && building(p.x+Math.sign(dx)*reach,p.y)) return 'x';
+  if (Math.abs(dy) >= .82 && building(p.x,p.y+Math.sign(dy)*reach)) return 'y';
+  return null;
+}
+
+export function updatePlayer(dt) {
+  const p = G.player;
+  p.moving = false;
+  // Up on the roofs. Step off the edge (or finish a leap over the street) and you are back on the ground.
+  const actionDt = dt*(G.slow ? .62 : 1);
+  if (p.roof && !p.dodge) {
+    if (!onRoofTile(p)) dropOff(p);
+    else {
+      const roof = buildings.find(b => p.x >= b.x && p.x < b.x+b.pw && p.y >= b.y && p.y < b.y+b.ph);
+      p.roofHeight = roof?.roofHeight || 0;
+    }
+  }
+  if (p.landing) { p.landing.t -= actionDt; if (p.landing.t <= 0) p.landing = null; }
+  if (p.dropT > 0) { p.dropT -= actionDt; if (p.dropT <= 0) { p.dropT = 0; land(p, true); } }
+  if (p.ko > 0) { p.roof = false; p.vault = p.kickAt = null; p.ko -= dt; if (p.ko <= 0) G.on.respawn(); return; }
+  p.dodgeCd -= dt; p.comboT -= dt; p.buffer.t -= dt;
+  if (p.perfectT > 0) p.perfectT -= dt;
+  if (p.counterT > 0) p.counterT -= dt;
+  if (p.raiseT > 0) p.raiseT -= dt;
+  if (p.shotCd > 0) p.shotCd -= dt;
+  // Focus drains whatever she is doing: a stun or a task in her hands does not stop the meter.
+  if (p.focusOn) { p.focus -= 24 / mod(p, 'clock') * dt; if (p.focus <= 0) { p.focus = 0; p.focusOn = false; } }
+  else if (G.rank >= 1) p.focus = Math.min(100, p.focus + 2.5 * dt);
+  p.atkSpeed = G.slow ? 0.55 : 1;
+  // The last of the step in comes before the blow lands, not after it.
+  stepIn(p, dt);
+  if (p.atk.offWall != null && p.atk.phase !== 'idle') p.atk.offWall += dt;
+  updateAttack(p, dt);
+  // Between worlds: the keys wait until she is on the other side.
+  if (G.fade) { p.vx = p.vy = 0; return; }
+
+  if (knockedDown(p)) return;
+  const { mx, my } = moveAxes();
+  const moving = mx !== 0 || my !== 0;
+
+  if (hit('KeyT') && !p.auto) {
+    // Tally takes her as she is: anything half done is dropped, and from a roof she comes down first.
+    const up = p.roof, height = p.roofHeight;
+    breakOff(p); resetAction(p, true);
+    if (up) { p.roofHeight = height; dropOff(p); }
+    p.auto = true; p.autoT = 0; p.autoWait = 0; p.path = null; G.on.autopilotOn(); return;
+  }
+  if (p.auto) {
+    if (moving || (anyPressed() && !hit('KeyT'))) { p.auto = false; p.path = null; G.on.autopilotOff(p.autoT); }
+    else {
+      const bx = p.x, by = p.y;
+      autopilot(p, dt);
+      if (dt > 0) { p.vx = (p.x - bx) / dt; p.vy = (p.y - by) / dt; }     // what she is really doing, for the camera and the wind
+      return;
+    }
+  }
+
+  // Wren asks Tick for one of three things. What each number does is up to his threads.
+  if (G.stage >= 4) {
+    for (let n = 1; n <= 3; n++) {
+      if (!hit('Digit' + n)) continue;
+      emit('call', n);
+      say(p, 'CALL ' + n, 0.8, 'call' + n);
+      sfx('ui');
+    }
+  }
+
+  if (p.channel) {
+    const c = p.channel;
+    p.focusOn = false;                       // hands busy: time runs at its own pace again
+    if (moving || p.stun > 0 || (c.anchor && (!live(c.anchor) || dist(c.anchor, p) > 64))) {
+      breakOff(p);
+    } else {
+      c.t += dt;
+      if (c.t >= c.total) { p.channel = null; c.done(); }
+      return;
+    }
+  }
+  if (p.stun > 0) {
+    p.holdT = 0; p.charging = false;
+    p.vaultQ = null; p.wallRun = null; p.kickAt = null; return;
+  }
+
+  // Focus belongs to the time controls. It can be switched during a
+  // vault or dodge, and affects this very frame of locomotion.
+  if (hit('KeyQ') && G.rank >= 1) {
+    if (p.focusOn) p.focusOn = false;
+    else if (p.focus > 15) { p.focusOn = true; sfx('perfect'); }
+    else { say(p, 'NEED 16 FOCUS', .8, 'focus'); sfx('deny'); }
+    G.slow = p.focusOn || p.perfectT > 0 || !!p.wallRun;
+    p.atkSpeed = G.slow ? .55 : 1;
+  }
+
+  if (p.wallRun) {
+    const w = p.wallRun;
+    w.t += dt; p.moving = true;
+    if (w.t >= w.total) {
+      p.wallRun = null;
+      // Off the wall, at whoever is nearest (or straight back out if no one is).
+      let ang = Math.atan2(-w.wy, -w.wx), best = 260;
+      for (const g of G.ushers) {
+        if (!live(g) || g.roof) continue;
+        const d = Math.hypot(g.x - p.x, g.y - p.y), a = Math.atan2(g.y - p.y, g.x - p.x);
+        if (d < best && Math.cos(a - Math.atan2(-w.wy, -w.wx)) > -0.2) { best = d; ang = a; }
+      }
+      p.kx = Math.cos(ang) * 700; p.ky = Math.sin(ang) * 700; p.iframes = 0.36; p.facing = ang;
+      // The windup shrinks in bullet time. Descent starts at the
+      // actual push-off and continues through contact into recovery.
+      if (startAttack(p, 'wallkick', ang)) p.atk.offWall = w.t - w.total;
+      p.aimT = null;
+      say(p, 'WALL RUN', 0.8);
+      sfx('dodge');
+    }
+    return;
+  }
+
+  // Sliding over something. Strike on the way and it turns into a flying kick at whoever is on the far side.
+  if (p.vault) {
+    const v = p.vault;
+    p.iframes = Math.max(p.iframes, 0.1);
+    if (G.rank >= 2 && hit('KeyJ', 'Mouse0')) v.kick = true;
+    if (slide(p, dt * (G.slow ? 0.62 : 1))) {
+      const pace = moving ? Math.max(55,v.pace) : Math.min(55,v.pace);
+      p.vx = v.dx * pace; p.vy = v.dy * pace;
+      if (!v.kick) land(p, false);
+      if (v.kick) {
+        let a = Math.atan2(v.dy, v.dx), best = 150;
+        for (const g of G.ushers) { const d = dist(g, p), b = Math.atan2(g.y - p.y, g.x - p.x); if (live(g) && d < best && Math.abs(angDiff(b, a)) < 1.2) { best = d; a = b; } }
+        p.kx += Math.cos(a) * 430; p.ky += Math.sin(a) * 430; startAttack(p, 'flykick', a); p.aimT = null;
+        say(p, 'SLIDE KICK', 0.8);
+      }
+    }
+    return;
+  }
+
+  // A buffered press belongs to one obstacle. A cut, release or attack
+  // gives control back immediately. Re-plan at takeoff for moving traffic.
+  const len = Math.hypot(mx, my) || 1;
+  const dx = moving ? mx / len : Math.cos(p.facing), dy = moving ? my / len : Math.sin(p.facing);
+  const q = p.vaultQ;
+  let takeoff = false;
+  if (q) {
+    q.t -= dt;
+    if (!moving || dx*q.dx + dy*q.dy < .9 || q.t <= 0 || p.roof || p.dodge || p.reaction ||
+        p.atk.phase !== 'idle' || hit('Space','KeyJ','KeyK','Mouse0','Mouse2','KeyE')) p.vaultQ = null;
+    else {
+      const near = vaultAhead(p,dx,dy,30);
+      if (near) {
+        p.vaultQ = null;
+        takeoff = near === q.on && (!near.len || G.rank >= 2);
+      }
+    }
+  }
+
+  const planted = !p.dodge && !p.dropT && (!p.landing || p.landing.t <= (p.landing.big ? .18 : .12));
+  if ((takeoff || hit('Space')) && p.dodgeCd <= 0 && planted && (p.roof || !thingAt(p.x,p.y,0))) {
+    p.climbT = 0;
+    const late = !takeoff && G.stage >= 3 && threatened(p);
+    const sp = Math.hypot(p.vx || 0, p.vy || 0);
+    const reach = !late && moving && !takeoff ? vaultReach(p) : 30;
+    const ahead = vaultAhead(p, dx, dy, reach);
+    if (ahead?.len && G.rank < 2 && !late && !p.sawCarRank) {
+      p.sawCarRank = true;
+      say(p, 'CAR VAULT  /  RANK 2', 1.2, 'vault');
+    }
+    const allowed = ahead && (!ahead.len || G.rank >= 2);
+    if (allowed && reach > 30 && ahead !== vaultAhead(p,dx,dy,30)) {
+      p.vaultQ = { on:ahead, t:.5, dx, dy };
+    } else {
+      // A fresh press and a queued takeoff share the same fallback.
+      // Even a blocked dodge protects her during its normal window.
+      const over = allowed && vaultFrom(p,dx,dy);
+      if (over) startVault(p,over);
+      else {
+        if (allowed && !late) say(p, 'NO CLEAR LANDING', .65, 'vault');
+        p.holdT = 0; p.charging = false;
+        G.slidLate = p.roof;
+        p.landing = null;
+        if (p.reaction?.wall) { p.reaction = null; p.kx = p.ky = 0; }
+        p.dodge = { t: p.roof ? LEAP : DODGE, dx, dy, leap: p.roof, sp: moving ? sp : 0 };
+        if (p.roof) { say(p, 'LEAP', 0.6); emit('noise', 'leap', p.x, p.y, { who: p }); }
+        p.atk.phase = 'idle'; p.buffer.t = 0; p.kickAt = null;
+        p.vx = p.vy = 0;
+      }
+      p.dodgeCd = p.roof ? 0.7 : 0.55; p.iframes = 0.34;
+      sfx('dodge');
+      if (late) {
+        p.perfectT = p.counterT = p.perfectTotal = 2.3 * mod(p, 'clock'); p.focus = Math.min(100, p.focus + 20);
+        G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 10, t: 0, life: 0.5, color: '#2aa7c9', owner: p });
+        say(p, 'BETWEEN TICKS', 1.1);
+        sfx('perfect');
+      }
+    }
+  }
+  if (p.vault) { p.facing = Math.atan2(p.vault.dy,p.vault.dx); return; }
+  if (p.dodge) {
+    const dg = p.dodge, bx = p.x, by = p.y, step = Math.min(dg.t,dg.leap && G.slow ? dt*.62 : dt);
+    // Keep the gap she can clear constant at every refresh rate. Start
+    // and end at roof pace, spending the extra speed over the street.
+    const roofPace = p.speed*1.18;
+    const want = dg.leap
+      ? leapDistance(1-(dg.t-step)/LEAP,roofPace)-leapDistance(1-dg.t/LEAP,roofPace)
+      : (dodgeDistance(1-(dg.t-step)/DODGE)-dodgeDistance(1-dg.t/DODGE))*(G.slow ? .62 : 1);
+    // A slow frame can carry a dodge through a whole post. Stop at
+    // the first blocked substep, preserving the full clear-street range.
+    const steps = dg.leap ? 1 : Math.max(1,Math.ceil(want / 5));
+    for (let j = 0; j < steps; j++) {
+      const x = p.x, y = p.y;
+      moveEntity(p, dg.dx * want/steps, dg.dy * want/steps);
+      if (dg.leap) break;
+      clearCars(p);
+      if ((p.x-x)*dg.dx + (p.y-y)*dg.dy < .3*want/steps) {
+        if (Math.abs((p.x-x)*dg.dy - (p.y-y)*dg.dx) > .4*want/steps) { p.x = x; p.y = y; }
+        dg.blocked = true; break;
+      }
+    }
+    dg.t -= step;
+    // Only a building (or the tower) is a wall to run up: a post, a trunk or a shelter just stops her.
+    const wx = p.x + dg.dx * (p.r + 8), wy = p.y + dg.dy * (p.r + 8), wt = tileAt(Math.floor(wx / T), Math.floor(wy / T));
+    if (G.rank >= 2 && !dg.leap && Math.hypot(p.x - bx, p.y - by) < want * 0.35 && (wt === BUILD || wt === TOWER)) {
+      // Dodged straight into a wall: kick off it, back toward whoever was chasing.
+      // First she runs up it, three steps, while the world slows to watch; then she comes off it at the nearest Guard.
+      p.dodge = null; p.vx = p.vy = 0;
+      p.wallRun = { t: 0, total: 0.42, wx: dg.dx, wy: dg.dy };
+      emit('noise', 'wallrun', p.x, p.y, { who: p });
+      p.facing = Math.atan2(dg.dy, dg.dx); p.iframes = 0.6;      // the dodge already made its sound
+      return;
+    }
+    if (G.rank >= 2 && !dg.leap && hit('KeyJ', 'Mouse0')) {
+      // Strike mid-dodge: carry the momentum into a flying kick.
+      p.dodge = null; p.kx += dg.dx * 430; p.ky += dg.dy * 430;
+      startAttack(p, 'flykick', Math.atan2(dg.dy, dg.dx)); p.aimT = null;
+      say(p, 'FLYING KICK', 0.8);
+      return;
+    }
+    // Before learning the flying kick, a counter tapped as the dodge
+    // ends should still come out on the first free frame.
+    if (!dg.leap && dg.t <= .12) bufferStrike(p);
+    // A leap that ends over the street drops her in the same moment, from the height she leapt at.
+    if (dg.t <= 1e-8) {
+      p.dodge = null;
+      // Out of a dodge she keeps the pace she went in with: a sidestep on the run is not a stop and restart.
+      if (!dg.leap && !dg.blocked && dg.sp && moving) { const sp = Math.min(dg.sp, p.speed); p.vx = mx / (Math.hypot(mx, my) || 1) * sp; p.vy = my / (Math.hypot(mx, my) || 1) * sp; }
+      if (dg.leap) {
+        p.facing = Math.atan2(dg.dy,dg.dx);
+        p.vx = dg.dx*roofPace; p.vy = dg.dy*roofPace;
+        if (onRoofTile(p)) land(p, false); else dropOff(p,true);
+      } else if (!dg.blocked && !p.perfectT) land(p,false,true);
+    }
+    return;
+  }
+
+  // Stop: every Guard freezes where it stands.
+  if (p.stopCd > 0) p.stopCd -= dt;
+  if (hit('KeyF') && G.rank >= 4) {
+    if (p.stopCd > 0) say(p, `STOP · ${Math.ceil(p.stopCd)}s`, 0.7, 'stop');
+    else {
+      G.hold = Math.max(G.hold, 4); p.stopCd = 40; p.raiseT = 1.1;      // she lifts a hand, and it all stops
+      G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 20, t: 0, life: 0.7, color: '#2aa7c9', owner: p });
+      say(p, 'STOP', 1.1, 'stop');
+      sfx('perfect');
+    }
+  }
+  if (hit('KeyG')) G.on.callFighter();
+
+  // The pistol: aims itself at the nearest Guard you can see, and tells Tally exactly where you are.
+  if (hit('KeyL') && p.atk.phase === 'idle' && !p.dodge) {
+    if (p.ammo <= 0) { if (p.hadGun) say(p, 'EMPTY', 0.6, 'gun'); }
+    // From a roof the bolt would only hit the roof she stands on: no shot, and nothing spent.
+    else if (p.roof) { say(p, 'NO SHOT', 0.6, 'gun'); sfx('deny'); }
+    else if (p.shotCd <= 0) {
+      let best = null, bd = 520;
+      for (const e of G.ents) { if ((e.kind !== 'usher' && e.kind !== 'registrar') || !targetable(e) || e.leaving) continue; const d = dist(e, p); if (d < bd && lineClear(p, e) && !covered(p, e)) { bd = d; best = e; } }
+      if (best) p.facing = Math.atan2(best.y - p.y, best.x - p.x);
+      fire(p, p.facing, 520, 22); p.ammo--; p.shotCd = 0.35; p.channel = null;
+      G.on.shotFired();
+    }
+  }
+
+  if (hit('KeyE')) { G.on.interact(); return; }
+
+  // Strikes are buffered briefly so a combo chains even if the key lands a little early.
+  bufferStrike(p);
+  if (p.buffer.t > 0 && p.atk.phase === 'idle') {
+    let kind = 'sweep';
+    if (p.buffer.kind === 'strike') {
+      if (p.comboT <= 0) p.combo = 0;
+      kind = COMBO[p.combo];
+      p.combo = (p.combo + 1) % COMBO.length; p.comboT = 0.75;
+    } else p.combo = 0;
+    const last = p.buffer.kind === 'strike' && p.combo === 0;
+    strike(p, kind, last ? 0.32 : 0);
+    if (last) for (const u of G.ushers) if (dist(u, p) < 160 && u.alive) u.hold = Math.max(u.hold || 0, 0.7);   // and they hold too
+    p.buffer.t = 0;
+  }
+
+  // Start charging with the press. The opener can finish underneath
+  // the hold, so the same hold works on a hit, miss or slowed strike.
+  if (down('KeyJ', 'Mouse0')) {
+    if (G.rank >= 3) {
+      const ready = palmReady(p);
+      p.holdT = Math.min(.6, p.holdT + dt + 1e-10);
+      p.charging = p.holdT >= .20 && p.atk.phase === 'idle';
+      if (!ready && palmReady(p)) sfx('pip');
+    }
+  } else {
+    if (palmReady(p)) {
+      strike(p, 'palm'); p.combo = 0;
+    }
+    p.holdT = 0; p.charging = false;
+  }
+
+  // Jog by default. C is a measured walking pace for lining up a jump
+  // or approaching a conversation without overshooting it.
+  const fighting = G.stage >= 3 && G.ushers.some(u => u.target === p && !u.leaving);
+  const runs = p.roof || fighting || down('ShiftLeft', 'ShiftRight');
+  const walk = !p.roof && down('KeyC') && !down('ShiftLeft','ShiftRight');
+  let tvx = 0, tvy = 0;
+  if (moving) {
+    // Bullet time slows Wren too, only far less than the world: about 0.6 against its 0.22.
+    const pace = (G.slow ? 0.62 : 1) * (p.dropT > 0 ? 0.6 : 1) * (p.landing && p.landing.big && p.landing.t > 0.18 ? 0 : 1);
+    const len = Math.hypot(mx, my), sp = pace * mod(p, 'pace') * (p.atk.phase === 'idle' ? p.speed : p.speed * 0.35) * (walk ? .275 : runs ? 1 : .62) * (G.weak ? 0.78 : 1) * (p.charging ? 0.5 : 1) * (p.roof ? 1.18 : 1);
+    tvx = mx / len * sp; tvy = my / len * sp;
+  }
+  const oldX = p.vx || 0, oldY = p.vy || 0;
+  const k = response(p.vx || 0, p.vy || 0, tvx, tvy, p.atk.phase !== 'idle', dt);
+  // Carry one short braking step out of a sprint.
+  // Walking, running in a fight or mid-attack, she still stops at once.
+  const sp0 = Math.hypot(p.vx || 0, p.vy || 0);
+  if (moving || fighting || p.atk.phase !== 'idle' || sp0 < 1) p.braking = false;
+  else if (sp0 > 100) p.braking = true;
+  if (p.braking) {
+    // Constant deceleration keeps the stop predictable.
+    const left = Math.max(0, sp0 - 870 * dt) / sp0; p.vx *= left; p.vy *= left;
+  } else { p.vx = (p.vx || 0) + (tvx - (p.vx || 0)) * k; p.vy = (p.vy || 0) + (tvy - (p.vy || 0)) * k; }
+  if (!moving && p.vx * p.vx + p.vy * p.vy < 25) p.vx = p.vy = 0;
+  if (p.vx || p.vy) streetStep(p,dt,moving,runs,oldX,oldY);
+  if (knockedDown(p)) return;
+  if (!moving && (p.vx || p.vy)) p.moving = true;           // still slowing to a stop: keep the legs going
+  if (p.roof && !onRoofTile(p)) dropOff(p);
+  if (!moving) p.climbT = 0;
+  if (moving) {
+    const wall = G.stage >= 3 && !p.roof && !p.landing && !(p.dropT > 0) &&
+      p.atk.phase === 'idle' && !p.charging && down('ShiftLeft','ShiftRight') &&
+      againstWall(p,pushingWall(p,dx,dy));
+    p.climbT = wall ? p.climbT + dt : 0;
+    if (p.climbT >= .26) {
+      if (p.reaction?.wall) p.reaction = null;
+      p.climbT = 0; p.roof = true; p.channel = null;
+      p.x += dx * (p.r + 14); p.y += dy * (p.r + 14);
+      G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 8, t: 0, life: 0.35, color: '#ffe14d', owner: p });
+      say(p, 'UP', 0.7); sfx('dodge'); emit('noise', 'climb', p.x, p.y, { who: p, roof: false });
+      if (!p.climbed) { p.climbed = true; think('The wall let you. Of course it did. It is not a wall.', 7); tally('Please come down, Wren. That is not what roofs are for.', 7); }
+    }
+    if (p.atk.phase === 'idle' && !(p.landing?.big && p.landing.t > .18)) p.facing = Math.atan2(my, mx);
+    p.moving = true;
+  }
+}

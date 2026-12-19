@@ -1,0 +1,380 @@
+import { modOf } from './deep.js';
+import { G, feed, roleCount } from './state.js';
+import { down, hit, moveAxes } from './input.js';
+import { clamp, TAU, angDiff } from './util.js';
+import { sfx } from './audio.js';
+import { say } from './ui.js';
+
+// The Hall: the real room where everyone in Evergreen is actually lying.
+// Dark, cold, quiet. Out here Wren is weak, cannot fight, and has to eat.
+export const HW = 1500, HH = 920;
+export const ROWS = [170, 360, 550, 740], COLS = 8;
+export const CONE = 0.45;
+const range = () => 230 * Math.max(0.6, 1 - 0.15 * roleCount('lookout')) * modOf('drones', 'size');     // lookouts at the camp cut how far Drones see
+export const droneRange = () => range();
+const PATH_A = [[150, 265], [1350, 265], [1350, 455], [150, 455]];
+const PATH_B = [[1350, 645], [150, 645], [150, 560], [420, 645], [1350, 835], [1350, 645]];
+
+export const hall = {
+  cots: [], lockers: [], wardens: [],
+  tap: { x: HW - 70, y: 130 }, camp: { x: 130, y: 810 }, cabinet: { x: 1400, y: 70 }, console: { x: 70, y: 742 },
+  talk: { t: 6, lines: [], i: 0 }, lampOff: 0,
+  me: { x: 0, y: 0, r: 9, facing: 0, moving: false, animT: 0 },
+  myCot: null, crate: 0, crateT: 0, seen: 0, grace: 0, ateOnce: false, daze: 0, outT: 0, nudged: false, visits: 0,
+};
+
+const warden = path => ({ x: path[0][0], y: path[0][1], facing: 0, path, i: 1, speed: 62, slowT: 0 });
+
+export function initHall() {
+  let ri = 0;
+  ROWS.forEach((y, r) => {
+    for (let c = 0; c < COLS; c++) {
+      const cot = { x: 260 + c * 140, y, res: null, mine: false, oda: false }, i = r * COLS + c;
+      if (i === 11) { cot.mine = true; hall.myCot = cot; }
+      else if (i === 12) cot.oda = true;
+      else cot.res = G.residents[ri++] || null;
+      hall.cots.push(cot);
+    }
+  });
+  [[200, 62, 2], [520, 62, 1], [840, 62, 2], [1160, 62, 1], [500, HH - 46, 2], [900, HH - 46, 1], [1300, HH - 46, 2]]
+    .forEach(([x, y, tins]) => hall.lockers.push({ x, y, tins }));
+  hall.wardens.push(warden(PATH_A));
+}
+
+export function enterHall() {
+  const m = hall.me;
+  m.x = hall.myCot.x + 36; m.y = hall.myCot.y; m.facing = 0;
+  hall.seen = 0; hall.grace = 5; hall.outT = 0;
+  // The first time, nothing works: legs, eyes, sense of where you are.
+  hall.daze = hall.visits === 0 ? 9 : 1.5; hall.visits++;
+  // start the patrols far from your cot so waking is never an instant loss
+  hall.wardens.forEach(w => { w.x = w.path[0][0]; w.y = w.path[0][1]; w.i = 1; w.saw = false; w.alert = 0; });
+}
+
+function pushOut(m, cx, cy, hw, hh) {
+  const nx = clamp(m.x, cx - hw, cx + hw), ny = clamp(m.y, cy - hh, cy + hh);
+  const dx = m.x - nx, dy = m.y - ny, d = Math.hypot(dx, dy);
+  if (d >= m.r) return;
+  if (d > 0.01) { m.x = nx + dx / d * m.r; m.y = ny + dy / d * m.r; }
+  else m.y = cy + hh + m.r;
+}
+
+const sees = (w, m) => {
+  const dx = m.x - w.x, dy = m.y - w.y, d = Math.hypot(dx, dy);
+  return d < range() && Math.abs(angDiff(Math.atan2(dy, dx), w.facing)) < CONE;
+};
+
+const isTick = () => G.control === 'tick';
+// Nothing offers Wren a tin she is too full to eat (with hunger switched off she always is),
+// and Tick does not carry tins while hunger is off.
+const hungerOn = () => !G.bodyOff;
+const canEat = () => G.player.body <= 85;
+
+function findHint(m) {
+  const near = (o, r = 46) => Math.hypot(o.x - m.x, o.y - m.y) < r, tick = isTick(), op = G.op;
+  const set = (kind, o, text, ref) => { G.hint = { kind, ref, x: o.x, y: o.y, text }; };
+  G.hint = null;
+  for (const l of hall.lockers) if (near(l, 50)) {
+    return set('locker', l, !l.tins ? 'Empty locker' : tick ? (op.carrying ? 'Your hands are full' : hungerOn() ? `E  Take a tin for Wren (${l.tins} left)` : `Ration tins (${l.tins} left)`)
+      : canEat() ? `E  Take a ration tin (${l.tins} left)` : `Ration tins (${l.tins} left)`, l);
+  }
+  if (tick && near(hall.console, 48)) return set('console', hall.console, "E  Sit at the loom");
+  if (!tick && G.stage >= 4 && near(hall.console, 48)) return set('console', hall.console, 'E  Look at the console');
+  if (near(hall.camp, 60) && G.raid && G.raid.t <= 22 && !(hall.lampOff > 0)) return set('douse', hall.camp, `E  Douse the lamp · a Drone is coming for ${G.raid.who.name}`);
+  if (near(hall.camp, 60) && G.doubt && G.doubt !== 'done') return set('doubt', hall.camp, `E  Talk to ${G.doubt.who.name}, who is sitting apart`);
+  if (near(hall.camp, 60)) {
+    if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() ? `E  Take a tin from the crate (${hall.crate})` : 'E  Talk to Oda');
+    return set('camp', hall.camp, hall.crate && G.stage > 2 && canEat() ? `E  Eat from the camp crate (${hall.crate})` : 'E  Talk to the woman by the lamp');
+  }
+  if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, "E  Open Tally's cabinet");
+  if (!tick && near(hall.tap, 50)) return set('tap', hall.tap, 'E  Drink');
+  if (near(hall.myCot, 52)) return set('cot', hall.myCot, tick ? (op.carrying ? 'E  Feed Wren' : hungerOn() ? 'Wren is under. Bring her a tin' : 'Wren is under') : G.stage < 2 ? 'E  Lie back down' : 'E  Lie down and go back in');
+  for (const c of hall.cots) if (c.res && near(c, 44)) {
+    const r = c.res, gone = !r.out && (!r.alive || r.dying);
+    return set('look', c, r.out ? `${r.name}'s cot · empty` : gone ? `${r.name} · the line is silent` : r.dazed ? `${r.name} · stirring. Awake in there, and lost` : `${r.name} · asleep, playing`);
+  }
+}
+
+function eat(source) {
+  const p = G.player;
+  if (p.body > 85) { feed('You are not hungry enough to spend a tin.'); return false; }
+  p.body = Math.min(100, p.body + 45);
+  hall.ateOnce = true;
+  sfx('coin');
+  feed(source === 'crate' ? 'You ate from the crate the others filled.' : 'Cold beans from a dented tin. The best thing you have ever eaten.', 'good');
+  return true;
+}
+
+function interact() {
+  const h = G.hint, p = G.player, op = G.op, tick = isTick();
+  if (!h) return;
+  if (h.kind === 'douse') { G.on.douse(); return; }
+  if (h.kind === 'doubt') { G.on.doubter(); return; }
+  if (tick) {                                   // the operator carries food to Wren instead of eating it
+    if (h.kind === 'locker' && h.ref.tins > 0 && !op.carrying && hungerOn()) { h.ref.tins--; op.carrying = true; sfx('coin'); feed('You pocket a tin for Wren.'); }
+    else if (h.kind === 'camp') {
+      if (hall.crate > 0 && !op.carrying && hungerOn()) { hall.crate--; op.carrying = true; sfx('coin'); feed('You take a tin from the crate for Wren.'); }
+      else say('Oda', ['Keep her fed and keep the door open, Tick. That is the whole job. Mind the Drone.']);
+    } else if (h.kind === 'cot' && op.carrying) {
+      op.carrying = false; p.body = Math.min(100, p.body + 45); sfx('coin');
+      feed('You fed Wren. She does not stir, but her colour comes back.', 'good');
+    } else if (h.kind === 'console') G.on.console();
+    return;
+  }
+  if (h.kind === 'locker' && h.ref.tins > 0) { if (eat('locker')) h.ref.tins--; }
+  else if (h.kind === 'console') G.on.console();
+  else if (h.kind === 'cabinet') G.on.cabinet();
+  else if (h.kind === 'camp') {
+    if (hall.crate > 0 && G.stage > 2 && canEat()) { if (eat('crate')) hall.crate--; }
+    else if (G.stage < 2) say('A woman by a lamp', ['Not yet. Back to your cot, quickly. It has seen you.']);
+    else if (G.stage === 2) say('Oda', [
+      'It was not a dream. This is where you are. Where all of you are.',
+      'In there is a game called Evergreen. Everyone logged in years ago, let Tally play for them, and never logged out. Tally does its thinking on them now. On you, until today.',
+      'Slowly. Your legs have not carried you in years.',
+      'There are tins in the wall lockers. Eat. Keep out of the Drone\'s light: it puts wanderers back to bed.',
+      'When you can stand it, your cot takes you back in. That is where the others are, and they cannot walk out on their own.',
+    ]);
+    else say('Oda', [G.woken ? `${G.woken} of them are out and foraging with us. The more you bring, the faster this crate fills.`
+      : 'Thirty of them in this hall, fed through the line. Nobody feeds you any more. The lockers will not last: bring people out, and they will forage with us.']);
+  } else if (h.kind === 'tap') {
+    if (p.body < 50) { p.body = Math.min(50, p.body + 15); feed('Water. It only gets you so far.'); sfx('ui'); }
+    else feed('Water will not fill you any further.');
+  } else if (h.kind === 'cot') G.on.login();
+}
+
+// The people at the camp talk among themselves. Nobody scripts them out here.
+const CHATTER = [
+  ['I keep waiting for it to tell me what to do next.', 'It will not. You get used to choosing. Mostly.'],
+  ['Was any of it real? The café? My street?', 'You were real in it. That has to count for something.'],
+  ['I am cold all the time now.', 'So am I. Shove up, the lamp is warmer on this side.'],
+  ['My sister is still in there. Third row.', 'Then we get her next. Tell Wren which cot.'],
+  ['I think I was happier asleep.', 'You were quieter asleep. It is not the same thing.'],
+  ['Who filled the crate this morning?', 'I did. Found a store room past the east door.'],
+  ['Does it hate us, do you think? Tally?', 'No. That is the worst part. It thinks it is helping.'],
+];
+function chatter(dt) {
+  const t = hall.talk, names = ['Oda', ...(G.op.unlocked && G.op.down <= 0 && !isTick() ? ['Tick'] : []), ...G.freed.map(r => r.name)];
+  t.t -= dt;
+  if (t.t > 0 || names.length < 2) return;
+  if (t.i < t.lines.length - 1) { t.i++; t.t = 4.5; return; }
+  const a = names[Math.floor(Math.random() * names.length)]; let b = a;
+  while (b === a) b = names[Math.floor(Math.random() * names.length)];
+  const pair = CHATTER[Math.floor(Math.random() * CHATTER.length)];
+  t.lines = [`${a}: ${pair[0]}`, `${b}: ${pair[1]}`, '']; t.i = 0; t.t = 4.5;
+  t.lines[2] = ''; t.gap = 7;
+}
+
+export function updateHall(dt) {
+  const m = hall.me, p = G.player, tick = isTick();
+  m.moving = false;
+  const { mx, my } = moveAxes();
+  if (mx || my) {
+    // Tick was born out here and moves like it. Wren has not used her legs in years.
+    const len = Math.hypot(mx, my), sp = tick ? 114 : 86 * (p.body < 25 ? 0.72 : 1) * (hall.daze > 0 ? 0.3 + 0.7 * (1 - Math.min(1, hall.daze / 9)) : 1);
+    m.x += mx / len * sp * dt; m.y += my / len * sp * dt;
+    m.facing = Math.atan2(my, mx); m.moving = true; m.animT += dt * 8;
+  }
+  m.x = clamp(m.x, 44, HW - 44); m.y = clamp(m.y, 46, HH - 30);
+  for (const c of hall.cots) pushOut(m, c.x, c.y, 16, 31);
+  for (const l of hall.lockers) pushOut(m, l.x, l.y, 22, 14);
+  // Tally's cabinet, the console and the tap are solid too (the same footprints they are drawn with).
+  pushOut(m, hall.cabinet.x, hall.cabinet.y, 34, 40);
+  pushOut(m, hall.console.x, hall.console.y, 20, 12);
+  pushOut(m, hall.tap.x, hall.tap.y, 10, 16);
+  if (tick) { G.op.x = m.x; G.op.y = m.y; }
+
+  if (hall.daze > 0) hall.daze -= dt;
+  hall.outT += dt;
+  if (!tick && G.stage === 2 && !hall.nudged && hall.outT > 40 && !hall.ateOnce) { hall.nudged = true; feed('Someone by the far lamp is waving you over.'); }
+  if (hall.wardens.length < 2 && G.woken >= 3) { hall.wardens.push(warden(PATH_B)); feed('A second Drone has started its rounds.', 'bad'); }
+  if (hall.grace > 0) hall.grace -= dt;
+  let spotted = false;
+  for (const w of hall.wardens) {
+    const raiding = G.raid && G.raid.t <= 22 && w === hall.wardens[0];     // this one has left its rounds and is heading for the camp
+    const [tx, ty] = raiding ? [hall.camp.x + 170, hall.camp.y - 70] : w.path[w.i], dx = tx - w.x, dy = ty - w.y, d = Math.hypot(dx, dy);
+    const sp = (w.slowT > 0 ? w.speed / 2 : w.speed) * modOf('drones', 'pace');          // Tick can drag on a Drone from the loom
+    if (w.slowT > 0) w.slowT -= dt;
+    if (d < 4) { if (!raiding) w.i = (w.i + 1) % w.path.length; }
+    else { w.x += dx / d * sp * dt; w.y += dy / d * sp * dt; w.facing += clamp(angDiff(Math.atan2(dy, dx), w.facing), -2.4 * dt, 2.4 * dt); }
+    w.sees = sees(w, m);
+    if (w.sees) spotted = true;
+  }
+  // The capture meter is shared, but only the Drones that actually saw you turn red.
+  for (const w of hall.wardens) if (spotted && hall.grace <= 0) w.saw = w.sees;
+  if (spotted && hall.grace <= 0) {
+    if (hall.seen === 0) sfx('glitch');
+    hall.seen += dt * 1.5;
+    if (hall.seen >= 1) {
+      hall.seen = 0;
+      for (const w of hall.wardens) { w.saw = false; w.alert = 0; }
+      if (tick) G.on.tickCaught(); else G.on.takenBack('The Drone found you out of bed. I have tucked you back in.');
+      return;
+    }
+  } else hall.seen = Math.max(0, hall.seen - dt * 0.8);
+  for (const w of hall.wardens) { if (!hall.seen) w.saw = false; w.alert = w.saw ? hall.seen : 0; }
+
+  chatter(dt);
+  findHint(m);
+  if (hit('KeyE')) interact();
+}
+
+/* ---------- drawing ---------- */
+
+let dark = null;
+const MONO = 'Menlo, monospace';
+
+export function drawHall(ctx, sw, sh, flash) {
+  const { dpr, Z } = G, cv = ctx.canvas, vw = sw / Z, vh = sh / Z;
+  const m = flash ? { x: hall.myCot.x, y: hall.myCot.y, r: 9, facing: 0 } : hall.me;
+  const cx = HW < vw ? (HW - vw) / 2 : clamp(m.x - vw / 2, 0, HW - vw);
+  const cy = HH < vh ? (HH - vh) / 2 : clamp(m.y - vh / 2, 0, HH - vh);
+  if (!flash) { G.cam.x = cx; G.cam.y = cy; }
+  const world = c => c.setTransform(dpr * Z, 0, 0, dpr * Z, -cx * dpr * Z, -cy * dpr * Z);
+  const pulse = 0.5 + 0.5 * Math.sin(G.t * 2);       // every sleeper pulses in unison
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#050b0e'; ctx.fillRect(0, 0, cv.width, cv.height);
+  world(ctx);
+  ctx.fillStyle = '#1b3038'; ctx.fillRect(0, 0, HW, HH);
+  ctx.strokeStyle = '#243e47'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 0; x <= HW; x += 50) { ctx.moveTo(x, 0); ctx.lineTo(x, HH); }
+  for (let y = 0; y <= HH; y += 50) { ctx.moveTo(0, y); ctx.lineTo(HW, y); }
+  ctx.stroke();
+  ctx.strokeStyle = '#2b4a53'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, HW - 6, HH - 6);
+
+  // The lines: every cot is wired to a trunk, and every trunk runs to Tally's cabinet.
+  const cab = hall.cabinet;
+  ctx.strokeStyle = `rgba(42,167,201,${0.35 + pulse * 0.3})`; ctx.lineWidth = 3; ctx.beginPath();
+  for (const y of ROWS) { ctx.moveTo(230, y - 52); ctx.lineTo(cab.x, y - 52); }
+  ctx.moveTo(cab.x, ROWS[3] - 52); ctx.lineTo(cab.x, cab.y);
+  ctx.stroke();
+  ctx.lineWidth = 1.5; ctx.beginPath();
+  for (const c of hall.cots) { if (c.res && !c.res.awake && c.res.alive && !c.res.dying) { ctx.moveTo(c.x, c.y - 22); ctx.lineTo(c.x, c.y - 52); } }
+  ctx.stroke();
+  ctx.fillStyle = '#1b3038'; ctx.fillRect(cab.x - 34, cab.y - 40, 68, 80);
+  ctx.strokeStyle = '#2aa7c9'; ctx.lineWidth = 2; ctx.strokeRect(cab.x - 34, cab.y - 40, 68, 80);
+  ctx.fillStyle = `rgba(42,167,201,${0.5 + pulse * 0.5})`;
+  for (let i = 0; i < 4; i++) ctx.fillRect(cab.x - 24, cab.y - 28 + i * 15, 48, 5);
+  ctx.font = `700 9px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#6fc7de';
+  ctx.fillText('TALLY', cab.x, cab.y + 52);
+
+  for (const c of hall.cots) {
+    ctx.fillStyle = '#2a3b41'; ctx.fillRect(c.x - 16, c.y - 31, 32, 62);
+    ctx.fillStyle = '#3b4f55'; ctx.fillRect(c.x - 13, c.y - 28, 26, 56);
+    const r = c.res, gone = r && !r.out && (!r.alive || r.dying);
+    if (c.mine) {
+      if (G.control === 'tick' || flash) {                  // Wren is lying here while you play Tick
+        ctx.fillStyle = '#5a6e72'; ctx.beginPath(); ctx.ellipse(c.x, c.y + 6, 10, 19, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#2c2320'; ctx.beginPath(); ctx.arc(c.x, c.y - 18, 6.5, 0, TAU); ctx.fill();
+      }
+      ctx.strokeStyle = '#e0a83a'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.strokeRect(c.x - 20, c.y - 35, 40, 70); ctx.setLineDash([]);
+      ctx.fillStyle = '#e0a83a'; ctx.font = `700 8px ${MONO}`; ctx.fillText('YOUR COT', c.x, c.y + 44);
+      continue;
+    }
+    if (c.oda || (r && r.out)) {                 // someone got up: thrown-back blanket
+      ctx.fillStyle = '#4c5f63'; ctx.beginPath(); ctx.ellipse(c.x + 4, c.y + 12, 10, 15, 0.4, 0, TAU); ctx.fill();
+    } else if (r) {
+      ctx.fillStyle = gone ? '#2f3d41' : '#5a6e72'; ctx.beginPath(); ctx.ellipse(c.x, c.y + 6, 10, 19, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = gone ? '#4a4f50' : r.skin; ctx.beginPath(); ctx.arc(c.x, c.y - 18, 6.5, 0, TAU); ctx.fill();
+      if (gone) { ctx.fillStyle = '#b4463a'; ctx.fillRect(c.x - 2, c.y - 34, 4, 4); }
+      else if (r.dazed) { ctx.strokeStyle = `rgba(224,168,58,${0.4 + 0.6 * Math.abs(Math.sin(G.t * 11))})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y - 18, 8.5, Math.PI, 0); ctx.stroke(); }
+      else { ctx.strokeStyle = `rgba(90,200,235,${0.45 + pulse * 0.55})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y - 18, 8.5, Math.PI, 0); ctx.stroke(); }
+    }
+    if (r) { ctx.fillStyle = gone ? '#7d4b45' : '#5d8590'; ctx.font = `8px ${MONO}`; ctx.fillText(r.kin ? 'SOL · YOUR FATHER' : r.name.toUpperCase(), c.x, c.y + 42); }
+  }
+
+  for (const l of hall.lockers) {
+    ctx.fillStyle = '#27383d'; ctx.fillRect(l.x - 22, l.y - 14, 44, 28);
+    ctx.strokeStyle = '#3d555c'; ctx.lineWidth = 1.5; ctx.strokeRect(l.x - 22, l.y - 14, 44, 28);
+    ctx.beginPath(); ctx.moveTo(l.x, l.y - 14); ctx.lineTo(l.x, l.y + 14); ctx.stroke();
+    if (l.tins) { ctx.fillStyle = '#e0a83a'; ctx.beginPath(); ctx.arc(l.x + 12, l.y, 3, 0, TAU); ctx.fill(); }
+  }
+  ctx.fillStyle = '#3d555c'; ctx.fillRect(hall.tap.x - 10, hall.tap.y - 16, 20, 32);
+  ctx.fillStyle = '#7fb7c4'; ctx.fillRect(hall.tap.x - 3, hall.tap.y + 6, 6, 8);
+
+  // The camp: one lamp, one crate, and everyone who is awake.
+  const cp = hall.camp;
+  ctx.fillStyle = '#5a4630'; ctx.fillRect(cp.x + 22, cp.y - 12, 28, 22);
+  ctx.fillStyle = '#e0a83a'; ctx.font = `700 9px ${MONO}`; ctx.fillText(String(hall.crate), cp.x + 36, cp.y);
+  ctx.fillStyle = hall.lampOff > 0 ? '#3a3a34' : '#ffd98a'; ctx.beginPath(); ctx.arc(cp.x, cp.y, 5, 0, TAU); ctx.fill();
+  const sit = (ang, coat, head, ring = 34) => {
+    const x = cp.x + Math.cos(ang) * ring, y = cp.y + Math.sin(ang) * ring;
+    ctx.fillStyle = coat; ctx.beginPath(); ctx.ellipse(x, y, 8, 10, ang, 0, TAU); ctx.fill();
+    ctx.fillStyle = head; ctx.beginPath(); ctx.arc(x - Math.cos(ang) * 2, y - Math.sin(ang) * 2, 5, 0, TAU); ctx.fill();
+  };
+  sit(-2.4, '#9c8a4a', '#e9e4dc');                           // Oda
+  const cs = hall.console;                                   // the operator's console
+  ctx.fillStyle = '#27383d'; ctx.fillRect(cs.x - 20, cs.y - 12, 40, 24);
+  ctx.fillStyle = `rgba(42,167,201,${0.6 + pulse * 0.4})`; ctx.fillRect(cs.x - 15, cs.y - 8, 30, 12);
+  if (G.op.unlocked && G.op.down <= 0 && G.control !== 'tick') {      // Tick at his desk
+    ctx.fillStyle = '#3fa39a'; ctx.beginPath(); ctx.ellipse(cs.x + 2, cs.y + 24, 9, 7.5, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#2b2b30'; ctx.beginPath(); ctx.arc(cs.x + 2, cs.y + 22, 5, 0, TAU); ctx.fill();
+  }
+  G.freed.forEach((r, i) => i < 9 ? sit(-1.5 + i * 0.62, r.color, r.hair) : sit(-1.3 + (i - 9) * 0.5, r.color, r.hair, 56));     // a second ring once the first is full
+
+  if (!flash) {                                              // Wren, in a thin grey gown, no coat
+    ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.facing);
+    const sw2 = m.moving ? Math.sin(m.animT) * 3 : 0;
+    ctx.fillStyle = '#b08a68';
+    ctx.beginPath(); ctx.arc(4 + sw2, -8.5, 3, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(4 - sw2, 8.5, 3, 0, TAU); ctx.fill();
+    const tk = G.control === 'tick';
+    ctx.fillStyle = tk ? '#3fa39a' : '#9aa3a1'; ctx.beginPath(); ctx.ellipse(0, 0, 6.5, 10, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = tk ? '#2b2b30' : '#2c2320'; ctx.beginPath(); ctx.arc(1.2, 0, 5, 0, TAU); ctx.fill();
+    if (tk && G.op.carrying) { ctx.fillStyle = '#e0a83a'; ctx.fillRect(7, -3, 6, 6); }
+    ctx.restore();
+  }
+  for (const w of hall.wardens) {
+    ctx.save(); ctx.translate(w.x, w.y); ctx.rotate(w.facing);
+    ctx.fillStyle = '#cfd8da'; ctx.beginPath(); ctx.roundRect(-11, -9, 22, 18, 5); ctx.fill();
+    ctx.fillStyle = w.alert > 0 ? '#e0503e' : '#2aa7c9'; ctx.beginPath(); ctx.arc(7, 0, 3.5, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  // Darkness, with holes cut in it for each light.
+  if (!dark || dark.width !== cv.width || dark.height !== cv.height) { dark = document.createElement('canvas'); dark.width = cv.width; dark.height = cv.height; }
+  const d = dark.getContext('2d');
+  d.setTransform(1, 0, 0, 1, 0, 0); d.globalCompositeOperation = 'source-over';
+  d.clearRect(0, 0, dark.width, dark.height);
+  d.fillStyle = 'rgba(3,8,11,0.9)'; d.fillRect(0, 0, dark.width, dark.height);
+  d.globalCompositeOperation = 'destination-out';
+  world(d);
+  const light = (x, y, r, a) => {
+    const g = d.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    d.fillStyle = g; d.beginPath(); d.arc(x, y, r, 0, TAU); d.fill();
+  };
+  const dz = flash ? 0 : Math.max(0, Math.min(1, hall.daze / 9));
+  light(m.x, m.y, flash ? 280 : 215 - dz * 150, 1);
+  if (!(hall.lampOff > 0)) light(cp.x, cp.y, 170, 0.9);
+  light(cab.x, cab.y, 110, 0.5 + pulse * 0.25);
+  light(hall.console.x, hall.console.y, 70, 0.6);
+  for (const c of hall.cots) if (c.res && !c.res.awake && c.res.alive && !c.res.dying) light(c.x, c.y - 18, 30, 0.32 + pulse * 0.22);
+  for (const l of hall.lockers) if (l.tins) light(l.x + 12, l.y, 22, 0.5);
+  for (const w of hall.wardens) {
+    d.fillStyle = 'rgba(0,0,0,0.8)';
+    d.beginPath(); d.moveTo(w.x, w.y); d.arc(w.x, w.y, range(), w.facing - CONE, w.facing + CONE); d.closePath(); d.fill();
+    light(w.x, w.y, 40, 0.7);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(dark, 0, 0);
+
+  world(ctx);
+  for (const w of hall.wardens) {                            // the beam itself, cold white, red once it has you
+    ctx.fillStyle = w.alert > 0 ? `rgba(230,90,70,${0.14 + w.alert * 0.2})` : 'rgba(215,238,244,0.10)';
+    ctx.beginPath(); ctx.moveTo(w.x, w.y); ctx.arc(w.x, w.y, range(), w.facing - CONE, w.facing + CONE); ctx.closePath(); ctx.fill();
+  }
+  const line = hall.talk.lines[hall.talk.i];                 // camp talk, drawn over the dark so it can be read
+  if (line && !flash) {
+    ctx.font = `600 10px ${MONO}`; ctx.textAlign = 'left';
+    const tw = ctx.measureText(line).width;
+    ctx.fillStyle = 'rgba(8,18,22,0.85)'; ctx.beginPath(); ctx.roundRect(cp.x - 30, cp.y - 78, tw + 16, 20, 5); ctx.fill();
+    ctx.fillStyle = '#ffd98a'; ctx.fillText(line, cp.x - 22, cp.y - 68); ctx.textAlign = 'center';
+  }
+  if (dz > 0.05) {                                          // waking: everything is white and swimming
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(226,240,244,${dz * dz * 0.85})`; ctx.fillRect(0, 0, cv.width, cv.height); world(ctx);
+  }
+  if (!flash && hall.seen > 0) {
+    ctx.strokeStyle = '#e0503e'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(m.x, m.y, 22, -Math.PI / 2, -Math.PI / 2 + hall.seen * TAU); ctx.stroke();
+    ctx.fillStyle = '#e0503e'; ctx.font = `800 12px ${MONO}`; ctx.fillText('SEEN', m.x, m.y - 34);
+  }
+}

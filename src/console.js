@@ -1,0 +1,686 @@
+// The loom: Tick's editor, a DOM overlay above both canvases. The world is paused while it is open.
+import { G } from './state.js';
+import * as H from './weft_host.js';
+import * as W from './weft.js';
+import * as B from './weft_book.js';
+import * as A from './audio.js';
+import * as D from './deep.js';
+
+const LINE_H = 20, PAD = 10, MAX_LINES = 60;
+const TABS = ['wall', 'calls', 'book', 'words', 'log'];
+const KEYFILE = 4;              // the fifth page in the editor: the key for the wall. It is never on the loom.
+const MARKS = '▖▗▘▙▚▛▜▝▞▟◢◣◤◥◆◇□■△▽';
+
+const PROPS = [
+  ['@wren', '.hp .body .heat .hunted'],
+  ['@keeper', '.hp .dist .dir'],
+  ['?guards', '.hp .dist .dir .armed .kind .held .onwren'],
+  ['?sleepers', '.name .doubt .hold .dist .dir'],
+  ['?woken', '.name .hp .steady .dist .dir'],
+  ['?standins ?drones', '.dist .dir'],
+  ['any thing', '.is .alive'],
+];
+const KEYWORDS = {
+  'let x = 1': 'name a value',
+  'if a: … end': 'also elif and else',
+  'each g in list: … end': 'once for every item',
+  'while a: … end': 'again while it holds',
+  'on event x: … end': 'when it happens: guard down wake steady lost out hurt raid call',
+  'every n: … end': 'again each n seconds',
+  'rite name a: … end': 'your own word, used as &name',
+  'give x': 'hand a value back from a rite',
+  'wait n': 'rest n seconds',
+  'stop': 'end this run',
+  'cut': 'take the whole thread off the loom',
+  'list | where hp < 40': 'filters: where near nearest take first count',
+  '# list': 'how many',
+  '~ note': 'a note to yourself',
+};
+
+let el = null;          // { root, ta, gutter, errbar, status, ... }
+let open = false, readable = true;
+let cur = KEYFILE, tab = 'wall';
+let dirty = [false, false, false, false, false];
+let drafts = ['', '', '', '', ''];   // unsaved-to-loom text per slot, this sitting
+let err = null;         // { line, msg } shown in the gutter
+let result = null;      // last practice result: { lessonId, title, res }
+let swallow = false, timer = 0, checkT = 0;
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const op = () => H.operator || {};
+const slotCount = () => Math.max(1, Math.min(4, (G.op && G.op.slots) || 2));
+const slotSrc = i => { if (i === KEYFILE) return D.deep.keySrc; const s = (op().slots || [])[i]; return (s && typeof s.src === 'string') ? s.src : ''; };
+const play = name => { try { if (A.sfx) A.sfx(name); } catch (e) { /* no sound yet */ } };
+// Ctrl+T opens a tab in Windows and Linux browsers before the page ever sees it, so they get Ctrl+Shift+Enter
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
+const KEY_PRACTICE = MAC ? 'Ctrl+T' : 'Ctrl+Shift+Enter', KEY_PANEL = MAC ? 'Cmd+/' : 'Ctrl+/';
+const wovenText = i => { const s = (op().slots || [])[i]; return s && typeof s.woven === 'string' ? s.woven : null; };
+
+function marks(src) {
+  try { if (W.scramble) return W.scramble(src); } catch (e) { /* fall through */ }
+  return String(src).replace(/[A-Za-z0-9]/g, c => MARKS[c.charCodeAt(0) % MARKS.length]);
+}
+
+function slotState(i) {
+  if (dirty[i]) return 'draft';
+  const s = (op().slots || [])[i];
+  let st = s && s.state;
+  if (!st || st === 'empty') {
+    try {
+      const m = op().machine;
+      const row = m && m.status().find(r => r.slot === i);
+      if (row && row.state !== 'empty') st = row.state;
+    } catch (e) { /* machine not ready */ }
+  }
+  if (st === 'running' || st === 'cut' || st === 'draft') return st;
+  return slotSrc(i).trim() ? 'draft' : 'empty';
+}
+
+function build() {
+  const root = document.createElement('div');
+  root.id = 'loom';
+  root.innerHTML = `
+<div class="lm-frame">
+  <div class="lm-head">
+    <span class="lm-title">THE LOOM</span>
+    <span class="lm-sub" data-k="sub"></span>
+    <button data-do="close">Leave<kbd>Esc</kbd></button>
+  </div>
+  <div class="lm-body">
+    <div class="lm-left">
+      <div class="lm-tabs" data-k="slots"></div>
+      <div class="lm-edit">
+        <div class="lm-gutter" data-k="gutter"></div>
+        <div class="lm-wrap">
+          <div class="lm-errbar" data-k="errbar"></div>
+          <textarea data-k="ta" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off"></textarea>
+        </div>
+      </div>
+      <div class="lm-status" data-k="status"></div>
+      <div class="lm-acts">
+        <button class="lm-main" data-do="weave"><span data-k="mainWord">Weave</span><kbd data-k="kWeave"></kbd></button>
+        <button data-do="practice" data-k="bPractice">Practice<kbd data-k="kPractice"></kbd></button>
+        <button data-do="cut" data-k="bCut">Cut<kbd>Ctrl+.</kbd></button>
+      </div>
+      <div class="lm-shell" data-k="shell">
+        <div class="lm-out" data-k="out" role="log"></div>
+        <label class="lm-prompt"><b>&gt;</b><input data-k="cmd" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Shell" placeholder="knock 5"></label>
+      </div>
+    </div>
+    <div class="lm-right">
+      <div class="lm-tabs" data-k="tabs">
+        <button data-tab="wall">WALL</button><button data-tab="calls">CALLS</button><button data-tab="book">BOOK</button><button data-tab="words">WORDS</button><button data-tab="log">LOG</button>
+      </div>
+      <div class="lm-pane" data-k="pane"></div>
+    </div>
+  </div>
+  <div class="lm-foot">
+    <div class="lm-slack">SLACK <div class="lm-bar"><i data-k="slack"></i></div> <span data-k="slackN"></span></div>
+    <div class="lm-slack">TRACE <div class="lm-bar hot"><i data-k="trace"></i></div> <span data-k="traceN"></span></div>
+    <div class="lm-chips" data-k="chips"></div>
+    <div class="lm-keys" data-k="keys"></div>
+  </div>
+</div>`;
+  document.body.appendChild(root);
+  const e = { root };
+  root.querySelectorAll('[data-k]').forEach(n => { e[n.dataset.k] = n; });
+  e.kWeave.textContent = MAC ? 'Cmd+Enter' : 'Ctrl+Enter';
+  e.kPractice.textContent = KEY_PRACTICE;
+  return e;
+}
+
+export function initConsole() {
+  if (el || typeof document === 'undefined') return;
+  el = build();
+  const { root, ta } = el;
+
+  // Keep the caret in the editor: buttons act without taking focus.
+  root.addEventListener('mousedown', e => {
+    if (e.target === ta || (e.target.closest && e.target.closest('.lm-prompt, .lm-out, .lm-pane'))) return;      // text out there can be selected and copied
+    e.preventDefault(); if (open && readable) (document.activeElement === el.cmd ? el.cmd : ta).focus();
+  });
+  root.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('button');
+    if (!b || b.disabled) return;
+    if (b.dataset.do) act(b.dataset.do);
+    else if (b.dataset.tab) setTab(b.dataset.tab);
+    else if (b.dataset.slot) switchSlot(+b.dataset.slot);
+    else if (b.dataset.run) { shellLine(b.dataset.run); el.cmd.focus(); }
+  });
+  ta.addEventListener('input', () => {
+    if (!readable) return;
+    dirty[cur] = true;
+    err = null;
+    setStatus('');
+    drawGutter(); drawSlots(); drawChips();
+    if (tab === 'book') drawPane();
+    clearTimeout(checkT);
+    checkT = setTimeout(liveCheck, 500);
+  });
+  ta.addEventListener('scroll', syncScroll);
+  // Capture on window: while the loom is open no key reaches the game.
+  addEventListener('keydown', onKey, true);
+  addEventListener('keyup', () => { swallow = false; }, true);
+}
+
+export const consoleOpen = () => open;
+
+export function openConsole(opts = {}) {
+  if (!el) initConsole();
+  if (!el) return;
+  readable = opts.readable !== false;
+  open = true;
+  G.code = true;
+  swallow = true;
+  err = null; result = null;
+  dirty = [false, false, false, false, false];
+  drafts = ['', '', '', '', ''];
+  const { root, ta } = el;
+  root.classList.add('open');
+  root.classList.toggle('unread', !readable);
+  ta.readOnly = !readable;
+  if (readable) {
+    if (cur !== KEYFILE && cur >= slotCount()) cur = 0;
+    ta.value = slotSrc(cur);
+    setStatus('');
+    if (!el.out.childElementCount) greet();
+  } else {
+    cur = 0;
+    ta.value = marks(slotSrc(0));
+    setStatus('The weave does not read for Wren. Only Tick reads it.');
+  }
+  ta.scrollTop = 0;
+  ta.setSelectionRange(0, 0);
+  drawAll();
+  (readable ? el.cmd : ta).focus();
+  el.out.scrollTop = el.out.scrollHeight;
+  clearInterval(timer);
+  timer = setInterval(() => { if (open) { drawFoot(); if (tab === 'log' && readable) drawPane(); } }, 300);
+}
+
+export function closeConsole() {
+  G.code = false;
+  if (!el || !open) return;
+  open = false;
+  clearInterval(timer); clearTimeout(checkT);
+  if (readable) stash();
+  el.ta.blur();
+  el.root.classList.remove('open');
+}
+
+function stash() {
+  if (!dirty[cur]) return;
+  drafts[cur] = el.ta.value;
+  if (cur === KEYFILE) { D.deep.keySrc = el.ta.value; D.save(); return; }
+  try { if (H.saveDraft) H.saveDraft(cur, el.ta.value); } catch (e) { /* host not ready */ }
+}
+
+function onKey(e) {
+  if (!open) return;
+  e.stopPropagation();
+  const { ta } = el;
+  const mod = e.ctrlKey || e.metaKey;
+  if (e.code === 'Escape') { e.preventDefault(); closeConsole(); return; }
+  if (swallow && e.repeat) { e.preventDefault(); return; }
+  swallow = false;
+  if (e.code === 'F1' || (mod && e.code === 'Slash')) { e.preventDefault(); if (readable) setTab(TABS[(TABS.indexOf(tab) + 1) % TABS.length]); return; }
+  if (!readable) {
+    if (e.code === 'Tab' || (!mod && e.key && e.key.length === 1)) e.preventDefault();
+    return;
+  }
+  if ((mod && e.shiftKey && e.code === 'Enter') || (e.ctrlKey && e.code === 'KeyT')) { e.preventDefault(); act('practice'); return; }
+  if (mod && e.code === 'Enter') { e.preventDefault(); act('weave'); return; }
+  if (mod && e.code === 'Period') { e.preventDefault(); act('cut'); return; }
+  if (e.altKey && /^Digit[05]$/.test(e.code)) { e.preventDefault(); switchSlot(KEYFILE); return; }
+  if (e.code === 'F2' || (e.ctrlKey && e.code === 'Backquote')) { e.preventDefault(); (e.target === el.cmd ? ta : el.cmd).focus(); return; }
+  if (e.target === el.cmd) { shellKey(e); return; }
+  if (e.altKey && /^Digit[1-4]$/.test(e.code)) { e.preventDefault(); switchSlot(+e.code.slice(5) - 1); return; }
+  if (e.target !== ta) { ta.focus(); if (e.code === 'Tab') e.preventDefault(); return; }
+  if (e.code === 'Tab') { e.preventDefault(); insert('  '); return; }
+  if (e.code === 'Enter' && !mod && !e.altKey && !e.shiftKey) {
+    const head = ta.value.slice(0, ta.selectionStart);
+    const line = head.slice(head.lastIndexOf('\n') + 1);
+    let ind = line.match(/^ */)[0];
+    if (/:\s*(~.*)?$/.test(line)) ind += '  ';
+    if (ind) { e.preventDefault(); insert('\n' + ind); }
+  }
+}
+
+function insert(text) {
+  const { ta } = el;
+  let ok = false;
+  try { ok = document.execCommand('insertText', false, text); } catch (e) { ok = false; }
+  if (!ok) {
+    ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
+    ta.dispatchEvent(new Event('input'));
+  }
+}
+
+function act(what) {
+  if (what === 'close') { closeConsole(); return; }
+  if (!open || !readable) return;
+  if (what === 'starter') { loadStarter(); drawAll(); return; }
+  if (what === 'woven' || what === 'tick') { putBack(what); drawAll(); return; }
+  const src = el.ta.value;
+  if (cur === KEYFILE) { if (what === 'weave') breakIt(); return; }
+  if (what === 'weave') {
+    let res;
+    try { res = H.installSlot(cur, src); } catch (e) { res = { ok: false, error: { line: 0, msg: 'the loom is not answering' } }; }
+    if (res && res.ok) {
+      dirty[cur] = false; err = null;
+      const st = slotState(cur);
+      setStatus(res.waiting ? `woven · thread ${cur + 1} starts when the loom runs again (O)`
+        : st === 'running' ? `woven · thread ${cur + 1} is running` : `woven · thread ${cur + 1} has nothing to run`, 'good');
+      play('weave');
+    } else showError(res && res.error, 'not woven');
+  } else if (what === 'cut') {
+    try { if (H.cutSlot) H.cutSlot(cur); } catch (e) { /* host not ready */ }
+    setStatus(`thread ${cur + 1} cut from the loom · the text stays`, '');
+  } else if (what === 'practice') {
+    let lesson = null;
+    try { lesson = H.lessonNow ? H.lessonNow() : null; } catch (e) { lesson = null; }
+    tab = 'book';
+    if (!lesson) { result = null; setStatus('no lesson to practise right now'); drawAll(); return; }
+    let res;
+    try { res = H.practice(src, lesson.id); } catch (e) { res = { ok: false, error: { line: 0, msg: 'the practice weave would not start' }, passed: false, lines: [] }; }
+    res = res || { ok: false, passed: false, lines: [] };
+    result = { lessonId: lesson.id, title: lesson.title, reward: lesson.reward, res };
+    if (res.error) showError(res.error, 'practice');
+    else if (res.passed) { err = null; setStatus(`practice passed · ${lesson.reward || 'lesson done'}`, 'good'); play('clear'); }
+    else { err = null; setStatus('practice ran · not what was asked yet'); }
+  }
+  drawAll();
+}
+
+function showError(error, what) {
+  err = error && error.msg ? { line: error.line | 0, msg: String(error.msg) } : { line: 0, msg: what + ': refused' };
+  setStatus(err.line > 0 ? `line ${err.line}: ${err.msg}` : err.msg, 'err');
+  play('deny');
+  revealLine(err.line);
+}
+
+function liveCheck() {
+  if (!open || !readable || !dirty[cur] || !W.parse) return;
+  let res;
+  try { res = W.parse(el.ta.value); } catch (e) { return; }
+  if (res && !res.ok && res.error) {
+    err = { line: res.error.line | 0, msg: String(res.error.msg) };
+    setStatus(err.line > 0 ? `line ${err.line}: ${err.msg}` : err.msg, 'err');
+  } else if (lineCount() > MAX_LINES) {
+    err = { line: MAX_LINES + 1, msg: `a thread holds ${MAX_LINES} lines` };
+    setStatus(`line ${err.line}: ${err.msg}`, 'err');
+  } else return;
+  drawGutter();
+}
+
+function switchSlot(i) {
+  if (!open || !readable || i === cur || i < 0 || (i !== KEYFILE && i >= slotCount())) return;
+  stash();
+  cur = i; err = null;
+  el.ta.value = dirty[i] ? drafts[i] : slotSrc(i);
+  el.ta.scrollTop = 0;
+  el.ta.setSelectionRange(0, 0);
+  setStatus('');
+  drawAll();
+  el.ta.focus();
+}
+
+function setTab(t) { tab = t; drawTabs(); drawPane(); }
+
+function setStatus(text, tone = '') {
+  el.status.textContent = text;
+  el.status.className = 'lm-status' + (tone ? ' ' + tone : '');
+}
+
+const lineCount = () => el.ta.value.split('\n').length;
+
+function revealLine(line) {
+  if (!(line > 0)) return;
+  const { ta } = el;
+  const y = (line - 1) * LINE_H;
+  if (y < ta.scrollTop || y > ta.scrollTop + ta.clientHeight - LINE_H * 2) ta.scrollTop = Math.max(0, y - LINE_H * 3);
+}
+
+function syncScroll() {
+  const { ta, gutter, errbar } = el;
+  gutter.scrollTop = ta.scrollTop;
+  if (err && err.line > 0 && readable) {
+    errbar.style.display = 'block';
+    errbar.style.top = (PAD + (err.line - 1) * LINE_H - ta.scrollTop) + 'px';
+  } else errbar.style.display = 'none';
+}
+
+function drawGutter() {
+  const n = lineCount();
+  let html = '';
+  for (let i = 1; i <= n; i++) html += (err && err.line === i && readable) ? `<i class="err">${i}</i>` : `<i>${readable ? i : '·'}</i>`;
+  // Spare rows so the gutter can follow the textarea past its last line.
+  el.gutter.innerHTML = html + '<i>&nbsp;</i>'.repeat(40);
+  syncScroll();
+}
+
+function drawSlots() {
+  const n = slotCount();
+  let html = readable ? `<button data-slot="${KEYFILE}" class="lm-keytab ${cur === KEYFILE ? 'on' : ''}" title="Alt+0">key</button>` : '';
+  for (let i = 0; i < 4; i++) {
+    if (!readable && i > 0) break;
+    if (i < n) {
+      const st = slotState(i);
+      html += `<button data-slot="${i}" class="${i === cur ? 'on' : ''}" title="Alt+${i + 1}"><span class="lm-dot ${st}"></span>${readable ? 'thread ' + (i + 1) : marks('thread') + ' ' + MARKS[4]}</button>`;
+    } else {
+      html += `<button disabled title="thread ${i + 1} opens in act ${i}">act ${i}</button>`;
+    }
+  }
+  const lines = lineCount();
+  html += `<span class="lm-count${lines > MAX_LINES ? ' bad' : ''}">${readable ? lines + '/' + MAX_LINES + ' lines' : ''}</span>`;
+  el.slots.innerHTML = html;
+}
+
+function drawTabs() {
+  el.tabs.querySelectorAll('button').forEach(b => {
+    b.classList.toggle('on', readable && b.dataset.tab === tab);
+    b.disabled = !readable;
+  });
+}
+
+function isUnlocked(v) {
+  const o = op();
+  const name = String(v.name || '').replace(/^!/, '');
+  if (o.unlocked && o.unlocked.has && (o.unlocked.has(name) || o.unlocked.has('!' + name))) return true;
+  if (!v.unlock || v.unlock === 'start') return true;
+  return !!(o.done && o.done.has && o.done.has(v.unlock));
+}
+
+function costText(v) {
+  const c = v.cost;
+  if (typeof c === 'number') return c ? String(c) : 'free';
+  if (typeof c === 'string') return c;
+  return '';
+}
+
+function bookHtml() {
+  let lesson = null;
+  try { lesson = H.lessonNow ? H.lessonNow() : null; } catch (e) { lesson = null; }
+  let html = '';
+  if (result) {
+    const r = result.res;
+    const head = r.error ? `<span class="bad">did not weave</span>` : r.passed ? `<span class="good">PASSED</span>` : `<span class="bad">not yet</span>`;
+    html += `<h4>PRACTICE · ${esc(result.title || 'lesson ' + result.lessonId)}</h4><p>${head}`;
+    if (r.error) html += ` <span class="bad">· ${r.error.line > 0 ? 'line ' + (r.error.line | 0) + ': ' : ''}${esc(r.error.msg || '')}</span>`;
+    if (r.passed && result.reward) html += ` <span class="dim">· yours now: ${esc(result.reward)}</span>`;
+    html += '</p>';
+    if (r.lines && r.lines.length) html += `<pre>${esc(r.lines.join('\n'))}</pre>`;
+  }
+  if (lesson) {
+    html += `<h4>LESSON ${esc(lesson.id)}</h4><h3>${esc(lesson.title || '')}</h3><p class="ask">${esc(lesson.ask || '')}</p>`;
+    if (lesson.teaches && lesson.teaches.length) html += `<p class="dim">new here: ${esc(lesson.teaches.join('  '))}</p>`;
+    if (lesson.reward) html += `<p class="dim">passing gives: ${esc(lesson.reward)}</p>`;
+    if (lesson.starter) html += `<h4>STARTER</h4><pre>${esc(lesson.starter)}</pre><p>${cur === KEYFILE ? '<span class="dim">Open a thread to practise in.</span>' : `<button data-do="starter">Put the starter in thread ${cur + 1}</button>`}</p>`;
+    html += `<p class="dim">Practice runs your thread against a pretend city. Nothing real is spent, and nothing is woven until you Weave: the thread already on the loom keeps running.</p>`;
+  } else {
+    const all = (B.LESSONS || []).length, done = op().done && op().done.size || 0;
+    html += `<h4>BOOK</h4><p>${all && done >= all ? 'Every lesson is done. The loom is yours.' : 'No lesson waiting. More come as the city opens up.'}</p>`;
+    html += `<p class="dim">Threads keep running after you leave. Wren can call from inside with 1, 2 and 3.</p>`;
+  }
+  html += backHtml();
+  return html;
+}
+
+function wordsHtml() {
+  let html = '<h4>VERBS · slack</h4>';
+  const verbs = H.VERBS || [];
+  let locked = 0;
+  for (const v of verbs) {
+    if (!isUnlocked(v)) { locked++; continue; }
+    const name = '!' + String(v.name).replace(/^!/, '');
+    html += `<div class="lm-row"><b>${esc(name + (v.args ? ' ' + v.args : ''))}</b><s>${esc(costText(v))}</s><span>${esc(v.does || '')}</span></div>`;
+  }
+  if (!verbs.length) html += '<p class="dim">The loom is still warming up.</p>';
+  if (locked) html += `<p class="dim">${locked} more ${locked === 1 ? 'verb' : 'verbs'} to earn in the BOOK.</p>`;
+  html += '<h4>QUERIES · free</h4>';
+  for (const q of (H.QUERIES || [])) {
+    const name = String(q.name);
+    html += `<div class="lm-row two"><b>${esc(/^[?@]/.test(name) ? name : '?' + name)}</b><span>${esc(q.does || '')}</span></div>`;
+  }
+  html += '<h4>PROPERTIES</h4>';
+  for (const [a, b] of PROPS) html += `<div class="lm-row two"><b>${esc(a)}</b><span>${esc(b)}</span></div>`;
+  html += '<p class="dim">.dist and .dir are measured from Wren.</p><h4>KEYWORDS</h4>';
+  const words = (B.WORDS && Object.keys(B.WORDS).length) ? B.WORDS : KEYWORDS;
+  // verbs, queries and properties are listed above, and only once they are earned
+  for (const k of Object.keys(words)) if (!/^[!?@.]/.test(k)) html += `<div class="lm-row two"><b>${esc(k)}</b><span>${esc(words[k])}</span></div>`;
+  return html;
+}
+
+function logHtml() {
+  const log = (op().log || []).slice(-40);
+  if (!log.length) return '<h4>LOG</h4><p class="dim">Nothing yet. Faults and refusals from running threads land here.</p>';
+  let html = '<h4>LOG · last 40</h4><div class="lm-log">';
+  for (const l of log) {
+    const t = Math.max(0, l.t | 0);
+    const stamp = Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+    html += `<div class="${esc(l.tone || 'info')}"><span class="t">${stamp}</span>${esc(l.text)}</div>`;
+  }
+  return html + '</div>';
+}
+
+/* ---------- the shell ---------- */
+
+const past = [];
+let back = 0;
+function print(text, tone = '') {
+  const d = document.createElement('div');
+  if (tone) d.className = tone;
+  d.textContent = text;
+  el.out.appendChild(d);
+  while (el.out.childElementCount > 240) el.out.firstChild.remove();
+  el.out.scrollTop = el.out.scrollHeight;
+}
+function greet() {
+  print('evergreen / district 01 / no account', 'dim');
+  if (D.deep.down >= D.WALLS.length) { print('root. it is all open.', 'good'); return; }
+  print(D.deep.down ? `${D.WALLS[D.deep.down].name} is in front of you. type help` : 'you are outside the wall. it answers when you knock. try: knock 0', '');
+}
+const HELP = [
+  ['knock 5', 'ask the wall about something, and see what it says'],
+  ['break', 'try the key in the key page against things you never asked'],
+  ['ask', 'spend a memory from someone who got out'],
+  ['poke 000', 'make a deep call. three digits, once THE PORCH is down'],
+  ['spill @wren', 'let something random loose in someone'],
+  ['keep 000 / drop 000', 'nail a working call down for good, or let it go'],
+  ['?guards  @wren.hp  2 + 2', 'anything in Weft, run at once'],
+  ['let n = 0 while n < 9: !knock n let n = n + 1 end', 'loops work here too'],
+  ['(&key 5)', 'try your own key by hand'],
+];
+function shellLine(line) {
+  line = line.trim();
+  if (!line) return;
+  if (past[past.length - 1] !== line) past.push(line);
+  back = past.length;
+  print('> ' + line, 'in');
+  const word = line.toLowerCase();
+  if (word === 'help') { for (const [a, b] of HELP) print(a.padEnd(22) + (a.length > 21 ? '\n' + ' '.repeat(22) : '') + b, 'dim'); return; }
+  if (word === 'clear') { el.out.textContent = ''; return; }
+  if (word === 'break') { breakIt(); return; }
+  if (word === 'ask') { const r = D.hint(); print(r.no || r.text, r.no ? 'err' : 'good'); setTab('wall'); return; }
+  const shut = D.deep.shut, calls = D.deep.calls.size;
+  H.shellRun(line, el.ta.value, print);
+  if (D.deep.shut > shut) traced();
+  if (/knock/.test(line)) tab = 'wall'; else if (D.deep.calls.size !== calls || /^!?(poke|spill|keep|drop)/.test(word)) tab = 'calls';
+  drawTabs(); drawPane(); drawFoot();
+}
+function traced() {
+  print('!! TALLY HAS FOUND THE LINE. It is cut, and anything not kept is gone. Guards are on their way to Wren.', 'err');
+  play('glitch');
+}
+function shellKey(e) {
+  if (e.code === 'Enter' && !e.isComposing) { e.preventDefault(); const v = el.cmd.value; el.cmd.value = ''; shellLine(v); }
+  else if (e.code === 'Tab') { e.preventDefault(); el.ta.focus(); }
+  else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+    e.preventDefault();
+    back = Math.max(0, Math.min(past.length, back + (e.code === 'ArrowUp' ? -1 : 1)));
+    el.cmd.value = past[back] || '';
+    el.cmd.setSelectionRange(el.cmd.value.length, el.cmd.value.length);
+  }
+}
+
+/* ---------- the wall, and the key to it ---------- */
+
+function breakIt() {
+  if (cur !== KEYFILE) switchSlot(KEYFILE);
+  const before = D.deep.down, r = H.breakWall(el.ta.value);
+  if (r.ok) {
+    err = null; dirty[KEYFILE] = false;
+    print(`${r.right} of ${r.of} right. ${r.wall.name} is down.`, 'good');
+    print(`open now: deep calls for ${r.wall.opens}. ` + (before ? 'You can keep one more.' : 'Three digits. Nobody knows which. poke 000'), 'good');
+    el.ta.value = D.deep.keySrc;
+    setStatus(`${r.wall.name} is down`, 'good');
+    play('clear');
+    el.root.classList.remove('fell'); void el.root.offsetWidth; el.root.classList.add('fell');
+    tab = 'calls';
+  } else if (r.no) {
+    err = { line: r.line | 0, msg: r.no };
+    setStatus(err.line > 0 ? `line ${err.line}: ${err.msg}` : err.msg, 'err');
+    print((err.line > 0 ? `line ${err.line}: ` : '') + r.no, 'err'); play('deny'); revealLine(err.line);
+  } else {
+    err = null;
+    print(`${r.right} right, then: ${r.miss}`, 'err');
+    setStatus('the wall holds', 'err'); play('deny');
+    if (r.traced) traced();
+    tab = 'wall';
+  }
+  drawAll();
+}
+
+const bars = () => `<div class="lm-walls">${D.WALLS.map((w, i) => `<i class="${i < D.deep.down ? 'down' : i === D.deep.down ? 'now' : ''}" title="${i <= D.deep.down ? w.name : 'not reached yet'}"></i>`).join('')}</div>`;
+
+// Every answer so far as a plot: most of these walls show themselves there first.
+function plot(pts) {
+  const W0 = 380, H0 = 170, xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const x0 = Math.min(0, ...xs), x1 = Math.max(10, ...xs), y0 = Math.min(0, ...ys), y1 = Math.max(10, ...ys);
+  const X = x => 34 + (x - x0) / (x1 - x0) * (W0 - 46), Y = y => H0 - 20 - (y - y0) / (y1 - y0) * (H0 - 32);
+  let s = `<svg class="lm-plot" viewBox="0 0 ${W0} ${H0}" role="img" aria-label="Answers plotted against knocks">`;
+  for (const y of [y0, (y0 + y1) / 2, y1]) s += `<line x1="34" x2="${W0 - 12}" y1="${Y(y)}" y2="${Y(y)}"/><text x="28" y="${Y(y) + 4}" text-anchor="end">${Math.round(y)}</text>`;
+  for (const x of [x0, (x0 + x1) / 2, x1]) s += `<text x="${X(x)}" y="${H0 - 4}" text-anchor="middle">${Math.round(x)}</text>`;
+  pts.forEach((p, i) => { s += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="${i === pts.length - 1 ? 5 : 3.5}" class="${i === pts.length - 1 ? 'last' : ''}"><title>${p.x} -> ${p.y}</title></circle>`; });
+  return s + '</svg>';
+}
+function wallHtml() {
+  const i = D.deep.down, w = D.WALLS[i];
+  if (!w) return bars() + '<h3>ROOT</h3><p>There is nothing left between you and it. Every deep call is open, the two strongest amounts too, and they last twice as long.</p>';
+  let html = bars() + `<h3>${w.name}</h3><p>${esc(w.says)}</p><p class="dim">It wants ${esc(D.shapeNow())}. Behind it: deep calls for ${esc(w.opens)}.</p>`;
+  const heard = D.scraps(), pts = D.deep.knocks;
+  if (heard.length) html += `<h4>OVERHEARD</h4><pre>${heard.map(k => esc(D.shown(k.x) + '  ->  ' + k.y)).join('\n')}</pre>`;
+  html += '<h4>YOUR KNOCKS</h4>';
+  if (!pts.length) html += '<p class="dim">None yet. Type knock 0 in the shell.</p>';
+  else {
+    const flat = pts.filter(k => typeof k.x === 'number');
+    if (flat.length > 1) html += plot(flat);
+    const rows = flat.length === pts.length && i !== 3 ? pts.slice().sort((a, b) => a.x - b.x) : pts;
+    html += `<div class="lm-knocks">${rows.map(k => `<span>${esc(D.shown(k.x))}<b>${k.y}</b></span>`).join('')}</div>`;
+  }
+  const n = D.deep.hints[i];
+  html += '<h4>WHAT PEOPLE REMEMBER</h4>' + w.hints.slice(0, n).map(h => `<p class="ask">${esc(h)}</p>`).join('');
+  html += n >= w.hints.length ? '' : D.deep.credits ? `<p><button data-run="ask">Ask someone who got out (${D.deep.credits})</button></p>` : '<p class="dim">Nobody left to ask. Each person Wren frees remembers one thing. So does a wall that has turned you away four times.</p>';
+  return html;
+}
+function callsHtml() {
+  const d = D.deep;
+  if (!d.down) return bars() + '<h3>DEEP CALLS</h3><p>Behind the first wall, people are only numbers, and numbers can be changed. Break THE PORCH to reach them.</p>';
+  const all = [...d.calls].sort((a, b) => a[0] - b[0]), good = all.filter(c => c[1].ok), bad = all.filter(c => !c[1].ok);
+  let html = bars() + `<h3>DEEP CALLS</h3><p>Three digits each. There is no list, but the numbers were not given out at random. Two calls that differ by one digit will tell you what that digit is for.</p>`;
+  html += `<p><button data-run="spill @wren">Spill one into Wren</button></p>`;
+  const now = D.active().filter(m => !m.kept);
+  if (now.length) html += `<h4>RUNNING</h4><pre>${now.map(m => esc(`${D.write(m.code)}  ${m.ref ? m.ref.name : m.who} ${m.what} x${m.mul}  ${Math.ceil(m.t)}s`)).join('\n')}</pre>`;
+  html += `<h4>WORKING · KEPT ${d.kept.length} OF ${d.down}</h4>`;
+  html += good.length ? good.map(([n, c]) => `<div class="lm-call"><b>${D.write(n)}</b><span>${esc(c.who)} · ${esc(c.what)} x${c.how}</span><button data-run="${d.kept.includes(n) ? 'drop' : 'keep'} ${D.write(n)}">${d.kept.includes(n) ? 'Drop' : 'Keep'}</button></div>`).join('') : '<p class="dim">None yet.</p>';
+  if (bad.length) html += `<h4>NOTHING THERE · DIGITS THAT MEAN SOMETHING</h4><div class="lm-knocks">${bad.map(([n, c]) => `<span>${D.write(n)}<b>${c.sealed ? 'sealed' : c.hits}</b></span>`).join('')}</div>`;
+  return html;
+}
+
+let paneKey = '';
+function drawPane() {
+  const { pane } = el;
+  let html;
+  if (!readable) {
+    html = `<div class="lm-marks">${esc(marks('weave thread loom slack hold blind door lamp guard sleeper woken raid '.repeat(9)))}</div>`;
+  } else html = tab === 'wall' ? wallHtml() : tab === 'calls' ? callsHtml() : tab === 'words' ? wordsHtml() : tab === 'log' ? logHtml() : bookHtml();
+  if (html === paneKey) return;
+  const stick = tab === 'log' && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 30;
+  const keep = paneKey.slice(0, 40) === html.slice(0, 40) ? pane.scrollTop : 0;
+  paneKey = html;
+  pane.innerHTML = html;
+  pane.scrollTop = (tab === 'log' && readable && (stick || !keep)) ? pane.scrollHeight : keep;
+}
+
+// The text in the editor can always go back to what is on the loom, or to Tick's own first threads.
+function backHtml() {
+  if (!el || cur === KEYFILE) return '';
+  const now = el.ta.value, woven = wovenText(cur), mine = (B.STARTERS || [])[cur];
+  let html = '';
+  if (woven != null && woven !== now) html += `<button data-do="woven">Put back what thread ${cur + 1} is running</button> `;
+  if (mine && mine !== now && mine !== woven) html += `<button data-do="tick">Put back Tick's own thread ${cur + 1}</button>`;
+  return html ? `<h4>THREAD ${cur + 1}</h4><p>${html}</p>` : '';
+}
+
+function putBack(what) {
+  const text = what === 'woven' ? wovenText(cur) : (B.STARTERS || [])[cur];
+  if (text == null || !readable) return;
+  const { ta } = el;
+  ta.focus();
+  ta.select();
+  insert(text);
+  ta.setSelectionRange(0, 0);
+  ta.scrollTop = 0;
+  setStatus(what === 'woven' ? `thread ${cur + 1} shows what is on the loom again` : `Tick's own thread ${cur + 1} is back in the editor · Weave to run it`);
+}
+
+function loadStarter() {
+  let lesson = null;
+  try { lesson = H.lessonNow ? H.lessonNow() : null; } catch (e) { lesson = null; }
+  if (!lesson || !lesson.starter || !readable) return;
+  const { ta } = el;
+  ta.focus();
+  ta.select();
+  insert(lesson.starter);
+  ta.setSelectionRange(0, 0);
+  ta.scrollTop = 0;
+  setStatus(`starter for lesson ${lesson.id} is in thread ${cur + 1} · not woven yet`);
+}
+
+function drawChips() {
+  let html = '';
+  for (let i = 0; i < slotCount(); i++) {
+    const st = slotState(i);
+    html += `<span class="lm-chip ${st}">${i + 1} ${st}</span>`;
+  }
+  el.chips.innerHTML = html;
+}
+
+function drawFoot() {
+  const o = G.op || {};
+  const max = o.slackMax || 100, v = Math.max(0, Math.min(max, o.slack == null ? 0 : o.slack));
+  el.slack.style.width = (100 * v / max) + '%';
+  el.slackN.textContent = Math.floor(v) + '/' + max + (o.auto === false ? ' · loom paused (O)' : '');
+  const tr = D.deep.trace;
+  el.trace.style.width = tr + '%';
+  el.traceN.textContent = D.deep.shut > 0 ? `line cut ${Math.ceil(D.deep.shut)}s` : Math.round(tr) + '/100';
+  el.root.classList.toggle('hot', tr > 65 || D.deep.shut > 0);
+  drawChips();
+  el.keys.innerHTML = readable
+    ? `<b>F2</b> shell or editor · <b>Alt+0..${slotCount()}</b> page · <b>F1</b> panel`
+    : '<b>Esc</b> leave · only Tick reads the weave';
+}
+
+function drawAll() {
+  const lock = !readable;
+  el.root.querySelectorAll('.lm-acts button').forEach(b => { b.disabled = lock; });
+  const key = cur === KEYFILE && !lock;
+  el.mainWord.textContent = key ? 'Break' : 'Weave';
+  el.bPractice.hidden = el.bCut.hidden = key;
+  if (key && D.deep.down >= D.WALLS.length) el.root.querySelector('.lm-main').disabled = true;
+  el.sub.textContent = readable
+    ? `Tick's console · act ${G.act || 1} · the city is held still while you write`
+    : 'marks, nothing more';
+  if (readable) el.sub.textContent += D.deep.down ? ` · clearance ${D.deep.down} of 5` : '';
+  drawSlots(); drawGutter(); drawTabs(); drawPane(); drawFoot();
+}

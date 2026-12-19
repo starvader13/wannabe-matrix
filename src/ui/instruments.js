@@ -1,0 +1,392 @@
+import { actionCue, drawAction, ACTION_HEIGHT } from './action.js';
+import { G, compute } from '../state.js';
+import { operator } from '../weft_host.js';
+import { active } from '../deep.js';
+import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow } from './paint.js';
+
+// UI motion uses wall time, including during hit-stop. Integrate the world rate
+// explicitly: G.t also advances in menus and does not track every change of G.ts.
+const dial = {
+  now: 0, phase: .34, spread: 0, combat: false, until: 0,
+  heat: 0, real: false, fg: BONE, accent: RED, error: 0, still: false,
+  health: 40, loss: new Float64Array(40), previous: null,
+};
+const slots = ['empty', 'empty', 'empty', 'empty'];
+let refresh = 0, opStatus, camp = '', lastCoin, lastFreed, lastSlack, disclose = 0;
+const jobs = ['forager', 'lookout', 'fighter', 'fixer'];
+function readLoom(t) {
+  if (t < refresh) return;
+  refresh = t + .2;
+  let live;
+  try { live = operator?.machine?.status(); } catch { /* loom not ready */ }
+  for (let i = 0; i < slots.length; i++) {
+    const s = operator?.slots?.[i]?.state, e = live?.[i]?.state;
+    const state = s === 'running' || e === 'running' ? 'running' : e === 'cut' ? 'cut' : s || 'empty';
+    if (slots[i] !== state) disclose = t + 2;
+    slots[i] = state;
+  }
+  let people = '';
+  for (const job of jobs) {
+    let n = 0;
+    for (const r of G.freed) if (r.role === job) n++;
+    if (n) people += (people ? ' · ' : '') + n + ' ' + job + (n > 1 ? 's' : '');
+  }
+  camp = people || 'nobody out yet';
+}
+export function advance(now, still) {
+  const d = dial, p = G.player, op = G.op;
+  const dt = limit(now - d.now, 0, .08);
+  d.now = now; d.dt = dt; d.still = still;
+  d.real = G.realm === 'real';
+  d.fg = d.real ? ICE : BONE; d.accent = d.real ? MUTED : RED;
+  d.heat = G.heat.get(p.id) || 0;
+  // ts approaches one asymptotically. Close quickly once time starts recovering.
+  const rate = d.real ? 1 : p.perfectT > 0 || p.focusOn || G.slow ? .22 : G.ts;
+  // How far the dial spreads follows the bullet-time look, not the short dip of a finishing blow.
+  const open = d.real ? 0 : limit(G.bt ?? (1 - G.ts) / .78);
+  const slow = open > .06;
+  if (!still) d.phase = (d.phase + dt * rate / 5) % 1;
+  const target = open < .01 ? 0 : open * Math.min(1, (open / .85) ** 2);
+  d.spread = still ? target : d.spread + (target - d.spread) * (1 - Math.exp(-dt * (target > d.spread ? 15 : 39)));
+  if (d.spread < .005) d.spread = 0;
+  d.error = d.real ? -1 : limit((G.act - 1) * .22 + G.glitchLv * .35 + d.heat / 180);
+  const level = limit(Math.ceil(40 * p.hp / p.maxHp), 0, 40);
+  if (d.previous !== p || still || d.real) d.loss.fill(0);
+  else if (level < d.health) {
+    for (let i = level; i < d.health; i++) d.loss[i] = now + (d.health - i - 1) * .009;
+  }
+  d.health = level; d.previous = p;
+
+  let danger = slow || G.stand || p.stun > 0 || p.dodge || p.charging ||
+    (p.atk && p.atk.phase !== 'idle') || (G.registrar?.alive && !G.registrar.leaving);
+  if (!danger) {
+    for (const e of G.ents) {
+      if (e === p || !e.alive || e.leaving || e.away || e.dying) continue;
+      if ((e.kind === 'usher' || e.kind === 'registrar' || e.act?.type === 'fight' && e.act.other === p)
+        && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 < 320 ** 2) { danger = true; break; }
+    }
+  }
+  if (danger) d.until = now + 1.35;
+  d.cue = actionCue(p);
+  d.combat = !d.real && d.until > now;
+  const status = (op.auto ? 1 : 0) + (op.down > 0 ? 2 : 0) + (op.fetchT > 0 ? 4 : 0) + G.op.slots * 8;
+  if (lastCoin !== p.coins || lastFreed !== G.woken || opStatus !== status || op.slack < lastSlack - .5) {
+    if (lastCoin !== undefined) disclose = now + 2.6;
+    lastCoin = p.coins; lastFreed = G.woken; opStatus = status;
+  }
+  lastSlack = op.slack;
+  if (op.unlocked) readLoom(now);
+  d.detail = !d.combat || now < disclose;
+  return d;
+}
+
+function meter(c, x, y, width, height, count, fraction, color, hp = false) {
+  const d = dial, n = limit(Math.ceil(fraction * count), 0, count);
+  const pitch = width / (count - 1) * (1 + d.spread * .24);
+  const error = d.error * (d.still ? 1 : 1 + .5 * Math.sin(d.now * 2));
+  c.beginPath();
+  for (let i = 0; i < count; i++) {
+    const length = (i + 1) % 5 ? height * .61 : height;
+    const offset = i === 12 || i === 31 ? error * 2.4 : 0;
+    const xx = x + i * pitch;
+    c.moveTo(xx, y + offset); c.lineTo(xx, y + offset - (i < n ? length : 2));
+  }
+  c.lineWidth = hp ? 2.5 : 1.8; c.strokeStyle = color; c.stroke();
+  if (!hp || n === count) return;
+  // The discarded teeth peel off right to left, leaving a witness at the baseline.
+  for (let i = n; i < count; i++) {
+    const t = (d.now - d.loss[i]) / .34;
+    if (!d.loss[i] || t >= 1) continue;
+    const xx = x + i * pitch, k = Math.max(0, t);
+    c.globalAlpha = 1 - k * k;
+    line(c, xx, y + 36 * k * k, xx + 6 * k, y + 36 * k * k - height * (1 - .6 * k), RED, 2);
+  }
+  c.globalAlpha = 1;
+}
+
+// Two exposed sectors of the same escapement. Each stroke has its own fixed
+// index. As the pitch increases, the outer indices pass out of the aperture.
+export function sectors(c, w, h) {
+  const d = dial, k = d.spread;
+  if (!k) return;
+  const r = h * .69, range = .32, pitch = .006 + k * .009;
+  c.save();
+  c.translate(w / 2, h * .535);
+  for (let side = -1; side <= 1; side += 2) {
+    c.save(); c.scale(side, 1); c.translate(w / 2 - r - 14, 0);
+    const end = Math.floor(range / pitch);
+    c.beginPath();
+    for (let i = -end; i <= end; i++) {
+      const a = i * pitch, dx = Math.cos(a), dy = Math.sin(a);
+      const len = (i % 5 ? 8 : 22) * k * limit((range - Math.abs(a)) * 22);
+      c.moveTo(r * dx, r * dy); c.lineTo((r - len) * dx, (r - len) * dy);
+    }
+    c.globalAlpha = k * .8; c.lineWidth = 3.5; c.strokeStyle = DARK; c.stroke();
+    c.strokeStyle = BONE; c.lineWidth = 1.5; c.stroke();
+    const a = (d.phase - .5) * .62 * side;
+    c.rotate(a); c.globalAlpha = k;
+    line(c, r + 10, 0, r - 48, 0, DARK, 5);
+    line(c, r + 10, 0, r - 48, 0, RED, 3);
+    c.restore();
+  }
+  c.restore();
+}
+
+function vitals(c, shade) {
+  const p = G.player, d = dial, x = 30, fg = d.fg;
+  const early = G.stage < 2, body = !early && !G.bodyOff && (d.detail || p.body < 25);
+  const watched = (G.stage >= 4 && d.detail) || d.heat >= 30;
+  // The three strikes are one of the side rules (with hunger) that the story switches off together.
+  const hold = G.stage >= 3 && !G.bodyOff;
+  const bottom = (early ? 95 : 138) + (body ? 40 : 0) + (watched ? 40 : 0) + (hold ? 28 : 0);
+  if (shade) return shadow(c, 107, bottom * .4, 335, bottom * 1.28);
+  tally(c, x + 2, 31, 5, 5, d.accent, 4, 16);
+  label(c, 'WREN ADEYEMI', x + 29, 32, fg);
+  text(c, Math.ceil(Math.max(0, p.hp)), x - 2, 72, 47, fg, 200, 'left', 78, FACE);
+  label(c, p.hp <= p.maxHp * .25 ? 'HEALTH   /   LOW' : 'HEALTH', x + 88, 57, fg);
+  meter(c, x + 89, 87, 139, 20, 40, p.hp / p.maxHp, d.accent, true);
+  let y = 110;
+  if (!early) {
+    const focus = G.rank >= 1;
+    label(c, focus ? p.focusOn ? 'FOCUS  /  HOLDING TIME OPEN' : 'FOCUS  /  Q' : 'FOCUS  /  LOCKED', x, y, fg, 'left', 199);
+    if (focus) text(c, Math.ceil(p.focus), x + 230, y, 15, fg, 500, 'right');
+    meter(c, x + 1, y + 20, 227, 11, 40, focus ? p.focus / 100 : 0, d.real ? MUTED : BLUE);
+    y += 40;
+  }
+  if (body) {
+    const title = p.auto ? 'BODY  /  Tally is feeding you' : p.body < 25 ? 'BODY  /  STARVING' : d.real ? 'BODY  /  REAL' : 'BODY  /  Only real food counts';
+    text(c, title, x, y, 12, fg, 600);
+    meter(c, x + 1, y + 19, 227, 10, 40, p.body / 100, p.body < 25 ? d.accent : fg);
+    y += 40;
+  }
+  if (watched) {
+    text(c, d.heat >= 30 ? "TALLY'S ATTENTION  /  Guards coming" : "TALLY'S ATTENTION", x, y, 12, fg, 600);
+    meter(c, x + 1, y + 19, 227, 10, 40, d.heat / 90, d.heat >= 30 ? d.accent : fg);
+    y += 40;
+  }
+  if (hold) {
+    label(c, "TALLY'S HOLD", x, y + 2, fg);
+    tally(c, x + 126, y + 1, G.strikes, 3, fg, 8, 16);
+    text(c, G.strikes + ' / 3', x + 230, y + 2, 13, fg, 500, 'right', 56, MONO);
+  }
+}
+
+const STEPS = ['CONVINCE', 'WAKE', 'DEFEND', 'WALK OUT'];
+function mission(c, w, fl, boss) {
+  const d = dial, p = G.player, X = w / 2, max = Math.min(720, w - 588);
+  const step = fl.step, defend = step === 3, warn = defend && G.stand?.phase === 'warn';
+  const objective = G.objective || '';
+  const rows = wrap(c, objective, max, 16, 500, undefined, true);
+  let y = 49;
+  const active = d.cue;
+  const height = y + rows.length * 20 + (step ? 30 : 0) + (p.auto ? 52 : 0) + (boss ? 46 : 0) + (active ? ACTION_HEIGHT : 0);
+  if (!objective && !step && !p.auto && !boss && !active) return 0;
+  shadow(c, X, height * .24, max, height * 1.36);
+  const pitch = 4 + d.spread * Math.min(5.5, (max - 174) / 40);
+  c.beginPath();
+  for (let i = -20; i <= 20; i++) {
+    const offset = i === 9 ? d.error * 3 : 0, xx = X + i * pitch + offset;
+    c.moveTo(xx, 29); c.lineTo(xx, i % 5 ? 25 : 19);
+  }
+  c.strokeStyle = d.fg; c.lineWidth = 1.2; c.stroke();
+  if (!d.real) rect(c, X + (d.phase - .5) * pitch * 40 - 1.5, 13, 3, 21, RED);
+  for (const row of rows) { text(c, row, X, y, 16, d.fg, 500, 'center', max); y += 20; }
+  if (step) {
+    if (defend) {
+      const line = warn ? G.stand.n + ' coming   /   ' + Math.ceil(G.stand.t) + 's' : fl.left + ' left';
+      label(c, '03   DEFEND    /    GUARDS    ' + line, X, y + 7, d.fg, 'center', max, 12);
+    } else {
+      const span = Math.min(424, max);
+      for (let i = 0; i < 4; i++) {
+        const x = X + (i - 1.5) * span / 4, current = i + 1 === step;
+        text(c, (i + 1 < step ? '✓' : pad(i + 1)) + '  ' + STEPS[i], x, y + 6, 11, d.fg, current ? 700 : 400, 'center', span / 4 - 5);
+        if (current) rect(c, x - 37, y + 17 + d.error, 74, 2, d.accent);
+      }
+    }
+    y += 30;
+  }
+  if (p.auto) {
+    label(c, 'TALLY IS PLAYING FOR YOU', X, y + 8, d.fg, 'center', max, 13);
+    text(c, clock(p.autoT) + ' since you last pressed a key · move to take yourself back', X, y + 29, 14, d.fg, 500, 'center', max);
+    y += 52;
+  }
+  if (boss) {
+    label(c, 'THE KEEPER', X, y + 6, d.fg, 'center', max, 13);
+    const width = 310 * (1 + d.spread * .24);
+    meter(c, X - width / 2, y + 32, 310, 15, 60, boss.hp / boss.maxHp, d.accent);
+    y += 46;
+  }
+  if (active) { drawAction(c,w,y,active); y += ACTION_HEIGHT; }
+  return y;
+}
+
+function right(c, w, shade) {
+  const d = dial, op = G.op, x = w - 30, fg = d.fg;
+  const early = G.stage < 2, raid = G.raid;
+  const calls = active().filter(m => !m.kept).slice(-4);
+  const effects = calls.length || G.hold > 0 || G.scramble > 0 || G.tempExit > 0;
+  if (!d.detail && !raid && !effects) return 0;
+  const height = (d.detail ? early ? 64 : op.unlocked ? 196 : 88 : 0) + (raid ? 56 : 0) + (effects ? 48 : 0) + calls.length * 17;
+  if (shade) return shadow(c, w - 104, height * .4, early ? 192 : 346, height * 1.27);
+  let y = 33;
+  if (raid) {
+    label(c, 'DRONE RAID ON THE CAMP', x, y, fg, 'right');
+    text(c, Math.ceil(raid.t) + 's' + (raid.t <= 22 ? '  /  Douse the lamp' : ''), x, y + 24, 18, fg, 600, 'right');
+    y += 56;
+  }
+  if (d.detail) {
+    if (!early) {
+      text(c, pad(G.woken), x, y + 9, 40, fg, 200, 'right', 58, FACE);
+      label(c, 'FREED  /  ' + pad(G.goal), x - 62, y - 4, fg, 'right');
+      tally(c, x - 64 - (G.goal - 1) * 7, y + 14, G.woken, G.goal, fg, 7, 15);
+      y += 44;
+    }
+    text(c, (early ? '' : 'Tally compute ' + Math.round(compute() * 100) + '%     /     ') + G.player.coins + ' coins', x, y, 14, fg, 500, 'right');
+    y += 26;
+    if (op.unlocked) {
+      line(c, x - 225, y - 10, x, y - 10 + d.error, '#ffffff80');
+      const st = G.control === 'tick' ? (op.carrying ? 'carrying a tin for Wren' : 'Tab to return to Wren')
+        : op.down > 0 ? 'down · ' + Math.ceil(op.down) + 's' : !op.auto ? 'loom paused · O to resume'
+        : op.fetchT > 0 ? 'fetching you a tin' : G.hold > 0 ? 'holding the Guards' : d.real ? 'weaving' : 'weaving · Tab to play him';
+      text(c, 'TICK   /   ' + st, x, y + 6, 13, fg, 600, 'right', 240);
+      y += 32;
+      if (Number.isFinite(op.slack)) {
+        label(c, 'SLACK', x - 226, y, fg);
+        meter(c, x - 172, y + 5, 57, 12, 15, op.slack / (op.slackMax || 100), fg);
+        text(c, Math.floor(op.slack), x - 79, y, 14, fg, 500, 'right');
+        const n = Math.min(4, op.slots || 4);
+        for (let i = 0; i < n; i++) {
+          const state = slots[i], tx = x - (n - i) * 18 + 10;
+          text(c, i + 1, tx, y, 12, fg, 600, 'center');
+          if (state === 'running' && op.auto && !(op.down > 0)) rect(c, tx - 6, y + 9, 12, 2, d.accent);
+          else if (state === 'cut') line(c, tx - 6, y + 7, tx + 6, y - 7, fg, 2);
+          else rect(c, tx - 1, y + 9, 2, 2, fg);
+        }
+        y += 28;
+      }
+      const rows = wrap(c, 'CAMP   /   ' + camp, 236, 13);
+      for (const row of rows) { text(c, row, x, y, 13, fg, 500, 'right'); y += 17; }
+    }
+  }
+  if (effects) {
+    for (const m of calls) { text(c, `${m.ref ? m.ref.name : m.who === 'guards' ? 'Guards' : m.who[0].toUpperCase() + m.who.slice(1)}  ${m.what} x${m.mul}   ${Math.ceil(m.t)}s`, x, y, 13, fg, 600, 'right'); y += 17; }
+    for (const row of wrap(c, (G.hold > 0 ? 'Guards held ' + Math.ceil(G.hold) + 's   ' : '') +
+      (G.scramble > 0 ? 'stand-ins blind ' + Math.ceil(G.scramble) + 's   ' : '') +
+      (G.tempExit > 0 ? 'front-door exit ' + Math.ceil(G.tempExit) + 's' : ''), 245, 13)) {
+      text(c, row, x, y, 13, fg, 600, 'right'); y += 17;
+    }
+  }
+  return y;
+}
+
+const signals = { bad: '!', warn: '!', good: '+', info: '·', think: '“' };
+function feed(c, w, top, floor) {
+  const d = dial, x = w - 44;
+  let y = top + 22;
+  for (const f of G.feed) {
+    const age = G.t - f.t;
+    if (age > 14 || (d.combat && age > 4 && f.tone !== 'bad' && f.tone !== 'warn')) continue;
+    if (f.tone === 'think' && G.thought?.text === f.text && G.t < G.thought.until) continue;
+    const rows = wrap(c, marks(f.text), 218, 13);
+    if (y + 17 * rows.length > floor) break;
+    c.globalAlpha = d.still ? 1 : limit((14 - age) / 3);
+    shadow(c, w - 115, y + 8.5 * (rows.length - 1), 262, 36 + 16 * rows.length);
+    text(c, signals[f.tone] || '·', x + 15, y, 18, d.fg, 700, 'center');
+    for (const row of rows) { text(c, row, x, y, 13, d.fg, 500, 'right'); y += 17; }
+    y += 12;
+  }
+  c.globalAlpha = 1;
+}
+
+// In a fight leave the middle of the picture to the two bodies.
+// Small windows use the same short scales even on a quiet street.
+function condensed(c, w, h, flow, floor, boss) {
+  const d = dial, p = G.player, fg = d.fg, x = 20, edgeX = w-x;
+  const span = Math.min(w-348,540), mid = w/2;
+  const active = d.cue;
+  let y = 66;
+  if (d.compact) {
+    shadow(c,60,29,197,120);
+    label(c,d.real && G.control === 'tick' ? 'TICK' : 'WREN',x,24,fg);
+    text(c,Math.max(0,Math.ceil(p.hp)),x+124,24,20,fg,600,'right');
+    meter(c,x+1,47,112,14,24,p.hp/p.maxHp,d.accent,true);
+    if (G.rank >= 1 && !d.real) {
+      label(c,p.focusOn ? 'FOCUS  /  ON' : 'Q   FOCUS',x,y,BLUE);
+      text(c,Math.floor(p.focus),x+124,y,14,BLUE,600,'right');
+      meter(c,x+1,y+18,112,10,24,p.focus/100,BLUE);
+      y += 38;
+    }
+    if (G.stage >= 2 && !G.bodyOff) {
+      if (!d.combat || p.body < 25) {
+        text(c,'Body   '+Math.ceil(p.body)+'%',x,y,13,fg,600);
+        if (p.body < 25) rect(c,x,y+10,94,3,d.accent);
+        y += 22;
+      }
+      if (G.stage >= 3) {
+        label(c,"TALLY'S HOLD",x,y,fg,'left',98); tally(c,x+111,y,G.strikes,3,fg,8,13);
+        y += 23;
+      }
+    }
+    if (d.heat >= 30) label(c,'GUARDS COMING',x,y,fg);
+    let row = 24;
+    function status(str) { text(c,str,edgeX,row,13,fg,600,'right',149); row += 20; }
+    shadow(c,edgeX-10,31,208,110);
+    if (G.raid) status('Raid   '+Math.ceil(G.raid.t)+'s');
+    if (G.hold > 0) status('Guards held   '+Math.ceil(G.hold)+'s');
+    if (G.scramble > 0) status('Blinded   '+Math.ceil(G.scramble)+'s');
+    if (G.tempExit > 0) status('Door open   '+Math.ceil(G.tempExit)+'s');
+    if (p.hadGun && !d.real) status('L   Pistol   '+p.ammo);
+    if (G.rank >= 4 && !d.real) status(p.stopCd > 0 ? 'Stop   '+Math.ceil(p.stopCd)+'s' : 'F   Stop');
+    if (!d.combat || d.detail) {
+      if (G.stage >= 2) status(G.woken+' / '+G.goal+' freed');
+      status(p.coins+' coins');
+      if (G.op.unlocked) status('Tick   '+(!G.op.auto ? 'paused' : Math.floor(G.op.slack)+' slack'));
+    }
+    // Keep urgent notices, even while the player is using time powers.
+    if (w >= 920) feed(c,w,row,floor);
+    else {
+      const f = G.feed.find(f => f.tone !== 'think' && G.t-f.t < 5);
+      if (f) for (const line of wrap(c,marks(f.text),144,13)) if (row < floor-16) status(line);
+    }
+  } else {
+    // Leave the desktop vitals fixed as combat opens and closes.
+    vitals(c,true); right(c,w,true); vitals(c,false);
+    feed(c,w,right(c,w),floor);
+  }
+  y = 19;
+  if (active) { drawAction(c,w,y,active); y += ACTION_HEIGHT+10; }
+  if (p.auto && !d.real) {
+    label(c,'TALLY IS PLAYING   /   '+clock(p.autoT),mid,y+6,fg,'center',span);
+    text(c,'Move to take control',mid,y+28,15,fg,500,'center',span);
+    y += 46;
+  } else if (flow.step === 3) {
+    const warning = G.stand?.phase === 'warn';
+    label(c,warning ? 'DEFEND   /   '+G.stand.n+' IN '+Math.ceil(G.stand.t)+'s' : 'DEFEND   /   '+flow.left+' LEFT',mid,y+6,fg,'center',span);
+    y += 25;
+  } else if (G.objective) {
+    shadow(c,mid,y+7,span,82);
+    for (const line of wrap(c,G.objective,span,15,500,undefined,true)) {
+      text(c,line,mid,y+9,15,fg,500,'center',span); y += 19;
+    }
+    if (flow.step) { label(c,STEPS[flow.step-1],mid,y+10,fg,'center',span); y += 22; }
+  }
+  if (boss) {
+    label(c,'THE KEEPER',mid,y+9,fg,'center',span);
+    meter(c,mid-104*(1+d.spread*.24),y+33,208,14,40,boss.hp/boss.maxHp,d.accent); y += 38;
+  }
+  return y;
+}
+
+export function instruments(c, w, h, flow, floor) {
+  const boss = !dial.real && G.registrar?.alive && !G.registrar.leaving && !(G.registrar.spawnT > 0) ? G.registrar : null;
+  if (dial.combat || dial.compact) return condensed(c,w,h,flow,floor,boss);
+  // Lay all the scrims down before lettering so the neighbouring scales
+  // cannot darken each other when the viewport narrows.
+  vitals(c, true);
+  right(c, w, true);
+  // The Keeper's bar is a city thing: not in the Hall.
+  const y = mission(c, w, flow, boss);
+  vitals(c, false);
+  feed(c, w, right(c, w), floor);
+  return y;
+}

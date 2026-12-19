@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "lean": 0,
+  "knees": 0,
+  "arms": 100,
+  "stride": 190,
+  "spring": 55,
+  "speed": 100,
+  "push": 100,
+  "bank": 12
+}

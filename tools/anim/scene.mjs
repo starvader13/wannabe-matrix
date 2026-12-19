@@ -1,0 +1,46 @@
+// Run the real main loop on a deterministic clock. Keep the Three scene,
+// assets, projection and matrices. Stub only device and editor interfaces.
+// Use in an isolated Node process, from the game directory.
+import {registerHooks} from 'node:module';
+
+let ms=1000, frame, draws=0, seed=321;
+const noop=()=>{},canvas=()=>{
+ const ctx=new Proxy({
+    measureText:s=>({width:String(s).length*8}),
+    createPattern:()=>({setTransform:noop}),createLinearGradient:()=>({addColorStop:noop}),createRadialGradient:()=>({addColorStop:noop}),
+    getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})
+ },{get:(o,k)=>o[k]??noop});
+ return {getContext:()=>ctx,addEventListener:noop,style:{}};
+};
+const listeners={};
+Object.assign(globalThis,{window:globalThis,location:{search:''},innerWidth:1280,innerHeight:720,performance:{now:()=>ms},
+ document:{createElement:canvas,getElementById:canvas,addEventListener:noop},requestAnimationFrame:f=>frame=f,
+ addEventListener:(name,f)=>listeners[name]=f,Image:class{width=512;height=512;set src(v){this.onload()}},
+ fake:{shadowMap:{},setSize:noop,setPixelRatio:noop,render(scene,camera){
+   scene.updateMatrixWorld();scene.onBeforeRender(this,scene,camera);draws++;
+ }}});
+Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+registerHooks({load(url,ctx,next){
+  const loaded = next(url,ctx);
+  if (!url.endsWith('/src/render3d.js') && !url.endsWith('/src/main.js')) return loaded;
+  const source = loaded.source.toString()
+    .replace(/new THREE.WebGLRenderer\(.*\);/,'globalThis.fake;')
+    .replace('new GLTFLoader()','globalThis.localLoader')
+    .replace(/loadEnvironment\(renderer, '[^']+'\)/,'Promise.resolve(null)')
+    .replace('initConsole();','');
+  return {...loaded,source};
+}});
+const {loadAsync}=await import('./headless.mjs');
+globalThis.localLoader={loadAsync};
+await import('../../src/main.js');
+
+export const {G}=globalThis;
+export const {_debug}=await import('../../src/render3d.js');
+export const {pressed,keys}=await import('../../src/input.js');
+export function step(dt=1000/60) {
+  const prev=draws;
+  ms+=dt;
+  frame(ms);
+  return draws-prev;
+}
+export function blur() { listeners.blur(); }

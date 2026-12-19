@@ -1,0 +1,244 @@
+import { G } from '../state.js';
+import { PW, PH, T, buildings, parks, plaza } from '../world.js';
+import { BONE, INK, RED, ICE, DARK, TAU, limit, text, rect, dot, line, label, tally, marks, font, shadow, plate } from './paint.js';
+import { known } from '../mind/tally.js';
+
+const EXIT = '#a4ebbe', XY = new Float64Array(82);
+for (let i = 0; i <= 40; i++) {
+  XY[i * 2] = Math.cos(i * TAU / 40); XY[i * 2 + 1] = Math.sin(i * TAU / 40);
+}
+const there = e => e && e.alive !== false && !e.away && !e.out && !e.dying && isFinite(e.x) && isFinite(e.y);
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const mapPlate = plate();
+
+function survey(c, w, h) {
+  const s = w / PW;
+  rect(c, 0, 0, w, h, '#10130ff0');
+  c.save(); c.scale(s, s);
+  for (let x = 3; x < PW / T; x += 15) for (let y = 3; y < PH / T; y += 13) {
+    rect(c, x * T, y * T, 12 * T, 10 * T, '#57574d');
+  }
+  for (const park of parks) {
+    const x = park.ix * T, y = park.iy * T;
+    for (let i = 1; i < 12; i += 2) for (let j = 1; j < 10; j += 2) {
+      rect(c, x + i * T, y + j * T, 14, 14, '#cdc7ae');
+    }
+  }
+  for (const b of buildings) {
+    rect(c, b.x, b.y, b.pw, b.ph, b.type === 'home' ? '#96927d' : '#d5caae');
+    if (b.type !== 'home') rect(c, b.door.x - 20, b.door.y - 72, 40, 24, INK);
+  }
+  dot(c, plaza.tower.x, plaza.tower.y, 74, BONE, 14);
+  line(c, plaza.tower.x, plaza.tower.y, plaza.tower.x + 44, plaza.tower.y - 25, BONE, 13);
+  c.restore();
+}
+
+export function map(c, w, h, mini, d, scale, create) {
+  if (d.real || G.dialog) return h - 42;
+  const p = G.player, mw = d.compact ? 108 : d.combat ? 128 : mini?.width || 178, mh = mw * PH / PW, s = mw / PW;
+  const left = w - mw - 30, top = h - mh - 30;
+  c.save(); c.translate(left, top);
+  shadow(c, mw * .58, mh * .55, mw * 1.26, mh * 1.24);
+  mapPlate(c, mw, mh, scale, buildings.length, survey, create);
+  for (let i = 0; i <= 40; i++) {
+    const X = mw * i / 40;
+    rect(c, X, mh + 2, 1, i % 5 ? 3 : 7, BONE);
+    rect(c, X, -2, 1, i % 5 ? -3 : -7, BONE);
+  }
+  label(c, 'N ↑', 0, -20, BONE);
+  label(c, '04:10 PM', mw, -20, BONE, 'right');
+  let steady = false;
+  for (const r of G.residents) {
+    if (r.dying || r.away) continue;
+    const x = r.x * s, y = r.y * s;
+    if (r.steady && r.dazed) {
+      steady = true;
+      rect(c, x - 3, y - 3, 6, 6, INK); rect(c, x - 2, y - 2, 4, 4, EXIT);
+    } else if (r.dazed) {
+      dot(c, x, y, 3, INK); dot(c, x, y, 2, RED);
+    } else if (r.bot) {
+      c.strokeStyle = ICE; c.lineWidth = 1; c.strokeRect(x - 2, y - 2, 4, 4);
+    } else rect(c, x - 1, y - 1, 2.3, 2.3, BONE);
+  }
+  for (const u of G.ushers) {
+    const x = u.x * s, y = u.y * s;
+    line(c, x - 3, y - 3, x + 3, y + 3, RED, 2);
+    line(c, x + 3, y - 3, x - 3, y + 3, RED, 2);
+  }
+  // Where Tally believes Wren is: what someone last reported. The Guards are sent there, not to her.
+  const told = G.stage >= 4 && known('player', 20);
+  if (told && G.ushers.some(u => u.target === p && !u.leaving && u.alive) && Math.hypot(told.x - p.x, told.y - p.y) > 40) {
+    c.setLineDash([2, 2]); dot(c, told.x * s, told.y * s, 5, RED, 1.2); c.setLineDash([]);
+  }
+  if (G.registrar?.alive) {
+    rect(c, G.registrar.x * s - 4, G.registrar.y * s - 4, 8, 8, RED);
+    rect(c, G.registrar.x * s - 2, G.registrar.y * s - 2, 4, 4, INK);
+  }
+  if (G.oda && !G.oda.hidden) dot(c, G.oda.x * s, G.oda.y * s, 3.5, BONE, 1.7);
+  for (const mark of G.marks) if (there(mark?.ref)) dot(c, mark.ref.x * s, mark.ref.y * s, 5, RED, 1.5);
+  if (G.stage >= 4 && steady) {
+    dot(c, (plaza.tower.x - 80) * s, plaza.tower.y * s, 6, EXIT, 2);
+    if (G.tempExit > 0 && p.home?.door) dot(c, p.home.door.x * s, p.home.door.y * s, 6, EXIT, 2);
+  }
+  c.translate(p.x * s, p.y * s);
+  if (G.is3d) {
+    c.save(); c.rotate(G.camYaw);
+    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 23, -.5, .5); c.closePath();
+    c.fillStyle = '#ff50347a'; c.fill(); c.strokeStyle = RED; c.lineWidth = 1; c.stroke();
+    c.restore();
+  }
+  dot(c, 0, 0, 5, BONE); dot(c, 0, 0, 4, INK); dot(c, 0, 0, 3, RED);
+  c.restore();
+  return top - 34;
+}
+
+// Projection is always in viewport pixels, even in the flat view.
+let unit, width, height;
+// In 3D the height is above the floor the actor is drawn on (a roof, a kerb), not the street.
+function over(e, meters, pixels) {
+  const q = G.toScreen(e.x, e.y, G.is3d ? meters + (G.floorOf?.(e) ?? 0) : 0);
+  if (!G.is3d) q.y -= pixels * G.Z;
+  q.x /= unit; q.y /= unit;
+  return q;
+}
+function visible(q) {
+  return !q.behind && q.x > 24 && q.x < width - 24 && q.y > 76 && q.y < height - 50;
+}
+function ground(c, x, y, r, color, dashed = false) {
+  c.beginPath();
+  for (let i = 0; i <= 40; i++) {
+    const a = XY[i * 2], b = XY[i * 2 + 1];
+    const q = G.toScreen(x + a * r, y + b * r, .05);
+    if (q.behind) return;
+    const X = q.x / unit, Y = q.y / unit;
+    if (!i || dashed && i % 2) c.moveTo(X, Y); else c.lineTo(X, Y);
+    if (i % 5 === 0) {
+      const t = G.toScreen(x + a * (r + 7), y + b * (r + 7), .05);
+      if (t.behind) return;
+      c.lineTo(t.x / unit, t.y / unit); c.moveTo(X, Y);
+    }
+  }
+  c.lineWidth = 4; c.strokeStyle = '#101310a6'; c.stroke();
+  c.lineWidth = 2; c.strokeStyle = color; c.stroke();
+}
+function tag(c, str, x, y, color = BONE, interact = false) {
+  font(c, 14, 600);
+  const tw = Math.min(c.measureText(str).width, width * .5);
+  x = limit(x, tw / 2 + (interact ? 48 : 20), width - tw / 2 - 20);
+  y = limit(y, 108, height - 68);
+  if (interact) {
+    const key = x - tw / 2 - 27;
+    shadow(c, x - 14, y, (tw + 64) * .98, 42);
+    rect(c, key - 12, y - 12, 24, 24, color);
+    text(c, 'E', key, y + 1, 15, DARK, 700, 'center');
+    line(c, key, y + 14, key, y + 28, color);
+  } else shadow(c, x, y, tw + 44, 36);
+  text(c, str, x, y, 14, color, 600, 'center', tw);
+}
+function arrow(c, target, color, title) {
+  if (visible(over(target, .5, 0))) return false;
+  const p = G.player, len = distance(target, p);
+  if (len < 1) return false;
+  const a = over(p, .5, 0), b = G.toScreen(p.x + (target.x - p.x) * 60 / len, p.y + (target.y - p.y) * 60 / len, .5);
+  const angle = Math.atan2(b.y / unit - a.y, b.x / unit - a.x);
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const k = Math.min((width / 2 - 40) / Math.abs(dx), (height / 2 - 140) / Math.abs(dy));
+  const x = width / 2 + dx * k, y = height / 2 + dy * k;
+  if (title) tag(c, title + ' · ' + Math.round(len / 32) + 'm', x - dx * 82, y - dy * 30);
+  c.save(); c.translate(x, y); c.rotate(angle);
+  c.beginPath(); c.moveTo(-6, -10); c.lineTo(6, 0); c.lineTo(-6, 10);
+  c.moveTo(-10, 0); c.lineTo(-27, 0);
+  c.strokeStyle = DARK; c.lineWidth = 6; c.stroke(); c.strokeStyle = color; c.lineWidth = 3; c.stroke();
+  c.restore(); return true;
+}
+
+const exit = { x: 0, y: 0 }, link = [2, 7], stretched = [10, 6], none = [];
+function destination(c, ex) {
+  if (arrow(c, ex, EXIT, 'EXIT')) return;
+  ground(c, ex.x, ex.y, 70, EXIT);
+  const a = over(ex, 0, 0), b = over(ex, 3.4, 64);
+  if (a.behind || b.behind) return;
+  line(c, a.x, a.y, b.x, b.y, DARK, 4);
+  line(c, a.x, a.y, b.x, b.y, EXIT, 2);
+  tag(c, 'EXIT  /  walk them in', b.x, b.y - 10, EXIT);
+}
+function residents(c, fl, d) {
+  const p = G.player;
+  let steady = false;
+  for (const r of G.residents) {
+    if (!there(r)) continue;
+    if (r.steady && r.dazed && !r.stay) {
+      steady = true;
+      const dist = distance(p, r), a = over(p, .6, 0), b = over(r, .6, 0);
+      if (dist > 520 && arrow(c, r, RED, r.name + ' lost you · go back')) continue;
+      if (a.behind || b.behind) continue;
+      c.setLineDash(dist > 400 ? stretched : link);
+      c.lineDashOffset = d.still ? 0 : -d.phase * 90;
+      line(c, a.x, a.y, b.x, b.y, DARK, 4);
+      line(c, a.x, a.y, b.x, b.y, dist > 520 ? RED : dist > 400 ? BONE : EXIT, 2);
+      c.setLineDash(none); c.lineDashOffset = 0;
+      if (dist > 520) {
+        const q = over(r, 2.05, r.r + 42);
+        tag(c, r.name + ' lost you · go back', q.x, q.y);
+      }
+    }
+    if (r.bot || r.awake || r === G.hint?.ref || distance(p, r) > 300) continue;
+    const q = over(r, 1.72, r.r + 24);
+    if (!visible(q)) continue;
+    tally(c, q.x - 6, q.y, r.doubt | 0, 3, BONE, 6, 13);
+    if (r.shutT > 0) line(c, q.x - 11, q.y + 6, q.x + 11, q.y - 6, RED, 2);
+    else if (r.doubt >= 3) line(c, q.x - 9, q.y + 10, q.x + 9, q.y + 10, BONE, 2);
+  }
+  if (steady) {
+    exit.x = plaza.tower.x - 80; exit.y = plaza.tower.y;
+    destination(c, exit);
+    if (G.tempExit > 0 && p.home?.door) destination(c, p.home.door);
+  }
+  const st = G.stand;
+  if (st) {
+    const who = typeof st.who === 'object' ? st.who : G.byId.get(st.who) || fl.who;
+    if (there(who) && !arrow(c, who, BONE, who.name)) {
+      const warn = st.phase === 'warn', q = over(who, 2.05, who.r + 42);
+      ground(c, who.x, who.y, 44, warn ? BONE : RED, warn);
+      tag(c, warn ? st.n + (st.n === 1 ? ' Guard' : ' Guards') + ' coming · ' + Math.ceil(st.t) + 's' : 'Guards left ' + fl.left, q.x, q.y);
+    }
+  }
+  for (const m of G.marks) {
+    if (!there(m?.ref)) continue;
+    c.globalAlpha = d.still ? 1 : limit(m.t / 1.5);
+    if (!arrow(c, m.ref, BONE)) ground(c, m.ref.x, m.ref.y, (m.ref.r || 10) + 12, BONE, true);
+    c.globalAlpha = 1;
+  }
+}
+
+function progress(c, x, y, r, f, color) {
+  c.save(); c.translate(x, y); c.rotate(-Math.PI / 2);
+  c.beginPath();
+  for (let i = 0; i < 40; i++) {
+    const dx = XY[2 * i], dy = XY[2 * i + 1];
+    const length = i < f * 40 ? i % 5 ? 7 : 12 : 2;
+    c.moveTo(dx * r, dy * r); c.lineTo(dx * (r + length), dy * (r + length));
+  }
+  c.lineWidth = 4; c.strokeStyle = DARK; c.stroke();
+  c.lineWidth = 2; c.strokeStyle = color; c.stroke();
+  c.rotate(TAU * limit(f)); rect(c, r - 6, -1.5, 22, 3, RED); c.restore();
+}
+export function field(c, w, h, scale, d, fl) {
+  unit = scale; width = w; height = h;
+  const p = G.player, hint = G.hint;
+  if (!d.real && G.stage >= 4) residents(c, fl, d);
+  if (hint && (!p.channel || d.real)) {
+    const q = over(hint, 1.25, 0), key = hint.text.startsWith('E  ');
+    const str = marks(key ? hint.text.slice(3) : hint.text);
+    const thought = G.thought && G.t < G.thought.until;
+    const y = q.behind ? h * .55 : limit(q.y - (G.is3d ? 22 : 34), 152, h - (thought ? 232 : 164));
+    tag(c, str, q.behind ? w / 2 : q.x, y, d.fg, key);
+  }
+  if (d.real || !p.channel) return;
+  const q = over(p, .5, 0);
+  const x = limit(q.x, 55, w - 55), y = limit(q.y, 156, h - 68);
+  if (p.channel) {
+    progress(c, x, y, 33, p.channel.t / p.channel.total, BONE);
+    tag(c, p.channel.label, x, y - 61);
+  }
+}

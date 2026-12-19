@@ -1,0 +1,141 @@
+// All coordinates are in instrument units. The caller supplies the device transform.
+export const BONE = '#fff5dc', INK = '#171917', RED = '#ff5034', RUST = '#ad2d18';
+export const ICE = '#dfedf3', DARK = '#080e14', BLUE = '#acdef1', MUTED = '#c1cbd0';
+export const SANS = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+export const FACE = '"Helvetica Neue", "Segoe UI Light", Helvetica, Arial, sans-serif';
+export const SERIF = 'Georgia, "Times New Roman", serif';
+export const MONO = '"SFMono-Regular", Menlo, Consolas, monospace';
+const PALE = new Set([BONE, ICE, BLUE, MUTED, '#fff']);
+export const TAU = 2 * Math.PI;
+export const limit = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+export const pad = n => n < 10 ? '0' + n : String(n);
+export const clock = s => Math.floor(s / 60) + ':' + pad(Math.floor(s % 60));
+
+export function line(c, x, y, X, Y, color, width = 1) {
+  c.strokeStyle = color; c.lineWidth = width;
+  c.beginPath(); c.moveTo(x, y); c.lineTo(X, Y); c.stroke();
+}
+export function dot(c, x, y, r, color, stroke = 0) {
+  c.beginPath(); c.arc(x, y, r, 0, TAU);
+  if (stroke) { c.strokeStyle = color; c.lineWidth = stroke; c.stroke(); }
+  else { c.fillStyle = color; c.fill(); }
+}
+export function rect(c, x, y, w, h, color) {
+  c.fillStyle = color; c.fillRect(x, y, w, h);
+}
+const fonts = new Map();
+export function font(c, size, weight = 500, face = SANS) {
+  let family = fonts.get(face);
+  if (!family) fonts.set(face, family = new Map());
+  let sizes = family.get(weight);
+  if (!sizes) family.set(weight, sizes = new Map());
+  let f = sizes.get(size);
+  if (!f) sizes.set(size, f = weight + ' ' + size + 'px ' + face);
+  c.font = f;
+}
+export function text(c, str, x, y, size, color, weight = 500, align = 'left', max = 4096, face = SANS) {
+  font(c, size, weight, face);
+  c.textAlign = align;
+  // Pale lettering sits straight on the street, bright walls included: a thin dark edge keeps it readable anywhere.
+  if (size < 60 && PALE.has(color)) {
+    c.strokeStyle = 'rgba(10,12,12,0.62)'; c.lineWidth = size < 16 ? 2.6 : 3.2; c.lineJoin = 'round';
+    c.strokeText(str, x, y, max);
+  }
+  c.fillStyle = color;
+  c.fillText(str, x, y, max);
+}
+export function label(c, str, x, y, color, align = 'left', max = 4096, size = 11) {
+  c.letterSpacing = '1.6px';
+  text(c, str, x, y, size, color, 700, align, max);
+  c.letterSpacing = '0px';
+}
+const linesCache = new Map();
+export function wrap(c, str, max, size, weight = 500, family = SANS, balance = false) {
+  const key = size + '/' + weight + family + max + (balance ? '+' : '/') + str;
+  if (linesCache.has(key)) return linesCache.get(key);
+  font(c, size, weight, family);
+  const lines = [];
+  let row = '';
+  for (const word of str.split(' ')) {
+    const next = row ? row + ' ' + word : word;
+    if (row && c.measureText(next).width > max) { lines.push(row); row = word; }
+    else row = next;
+  }
+  if (row) lines.push(row);
+  if (balance && lines.length > 1) {
+    const target = c.measureText(str).width / lines.length;
+    for (let width = target; width < max; width += size) {
+      const compact = wrap(c, str, width, size, weight, family);
+      if (compact.length === lines.length) {
+        linesCache.set(key, compact);
+        return compact;
+      }
+    }
+  }
+  if (linesCache.size >= 128) linesCache.clear();
+  linesCache.set(key, lines);
+  return lines;
+}
+
+// A feathered patch of shade behind lettering. One small texture, scaled at draw time.
+let shade;
+export function initPaint(makeCanvas) {
+  if (shade || !makeCanvas) return;
+  shade = makeCanvas(192, 96);
+  const c = shade.getContext('2d');
+  c.scale(2, 1);
+  const g = c.createRadialGradient(48, 48, 0, 48, 48, 48);
+  // Light enough that the town stays sunlit; the lettering carries its own dark edge (see text).
+  g.addColorStop(0, '#080b0c94'); g.addColorStop(0.5, '#080b0c70');
+  g.addColorStop(0.8, '#080b0c26'); g.addColorStop(1, '#080b0c00');
+  rect(c, 0, 0, 96, 96, g);
+}
+export function shadow(c, x, y, rx, ry) {
+  if (shade) c.drawImage(shade, x - rx, y - ry, 2 * rx, 2 * ry);
+}
+
+// Marks come in groups of five. Empty positions are short feet, never hollow bars.
+export function tally(c, x, y, n, total, color, step = 6, height = 14) {
+  c.beginPath();
+  for (let i = 0; i < total; i++) {
+    const X = x + i * step;
+    if (i % 5 === 4) {
+      if (i < n) { c.moveTo(X - 4.55 * step, y + height * .34); c.lineTo(X - .4 * step, y - height * .34); }
+      continue;
+    }
+    c.moveTo(X, y + height / 2);
+    c.lineTo(X, y + height / 2 - (i < n ? height : 3));
+  }
+  if (PALE.has(color)) { c.strokeStyle = 'rgba(10,12,12,0.7)'; c.lineWidth = 4.5; c.stroke(); }
+  c.strokeStyle = color; c.lineWidth = 2; c.stroke();
+}
+
+// Dialogue, prompts and the event log arrive with solid and hollow circles embedded.
+// Keep the source strings intact and typeset the runs as strokes.
+const marked = new Map();
+export function marks(str) {
+  if (!str || (!str.includes('●') && !str.includes('○'))) return str;
+  if (marked.has(str)) return marked.get(str);
+  const result = str.replaceAll('●', '┃').replaceAll('○', '╷');
+  if (marked.size > 96) marked.clear();
+  marked.set(str, result);
+  return result;
+}
+
+// Offscreen paper for static compositions. Repaint only when the content changes.
+export function plate() {
+  let bitmap, key, W, H, ratio;
+  return (ctx, w, h, scale, id, draw, create) => {
+    if (!create) { ctx.save(); draw(ctx, w, h); ctx.restore(); return; }
+    if (!bitmap || W !== w || H !== h || ratio !== scale || key !== id) {
+      W = w; H = h; ratio = scale; key = id;
+      const pw = Math.ceil(w * scale), ph = Math.ceil(h * scale);
+      if (!bitmap || bitmap.width !== pw || bitmap.height !== ph) bitmap = create(pw, ph);
+      const c = bitmap.getContext('2d');
+      c.setTransform(pw / w, 0, 0, ph / h, 0, 0);
+      c.clearRect(0, 0, w, h);
+      c.save(); c.textBaseline = 'middle'; draw(c, w, h); c.restore();
+    }
+    ctx.drawImage(bitmap, 0, 0, w, h);
+  };
+}

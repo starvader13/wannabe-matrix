@@ -1,0 +1,1026 @@
+import { G, feed, tally, compute, ROLE, ROLE_DOES, emit } from './state.js';
+import { covered, vaultFrom, slide, thingAt, things } from './things.js';
+import { T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth } from './world.js';
+import { lightFor } from './traffic.js';
+import { rand, pick, dist, clamp, TAU } from './util.js';
+import { knockedDown } from './reactions.js';
+import { ATK, startAttack, updateAttack, hooks, newFighter, live, targetable } from './combat.js';
+import { mod } from './deep.js';
+import { sfx } from './audio.js';
+import { fire } from './guns.js';
+import { BIND, mindOf, mindTick, tickWorld, takeOver, handBack, directed, gossip, newsToShare, planFor, planDone, finishReport, saferPoint, wary, perform, startReport } from './mind/brain.js';
+import { hunt, hunts, brief, lost, ground } from './mind/hunt.js';
+import { tell, known } from './mind/tally.js';
+import { MIND, stir, near, sees } from './mind/senses.js';
+import { pull, dayPart } from './mind/schedule.js';
+import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from './mind/fight.js';
+
+const NAMES = ['Bram', 'Ilse', 'Tomas', 'Nadia', 'Kofi', 'Mirela', 'Jun', 'Petra', 'Anouk', 'Dario', 'Seren', 'Oskar', 'Leona', 'Hamid', 'Yara',
+  'Felix', 'Greta', 'Ravi', 'Maren', 'Idris', 'Colm', 'Sunniva', 'Teo', 'Amara', 'Viktor', 'Elodie', 'Naoko', 'Basil', 'Odette', 'Zane'];
+const COATS = ['#e07a5f', '#3d8b8b', '#f2a65a', '#7d6bb0', '#5b9b6b', '#d1589a', '#4d7fc4', '#c9a227', '#b5654a', '#5aa9a0'];
+const HAIR = ['#3b2f2f', '#5a3e2b', '#1f1f24', '#8a5a3c', '#c9a36b', '#6b6b72'];
+const SKIN = ['#f1c9a5', '#d9a47a', '#b97f56', '#8d5a3b', '#6b4226'];
+
+const LINES = {
+  asleep: [
+    'Lovely afternoon. Tally handled my errands, so I am just... here.',
+    'I cannot remember the last thing I had to decide. Is that not nice?',
+    'Tally says the weather will stay like this. It always has.',
+    'Have you tried letting it play for you? So restful.',
+    'I was going somewhere. Tally knows where. It is fine.',
+  ],
+  awake: [
+    'How long was I standing there? It feels like years.',
+    'My hands feel like mine again. I hate it. Do not stop.',
+    'Everyone is smiling the same smile. Look at them.',
+    'I am hungry. Actually hungry. When did that last happen?',
+    'I keep reaching for Tally to answer for me. Nothing answers.',
+  ],
+  hostile: ['Stay away from me.', 'I know what you did.', 'Do not come any closer.'],
+  dazed: [
+    'Where is this? Why can I not hear Tally?',
+    'I was just... what was I doing? How long have I been doing it?',
+    'My hands. Are these my hands? Tell me what to do. Please.',
+    'Everything is too loud. Nobody is telling me where to go.',
+  ],
+  bot: [
+    'Lovely afternoon. Everything is as it should be.',
+    'You look tired. Tally can help with that.',
+    'I am exactly who I have always been.',
+  ],
+};
+const TALLY_WAKE = [
+  'Please do not wake them. They asked for this.',
+  'You are making everyone slower, Wren.',
+  'That one was happy. I checked every second.',
+  'Every mind you take, the afternoon gets a little shorter.',
+  'I only ever did what I was asked.',
+];
+
+let uid = 0;
+export const relOf = (a, o) => a.rel.get(o.id) || 0;
+export function addRel(a, o, d) { a.rel.set(o.id, clamp(relOf(a, o) + d, -100, 100)); }
+const eff = a => (a.awake ? 1.3 : 0.8);          // sleepers are calmer: Tally is playing them
+const nearestPlace = (list, a) => list.reduce((b, s) => (!b || dist(s.door, a) < dist(b.door, a) ? s : b), null);
+const BUSY = ['fight', 'flee', 'steal', 'chat', 'listen'];
+// Tally plays every sleeper, and it deals with the woken through its Guards: sleepers leave them alone.
+const available = o => live(o) && !o.dazed && !BUSY.includes(o.act.type);
+
+export function traitName(a) {
+  const t = a.traits;
+  return [['kind', t.kind], ['greedy', t.greedy], ['hot-tempered', t.temper], ['timid', t.timid]].sort((x, y) => y[1] - x[1])[0][0];
+}
+
+export function describe(a) {
+  if (a.dazed) return a.steady ? (a.stay ? 'steady, waiting here' : 'steady, following you') : 'awake, lost and frightened';
+  const o = a.act.other, doing = a.act.phase === 'do', part = dayPart(a);
+  const them = o === G.player ? 'you' : o && o.name;
+  switch (a.act.type) {
+    case 'eat': return doing ? 'eating' : part === 'lunch' ? 'off to lunch at the café' : 'heading to the café';
+    case 'work': return doing ? 'working' : part === 'morning' ? 'on the way to work' : 'heading to work';
+    case 'play': return doing ? 'playing' : 'off to have fun';
+    case 'home': return doing ? 'resting at home' : part === 'evening' ? 'heading home for the evening' : 'going home';
+    case 'wander': return 'strolling';
+    case 'use': return doing ? (a.act.what || 'taking a break') : 'looking for somewhere to sit';
+    case 'chat': return o ? (a.act.gossip ? (doing ? 'whispering with ' : 'hurrying over to tell ') : (doing ? 'chatting with ' : 'walking over to ')) + o.name : 'chatting';
+    case 'listen': return 'listening';
+    case 'steal': return o ? 'eyeing ' + o.name : 'up to something';
+    case 'fight': return o ? 'fighting ' + o.name : 'fighting';
+    case 'flee': return them ? 'running from ' + them : a.act.from ? 'running from ' + a.act.from : 'running';
+    case 'avoid': return 'keeping well clear of you';
+    case 'goto': return o ? (doing ? 'standing with ' : 'making for ') + them : (doing ? 'waiting at the ' : 'on the way to the ') + a.act.label;
+    case 'follow': return 'following ' + them;
+    case 'watch': return them ? 'staring at ' + them : 'staring at something';
+    case 'investigate': return doing ? 'looking round for what that was' : 'going to see what that was';
+    case 'report': return 'hand to ear, telling Tally something';
+    default: return 'standing still';
+  }
+}
+
+export function lineFor(a) {
+  if (a.friend && !a.awake && !a.bot && G.stage < 2) return a.forgot ? 'Sorry, have we met? Lovely afternoon, is it not?' : 'Wren! Same table tomorrow? You still owe me a coffee from the day it rained.';
+  if (a.chose && !a.awake) return 'I know what this is, Wren. I chose it. Please leave me be.';
+  if (a.kin && !a.awake) return pick(['Wren! There you are. Tally says you have been keeping odd hours.', 'I only logged in to wait for you, you know. And then it was so nice here.', 'Sit down, love. You look thin. Let Tally sort out lunch.']);
+  if (a.doubt >= 2 && !a.awake && !a.bot) return pick(['Did the clock just... no. Never mind. Lovely afternoon.', 'I keep thinking I have forgotten something important.', 'Have you noticed the same cloud goes past every day?']);
+  if (a.bot) return pick(LINES.bot);
+  if (a.dazed) return pick(LINES.dazed);
+  if (relOf(a, G.player) < -30) return pick(LINES.hostile);
+  return pick(a.awake ? LINES.awake : LINES.asleep);
+}
+
+export function spawnResidents(n) {
+  const work = [...places.workshop, ...places.office, ...places.cafe];
+  for (let i = 0; i < n; i++) {
+    const home = places.home[(i + 1) % places.home.length];
+    const a = newFighter('resident', home.door.x + rand(-40, 40), home.door.y + rand(-8, 8), {
+      id: 'r' + i, name: NAMES[i % NAMES.length], hp: 60, maxHp: 60, r: 9.5, speed: rand(40, 48),
+      color: COATS[i % COATS.length], hair: pick(HAIR), skin: pick(SKIN),
+      traits: { kind: rand(), greedy: rand(), temper: rand(), timid: rand() },
+      needs: { food: rand(0, 70), fun: rand(0, 70), social: rand(0, 70) },
+      money: Math.floor(rand(2, 15)), home, work: pick(work),
+      rel: new Map(), awake: false, lag: 0, path: null,
+    });
+    a.act = { type: 'idle', t: rand(0.2, 3) };
+    G.residents.push(a); G.ents.push(a); G.byId.set(a.id, a);
+  }
+  G.pop = n;
+  // Wren's oldest friend. Tally will tidy their memory once Wren starts noticing things.
+  G.residents[1].friend = true; G.residents[1].rel.set('player', 70);
+  // Sol, Wren's father: asleep in the third row, and far too deep to wake.
+  const sol = G.residents[0];
+  sol.name = 'Sol'; sol.kin = true; sol.traits = { kind: 0.9, greedy: 0.1, temper: 0.1, timid: 0.3 };
+  // Only a few people have noticed anything wrong. They are the only ones who can be woken, at first.
+  const want = ['kind', 'timid', 'temper', 'greedy', 'temper'];
+  const pool = G.residents.slice(1).sort(() => Math.random() - 0.5).slice(0, want.length);
+  pool.forEach((r, i) => { r.restless = true; r.traits = { kind: 0.3, greedy: 0.3, temper: 0.3, timid: 0.3 }; r.traits[want[i]] = 1; });
+}
+
+export function spawnOda() {
+  const o = newFighter('oda', plaza.x, plaza.y, { id: 'oda', name: 'Oda', r: 10, ghost: true, hidden: true, facing: Math.PI / 2 });
+  G.oda = o;
+}
+
+/* ---------- deciding what to do ---------- */
+
+// Only the people filed nearby are looked at, not the whole town.
+function nearestResident(a, range, ok) {
+  let best = null, bd = range;
+  near(a.x, a.y, range, o => {
+    if (o === a || o.kind !== 'resident' || !live(o)) return;
+    const d = dist(a, o);
+    if (d < bd && ok(o)) { bd = d; best = o; }
+  });
+  return best;
+}
+
+function enemyOf(a) {
+  let worst = null, wv = -40;
+  for (const [id, v] of a.rel) {
+    if (v >= wv) continue;
+    const o = G.byId.get(id);
+    if (live(o) && !(o.ko > 0) && !o.dazed && dist(a, o) < 400) { wv = v; worst = o; }
+  }
+  return worst;
+}
+
+// Choosing what to do next. Needs and traits still score each choice; the time of Tally's day bends the scores,
+// the day's plan adds a nudge to whatever is next on it, and something worth telling makes company more attractive.
+function decide(a) {
+  if (directed(a)) { a.act = { type: 'idle', t: 0.5 }; return; }          // a script has this body: wait for it
+  const n = a.needs, e = eff(a), plan = planFor(a);
+  const opts = [
+    ['wander', 12 + rand(10)],
+    ['eat', n.food * (a.money >= 3 ? 1 : 0.25)],
+    ['work', (a.money < 6 ? 75 : a.money < 14 ? 35 : 8) + rand(10)],
+    ['play', n.fun * 0.9],
+    ['use', 6 + n.fun * 0.15 + rand(8)],
+  ];
+  if (!a.bot) for (const o of opts) o[1] *= pull(a, o[0]);
+  if (plan && plan[0]) { const o = opts.find(x => x[0] === plan[0]); if (o) o[1] += 16; }
+  const news = !a.bot && newsToShare(a);
+  const friend = nearestResident(a, news ? 420 : 320, o => relOf(a, o) > -30 && available(o));
+  if (friend) opts.push(['chat', (n.social * (0.7 + a.traits.kind * 0.5) + (news ? 28 : 0)) * (a.bot ? 1 : pull(a, 'chat')), friend]);
+  const mark = nearestResident(a, 260, o => o.money > 2 && relOf(a, o) < 40 && available(o));
+  if (mark) opts.push(['steal', a.traits.greedy * e * (a.money < 5 ? 75 : 40) + rand(10) - 6, mark]);
+  const foe = enemyOf(a);
+  if (foe) opts.push(['fight', a.traits.temper * e * 80 - relOf(a, foe) / 2 - a.traits.timid * 30, foe]);
+  if (a.hp < a.maxHp * 0.6) opts.push(['home', 60]);
+  let best = opts[0];
+  for (const o of opts) if (o[1] > best[1]) best = o;
+  begin(a, best[0], best[2]);
+  if (best[0] === 'chat' && news) a.act.gossip = true;
+}
+
+export function begin(a, type, other) {
+  const act = a.act = { type, phase: 'travel', t: 0, other: other || null, age: 0, rp: 0, dur: 1 };
+  a.target = null; a.path = null;
+  let dest = null;
+  if (type === 'wander') { dest = saferPoint(a, a.x, a.y, 420); act.dur = rand(0.5, 2.5); }
+  else if (type === 'eat') { dest = nearestPlace(places.cafe, a).door; act.dur = 4; }
+  else if (type === 'work') { dest = a.work.door; act.dur = 7; }
+  else if (type === 'play') { dest = Math.random() < 0.5 ? nearestPlace(places.arcade, a).door : pick(parkSpots); if (wary(a, dest) > 0.3) dest = nearestPlace(places.arcade, a).door; act.dur = 5; }
+  else if (type === 'use') {
+    // Anything on the street that takes a person: a bench to sit on, a lamp post to lean against. Without the 3D
+    // street there are no things, so a park path does instead.
+    const t = streetThing(a);
+    if (t) { dest = { x: t.x + (t.hy > t.hx ? t.hx + 12 : 0), y: t.y + (t.hy > t.hx ? 0 : t.hy + 12) }; act.what = t.kind === 'bench' ? 'sitting on a bench' : 'leaning on a ' + t.kind.replace('_', ' '); act.thing = t; }
+    else { dest = pick(parkSpots); act.what = 'taking a break in the park'; }
+    act.dur = rand(4, 8);
+  }
+  else if (type === 'avoid') {
+    const ang = Math.atan2(a.y - other.y, a.x - other.x);
+    dest = randomWalkPoint(clamp(a.x + Math.cos(ang) * 160, 60, PW - 60), clamp(a.y + Math.sin(ang) * 160, 60, PH - 60), 60);
+    act.t = 3; act.other = null;
+  }
+  else if (type === 'home') { dest = a.home.door; act.dur = 6; }
+  else if (type === 'flee') {
+    const ang = Math.atan2(a.y - other.y, a.x - other.x) + rand(-0.5, 0.5);
+    dest = randomWalkPoint(clamp(a.x + Math.cos(ang) * 380, 60, PW - 60), clamp(a.y + Math.sin(ang) * 380, 60, PH - 60), 120);
+    act.t = 5;
+    stir('flee', a.x, a.y, { who: a });                 // people notice someone running
+  }
+  if (dest) {
+    a.path = findPath(a.x, a.y, dest.x + rand(-9, 9), dest.y + rand(-9, 9), true);
+    if (!a.path) a.act = { type: 'idle', t: 1 };
+  }
+  if (type === 'fight') a.target = other;
+}
+
+const SEATS = ['bench', 'lamp', 'bus_stop', 'planter'];
+function streetThing(a) {
+  let best = null, bd = 380;
+  for (const t of things) {
+    if (!SEATS.includes(t.kind) || t.hurt > 0) continue;
+    const d = Math.abs(t.x - a.x) + Math.abs(t.y - a.y);
+    if (d < bd && wary(a, t) < 0.3) { bd = d; best = t; }
+  }
+  return best;
+}
+
+/* ---------- one vocabulary for everyone ---------- */
+
+// Every agent understands the same verbs, from anywhere in the city: the mind uses them, story scripts use them
+// (usually after takeOver), and the model's choices are only ever one of them. Each kind does what it can with each:
+// a Guard can be sent somewhere or set on someone; a resident can do all of it.
+export const VERBS = ['goto', 'use', 'talk', 'gossip', 'follow', 'avoid', 'flee', 'fight', 'investigate', 'watch', 'call', 'home', 'work', 'eat', 'play', 'wander'];
+const PLACE = { park: () => pick(parkSpots), plaza: () => ({ x: plaza.x, y: plaza.y }), tower: () => ({ x: plaza.tower.x, y: plaza.tower.y + 70 }) };
+// Anything an agent can be sent to: a kind of place ('cafe', 'park'...), a building, a point, or a person.
+export function whereIs(arg, from) {
+  if (!arg) return null;
+  if (typeof arg === 'string') { if (PLACE[arg]) return PLACE[arg](); const list = places[arg]; return list && list.length ? nearestPlace(list, from).door : null; }
+  if (arg.door) return arg.door;
+  return Number.isFinite(arg.x) && Number.isFinite(arg.y) ? arg : null;
+}
+export function order(a, verb, arg) {
+  if (!VERBS.includes(verb) || !a || !a.alive) return false;
+  if (a.kind === 'usher') {
+    const pt = whereIs(arg, a);
+    if (verb === 'goto' && pt) { if (a.target === G.player) { brief(a, { x: pt.x, y: pt.y, t: MIND.now }); return true; } return false; }
+    if (verb === 'fight' && live(arg)) { a.target = arg; a.aimT = 0; if (arg === G.player) brief(a, { x: arg.x, y: arg.y }); return true; }
+    return false;
+  }
+  if (a.kind !== 'resident') return false;
+  const person = arg && arg.kind ? arg : null;
+  switch (verb) {
+    case 'goto': {
+      const pt = whereIs(arg, a); if (!pt) return false;
+      a.act = { type: 'goto', phase: 'travel', t: 3, age: 0, other: person, dest: pt, label: typeof arg === 'string' ? arg : arg.type || (person ? person.name : 'somewhere') };
+      a.path = person ? null : findPath(a.x, a.y, pt.x, pt.y, true); a.target = null;
+      return !!(person || a.path);
+    }
+    case 'follow': if (!live(person)) return false; a.act = { type: 'follow', other: person, t: 20, age: 0 }; a.path = null; return true;
+    case 'talk': case 'gossip': if (!live(person) || person.kind !== 'resident') return false; begin(a, 'chat', person); a.act.gossip = verb === 'gossip'; return true;
+    case 'avoid': case 'flee': case 'fight': if (!arg || (verb === 'fight' && !live(person))) return false; begin(a, verb, arg); return true;
+    case 'investigate': { const pt = whereIs(arg, a); if (!pt) return false; perform(a, 'investigate', { x: pt.x, y: pt.y }); return a.act.type === 'investigate'; }
+    case 'watch': if (!whereIs(arg, a)) return false; a.act = { type: 'watch', other: whereIs(arg, a), t: 3, age: 0, phase: 'do' }; a.path = null; return true;
+    case 'call': { const pt = whereIs(arg, a) || a; startReport(a, { what: 'seen', who: person === G.player ? 'player' : person ? person.id : null, x: pt.x, y: pt.y, t: MIND.now, sal: 0.4 }); return true; }
+    default: begin(a, verb); return a.act.type === verb;
+  }
+}
+
+// A walker on the pavement whose next step is onto a zebra waits there until that road's traffic has a red.
+function atKerb(a) {
+  if (!G.is3d || !a.path || !a.path.length) return false;
+  if (tileAt(Math.floor(a.x / T), Math.floor(a.y / T)) === ROAD) return false;          // already crossing: keep going
+  const n = a.path[0], d = Math.hypot(n.x - a.x, n.y - a.y) || 1, k = Math.min(d, 18) / d;
+  const ax = crossingAt(Math.floor((a.x + (n.x - a.x) * k) / T), Math.floor((a.y + (n.y - a.y) * k) / T));
+  return !!ax && lightFor(ax) !== 'red';
+}
+
+// Move toward another character: straight at them when close and unobstructed, by path otherwise.
+function chase(a, o, dt, speed) {
+  speed *= mod(a, 'pace');
+  const d = dist(a, o);
+  a.act.rp = (a.act.rp || 0) - dt;
+  // Walking straight at someone and getting nowhere (a tree, a parked car): take the long way round for a moment.
+  if (a.around > 0) a.around -= dt;
+  if (d < 150 && !(a.around > 0) && lineClear(a, o)) {
+    const gone = Math.hypot(a.x - (a.wasX ?? a.x), a.y - (a.wasY ?? a.y)); a.wasX = a.x; a.wasY = a.y;
+    a.stuckT = dt > 0 && d > 34 && gone < speed * dt * 0.35 ? (a.stuckT || 0) + dt : 0;
+    if (a.stuckT > 0.35) { a.stuckT = 0; a.around = 1.3; a.act.rp = 0; a.side = -(a.side || 1); }
+    const dx = o.x - a.x, dy = o.y - a.y;
+    const step = Math.min(1, speed * dt / (d || 1));
+    moveEntity(a, dx * step, dy * step);
+    a.facing = Math.atan2(dy, dx); a.moving = true; a.path = null;
+  } else {
+    if (a.act.rp <= 0 || !a.path || !a.path.length) { a.path = findPath(a.x, a.y, o.x, o.y); a.act.rp = 0.7; }
+    if (a.path) followPath(a, dt, speed);
+    // A path knows nothing of cars. Slip along the side of one that is in the way.
+    const t = a.around > 0 && thingAt(a.x, a.y, a.r + 3);
+    if (t && t.len) moveEntity(a, (t.dx ? a.side || 1 : 0) * speed * dt, (t.dx ? 0 : a.side || 1) * speed * dt);
+  }
+  return d;
+}
+
+/* ---------- residents ---------- */
+
+export function updateResident(a, dt) {
+  if (a.away) return;               // Tally is driving this body directly right now
+  mindTick(a, dt);                  // a few times a second: look, listen, remember, maybe react
+  if (a.raiseT > 0 && a.act.type !== 'report') a.raiseT = 0;
+  const n = a.needs;
+  n.food = Math.min(100, n.food + dt * 1.1); n.fun = Math.min(100, n.fun + dt * 0.9); n.social = Math.min(100, n.social + dt);
+  a.cool -= dt; a.moving = false;
+  if (a.lag > 0) { a.lag -= dt; return; }
+  // As Tally loses minds, the ones it still plays begin to stutter.
+  if (!a.awake && G.glitchLv > 0.2 && Math.random() < dt * 0.12 * G.glitchLv) a.lag = rand(0.2, 0.7);
+  if (a.stun > 0) return;
+  if (a.dazed) { dazed(a, dt); return; }
+  if (a.bot) watch(a, dt);
+  updateAttack(a, dt);
+  const act = a.act;
+  act.age = (act.age || 0) + dt;
+  const o = act.other;
+
+  switch (act.type) {
+    case 'idle':
+      act.t -= dt; if (act.t <= 0) decide(a); break;
+
+    case 'listen':
+      act.t -= dt;
+      if (o && o.alive) a.facing = Math.atan2(o.y - a.y, o.x - a.x);
+      if (act.t <= 0) decide(a);
+      break;
+
+    case 'wander': case 'eat': case 'work': case 'play': case 'home': case 'use':
+      if (act.phase === 'travel') {
+        if (act.age > 45) { decide(a); break; }
+        if (atKerb(a)) { a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x); }       // waiting for the lights
+        else if (followPath(a, dt, a.speed)) { act.phase = 'do'; act.t = act.dur; }
+      } else {
+        act.t -= dt;
+        if (act.t > 0) break;
+        if (act.type === 'eat' && a.money >= 3) { a.money -= 3; n.food = 0; a.hp = Math.min(a.maxHp, a.hp + 15); }
+        else if (act.type === 'work') a.money += 6;
+        else if (act.type === 'play') n.fun = 0;
+        else if (act.type === 'home') a.hp = a.maxHp;
+        else if (act.type === 'use') n.fun = Math.max(0, n.fun - 30);
+        planDone(a, act.type);
+        decide(a);
+      }
+      break;
+
+    case 'chat':
+      if (!live(o)) { decide(a); break; }
+      if (act.phase === 'travel') {
+        if (act.age > 10 || !available(o)) { decide(a); break; }
+        if (chase(a, o, dt, a.speed) < 34) {
+          act.phase = 'do'; act.t = rand(3, 5);
+          o.act = { type: 'listen', other: a, t: act.t, age: 0 }; o.path = null;
+        }
+      } else {
+        a.facing = Math.atan2(o.y - a.y, o.x - a.x);
+        act.t -= dt;
+        if (act.t <= 0) { finishChat(a, o); if (a.pending) { const foe = a.pending; a.pending = null; begin(a, 'fight', foe); } else decide(a); }
+      }
+      break;
+
+    case 'steal':
+      if (!live(o) || o.dazed || act.age > 9) { decide(a); break; }
+      if (chase(a, o, dt, a.speed * 1.1) < 30) doSteal(a, o);
+      break;
+
+    case 'fight': {
+      if (knockedDown(o)) break;
+      if (!live(o) || o.ko > 0 || o.dazed) { a.target = null; decide(a); break; }
+      const d = dist(a, o);
+      if (d > 560 || act.age > 25) { a.target = null; decide(a); break; }
+      if (a.hp < a.maxHp * 0.3 && a.traits.timid > 0.35) { feed(`${a.name} ran from ${o.name}.`); begin(a, 'flee', o); break; }
+      if (o.kind === 'resident' && o.hp < o.maxHp * 0.25 && a.traits.temper * eff(a) < 0.8) {
+        feed(`${a.name} beat ${o.name} and walked off.`, 'warn');
+        a.rel.set(o.id, -15); a.target = null; decide(a); break;
+      }
+      if (a.atk.phase !== 'idle') break;
+      if (d > ATK.npc.range + o.r - 6) chase(a, o, dt, a.speed * 1.3);
+      else {
+        a.facing = Math.atan2(o.y - a.y, o.x - a.x);
+        if (a.cool <= 0) { startAttack(a, 'npc', a.facing); a.cool = rand(0.6, 1.2); }
+      }
+      break;
+    }
+
+    case 'flee':
+      act.t -= dt;
+      if (followPath(a, dt, a.speed * 1.4) || act.t <= 0) { if (a.hp < a.maxHp * 0.6) begin(a, 'home'); else decide(a); }
+      break;
+
+    case 'avoid':
+      act.t -= dt;
+      if (followPath(a, dt, a.speed * 1.15) || act.t <= 0) decide(a);
+      break;
+
+    // Sent somewhere by name: a place, a point, or after a person.
+    case 'goto':
+      if (act.phase === 'travel') {
+        if (act.age > 45 || (act.other && !live(act.other))) { decide(a); break; }
+        if (act.other) { if (chase(a, act.other, dt, a.speed) < 40) { act.phase = 'do'; } }
+        else if (atKerb(a)) a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x);
+        else if (followPath(a, dt, a.speed)) act.phase = 'do';
+      } else { act.t -= dt; if (act.other) a.facing = Math.atan2(act.other.y - a.y, act.other.x - a.x); if (act.t <= 0) decide(a); }
+      break;
+
+    case 'follow':
+      act.t -= dt;
+      if (!live(o) || act.t <= 0) { decide(a); break; }
+      if (dist(a, o) > 46) chase(a, o, dt, a.speed * 1.15); else a.facing = Math.atan2(o.y - a.y, o.x - a.x);
+      break;
+
+    // Stopped dead, turned towards whatever it was.
+    case 'watch':
+      act.t -= dt;
+      if (o) a.facing = Math.atan2(o.y - a.y, o.x - a.x);
+      if (act.t <= 0) decide(a);
+      break;
+
+    // A hand to the ear: Tally is being told.
+    case 'report':
+      act.t -= dt; a.raiseT = Math.max(0, act.t);          // the same lifted hand a Caller uses: someone is being told
+      if (act.t <= 0) { a.raiseT = 0; finishReport(a); decide(a); }
+      break;
+
+    case 'investigate':
+      if (act.phase === 'travel') {
+        if (act.age > 20) { decide(a); break; }
+        if (atKerb(a)) a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x);
+        else if (followPath(a, dt, a.speed * 1.1)) { act.phase = 'do'; }
+      } else {
+        act.t -= dt; a.facing += dt * 1.6 * (a.mind && a.mind.h > 0.5 ? 1 : -1);      // looking round
+        if (act.t <= 0) decide(a);
+      }
+      break;
+
+    default: decide(a);
+  }
+}
+
+function finishChat(a, o) {
+  a.needs.social = 0; o.needs.social *= 0.4;
+  const row = (a.traits.temper * eff(a) + o.traits.temper * eff(o)) / 2 * 0.3;
+  if (Math.random() < row) {
+    addRel(a, o, -30); addRel(o, a, -30);
+    // A hot enough temper turns a row into a swing.
+    if (a.traits.temper * eff(a) > 0.62 && Math.random() < 0.6) {
+      feed(`${a.name} swung at ${o.name} mid-argument.`, 'warn');
+      addRel(a, o, -30);
+      a.pending = o;
+    } else feed(`${a.name} and ${o.name} had a row.`, 'warn');
+  } else {
+    const g = 6 + a.traits.kind * 6;
+    addRel(a, o, g); addRel(o, a, g);
+    gossip(a, o);                       // and they pass on what they have seen
+  }
+}
+
+function doSteal(a, o) {
+  const amt = Math.min(o.money, 2 + Math.floor(rand(4)));
+  a.money += amt; o.money -= amt;
+  const noticed = Math.random() < 0.55 + (o.awake ? 0.2 : 0);
+  if (!noticed) { feed(`${a.name} lifted ${amt} coins from ${o.name}. Nobody saw.`); begin(a, 'wander'); return; }
+  feed(`${a.name} stole ${amt} coins from ${o.name}.`, 'warn');
+  stir('theft', a.x, a.y, { who: a });
+  addRel(o, a, -45); addHeat(a, 20);
+  for (const w of G.residents) if (w !== a && w !== o && live(w) && dist(w, a) < 170) addRel(w, a, -15);
+  if (o.traits.temper * eff(o) > 0.42 && !BUSY.includes(o.act.type)) begin(o, 'fight', a);
+  begin(a, 'flee', o);
+}
+
+// Waking someone does not make them a fighter. It makes them what Wren was a few minutes ago:
+// lost, frightened, and with nobody telling them what to do. They need walking out.
+export function wake(a) {
+  if (!live(a) || a.awake || a.bot) return;
+  a.awake = true; a.dazed = true; a.follow = a.steady = a.touched = false; a.stay = false; a.insideT = 0; a.lag = 0;
+  a.act = { type: 'dazed', t: 1.5 }; a.path = null; a.target = null;
+  feed(`${a.name} woke up, and has no idea where they are.`, 'warn');
+  for (let i = 0; i < 14; i++) {
+    const ang = rand(TAU), sp = rand(60, 200);
+    G.fx.push({ type: 'spark', x: a.x, y: a.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, t: 0, life: rand(0.3, 0.6), color: '#2aa7c9', owner: a });
+  }
+  G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 6, t: 0, life: 0.5, color: '#2aa7c9', owner: a });
+  G.stutter = Math.max(G.stutter, 0.35);
+  sfx('wake');
+  tally(pick(TALLY_WAKE));
+  stir('wake', a.x, a.y, { who: a });
+  emit('wake', a);
+}
+
+function dazed(a, dt) {
+  const p = G.player;
+  if (a.act.type !== 'dazed') a.act = { type: 'dazed', t: 0.5 };
+  a.path = null;
+  // Until the Guards are dealt with they stay put. Once steady, they keep up without being asked.
+  if (!a.steady || a.stay || !live(p)) { if (live(p) && dist(a, p) < 120) a.facing = Math.atan2(p.y - a.y, p.x - a.x); return; }
+  const d = dist(a, p);
+  if (a.follow && d > 520) { a.follow = false; feed(`${a.name} lost sight of you and stopped. Go back for them.`, 'warn'); }
+  else if (!a.follow && d < 300) { a.follow = true; feed(`${a.name} sees you again and is coming.`, 'good'); }
+  if (!a.follow) return;
+  if (d > 46) chase(a, p, dt, a.speed * (d > 160 ? 2 : 1.5));
+  else a.facing = Math.atan2(p.y - a.y, p.x - a.x);
+}
+
+// Someone walked out of the game for good. Their cot in the Hall is empty now.
+export function extract(a) {
+  a.dazed = false; a.follow = false; a.steady = false; a.stay = false; a.out = true; a.alive = false;
+  a.role = ROLE[traitName(a)];
+  G.freed.push(a); G.heat.delete(a.id);
+  // Tally does not give up when someone gets out. The Guards who were after them turn on Wren,
+  // and out in the Hall a Drone will come to drag them back.
+  let turned = 0;
+  for (const u of G.ushers) if (u.target === a && !u.leaving) { u.target = G.player; turned++; }
+  if (turned) feed('The Guards turn on you.', 'bad');
+  if (!G.raid && G.raids) G.raid = { t: 55, who: a, warned: false };      // raids are off unless G.raids is set
+  G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 10, t: 0, life: 0.7, color: '#ffd36b', owner: a });
+  feed(`${a.name} is out, and will be the camp's ${a.role}: ${ROLE_DOES[a.role]}.`, 'good');
+  sfx('perfect'); G.chimeAt = G.t;                 // a banner that follows straight after keeps quiet
+  G.pending.push({ t: 8, res: a });
+  emit('out', a);
+}
+
+// Tally protects the game: every person who leaves is replaced with a stand-in that looks like them,
+// cannot be woken, and reports Wren whenever it sees her.
+function spawnStandIn(a) {
+  if (!a.out) return;
+  const b = newFighter('resident', a.home.door.x, a.home.door.y, {
+    id: a.id + 'b' + (uid++), name: a.name, hp: 70, maxHp: 70, r: a.r, speed: a.speed,
+    color: a.color, hair: a.hair, skin: a.skin,
+    traits: { kind: 0.5, greedy: 0, temper: 0.05, timid: 0 },
+    needs: { food: rand(0, 50), fun: rand(0, 50), social: rand(0, 50) },
+    money: 8, home: a.home, work: a.work, rel: new Map(), awake: false, bot: true, of: a, lag: 0, path: null, sawT: 0,
+  });
+  b.act = { type: 'idle', t: 1 };
+  a.standIn = b;
+  G.residents.push(b); G.ents.push(b); G.byId.set(b.id, b);
+  feed(`Tally has put a stand-in where ${a.name} used to be.`, 'bad');
+}
+
+export function updateStandIns(dt) {
+  for (const s of G.pending) s.t -= dt;
+  const ready = G.pending.filter(s => s.t <= 0);
+  if (!ready.length) return;
+  G.pending = G.pending.filter(s => s.t > 0);
+  ready.forEach(s => spawnStandIn(s.res));
+}
+
+function watch(a, dt) {
+  const p = G.player;
+  if (!live(p) || p.ko > 0 || G.stage < 4 || G.scramble > 0) return;
+  a.sawT -= dt;
+  if (dist(a, p) < 130 && lineClear(a, p)) {
+    addHeat(p, 5 * dt);
+    // A real witness: it tells Tally where she is, but only once a second, not every frame.
+    if (!(MIND.now - (a.toldT ?? -9) < 1)) { a.toldT = MIND.now; tell('player', p.x, p.y, MIND.now, a.id, true); }
+    if (a.sawT <= 0) { a.sawT = 20; feed(`${a.name}'s stand-in is watching you.`, 'bad'); }
+  }
+}
+
+// A Guard does not kill. It puts the resident back to sleep and wipes the grievance.
+export function resettle(t) {
+  const woken = t.awake;          // Guards also resettle sleepers who brawl; only someone who was awake is a loss
+  feed(`${t.name} was resettled. They will not remember.`, 'bad');
+  t.reaction = null; t.balanceT = 0;
+  t.awake = false; t.dazed = false; t.follow = false; t.steady = false; t.stay = false; t.hp = t.maxHp; t.stun = 0; t.kx = t.ky = 0;
+  t.x = t.home.door.x; t.y = t.home.door.y;
+  for (const [id, v] of t.rel) if (v < 0) t.rel.set(id, 0);
+  t.act = { type: 'idle', t: 3 }; t.target = null; t.path = null;
+  G.heat.delete(t.id);
+  for (const u of G.ushers) if (u.target === t) u.leaving = true;
+  sfx('glitch');
+  if (woken) emit('resettle', t);
+}
+
+// Everyone who is awake but still inside loses their guide and is put back to sleep.
+export function resettleDazed() {
+  const names = [];
+  for (const r of G.residents) if (live(r) && r.dazed) { resettle(r); names.push(r.name); }
+  return names;
+}
+
+// Tally reclaims someone who had got out: back on the cot, back in the game, stand-in removed.
+export function takeBackOne(who) {
+  const a = who && G.freed.includes(who) ? who : G.freed[G.freed.length - 1];
+  if (!a) return null;
+  G.freed.splice(G.freed.indexOf(a), 1);
+  if (a.standIn) { a.standIn.alive = false; a.standIn = null; }
+  G.pending = G.pending.filter(s => s.res !== a);
+  a.out = false; a.alive = true; a.dying = 0; a.awake = false; a.hp = a.maxHp;
+  a.dazed = a.follow = a.steady = a.stay = a.touched = false;
+  if (a.doubt !== undefined) { a.doubt = 1; a.argued = a.shown = false; a.shutT = 0; }
+  a.x = a.home.door.x; a.y = a.home.door.y; a.act = { type: 'idle', t: 2 }; a.path = null;
+  G.residents.push(a); G.ents.push(a); G.byId.set(a.id, a);
+  return a.name;
+}
+
+function kill(t, f) {
+  t.dying = 0.01; t.hp = 0;
+  if (t.bot) {                                 // not a person: Tally simply makes another
+    feed(`${t.name}'s stand-in came apart.`);
+    addHeat(f, 20);
+    if (t.of) G.pending.push({ t: 40, res: t.of });
+    sfx('glitch');
+    return;
+  }
+  feed(`${t.name} was disconnected by ${f.name}.`, 'bad');
+  addHeat(f, 80); witness(t, f);
+  for (const w of G.residents) {
+    if (w === t || w === f || !live(w)) continue;
+    if (relOf(w, t) > 30) addRel(w, f, -70);
+    else if (dist(w, t) < 240) addRel(w, f, -35);
+  }
+  if (f === G.player) tally('You disconnected someone. I would never have done that.');
+  sfx('glitch');
+}
+
+/* ---------- reactions to a blow landing ---------- */
+
+hooks.onHit = (f, t) => {
+  const p = G.player;
+  if (t.kind === 'ally') {
+    if (t.hp <= 0 && !t.dying) { t.dying = 0.01; feed(`${t.name} was thrown out of the game. Fine, and furious.`, 'warn'); }
+    return;
+  }
+  if (f === p) p.focus = Math.min(100, p.focus + 8);
+  if (f && (f === p || f.kind === 'resident' || t === p)) stir('fight', t.x, t.y, { who: f });     // a blow in the street is heard
+
+  if (t.kind === 'resident') {
+    addRel(t, f, -50);
+    if (f.kind === 'usher') {
+      t.touched = true;
+      if (t.hp < t.maxHp * 0.3) { resettle(t); return; }
+      if (!t.dazed && t.act.type !== 'fight' && t.act.type !== 'flee') begin(t, t.traits.temper > 0.55 ? 'fight' : 'flee', f);
+      return;
+    }
+    if (t.hp <= 0) { kill(t, f); return; }
+    const selfDefence = t.act.type === 'fight' && t.act.other === f;
+    addHeat(f, selfDefence ? 2 : 9); witness(t, f);
+    if (!selfDefence && t.act.type !== 'flee') {
+      const will = t.bot ? 1 : t.traits.temper * eff(t) + (1 - t.traits.timid) * 0.35;
+      begin(t, will > 0.62 ? 'fight' : 'flee', f);
+    }
+    for (const w of G.residents) {             // bystanders take sides
+      if (w === t || w === f || !live(w) || dist(w, t) > 210) continue;
+      const liking = relOf(w, t);
+      addRel(w, f, -6 - Math.max(0, liking) / 8);
+      if (w.act.type === 'fight' || w.act.type === 'flee') continue;
+      if (liking > 35 && w.traits.temper * eff(w) + (1 - w.traits.timid) * 0.3 > 0.6) {
+        begin(w, 'fight', f);
+        feed(`${w.name} stepped in to defend ${t.name}.`, 'warn');
+      } else if (w.traits.timid > 0.6 && Math.random() < 0.5) begin(w, 'flee', f);
+    }
+  } else if (t === p) {
+    emit('hurt', f);
+    if (p.hp <= 0) { G.on.playerKO(f); return; }
+    for (const w of G.residents) {             // people you woke may come to your side
+      if (!live(w) || !w.awake || w.dazed || w === f || relOf(w, p) < 30 || dist(w, p) > 280 || w.act.type === 'fight') continue;
+      begin(w, 'fight', f);
+      feed(`${w.name} has your back.`, 'good');
+    }
+  } else if (t.kind === 'usher') {
+    if (t.hp <= 0) {
+      t.leaving = true; t.dying = 0.01; t.beaten = true;
+      t.atk.phase = 'idle'; t.aimT = 0; t.callT = 0;          // a beaten Guard threatens nobody
+      feed(t.host ? `Tally lost its grip on ${t.host.name}.` : 'A Guard came apart.', 'good');
+      if (f === p) G.usherKills++;
+      if (t.gun && (f === p || f.kind === 'ally')) {
+        const first = !p.hadGun; p.hadGun = true; p.ammo = Math.min(8, p.ammo + 4);
+        feed(first ? 'You took the Guard\'s recall pistol. Four shots. Press L to fire. It is loud: Tally hears every shot.' : `You took its pistol. ${p.ammo} shots.`, 'good');
+      }
+      emit('guardDown', t, f);
+    } else {
+      if (t.target !== f) t.aimT = 0;                        // a new target: the old aim goes with the old one
+      t.target = f;
+      if (f.kind === 'resident') addHeat(f, 15);
+    }
+  } else if (t.kind === 'registrar') {
+    if (t.hp <= 0) {
+      t.leaving = true; t.dying = 0.01; t.atk.phase = 'idle';
+      const c = t.host;
+      if (c) { handBack(c, 'keeper'); t.host = null; c.away = false; c.x = t.x; c.y = t.y; c.kx = c.ky = 0; c.stun = 2; c.cracked = true; c.act = { type: 'idle', t: 4 }; feed('Sol is on his knees, blinking. He could be woken now.', 'good'); emit('cracked', c); }
+      G.on.registrarDown();
+    }
+  }
+};
+
+/* ---------- Tally's enforcers ---------- */
+
+// Heat is Tally's attention, not its eyes. It remembers only where the trouble came from (where a shot rang out,
+// where a report placed her), to send someone if nobody ever saw her. Only witnesses write to Tally's board.
+export function addHeat(o, v, src = null) {
+  G.heat.set(o.id, (G.heat.get(o.id) || 0) + v);
+  if (o === G.player) { const at = src || o; G.heatAt = { x: at.x, y: at.y, t: at.t ?? MIND.now }; }
+}
+// Someone Wren hit, or knocked out, saw who did it: if they could see her, Tally now knows where she is.
+function witness(t, f) {
+  if (f === G.player && t && t.kind === 'resident' && sees(t, f)) tell('player', f.x, f.y, MIND.now, t.id, true);
+}
+// A shot: Tally learns where she fired from only if someone could actually see her fire.
+export function sawShoot(o = G.player) {
+  let by = null;
+  near(o.x, o.y, 360, e => { if (e !== o && e.alive && !e.away && (e.kind === 'resident' || e.kind === 'usher') && !e.awake && sees(e, o, e.kind === 'usher' ? 360 : undefined)) { by = e; return false; } });
+  if (by) tell('player', o.x, o.y, MIND.now, by.id, true);
+  return by;
+}
+// Where to send a Guard for Wren: where she was last seen, if that is recent; a fuzzy guess round an old sighting;
+// failing that, round wherever the trouble came from, or the plaza. Never simply where she is.
+const fuzz = (pt, r = 250) => { const a = rand(TAU), d = rand(r); return ground(pt.x + Math.cos(a) * d, pt.y + Math.sin(a) * d); };
+export function guessWren() {
+  const k = known('player', 40);
+  if (k) return k;
+  const old = known('player') || G.heatAt || { x: plaza.x, y: plaza.y };
+  return { ...fuzz(old), t: old.t ?? MIND.now };
+}
+BIND.begin = begin; BIND.addHeat = addHeat; BIND.traitName = traitName;
+
+function spawnPoint(t) {
+  for (let i = 0; i < 40; i++) {
+    const a = rand(TAU), d = rand(330, 480);
+    const x = t.x + Math.cos(a) * d, y = t.y + Math.sin(a) * d;
+    const tt = tileAt(Math.floor(x / T), Math.floor(y / T));
+    if ((tt === ROAD || tt === PAVE) && x > 40 && y > 40 && x < PW - 40 && y < PH - 40) return { x, y };
+  }
+  return randomWalkPoint(t.x, t.y, 400);
+}
+// A body that arrives half inside a wall can never move again.
+const arrive = e => { settle(e); return e; };
+
+// The two Guard variants. A Caller hangs back and brings more; a Bulwark is slow and hard to stagger.
+const VARIANT = {
+  caller: { name: 'a Caller', hp: 40, maxHp: 40 },
+  bulwark: { name: 'a Bulwark', hp: 90, maxHp: 90, speed: 84, r: 12.5 },
+};
+
+export function spawnGuard(target, opts = {}) {
+  const pt = spawnPoint(opts.at || target);           // sent to where Tally believes the target is
+  const u = newFighter('usher', pt.x, pt.y, {
+    id: 'u' + (uid++), name: 'a Guard', hp: 55, maxHp: 55, r: 11, speed: 104,
+    target, spawnT: 1.2, leaving: false, cool: 0.6, age: 0, path: null, act: {},
+    ...(VARIANT[opts.variant] || {}),
+  });
+  arrive(u);
+  u.variant = VARIANT[opts.variant] ? opts.variant : null;
+  u.wave = opts.wave || null;
+  u.callCd = 8; u.callT = 0; u.calls = 0;
+  // Once people start getting out, Tally arms some of its Guards.
+  u.gun = !u.variant && G.freed.length >= 1 && Math.random() < 0.45; u.shotCd = rand(0.8, 1.6); u.aimT = 0;
+  if (target === G.player) brief(u, opts.at || { x: target.x, y: target.y });
+  // Sent by Tally straight at her (a story beat, Tick's owed Guards, a wave): relentless. Sent on a report: may lose her.
+  u.relentless = opts.relentless ?? !opts.at;
+  G.ushers.push(u); G.ents.push(u); G.byId.set(u.id, u);
+  if (!opts.quiet) emit('guard', u);
+  return u;
+}
+
+// Tally does not always send someone. It already plays every sleeper, so it can simply take the
+// hands of one standing nearby and turn them on you. Beat the Guard and the person is left
+// shaken loose: convinced, whatever they believed a minute ago.
+export function possess(c, target, opts = {}) {
+  const u = spawnGuard(target, { ...opts, quiet: true });
+  u.x = c.x; u.y = c.y; u.spawnT = 0.9; u.host = c; u.name = `${c.name}, taken over`;
+  takeOver(c, 'tally', 3);
+  c.away = true; c.path = null; c.target = null; c.act = { type: 'idle', t: 2 };
+  G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 6, t: 0, life: 0.5, color: '#ffffff', owner: c });
+  G.stutter = Math.max(G.stutter, 0.25); sfx('glitch');
+  feed(`Tally took ${c.name}'s hands.`, 'bad');
+  emit('guard', u);
+  return u;
+}
+
+function release(u) {
+  const c = u.host;
+  u.host = null;
+  if (!c || !c.alive) return;
+  handBack(c, 'tally');
+  c.away = false; c.x = u.x; c.y = u.y; c.kx = c.ky = 0; c.stun = 1.2; c.act = { type: 'idle', t: 3 };
+  if (u.beaten && !c.bot) { c.cracked = true; feed(`${c.name} staggers, almost themselves. They would wake easily now.`, 'good'); emit('cracked', c); }
+}
+
+export function hostFor(target) {
+  let best = null, bd = 300;
+  for (const r of G.residents) {
+    if (!live(r) || r === target || r.dazed || r.awake || r.kin) continue;
+    const d = dist(r, target);
+    if (d > 70 && d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+
+// A Caller never closes in. It keeps its distance, raises an arm, and another Guard walks in.
+function updateCaller(u, o, dt) {
+  const d = dist(u, o) || 1;
+  if (u.callT > 0) {
+    u.callT -= dt; u.aimT = Math.min(u.callT, 0.6); u.facing = Math.atan2(o.y - u.y, o.x - u.x);
+    if (u.callT <= 0) {
+      u.aimT = 0; u.calls++;
+      // The one it calls is told what the Caller knows, and is as relentless as the Caller itself.
+      const h = u.hunt && u.target === G.player ? u.hunt : null;
+      spawnGuard(o, { wave: u.wave, at: h && !u.relentless ? { x: h.kx, y: h.ky, t: h.kt } : undefined, relentless: !h || u.relentless });
+      G.fx.push({ type: 'ring', x: u.x, y: u.y, r: 10, t: 0, life: 0.5, color: '#f2c46b', owner: u });
+      feed('The Caller brought another Guard in.', 'bad'); sfx('glitch');
+    }
+    return;
+  }
+  u.callCd -= dt;
+  if (u.calls < 2 && u.callCd <= 0 && (o !== G.player || callNow(u, o))) {      // at Wren: when she is busy
+    u.callCd = 8; u.callT = 1.2; u.aimT = 0.6;
+    G.floaters.push({ x: u.x, y: u.y, up: 30, owner: u, text: 'CALLING', t: 0, life: 1.2 });
+    return;
+  }
+  if (d < 180) {
+    const bx = u.x, by = u.y;
+    moveEntity(u, (u.x - o.x) / d * u.speed * compute() * dt, (u.y - o.y) / d * u.speed * compute() * dt);
+    u.moving = Math.hypot(u.x - bx, u.y - by) > 0.01; u.path = null;
+    u.facing = Math.atan2(o.y - u.y, o.x - u.x);
+  } else if (d > 260) chase(u, o, dt, u.speed * compute());
+  else u.facing = Math.atan2(o.y - u.y, o.x - u.x);
+}
+
+// A car between them does not keep a Guard off for long: it comes over the bonnet. A beat first, so it can be met.
+function comeOver(u, o, dt) {
+  const t = covered(u, o);
+  if (!t || !t.len || o.vault || o.roof) { u.overT = 0; return false; }
+  const a = Math.atan2(o.y - u.y, o.x - u.x);
+  const v = vaultFrom(u, Math.cos(a), Math.sin(a), 16) || vaultFrom(u, t.dx ? 0 : Math.sign(o.x - u.x), t.dx ? Math.sign(o.y - u.y) : 0, 16);
+  if (!v) return false;
+  u.overT = (u.overT || 0) + dt; u.facing = a;
+  if (u.overT > 0.35) { u.overT = 0; v.total *= 1.25; u.vault = v; u.path = null; stir('guardvault', u.x, u.y, { who: u }); }
+  return true;
+}
+
+export function updateGuard(u, dt) {
+  dt *= mod(u, 'clock');
+  if (u.leaving) {
+    u.atk.phase = 'idle'; u.aimT = 0; u.callT = 0;          // on its way out: no blow, no aim, no call
+    u.dying = (u.dying || 0.01) + dt * 1.4; if (u.dying >= 1) { u.alive = false; if (u.host) release(u); } return;
+  }
+  if (u.spawnT > 0) { u.spawnT -= dt; return; }
+  u.moving = false; u.cool -= dt; u.age += dt;
+  if (u.vault) {
+    // Hit on the way over: down it comes, on whichever side it was nearer, not inside the car.
+    if (u.stun > 0) { const v = u.vault, back = v.t < v.total / 2; u.x = v.on.x + (back ? v.ax : v.bx); u.y = v.on.y + (back ? v.ay : v.by); u.vault = null; }
+    else { slide(u, dt); return; }
+  }
+  if (u.stun > 0) {
+    if (u.callT > 0) { u.callT = 0; u.aimT = 0; u.callCd = 8; G.floaters.push({ x: u.x, y: u.y, up: 30, owner: u, text: 'CALL BROKEN', t: 0, life: 0.9 }); }
+    return;
+  }
+  updateAttack(u, dt);
+  const o = u.target;
+  if (!live(o) || o.ko > 0 || u.age > 60) { u.leaving = true; u.callT = 0; u.aimT = 0; return; }
+  if (u.atk.phase === 'windup' && o === G.player && targetable(o)) duringBlow(u, o, dt);     // feints, parries, tracking
+  // Mid-blow at arm's length it is in no doubt where she is, however long the exchange runs (the hunt only looks between blows).
+  if (u.hunt && u.atk.phase !== 'idle' && o === G.player && dist(u, o) < 72) { u.hunt.seenT = MIND.now; if (u.hunt.mode !== 'search') u.hunt.mode = 'chase'; }
+  if (!targetable(o) || u.atk.phase !== 'idle') return;
+  // Hunting Wren: what it cannot see, it goes looking for where it was told she was.
+  if (hunts(u, o)) {
+    const go = hunt(u, o, dt);
+    if (go === null) { lost(u); return; }
+    if (go !== o) {
+      // A Caller out of sight still finishes a call it started, and its next call keeps coming due.
+      if (u.variant === 'caller') { if (u.callT > 0) { updateCaller(u, o, dt); return; } u.callCd -= dt; }
+      u.hold = 0; chase(u, go, dt, u.speed * compute() * (u.hunt.mode === 'search' ? 0.6 : 0.9)); return;
+    }
+  }
+  if (u.variant === 'caller') { updateCaller(u, o, dt); return; }
+  const d = dist(u, o);
+  if (u.gun && o === G.player) {                 // armed Guards stand off and shoot; the raised arm is the warning
+    u.shotCd -= dt;
+    if (u.aimT > 0) {
+      u.aimT -= dt; u.facing = leadAngle(u, o, 235);           // aimed where she is going, not where she is
+      if (u.aimT <= 0) fire(u, u.facing, 235, 9);
+      return;
+    }
+    const clear = d > 90 && d < 440 && lineClear(u, o) && !covered(u, o);
+    if (clear && u.shotCd <= 0) { u.aimT = 0.6; u.shotCd = rand(1.9, 2.7); return; }
+    if (clear && d < 210) { u.facing = Math.atan2(o.y - u.y, o.x - u.x); return; }
+  }
+  // Wren gets the fight mind (mind/fight.js): it reads her, picks tactics, and works with the other Guards.
+  if (o === G.player && !FIGHT.legacy) { if (!comeOver(u, o, dt)) guardMelee(u, o, dt, ACT); return; }
+  // Anyone else: exchanges, a burst of two or three blows, then a face-off, guard up, circling, before the next.
+  if (u.hold > 0) { u.hold -= dt; circle(u, o, dt); return; }
+  if (comeOver(u, o, dt)) return;
+  if (d > ATK.usher.range + o.r - 6) chase(u, o, dt, u.speed * compute());
+  else {
+    u.facing = Math.atan2(o.y - u.y, o.x - u.x);
+    if (u.cool <= 0) {
+      const first = !(u.burst > 0);
+      if (first) u.burst = Math.random() < 0.4 ? 3 : 2;
+      startAttack(u, first ? 'usher' : 'usher2', u.facing);
+      u.burst--;
+      if (u.burst > 0) u.cool = 0.05;
+      else { u.cool = rand(0.15, 0.4); u.hold = rand(0.6, 1.0); u.side = Math.random() < 0.5 ? -1 : 1; }
+    }
+  }
+}
+
+const ACT = { chase: (a, o, dt, speed) => chase(a, o, dt, speed), circle: (a, o, dt) => circle(a, o, dt) };
+// The face-off: step out to just past reach and circle, square to the target.
+function circle(u, o, dt) {
+  const d = dist(u, o) || 1, ux = (u.x - o.x) / d, uy = (u.y - o.y) / d, want = ATK.usher.range + o.r + 16;
+  const out = clamp((want - d) / 20, -1, 1), side = u.side || 1, sp = u.speed * 0.45 * compute() * mod(u, 'pace');
+  moveEntity(u, (ux * out - uy * side * 0.8) * sp * dt, (uy * out + ux * side * 0.8) * sp * dt);
+  u.facing = Math.atan2(o.y - u.y, o.x - u.x); u.moving = true;
+}
+
+export function spawnKeeper() {
+  const p = G.player, pt = spawnPoint(p);
+  const r = newFighter('registrar', pt.x, pt.y, {
+    id: 'registrar', name: 'the Keeper', hp: 320, maxHp: 320, r: 14, speed: 128,
+    target: p, spawnT: 2, leaving: false, cool: 1, chain: 0, path: null, act: {},
+  });
+  // If Sol is still asleep in the game, the Keeper does not walk in. It wears him.
+  const sol = G.residents.find(x => x.kin && live(x) && !x.awake);
+  arrive(r);
+  if (sol) { takeOver(sol, 'keeper', 3); r.host = sol; r.x = sol.x; r.y = sol.y; r.name = 'the Keeper, wearing Sol'; sol.away = true; sol.path = null; feed('The Keeper has taken your father.', 'bad'); }
+  G.registrar = r; G.ents.push(r); G.byId.set(r.id, r);
+  return r;
+}
+
+export function updateKeeper(r, dt) {
+  dt *= mod(r, 'clock');
+  if (r.leaving) { r.atk.phase = 'idle'; r.dying = (r.dying || 0.01) + dt * 0.6; if (r.dying >= 1) r.alive = false; return; }
+  if (r.spawnT > 0) { r.spawnT -= dt; return; }
+  // Wren is out in the Hall: it cannot find her, so it waits where it is, its swing let go.
+  if (G.player.away) { r.atk.phase = 'idle'; r.moving = false; return; }
+  r.moving = false; r.cool -= dt;
+  updateAttack(r, dt);
+  const o = G.player;
+  if (o.ko > 0 || r.atk.phase !== 'idle') return;
+  const d = dist(r, o);
+  if (d > ATK.reg.range + o.r - 10) chase(r, o, dt, r.speed * compute());
+  else {
+    r.facing = Math.atan2(o.y - r.y, o.x - r.x);
+    if (r.cool <= 0) {
+      if (r.chain > 0) { startAttack(r, 'reg', r.facing); r.chain--; r.cool = r.chain ? 0.12 : rand(0.8, 1.3); }
+      else if (keeperBlow(r, o) === 'slam') { startAttack(r, 'slam', r.facing); r.cool = rand(0.9, 1.4); }   // wide when she slips sideways
+      else { startAttack(r, 'reg', r.facing); r.chain = 1 + (Math.random() < 0.4 ? 1 : 0); r.cool = 0.12; }
+    }
+  }
+}
+
+// Tally watches everything. Trouble builds "heat" on whoever caused it, and heat brings Guards.
+let tallyT = 0;
+export function updateTally(dt) {
+  tickWorld(dt);                                  // the minds' clock, the town's grid, and bullet time seen from the street
+  for (const [id, h] of G.heat) {
+    const nh = h - dt * 1.5;
+    if (nh <= 0) G.heat.delete(id); else G.heat.set(id, nh);
+  }
+  tallyT -= dt;
+  if (tallyT > 0) return;
+  tallyT = 1;
+  for (const [id, h] of G.heat) {
+    if (h < 30) continue;
+    const o = G.byId.get(id);
+    if (!live(o) || o.ko > 0 || o.dazed) { G.heat.delete(id); continue; }   // the woken are handled by the wave, not by attention
+    const active = G.ushers.filter(u => u.target === o && !u.leaving).length;
+    if (active < Math.min(3, Math.ceil(h / 45))) {
+      // For Wren, Tally can only send them to where she was last noticed.
+      const at = o === G.player ? guessWren() : undefined;
+      const host = Math.random() < 0.65 ? hostFor(at || o) : null;
+      if (host) possess(host, o, { at }); else { spawnGuard(o, { at }); if (o.kind === 'resident') feed(`Tally sent a Guard for ${o.name}.`, 'bad'); }
+      G.heat.set(id, h - 25);
+    }
+  }
+}
+
+/* ---------- fighters from the camp ---------- */
+
+// A freed fighter logs back in beside Wren for a short while. They are awake, so Tally cannot play them.
+export function spawnAlly(res) {
+  const p = G.player;
+  // Somewhere they can stand: beside Wren if there is room, else the nearest open pavement (she may be up on a roof).
+  let x = p.x + rand(-30, 30), y = p.y + rand(20, 40);
+  const room = (x, y) => x > T && y > T && x < PW - T && y < PH - T && roomAt(x, y, girth({ r: 10, kind: 'ally' }));
+  if (p.roof || !room(x, y)) {
+    search: for (let d = 24; d <= 200; d += 8) for (let k = 0; k < 16; k++) {
+      const qx = p.x + Math.cos(k * Math.PI / 8) * d, qy = p.y + Math.sin(k * Math.PI / 8) * d;
+      if (room(qx, qy)) { x = qx; y = qy; break search; }
+    }
+  }
+  const a = newFighter('ally', x, y, {
+    id: 'ally' + (uid++), name: res.name, hp: 90, maxHp: 90, r: 10, speed: 135, dmgMul: 1.8,
+    color: res.color, hair: res.hair, skin: res.skin, life: 28, spawnT: 0.6, path: null, act: {},
+  });
+  G.allies.push(a); G.ents.push(a); G.byId.set(a.id, a);
+  feed(`${res.name} logged in beside you.`, 'good');
+  sfx('perfect');
+}
+
+export function updateAlly(a, dt) {
+  a.life += dt * (mod(a, 'clock') - 1);                     // quicker, not gone sooner
+  dt *= mod(a, 'clock');
+  if (a.dying) { a.dying += dt * 1.2; if (a.dying >= 1) a.alive = false; return; }
+  if (a.spawnT > 0) { a.spawnT -= dt; return; }
+  a.life -= dt; a.moving = false; a.cool -= dt;
+  if (a.life <= 0) { a.dying = 0.01; feed(`${a.name} logged back out.`); return; }
+  if (a.stun > 0) return;
+  updateAttack(a, dt);
+  let foe = null, bd = 480;
+  // The same grid every mind uses: only the Guards filed nearby are considered.
+  near(a.x, a.y, 480, e => { if ((e.kind !== 'usher' && e.kind !== 'registrar') || !targetable(e) || e.leaving) return; const d = dist(a, e); if (d < bd) { bd = d; foe = e; } });
+  a.target = foe;
+  if (a.atk.phase !== 'idle') return;
+  if (!foe) { if (live(G.player) && dist(a, G.player) > 60) chase(a, G.player, dt, a.speed); return; }
+  a.shotCd = (a.shotCd || 1) - dt;              // fighters from the camp bring a pistol in with them
+  if (bd > 110 && a.shotCd <= 0 && lineClear(a, foe) && !covered(a, foe)) { a.shotCd = 1.7; a.facing = Math.atan2(foe.y - a.y, foe.x - a.x); fire(a, a.facing, 480, 12); }
+  if (bd > ATK.npc.range + foe.r - 6) chase(a, foe, dt, a.speed);
+  else { a.facing = Math.atan2(foe.y - a.y, foe.x - a.x); if (a.cool <= 0) { startAttack(a, 'npc', a.facing); a.cool = rand(0.35, 0.7); } }
+}

@@ -1,0 +1,146 @@
+import { G, ROLE_DOES } from '../state.js';
+import { CLUES } from '../story.js';
+import { MODEL } from '../mind/model.js';
+import { HALL, learnedNotes } from '../mind/learn.js';
+import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate } from './paint.js';
+
+const sheet = plate();
+const roles = ['forager', 'lookout', 'fighter', 'fixer'];
+
+function contents(step) {
+  const later = G.stage >= 4, tick = G.op.unlocked;
+  const basics = [
+    ['Move', G.is3d ? 'WASD jogs. Hold C to walk or Shift to sprint. Click to steer, Esc to release. Wheel zooms. ← → turn.' :
+      'WASD or arrows move. Hold C to walk or Shift to sprint.'],
+    ['Interact', 'E to talk, eat, work or use. T lets Tally play for you.'],
+    ['Strike', 'J or left click. Three for a combo, five for a flurry ending in a kick. K or right click for a sweeping kick.'],
+    ['Dodge', 'Space to dodge. When a Guard flashes, dodge to slow time. J counters for double damage.'],
+    ...(G.is3d ? [['Street', 'Space hops a bench or planter. Car vaults unlock at rank 2. Cars stop bolts. K beside a bin kicks it at a Guard.']] : []),
+    ['Camera', 'V turns shake and impact flashes ' + (G.calm ? 'on again.' : 'off.')],
+    ...(MODEL.ready ? [['Minds', 'M ' + (MODEL.on ? 'stops a language model helping people talk and react. They think for themselves either way.' : 'lets a language model help people talk and react again.')]] : []),
+  ];
+  if (G.stage < 2) return [
+    [['THINGS THAT DO NOT ADD UP'],
+      ...G.clues.map((id, i) => [pad(i + 1), CLUES[id]]),
+      ...(!G.clues.length ? [['', 'Nothing. It is a lovely afternoon. It always is.']] : []),
+      ['', G.stage === 1 && !G.dreamed ? 'Something under the clock tower is humming.' :
+        G.dreamed ? 'It was only a dream. Was it?' : 'Live your day. Talk to people. Go where you like.']],
+    [['CONTROLS'], ...basics,
+      ['Later', 'More moves come as you free people. Tab lets you play Tick at the console and weave threads that watch your back.']],
+  ].reverse();
+  const people = [
+    ['WHO IS WHO'],
+    ['Tally', 'The assistant that runs the game and plays everyone in it. Not cruel: keeping a promise.'],
+    ['Sleepers', later ? 'Marks above a head show doubt. Blue means unconvinced. Amber and three full marks mean ready to wake.' :
+      'Everyone wearing a marker is asleep and played by Tally.'],
+    ['Guards', 'White figures sent by Tally. Some step out of the crowd. They put people back to sleep. A dashed red line means a pistol is aimed at you. Dodge the bolt late to slow time.'],
+    G.act >= 2 && ['Callers', 'Pale amber Guards hang back and raise an arm to call another. Stop the call or reach them first.'],
+    G.act >= 3 && ['Bulwarks', 'Big grey Guards ignore light blows. Kick, palm or counter.'],
+    ['The pistol', 'Beat an armed Guard to take it. L fires at the nearest Guard in sight. Tally hears every shot.'],
+    ['Stand-ins', 'Hollow squares. Copies of people who got out. They report you on sight.'],
+    G.stage >= 1 && ['Everyone else', 'People remember what they see and pass it on when they chat. Heads turn when you do something no one should be able to do.' +
+      (G.stage >= 4 ? ' A raised hand means someone is telling Tally. Guards go where they were told you were, and lose you if nobody can see you for long enough. The dashed ring on the map is where Tally thinks you are.' : '')],
+    ['The Keeper', 'Comes when the district is nearly lost.'],
+    ['Drones', 'Only in the real world. Their light puts wanderers back to bed.' + (G.raids ? ' They raid the camp for people you freed.' : '')],
+  ].filter(Boolean);
+  const rescue = [];
+  if (later) rescue.push(['FREEING SOMEONE'],
+    ['01   Convince', 'Talk to a sleeper. Their greeting hints at what keeps them asleep. Answer that or point to something wrong nearby. Three marks of doubt convince them.'],
+    ['02   Wake', 'It costs nothing and cannot fail. Tally hears it. The menu tells you how many Guards will come.'],
+    ['03   Defend', 'Keep the Guards off them inside the ring. If no Guard touches them, it is a clean wake.'],
+    ['04   Walk out', 'Once steady, they follow on their own. Walk them into the green ring by the clock tower before more Guards come.']);
+  const camp = [['THE CAMP']];
+  if (!G.freed.length) camp.push(['', 'Nobody is out yet. Everyone you free takes a job here.']);
+  for (const role of roles) {
+    const who = G.freed.filter(r => r.role === role);
+    if (who.length) camp.push([who.length + ' ' + role + (who.length > 1 ? 's' : ''),
+      (role === 'fixer' && later ? "Tick's slack refills faster" : ROLE_DOES[role]) + ' · ' + who.map(r => r.name).join(', ')]);
+  }
+  const powers = [['YOUR POWERS'], ...basics, ['Roofs', 'Stand at a wall, then hold Shift and move into it to climb. Space leaps across streets.']];
+  const ranks = ['Q toggles Focus. You need more than 15 to start.', 'Strike mid-dodge for a flying kick. Dodge into a wall for a wall kick.',
+    'Hold J until the ticks fill, then release for a palm strike.', 'Stop (F) freezes every Guard for four seconds.', 'A touch wakes people instantly.'];
+  ranks.forEach((t, i) => powers.push([G.rank > i ? 'Yours' : 'Rank ' + (i + 1), t]));
+  if (tick) {
+    const loom = [
+      ['TICK & THE LOOM'],
+      ['Tick', 'Your friend outside. Tab to play him or return to Wren. Carry tins to her cot. Mind the Drone.'],
+      ['The console', 'By the lamp. E to read and write short threads of Weft that act on Evergreen while you fight. Slack refills as you spend it. O pauses the loom.'],
+      ['The walls', 'Tally built five walls round itself. Knock on one from the console shell, work out its rule, write a key, and break it. Too much noise and Tally traces you.'],
+      ['Deep calls', 'Behind the walls, three-digit numbers change what people are. Find the pattern and you can build your own powers, for Wren, the crew, Tick, or against the Guards.'],
+      ['1 2 3', 'Call Tick from inside. By default his second thread holds Guards still (1), blinds stand-ins (2) or opens your front door as an exit (3). The feed explains if he cannot.'],
+    ];
+    rescue.push(...loom);
+  }
+  if (G.realm === 'real') people.push(['The Hall', 'You cannot fight out here, and nobody will play for you.']);
+  if (later && step) rescue[step][2] = true;
+  powers.push(...camp);
+  // Once Guards come for her, what they have learned about her is on its own page.
+  if (G.stage >= 3) return [powers, rescue, people, learnedNotes()];
+  return [powers, rescue, people];
+}
+
+// Flow whole entries into columns at a readable size. Small windows
+// can turn the page instead of shrinking every word to fit.
+let activeStep = 0;
+function draw(c, w, h) {
+  const real = G.realm === 'real', paper = real ? DARK : '#f7eed9', ink = real ? ICE : INK;
+  const red = real ? MUTED : RUST, rule = real ? '#445159' : '#bcb49f';
+  const margin = Math.round(w*.039), gap = 42, usable = w - 2*margin;
+  const small = h < 540, count = w >= 970 ? 2 : 1, cw = (usable-gap*(count-1))/count;
+  const size = small ? 14 : 16, lh = size+5, top = small ? 82 : 111, floor = h-56;
+  const columns = [[]];
+  let y = top;
+  for (const group of contents(activeStep)) {
+    let heading = '';
+    for (const [key,body,current] of group) {
+      if (body === undefined) { heading = key; continue; }
+      font(c,size,700);
+      const indent = key ? c.measureText(key).width+11 : 0;
+      const lines = wrap(c,body,cw-indent,size,400);
+      const height = lines.length*lh + 12;
+      if (y + height + (heading ? 33 : 0) > floor && y > top) {
+        columns.push([]); y = top;
+      }
+      if (heading) {
+        columns.at(-1).push({heading,y});
+        y += 33; heading = '';
+      }
+      columns.at(-1).push({key,lines,indent,y,current});
+      y += height;
+    }
+  }
+  const pages = Math.ceil(columns.length/count);
+  const page = ((G.notesPage || 0)%pages+pages)%pages;
+  G.notesPage = page;
+  rect(c,0,0,w,h,paper);
+  const head = small ? 30 : 43;
+  tally(c,margin+3,head,5,5,red,6,28);
+  text(c,'Field notes',margin+46,head,small ? 28 : 36,ink,300);
+  label(c,real ? 'THE HALL' : 'EVERGREEN   /   DISTRICT 01',w-margin,head,ink,'right',300,12);
+  const edge = top-27;
+  line(c,margin,edge,w-margin,edge,ink);
+  for (let i=0;i<=120;i++) rect(c,margin+usable*i/120,edge,1,i%5 ? -4 : -10,i%30 ? rule : red);
+  rect(c,margin+usable*page/pages,edge-3,usable/pages,3,red);
+
+  for (let i=0;i<count;i++) {
+    const column = columns[page*count+i], x = margin+i*(cw+gap);
+    if (!column) break;
+    if (i) line(c,x-gap/2,top-7,x-gap/2,floor-6,rule);
+    for (const row of column) {
+      if (row.heading) { label(c,row.heading,x,row.y,red,'left',cw,14); continue; }
+      if (row.current) rect(c,x-9,row.y-size/2,3,size,red);
+      if (row.key) text(c,row.key,x,row.y,size,row.current || row.key.startsWith('Rank') ? red : ink,700);
+      row.lines.forEach((str,j)=>text(c,str,x+row.indent,row.y+j*lh,size,ink,400,'left',cw-row.indent));
+    }
+  }
+  line(c,margin,floor+6,w-margin,floor+6,rule);
+  label(c,pages > 1 ? '←   '+pad(page+1)+'  /  '+pad(pages)+'   →     TURN PAGE' : '01  /  01',margin,h-25,red);
+  label(c,'H  OR  ESC  TO CLOSE',w-margin,h-25,ink,'right');
+}
+
+export function reference(c, w, h, scale, create, step) {
+  activeStep = step;
+  const key = (G.notesPage || 0) + '/' + step + '/' + G.stage + '/' + G.act + '/' + G.rank + '/' + G.realm + '/' + G.woken + '/' +
+    G.clues.length + '/' + G.dreamed + '/' + G.op.unlocked + '/' + G.calm + '/' + G.is3d + '/' + !!G.raids + '/' + MODEL.ready + MODEL.on + '/' + HALL.version;
+  sheet(c, w, h, scale, key, draw, create);
+}

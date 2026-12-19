@@ -1,0 +1,2049 @@
+// The 3D view. The game itself still runs on a flat map (x, y in pixels, 32 to a tile);
+// this file only decides how that is shown: x stays x, the map's y becomes depth, and height is new.
+// Models come from assets/models, which tools/build_models.py makes with Blender.
+import * as THREE from 'three';
+import { mod } from './deep.js';
+import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
+import { G } from './state.js';
+import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid } from './world.js';
+import { look, locked, down } from './input.js';
+import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHeight, leapDistance } from './traversal.js';
+import { DROP } from './player.js';
+import { dressStreet, aimLens } from './street3d.js';
+import { plantTrees, wind } from './foliage.js';
+import { buildBuildings, buildKerbs, buildSkyline, buildSky, buildStreet, buildCars, KERB } from './city3d.js';
+import { clamp, mulberry, TAU, angDiff } from './util.js';
+import { knockedDown } from './reactions.js';
+import { ATK, telling, TELL, blowLook } from './combat.js';
+import { sfx } from './audio.js';
+import { drawHUD } from './ui.js';
+import { hall, HW, HH, ROWS, CONE, droneRange } from './hall.js';
+import { miniMap } from './render.js';
+import { step } from './audio.js';
+import { loadEnvironment, loadSurfaces, surface, worldUV } from './pbr.js';
+import { strikes, mix, smooth } from './anim/motion.js';
+import { clearance, cutWalls, frameFight, followRun } from './camera.js';
+import { makeFeel, feel, sprintBoom } from './feel.js';
+import { TUNE } from './anim/tune.js';
+import { boltNear } from './guns.js';
+import { rush } from './audio.js';
+import { cars } from './traffic.js';
+import { surface as strikeSurface } from './anim/contact.js';
+import { loadPeople, Body, hasModel, residentModel } from './people3d.js';
+import { appearance, nameHash } from './people_look.js';
+import { dressBody, flashMaterial, groundPeople } from './people_material.js';
+
+const S = 1 / T;                                   // pixels -> units: one tile is one unit
+const CYAN = '#2aa7c9', CORAL = '#e0604a';
+const HOME_TINT = ['#f4b6a6', '#f6d58e', '#a9d3d0', '#c9b6e4', '#f2c1d8', '#b8d4f0'];
+const LABEL = { cafe: 'CAFÉ', workshop: 'WORKSHOP', office: 'OFFICE', arcade: 'ARCADE' };
+const SIGN = '"Avenir Next", "Futura", "Helvetica Neue", Arial, sans-serif';
+const MONO = 'Menlo, monospace';
+const HALL_H = 6.5;                                  // the Hall's ceiling
+const TOWER_K = 1.6;                                // the clock tower, scaled up to stand over a street-level view
+const MODELS = ['character', 'sleeper', 'tree', 'lamp', 'tower', 'cot', 'hall_props', 'drone'];
+// Street furniture and cars: the city is still drawn if any of these is missing.
+const EXTRA = ['car_sedan', 'car_hatch', 'car_van', 'traffic_light', 'hydrant', 'bin', 'bench', 'bus_stop', 'street_sign', 'ac_unit', 'water_tank', 'antenna', 'planter', 'parking_meter'];
+
+let hud, ctx, glc, renderer, camera, mini, frameNo = 0;
+let edgeMat = null;
+let city, cityB = [], sun, sunTarget, hands, cloud, seamPool = [], wireMat, sky, street, carView, heightGrid;
+let hallS, hallX = null, envMap = null;
+const M = {};                                      // loaded models by name
+const focus = new THREE.Vector3(), v3 = new THREE.Vector3(), v3b = new THREE.Vector3();
+const actors = new Map(), hallActors = new Map();
+let pxPerUnit = 48;
+
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const col = h => new THREE.Color(h);
+
+function tex(c, repeat) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
+  return t;
+}
+
+/* ---------- setting up ---------- */
+
+// Quality steps down by itself if frames run slow: fewer pixels first, then softer, smaller shadows.
+const PIX = [2.6e6, 1.7e6, 1.1e6, 0.7e6];
+let quality = 0, slowT = 0, lastF = 0;
+function watchSpeed() {
+  const t = performance.now(), ms = lastF ? t - lastF : 16; lastF = t;
+  if (ms > 200) return;                                   // a hidden tab or a load hitch, not a slow machine
+  slowT = ms > 24 ? slowT + ms : Math.max(0, slowT - ms * 0.5);
+  if (slowT > 1500 && quality < PIX.length - 1) {
+    quality++; slowT = 0; resize();
+    if (quality >= 1 && sun.shadow.mapSize.x > 2048) { sun.shadow.mapSize.set(2048, 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.needsUpdate = true; }
+    console.info('[quality] lowered to step', quality);
+  }
+}
+
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1, Math.max(0.7, Math.sqrt(PIX[quality] / (innerWidth * innerHeight))));
+  // Keep lettering crisp when the 3D buffer steps down. Do not
+  // invalidate the cached text plates on every quality change.
+  const ink = Math.min(2,window.devicePixelRatio || 1,Math.max(1,Math.sqrt(PIX[0]/(innerWidth*innerHeight))));
+  const w = Math.round(innerWidth*ink), h = Math.round(innerHeight*ink);
+  if (hud.width !== w || hud.height !== h) { hud.width = w; hud.height = h; }
+  G.dpr = ink; G.Z = clamp(innerHeight / 600, 1.1, 2.2);
+  renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+
+export async function initRender(hudCanvas) {
+  hud = hudCanvas; ctx = hud.getContext('2d');
+  glc = document.getElementById('gl');
+  renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: true, powerPreference: 'high-performance' });
+  renderer.localClippingEnabled = true;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+  camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 900);
+
+  // Photographed surfaces and the sky's light. The city still builds, flatter, if either is missing.
+  const [env] = await Promise.all([loadEnvironment(renderer, 'assets/hdri/venice_sunset_2k.hdr').catch(e => (console.warn('sky light:', e.message), null)), loadSurfaces()]);
+  envMap = env;
+  const loader = new GLTFLoader();
+  const got = await Promise.all(MODELS.map(n => loader.loadAsync(`assets/models/${n}.glb`)));
+  MODELS.forEach((n, i) => {
+    M[n] = got[i].scene;
+    M[n].traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  });
+  const extra = await Promise.all(EXTRA.map(n => loader.loadAsync(`assets/models/${n}.glb`).then(g => g.scene, () => null)));
+  EXTRA.forEach((n, i) => { if (extra[i]) { M[n] = extra[i]; M[n].traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); } });
+  wireMat = new THREE.MeshBasicMaterial({ color: CYAN, wireframe: true, transparent: true, opacity: 0.8 });
+  // Motion-captured people, if they have been converted into assets/people. Otherwise the jointed figures stay.
+  await loadPeople(loader).catch(err => console.warn('people:', err.message));
+
+  buildCity();                                   // the Hall is built the first time it is shown: its cots are not laid out yet
+  mini = miniMap();
+  resize();
+  addEventListener('resize', resize);
+  glc.style.display = 'block';
+  G.is3d = true;
+  G.toScreen = (x, y, h = 0) => project(x, y, h);
+  G.floorOf = e => floorOf(e);                  // the floor someone is drawn on (a roof, a kerb), for HUD tags
+  G.toWorld = unproject;
+  const p = G.player; if (p) focus.set(p.x * S, 0, p.y * S);
+}
+
+// World position -> CSS pixels on screen.
+function project(x, y, h = 0) {
+  v3.set(x * S, h, y * S).project(camera);
+  if (v3.z > 1) return { x: -9999, y: -9999, behind: true };          // behind the camera: keep it off the screen
+  return { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight, behind: false };
+}
+// In front of the camera, and so worth drawing things over. The view yaw includes the bullet-time swing.
+function ahead(x, y) {
+  const yaw = cam.view ?? cam.yaw;
+  return (x * S - camera.position.x) * Math.cos(yaw) + (y * S - camera.position.z) * Math.sin(yaw) > -0.5;
+}
+
+// Strokes over the picture. A point behind the camera has no place on screen, so every segment
+// is cut where it crosses the near plane first; one wholly behind is not drawn at all.
+const NEAR = 0.12, cA = new THREE.Vector3(), cB = new THREE.Vector3(), cC = new THREE.Vector3();
+const inView = (x, y, h, out) => out.set(x * S, h, y * S).applyMatrix4(camera.matrixWorldInverse);
+function onScreen(v) {
+  cC.copy(v).applyMatrix4(camera.projectionMatrix);
+  return { x: (cC.x + 1) / 2 * innerWidth, y: (1 - cC.y) / 2 * innerHeight };
+}
+// Add one segment to the current path. False if none of it is in front of the camera.
+function seg(x0, y0, h0, x1, y1, h1) {
+  inView(x0, y0, h0, cA); inView(x1, y1, h1, cB);
+  const fa = cA.z < -NEAR, fb = cB.z < -NEAR;
+  if (!fa && !fb) return false;
+  if (!fa) cA.lerp(cB, (-NEAR - cA.z) / (cB.z - cA.z));
+  else if (!fb) cB.lerpVectors(cA, cB, (-NEAR - cA.z) / (cB.z - cA.z));
+  const a = onScreen(cA), b = onScreen(cB);
+  ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+  return true;
+}
+// A filled shape on the map, [x, y, h] corners: the part behind the camera is cut away.
+function poly(pts) {
+  const v = pts.map(([x, y, h]) => inView(x, y, h, new THREE.Vector3())), out = [];
+  for (let i = 0; i < v.length; i++) {
+    const a = v[i], b = v[(i + 1) % v.length], fa = a.z < -NEAR, fb = b.z < -NEAR;
+    if (fa) out.push(a);
+    if (fa !== fb) out.push(new THREE.Vector3().lerpVectors(a, b, (-NEAR - a.z) / (b.z - a.z)));
+  }
+  if (out.length < 3) return false;
+  out.forEach((p, i) => { const q = onScreen(p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+  ctx.closePath();
+  return true;
+}
+// Can the camera see this spot, or is a building in the way?
+function seen(x, y, h) {
+  const ex = camera.position.x, ey = camera.position.y, ez = camera.position.z;
+  const dx = x * S - ex, dy = h - ey, dz = y * S - ez, d = Math.hypot(dx, dy, dz);
+  for (let t = 0.3; t < d - 0.5; t += 0.25) {
+    const k = t / d, tx = Math.floor(ex + dx * k), tz = Math.floor(ez + dz * k);
+    if (tx >= 0 && tz >= 0 && tx < W && tz < H && ey + dy*k < heightGrid[tz*W+tx]) {
+      // The windup marks must agree with the visible part of the wall.
+      v3b.set(ex+dx*k,ey+dy*k,ez+dz*k);
+      if (!cam.cut || !wallPlanes.every(plane => plane.distanceToPoint(v3b) < 0)) return false;
+    }
+  }
+  return true;
+}
+
+// Screen pixel -> the spot on the ground under it (at about chest height, so aiming at a body feels right).
+function unproject(sx, sy) {
+  v3.set(sx / innerWidth * 2 - 1, 1 - sy / innerHeight * 2, 0.5).unproject(camera).sub(camera.position);
+  const k = (0.5 - camera.position.y) / (v3.y || -1e-6);
+  return { x: (camera.position.x + v3.x * k) / S, y: (camera.position.z + v3.z * k) / S };
+}
+
+// Many copies of one model, drawn in a handful of calls.
+function instanced(model, mats, scene) {
+  if (!model) return;
+  model.updateMatrixWorld(true);
+  const m4 = new THREE.Matrix4();
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    const im = new THREE.InstancedMesh(o.geometry, o.material, mats.length);
+    mats.forEach((m, i) => im.setMatrixAt(i, m4.multiplyMatrices(m, o.matrixWorld)));
+    im.castShadow = true; im.receiveShadow = true;
+    scene.add(im);
+  });
+}
+
+// A copy of a model with its own materials, so it can be tinted or faded without touching the others.
+function own(src) {
+  const g = src.clone(true), map = new Map();
+  g.traverse(o => {
+    if (!o.isMesh) return;
+    let m = map.get(o.material);
+    if (!m) { m = o.material.clone(); map.set(o.material, m); }
+    o.material = m; o.userData.mat = m;
+  });
+  return { g, mats: [...map.values()] };
+}
+
+const pick = (root, name) => root.getObjectByName(name);
+
+/* ---------- Evergreen ---------- */
+
+// Road paint only (centre lines and zebra crossings), on a clear background laid over the asphalt.
+function paintGround() {
+  const k = 1.5, c = canvas(Math.round(PW * k), Math.round(PH * k)), x = c.getContext('2d');
+  x.scale(k, k);
+  for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
+    if (tiles[ty * W + tx] !== ROAD) continue;
+    const px = tx * T, py = ty * T;
+    x.fillStyle = 'rgba(233,217,160,0.85)';
+    if (ty % 13 === 1 && tx % 15 >= 3) { x.fillRect(px, py + 14, T, 1.4); x.fillRect(px, py + 16.6, T, 1.4); }
+    if (tx % 15 === 1 && ty % 13 >= 3) { x.fillRect(px + 14, py, 1.4, T); x.fillRect(px + 16.6, py, 1.4, T); }
+  }
+  // zebra crossings on every arm of every junction
+  x.fillStyle = 'rgba(238,231,218,0.88)';
+  for (let by = 0; by <= 4; by++) for (let bx = 0; bx <= 5; bx++) {
+    const jx = bx * 15 * T, jy = by * 13 * T;
+    for (let i = 0; i < 5; i++) {
+      x.fillRect(jx + 3 * T + 6, jy + 8 + i * 18, 16, 9);
+      x.fillRect(jx + 8 + i * 18, jy + 3 * T + 6, 9, 16);
+    }
+  }
+  return c;
+}
+
+function signTexture(text, ink) {
+  const c = canvas(512, 96), x = c.getContext('2d');
+  x.font = `800 60px ${SIGN}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = ink; x.fillText(text.split('').join(' '), 256, 52);
+  return tex(c);
+}
+
+// Keep the plane count fixed, so turning past a corner never compiles
+// another shader. Architecture still casts its full shadow.
+const wallPlanes = Array.from({length:4}, () => new THREE.Plane());
+const cutRoot = new THREE.Vector3();
+function clipWall(o) {
+  if (!o.isMesh) return;
+  o.material.clippingPlanes = wallPlanes;
+  o.material.clipIntersection = true;
+}
+
+function buildCity() {
+  city = new THREE.Scene();
+  groundPeople(city, actors);
+  const haze = 0xecd3b6;
+  city.background = col(haze);
+  city.fog = new THREE.Fog(haze, 45, 270);
+  // The sunset sky lights everything softly and shows in glass and paint; the sun does the shadows.
+  if (envMap) { city.environment = envMap; city.environmentIntensity = 0.55; city.environmentRotation.y = 1.2; }
+  city.add(new THREE.HemisphereLight(0xd6e4f5, 0xc8a98a, envMap ? 0.45 : 1.05));
+  sun = new THREE.DirectionalLight(0xffd6a4, 2.9);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  const sc = sun.shadow.camera; sc.left = -SH_R; sc.right = SH_R; sc.top = SH_R; sc.bottom = -SH_R; sc.near = 1; sc.far = 220;
+  sun.shadow.bias = -0.00012; sun.shadow.normalBias = 0.026;
+  sunTarget = new THREE.Object3D();
+  sun.target = sunTarget;
+  city.add(sun, sunTarget);
+
+  // Asphalt everywhere, kerbed pavement blocks on top, then plaza stone and grass where the map says so.
+  const asphalt = surface('asphalt_02', { size: 4, color: '#bdb8b2', flat: '#6f6c6a' });
+  const flatGround = (w, d, cx, cz, y, mat) => {
+    const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.translate(cx, 0, cz); worldUV(g);
+    const m = new THREE.Mesh(g, mat); m.position.y = y; m.receiveShadow = true; city.add(m); return m;
+  };
+  flatGround(900, 900, PW * S / 2, PH * S / 2, -0.01, asphalt);
+  const paint = flatGround(PW * S, PH * S, PW * S / 2, PH * S / 2, 0.004, new THREE.MeshStandardMaterial({ map: tex(paintGround()), transparent: true, roughness: 0.7, depthWrite: false }));
+  paint.geometry.setAttribute('uv', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).attributes.uv);
+  buildKerbs(city);
+  const patch = (kinds, mat, y) => {                 // one merged mesh of tile squares
+    const v = [];
+    for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
+      if (!kinds.includes(tiles[ty * W + tx])) continue;
+      v.push(tx, y, ty, tx, y, ty + 1, tx + 1, y, ty, tx + 1, y, ty, tx, y, ty + 1, tx + 1, y, ty + 1);
+    }
+    if (!v.length) return;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.computeVertexNormals(); worldUV(g);
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; city.add(m);
+  };
+  patch([PLAZA], surface('large_square_pattern_01', { size: 3, color: '#f3e4cc', flat: '#ecd8ba' }), KERB + 0.004);
+  patch([GRASS, TREE], surface('leafy_grass', { size: 3, color: '#d8e8b8', flat: '#a9cf8f' }), KERB + 0.006);
+  buildSkyline(city);
+  sky = buildSky(city, SUN_DIR);
+  cityB = buildBuildings(city, M);
+  for (const c of cityB) c.g.traverse(clipWall);
+  wireMat.clippingPlanes = wallPlanes;
+  wireMat.clipIntersection = true;
+  dressStreet(M);
+  street = buildStreet(city, M);
+  carView = buildCars(city, M);
+
+  const tw = M.tower.clone(true);
+  tw.position.set(plaza.tower.x * S, KERB, plaza.tower.y * S); tw.scale.setScalar(TOWER_K);
+  // Its stone and roof are photographed surfaces too, laid on by whichever way each face looks.
+  const clad = { Stone: ['painted_plaster_wall', 1.6, '#f0dcb4'], Trim: ['painted_plaster_wall', 0.9, '#fff0d8'], RoofTile: ['red_brick_03', 0.8, '#ffb09a'] };
+  for (const k in clad) clad[k] = surface(clad[k][0], { size: clad[k][1], color: clad[k][2], normal: 0.8, flat: k === 'RoofTile' ? '#b5563f' : '#dcc596' });
+  for (const k in clad) if (clad[k].map) clad[k].color.multiplyScalar(k === 'RoofTile' ? 2 : 1.15);
+  tw.traverse(o => {
+    const m = o.isMesh && clad[o.material.name]; if (!m) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), P = g.attributes.position, N = g.attributes.normal, uv = new Float32Array(P.count * 2);
+    for (let i = 0; i < P.count; i++) { const ax = Math.abs(N.getX(i)), az = Math.abs(N.getZ(i)), flat = Math.abs(N.getY(i)) > 0.9; uv[i * 2] = (ax > az && !flat ? P.getZ(i) : P.getX(i)) * TOWER_K; uv[i * 2 + 1] = (flat ? P.getZ(i) : P.getY(i)) * TOWER_K; }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); o.geometry = g; o.material = m; o.castShadow = o.receiveShadow = true;
+  });
+  tw.traverse(clipWall);
+  city.add(tw);
+  // Sight lines and shoulder clearance use the same roof and tower heights.
+  heightGrid = new Float32Array(W * H);
+  for (const c of cityB) for (let ty = c.b.ty; ty < c.b.ty + c.b.h; ty++) for (let tx = c.b.tx; tx < c.b.tx + c.b.w; tx++) heightGrid[ty * W + tx] = c.h + 0.5;
+  for (let i = 0; i < W * H; i++) if (tiles[i] === TOWER) heightGrid[i] = KERB + 7.2 * TOWER_K;
+  // The clock's hands live on the face that looks at the camera.
+  // Hands on all four faces, so the clock reads from wherever you stand.
+  hands = [];
+  for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+    const h = new THREE.Group();
+    h.position.set(plaza.tower.x * S + nx * 0.975 * TOWER_K, KERB + 4.45 * TOWER_K, plaza.tower.y * S + nz * 0.975 * TOWER_K);
+    h.rotation.y = Math.atan2(nx, nz); h.scale.setScalar(TOWER_K);
+    const hand = (len, wd, c) => {
+      const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(len, wd, 0.02), new THREE.MeshBasicMaterial({ color: c }));
+      m.position.x = len / 2 - 0.05; g.add(m); h.add(g); return g;
+    };
+    h.hour = hand(0.38, 0.07, '#3a2e2a'); h.sec = hand(0.6, 0.04, '#3a2e2a'); h.ghost = hand(0.6, 0.04, CYAN);
+    h.ghost.position.z = 0.012;
+    h.traverse(clipWall);
+    hands.push(h); city.add(h);
+  }
+
+  const m4 = () => new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), rng = mulberry(5);
+  plantTrees(city, trees.map(t => m4().compose(new THREE.Vector3(t.x * S, KERB, t.y * S), q.setFromAxisAngle(up, rng() * TAU).clone(), new THREE.Vector3(1, 1, 1).multiplyScalar(t.s * 1.25))));
+  const posts = [];
+  for (let by = 0; by < 4; by++) for (let bx = 0; bx < 5; bx++) {
+    const ix = bx * 15 + 3, iy = by * 13 + 3;
+    for (const [x, y, a] of [[ix + 0.22, iy + 0.22, -1], [ix + 11.78, iy + 0.22, 1], [ix + 0.22, iy + 9.78, -1], [ix + 11.78, iy + 9.78, 1]]) {
+      addSolid(x * T, y * T, 0.09 * T);
+      posts.push(m4().compose(new THREE.Vector3(x, KERB, y), q.setFromAxisAngle(up, a * Math.PI / 2).clone(), new THREE.Vector3(1, 1, 1)));
+    }
+  }
+  instanced(M.lamp, posts, city);
+
+  // The cloud's shadow. The same one, on the same path, every forty-five seconds.
+  const cc = canvas(256, 128), cx = cc.getContext('2d');
+  for (const [ox, oy, rx, ry] of [[128, 64, 76, 34], [182, 74, 52, 26], [80, 72, 48, 24], [144, 46, 44, 22]]) {
+    const gr = cx.createRadialGradient(ox, oy, 0, ox, oy, rx);
+    gr.addColorStop(0, 'rgba(60,40,30,0.5)'); gr.addColorStop(1, 'rgba(60,40,30,0)');
+    cx.save(); cx.translate(ox, oy); cx.scale(1, ry / rx); cx.translate(-ox, -oy); cx.fillStyle = gr; cx.fillRect(ox - rx, oy - rx, rx * 2, rx * 2); cx.restore();
+  }
+  cloud = new THREE.Mesh(new THREE.PlaneGeometry(34, 17), new THREE.MeshBasicMaterial({ map: tex(cc), transparent: true, opacity: 0.55, depthWrite: false }));
+  cloud.rotation.x = -Math.PI / 2; cloud.position.y = KERB + 0.03;
+  city.add(cloud);
+
+  // Seams: patches where the technical drawing underneath shows through.
+  const bc = canvas(64, 64), bx2 = bc.getContext('2d');
+  bx2.fillStyle = '#f2f7f8'; bx2.fillRect(0, 0, 64, 64);
+  bx2.strokeStyle = 'rgba(42,167,201,0.55)'; bx2.lineWidth = 2; bx2.strokeRect(0, 0, 64, 64);
+  bx2.strokeStyle = 'rgba(42,167,201,0.25)'; bx2.lineWidth = 1; bx2.beginPath(); bx2.moveTo(32, 0); bx2.lineTo(32, 64); bx2.moveTo(0, 32); bx2.lineTo(64, 32); bx2.stroke();
+  const bt = tex(bc, true);
+  for (let i = 0; i < 24; i++) {
+    const t = bt.clone(); t.needsUpdate = true;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.rotation.x = -Math.PI / 2; m.visible = false; city.add(m); seamPool.push(m);
+  }
+  buildEdge();
+}
+
+/* ---------- the edge of the district ---------- */
+
+// Where you are turned back (story.js: 1.6 tiles in from the map's edge) stands a curtain of falling code.
+// Far off it is a faint green shimmer; walk up to it and it brightens; touch it and it ripples out from where you hit.
+export const EDGE_IN = 1.6, EDGE_H = 7;
+function buildEdge() {
+  const n = 8, cell = 64, c = canvas(n * cell, 4 * cell), x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#fff'; x.font = `700 ${Math.round(cell * 0.74)}px Menlo, monospace`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (let i = 0; i < 32; i++) x.fillText(GLYPH[(i * 7) % GLYPH.length], (i % n + 0.5) * cell, (Math.floor(i / n) + 0.5) * cell);
+  const atlas = new THREE.CanvasTexture(c);
+  const m = EDGE_IN, x0 = m, z0 = m, x1 = W - m, z1 = H - m, h = EDGE_H;
+  // One quad per side; uv.x runs along the wall in tiles, uv.y up it, so the glyphs keep one size all the way round.
+  const pos = [], uv = [];
+  let run = 0;
+  const side = (ax, az, bx, bz) => {
+    const L = Math.hypot(bx - ax, bz - az);
+    pos.push(ax, 0, az, bx, 0, bz, bx, h, bz, ax, 0, az, bx, h, bz, ax, h, az);
+    uv.push(run, 0, run + L, 0, run + L, h, run, 0, run + L, h, run, h);
+    run += L;
+  };
+  side(x0, z0, x1, z0); side(x1, z0, x1, z1); side(x1, z1, x0, z1); side(x0, z1, x0, z0);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  edgeMat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: atlas }, time: { value: 0 }, pl: { value: new THREE.Vector3() }, hit: { value: new THREE.Vector4(0, 0, 0, 99) }, H: { value: h }, vis: { value: 0 }, code: { value: 0 } },
+    vertexShader: `varying vec2 vUv; varying vec3 vW;
+      void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform sampler2D map; uniform float time, H, vis, code; uniform vec3 pl; uniform vec4 hit;
+      varying vec2 vUv; varying vec3 vW;
+      float h1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+      float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        float cs = 0.38;                                   // one glyph, in tiles
+        vec2 g = vUv / cs, cell = floor(g), f = fract(g);
+        float r = h1(cell.x + 1.7), rows = H / cs;
+        float len = 7.0 + 15.0 * h1(cell.x + 9.1), speed = 2.5 + 6.0 * r;
+        float head = rows - mod(time * speed + r * 97.0, rows + len);   // each column's bright head falls down the wall
+        float d = cell.y - head;
+        float trail = d < 0.0 ? 0.0 : exp(-d / len * 3.0) * step(d, len);
+        float isHead = 1.0 - smoothstep(0.0, 1.5, d);
+        float flick = floor(time * (0.6 + 2.0 * r) * step(0.6, h2(cell + 3.3)));
+        float gi = floor(h2(cell + flick) * 32.0);
+        vec2 auv = (vec2(mod(gi, 8.0), 3.0 - floor(gi / 8.0)) + vec2(f.x, f.y)) / vec2(8.0, 4.0);
+        float glyph = texture2D(map, auv).r;
+        float near = distance(vW.xz, pl.xz);
+        float prox = smoothstep(10.0, 1.5, near);
+        float top = 1.0 - smoothstep(H * 0.45, H, vUv.y);
+        vec3 c = mix(vec3(0.15, 0.85, 0.38), vec3(0.82, 1.0, 0.88), isHead * step(0.0, d));
+        float a = glyph * trail * (0.1 + 1.5 * prox) * top + glyph * 0.06 * prox * top;   // and a dim field of still glyphs behind the rain
+        float seam = exp(-vUv.y * 5.0) * (0.12 + 0.88 * prox);             // a glowing line where the wall meets the street
+        float rr = distance(vW, vec3(hit.x, 0.7, hit.z)), age = hit.w;
+        float ring = exp(-pow((rr - age * 5.5) * 1.4, 2.0)) * max(0.0, 1.0 - age / 1.5);
+        float flash = exp(-rr * 0.9) * max(0.0, 1.0 - age / 0.5);
+        // Before Wren knows, only a pale shimmer, like heat over a road: you cannot go that way, but not why.
+        float haze = (pow(0.5 + 0.5 * sin(vUv.x * 4.0 + time * 1.6 + sin(vUv.y * 2.2 - time * 1.1) * 1.4), 3.0) * 0.6 + 0.12) * prox * top * 0.6;
+        vec3 seen = c * a + vec3(0.55, 1.0, 0.68) * (ring * (0.35 + glyph) + flash * (0.25 + 0.75 * glyph));
+        vec3 col = (seen * code + vec3(1.0, 0.93, 0.8) * haze * (1.0 - code)) * vis + vec3(0.2, 0.95, 0.45) * seam * 0.55 * vis;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+  const wall = new THREE.Mesh(geo, edgeMat);
+  wall.frustumCulled = false; wall.renderOrder = 5;
+  city.add(wall);
+  // On the street in front of it: a band of light that brightens as you come near, its lines drawn toward the wall,
+  // so the edge reads from any angle, even when the camera looks along it.
+  const fp = [], fu = [], wd = 1.4, y = 0.03;
+  const strip = (ax, az, bx, bz, nx, nz) => {
+    const cx = ax + nx * wd, cz = az + nz * wd, dx = bx + nx * wd, dz = bz + nz * wd;
+    fp.push(ax, y, az, bx, y, bz, dx, y, dz, ax, y, az, dx, y, dz, cx, y, cz);
+    fu.push(0, 0, 1, 0, 1, wd, 0, 0, 1, wd, 0, wd);
+  };
+  strip(x0, z0, x1, z0, 0, 1); strip(x1, z0, x1, z1, -1, 0); strip(x1, z1, x0, z1, 0, -1); strip(x0, z1, x0, z0, 1, 0);
+  const fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
+  fg.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2));
+  const floor = new THREE.Mesh(fg, new THREE.ShaderMaterial({
+    uniforms: edgeMat.uniforms,
+    vertexShader: edgeMat.vertexShader,
+    fragmentShader: `uniform float time, vis; uniform vec3 pl; varying vec2 vUv; varying vec3 vW;
+      void main() {
+        float d = vUv.y;                                   // tiles in from the wall
+        float prox = smoothstep(8.0, 1.0, distance(vW.xz, pl.xz));
+        float lines = smoothstep(0.55, 1.0, sin(d * 9.0 + time * 4.0) * 0.5 + 0.5);
+        float k = exp(-d * 2.2) * (0.35 + 0.65 * lines) * (0.05 + 0.95 * prox);
+        gl_FragColor = vec4(vec3(0.18, 0.9, 0.42) * k * 1.5 * vis, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  }));
+  floor.frustumCulled = false; floor.renderOrder = 4;
+  city.add(floor);
+}
+
+/* ---------- people ---------- */
+
+const IDLE = { phase: 'idle', t: 0, total: 1, kind: null };
+const hash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
+const PANTS = ['#3b3f4a', '#5a4a3c', '#2f3b40', '#4a3f52', '#6b6456', '#39424f'];
+
+class Actor {
+  constructor(scene, person) {
+    this.person = person;
+    this.identity = person.name || (person === 'oda' ? 'Oda' : person === 'tick' ? 'Tick' : 'Wren');
+    this.input = {}; this.point = new THREE.Vector3(); this.scan = 0;
+    this.scene = scene; this.n = {}; this.m = {}; this.meshes = [];
+    this.g = M.character.clone(true);
+    this.g.rotation.order = 'YXZ';
+    this.g.traverse(o => {
+      this.n[o.name] = o;
+      if (!o.isMesh) return;
+      const k = o.material.name;
+      this.m[k] = this.m[k] || o.material.clone();
+      o.material = this.m[k]; o.userData.k = k; this.meshes.push(o);
+    });
+    this.amp = 0; this.v = 0; this.ph = Math.random() * TAU; this.stepN = 0; this.lunge = 0; this.sink = 0; this.seed = Math.random() * 9; this.h = 0; this.lastRoof = 0; this.key = ''; this.wire = false; this.flash = false; this.rot = {};
+    this.mark = new THREE.Mesh(MARK.geo, MARK.cyan); this.mark.visible = false;
+    scene.add(this.g, this.mark);
+  }
+  look(L) {
+    const key = L.dress || JSON.stringify(L);
+    if (key === this.key) return;
+    this.key = key;
+    if (L.model && hasModel(L.model) && (!this.body || this.body.name !== L.model)) {
+      const who = this.person;
+      const id = who.kind === 'usher' ? this.identity+who.id : this.identity;
+      const kind = L.dress?.hall && L.model === 'wren' ? 'hall' : who.kind || L.model;
+      const b = new Body(L.model,id,kind);
+      this.fresh = true;
+      this.scene.remove(this.g);
+      if (this.body) this.body.dispose(); else for (const k in this.m) this.m[k].dispose();
+      this.body = b; this.g = b.g; this.g.rotation.order = 'YXZ';
+      this.m = b.mats; this.meshes = b.meshes; this.n = { Gun: b.gun };
+      this.wire = false; this.flash = false;
+      this.scene.add(this.g);
+    }
+    if (this.body) {
+      // The dressed scale is the base (the Keeper's 1.32, a Bulwark's 1.2). A re-dress keeps the size a deep call has grown into.
+      const was = this.base === undefined || this.fresh ? null : this.g.scale.x;
+      this.fresh = false;
+      dressBody(this.body, L.dress);
+      this.base = this.g.scale.x;
+      if (was != null) this.g.scale.setScalar(was);
+      this.wire = false; this.flash = false;
+      return;
+    }
+    const m = this.m, n = this.n;
+    m.Coat.color.set(L.coat); m.Skin.color.set(L.skin); m.Pants.color.set(L.pants || '#3b3f4a'); m.Shoes.color.set(L.shoes || '#2a2422');
+    m.Eye.color.set(L.eye || '#1b1512');
+    if (L.hair) m.Hair.color.set(L.hair);
+    if (L.stripe) m.Stripe.color.set(L.stripe);
+    n.Hair.visible = !!L.hair; n.HairLong.visible = !!L.hair && L.style === 1; n.HairBun.visible = !!L.hair && L.style === 2;
+    n.Stripe.visible = !!L.stripe; n.CoatTail.visible = !!L.tail;
+    this.g.scale.setScalar(this.base = L.scale || 1);
+  }
+  setWire(on, alpha = 0.85) {
+    if (on) {
+      if (!this.wm) {
+        this.wm = wireMat.clone();
+        this.wm.clippingPlanes = null; // Only architecture gets the cutaway.
+      }
+      this.wm.opacity = alpha;
+    }
+    if (on === this.wire) return;
+    this.wire = on;
+    for (const o of this.meshes) {
+      o.material = on ? this.wm : this.m[o.userData.k];
+      if (!this.body) o.castShadow = !on;
+    }
+  }
+  setFlash(on) {
+    if (on === this.flash) return;
+    this.flash = on;
+    if (this.body) {
+      if (!this.wire) for (const o of this.meshes) o.material = on ? flashMaterial(o.baseMaterial) : this.m[o.userData.k];
+      return;
+    }
+    for (const k in this.m) { this.m[k].emissive.set(on ? 0xffffff : 0x000000); this.m[k].emissiveIntensity = on ? 0.9 : 1; }
+  }
+  // ease one joint towards an angle
+  j(name, x, z = 0, y = 0, k = 0.5) {
+    const r = this.n[name].rotation;
+    r.x += (x - r.x) * k; r.z += (z - r.z) * k; r.y += (y - r.y) * k;
+  }
+  drop() {
+    this.scene.remove(this.g, this.mark);
+    if (this.body) this.body.dispose();
+    else for (const k in this.m) this.m[k].dispose();
+    if (this.wm) this.wm.dispose();
+  }
+}
+const MARK = {
+  geo: new THREE.OctahedronGeometry(0.11), box: new THREE.BoxGeometry(0.17, 0.17, 0.17),
+  cyan: new THREE.MeshBasicMaterial({ color: 0x5abee1 }), amber: new THREE.MeshBasicMaterial({ color: 0xe0a83a }),
+  hollow: new THREE.MeshBasicMaterial({ color: CYAN, wireframe: true }),
+};
+
+const outfits = new WeakMap();
+function lookFor(e, real = false) {
+  const dress = appearance(e, real);
+  let L = outfits.get(e);
+  if (L && L.dress === dress) return L;
+  L = lookOf(e);
+  L.dress = dress;
+  L.model = dress.model;
+  if (!hasModel(L.model) && (dress.resident || dress.name === 'tick')) L.model = residentModel(nameHash(dress.name));
+  if (real) {
+    L.skin = dress.skin; L.hair = dress.hair;
+    if (dress.name === 'wren') L.coat = '#9aa3a1';
+    if (dress.name === 'oda') L.coat = '#9c8a4a';
+    if (dress.name === 'tick') L.coat = '#3fa39a';
+  }
+  outfits.set(e, L);
+  return L;
+}
+function lookOf(e) {
+  switch (e.kind) {
+    case 'player': return { coat: '#ff8a1f', skin: '#c98d62', hair: '#2c2320', pants: '#3b3340', stripe: '#ffe14d', tail: true, style: 2 };
+    case 'ally': return { coat: e.color, skin: e.skin, hair: e.hair, stripe: '#ffe14d', style: hash(e.name || 'a') % 3 };
+    case 'oda': return { coat: '#f6c21c', skin: '#d9a47a', hair: '#e9e4dc', pants: '#5a4a3c', stripe: '#ff8a1f', tail: true, style: 1 };
+    case 'usher': {
+      const L = { coat: '#fbf9f2', skin: '#fbf9f2', hair: e.host ? e.host.hair : null, pants: '#efede6', shoes: '#dddad2', eye: '#fbf9f2', tail: true, scale: 1.06, style: e.host ? hash(e.host.name || 'a') % 3 : 0 };
+      if (e.variant === 'caller') { L.coat = '#f3dc9c'; L.pants = '#e6cf8f'; L.stripe = '#2b2b30'; }
+      else if (e.variant === 'bulwark') { L.coat = '#dfe2e4'; L.skin = '#eceeef'; L.pants = '#c9ced1'; L.stripe = '#2b2b30'; L.scale = 1.2; }
+      return L;
+    }
+    case 'registrar': return { coat: '#1f2a44', skin: '#f4f1ea', hair: null, pants: '#182036', shoes: '#101522', eye: '#f4f1ea', stripe: '#f4f1ea', tail: true, scale: 1.32 };
+    default: { const h = hash(e.name || 'r'); return { coat: e.color, skin: e.skin, hair: e.hair, pants: PANTS[h % PANTS.length], eye: e.bot ? CYAN : undefined, style: h % 3 }; }
+  }
+}
+
+// Stand a character somewhere and bend it into whatever it is doing.
+// Every motion is built to read from behind as well as from the side: strikes twist the whole body
+// and step into the blow, kicks go out sideways, and the stride is driven by the ground covered.
+const EARSHOT = 420;
+const STRIDE = 46;                                   // pixels covered by one full walk cycle (two steps)
+const ease = (A, name, x, z = 0, y = 0, rate = 18) => A.j(name, x, z, y, 1 - Math.exp(-rate * A.dt));
+function threatened3d(e) {
+  if (e.kind === 'player') return G.ents.some(u => (u.kind === 'usher' || u.kind === 'registrar') && u.alive && !knockedDown(u) && !u.leaving && !u.away && dist2(u, e) < 230 * 230);
+  if (e.kind === 'usher' || e.kind === 'registrar') return !!e.target && !e.leaving && dist2(e.target, e) < 190 * 190;
+  return false;
+}
+const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+
+const floorAt = (x,z) => tileAt(Math.floor(x),Math.floor(z)) === ROAD ? 0 : KERB;
+
+function attention(A,e,guard,dt) {
+  if (e === G.player) {
+    if (e.channel?.anchor) return e.channel.anchor;
+    if (guard && cam.foe) return cam.foe;
+    if (G.dialog) return G.ents.find(t => t.name === G.dialog.speaker) || G.oda;
+    return null;
+  }
+  if (e.target && !e.leaving) return e.target;
+  if (e.act?.type === 'chat' || e.act?.type === 'listen') return e.act.other;
+  // Something odd just happened, and this head turned to it (src/mind/brain.js). Staring, or telling Tally, holds it.
+  if ((e.act?.type === 'watch' || e.act?.type === 'report') && e.act.other) return e.act.other;
+  if (e.lookAt && e.lookUntil > G.t && !!e.lookAt.roof === !!e.roof) return e.lookAt;
+  if (e.dazed || e.name && e.name === G.dialog?.speaker) return G.player;
+  if (A.scene !== city) {
+    const name = G.dialog?.speaker || hall.talk.lines[hall.talk.i]?.split(':')[0];
+    if (A.identity === name) return hall.me;
+    if (name) for (const actor of hallActors.values()) if (actor.identity === name) return actor.location;
+    return null;
+  }
+  // Sample the street a few times a second. Hold a glance long enough to read.
+  A.scan -= dt;
+  if (A.scan <= 0) {
+    A.scan = .34 + .24*A.body.motion.p.phase;
+    let best = 110*110;
+    A.watching = null;
+    for (const t of G.ents) {
+      if (t === e || !t.alive || t.away || !!t.roof !== !!e.roof) continue;
+      const fighting = t.atk?.phase === 'windup' || t.hitFlash > 0;
+      const speaking = t.name === G.dialog?.speaker || t.act?.type === 'chat' && t.act.phase === 'do';
+      const d = dist2(e,t)*(fighting ? .21 : speaking ? .44 : t.moving ? 1 : 2.8);
+      if (d < best && Math.cos(Math.atan2(t.y-e.y,t.x-e.x)-e.facing) > -.32) {
+        best = d; A.watching = t;
+      }
+    }
+  }
+  return A.watching;
+}
+
+function contactPoint(A,e,k) {
+  if (!k || k === 'slam') return null;
+  const attack = ATK[k];
+  let t = e === G.player ? e.aimT : e.target;
+  if (e === G.player && (!t || e.atk.phase === 'recover' && e.atk.t === e.atk.total && !(t.hitFlash > 0))) {
+    let best = Infinity;
+    for (const o of G.ents) {
+      if (o === e || o.lastHitBy !== e || !(o.hitFlash > 0) || o.lastHitKind !== k) continue;
+      if (dist2(o,e) < best) { t = o; best = dist2(o,e); }
+    }
+  }
+  if (!t || t.away || !!t.roof !== !!e.roof) return null;
+  const dx = t.x-e.x, dz = t.y-e.y, d = Math.hypot(dx,dz);
+  if (d > attack.range+t.r && e.atk.phase !== 'windup') return null;
+  if (Math.cos(Math.atan2(dz,dx)-e.facing) < Math.cos(attack.arc)) return null;
+  const other = actors.get(t), y = t.roof ? A.h : floorAt(t.x*S,t.y*S);
+  const zone = strikes[k][5];
+  if (other?.body) return strikeSurface(A.point,other.body,t.x*S,y,t.y*S,e.x*S,e.y*S,zone);
+  return A.point.set(t.x*S,y+(zone === 'head' ? .98 : zone === 'low' ? .24 : .74),t.y*S);
+}
+
+function poseBody(A,e,o,dx,dz,dt,reset) {
+  const town = A.scene === city, me = e === G.player, body = A.body, s = A.input;
+  const a = e.atk || IDLE, k = a.phase === 'idle' ? null : blowLook(a.kind);
+  // A pass can draw a glance. Keep the feet running along the street
+  // until a real threat, aim or strike needs a fighting stance.
+  const passing = town && me && A.v > 3.1 && !k && !o.aim && !e.charging && !(e.stun > 0) && !(e.hitFlash > 0) &&
+    !boltNear(e) && !G.ents.some(u => (u.kind === 'usher' || u.kind === 'registrar') && u.alive &&
+      !u.away && !u.leaving && dist2(u,e) < 260*260 && (u.aimT > 0 || u.target === e && u.atk.phase !== 'idle'));
+  const guard = town && !passing && (threatened3d(e) || e.act?.type === 'fight' || e.kind === 'ally' && e.target && dist2(e,e.target) < 110*110);
+  const x = e.x*S, z = e.y*S, wr = e.wallRun, dg = e.dodge;
+  const timer = me || !town ? 1 : G.ts;
+  const held = town && G.hold > 0 && (e.kind === 'usher' || e.kind === 'registrar') && !e.leaving;
+  const freeze = A.stopFrame || G.code || G.help || G.over || held && !e.reaction && !(e.hitFlash > 0) && !dx && !dz;
+  A.stopFrame = G.hitstop > 0;
+  A.g.visible = true;
+  if (freeze && !reset) return A.height;
+  dt *= timer;
+  const speed = reset || !dt ? 0 : Math.hypot(dx,dz)*S/dt;
+  const recoil = e.hitFlash > 0 || e.stun > 0;
+  const actual = !dg && !wr && !e.vault && (e.moving || recoil) ? Math.min(5.5,speed) : 0;
+  // Carry the take-off velocity underneath the action. Its displacement
+  // belongs to the dodge or the obstacle, not to a change of gait.
+  const carried = me && (dg || wr || e.vault || s.dodge || s.leap != null || s.wall != null || s.vault != null);
+  if (reset && me) A.v = 0;
+  else if (!carried) A.v = mix(A.v,actual,actual > A.v ? 35 : 21,dt);
+  const height = town ? floorAt(x,z) : 0;
+  let floor = height;
+  if (e.roof) {
+    const b = cityB.find(c => e.x >= c.b.x && e.x <= c.b.x+c.b.pw && e.y >= c.b.y && e.y <= c.b.y+c.b.ph);
+    if (b) A.lastRoof = b.h+.03;
+    if (b || dg?.leap) floor = A.lastRoof;
+  }
+  if (me && dg?.leap) {
+    // Roofs are not all one height. Plan the arc once, from the roof she leaves to the one she will land on,
+    // so she rises (or falls) to it in the air instead of flying into its wall and sliding up the front.
+    const u = clamp(1-dg.t/LEAP,0,1);
+    if (A.leapPlan?.dg !== dg) {
+      const pace = e.speed*1.18, rest = leapDistance(1,pace)-leapDistance(u,pace);
+      const lx = e.x+dg.dx*rest, ly = e.y+dg.dy*rest;
+      const to = cityB.find(c => lx >= c.b.x && lx <= c.b.x+c.b.pw && ly >= c.b.y && ly <= c.b.y+c.b.ph);
+      const from = A.lastRoof ?? floor;
+      // When does she cross into the landing roof's edge? Rising, she must already be up there by then.
+      let edge = 1;
+      if (to) for (let k = 1; k <= 40; k++) {
+        const w = u+(1-u)*k/40, d = leapDistance(w,pace)-leapDistance(u,pace), qx = e.x+dg.dx*d, qy = e.y+dg.dy*d;
+        if (qx >= to.b.x-4 && qx <= to.b.x+to.b.pw+4 && qy >= to.b.y-4 && qy <= to.b.y+to.b.ph+4) { edge = w; break; }
+      }
+      A.leapPlan = { dg, from, to: to ? to.h+.03 : from, edge, miss: !to };
+    }
+    const P = A.leapPlan, up = P.to > P.from;
+    floor = P.from+(P.to-P.from)*smooth(up ? Math.min(.1,P.edge*.3) : .12, up ? Math.max(.2,P.edge*.92) : .8, u);
+    if (!reset) A.h = floor;
+  } else if (A.leapPlan) {
+    if (e.dropT > 0) A.lastRoof = A.leapPlan.from;
+    A.leapPlan = null;
+    if (e.roof) A.h = floor;
+  }
+  A.h = reset ? floor : mix(A.h,floor,18,dt);
+  s.drop = e.dropT > 0 ? 1-e.dropT/(e.dropTotal || DROP) : null;
+  if (s.drop != null && A.lastRoof) A.h = floor+dropHeight(A.lastRoof-floor,s.drop,e.dropSpeed || 0,e.dropTotal || DROP);
+  else if (me && e.landing?.big) A.h = floor;
+  s.wall = wr ? clamp(wr.t/wr.total,0,1) : null;
+  const vt = e.vault; s.vault = vt ? clamp(vt.t/vt.total,0,1) : null;
+  s.leap = dg?.leap ? clamp(1-dg.t/LEAP,0,1) : null;
+  s.miss = !!A.leapPlan?.miss;
+  s.fromLeap = s.drop != null && e.dropSpeed > 0;
+  s.car = !!vt?.on.len;
+  if (me && s.car) {
+    // The palm meets the same spot relative to the car as it rolls.
+    const plant = vaultDistance(vt,.47);
+    s.plantZ = (vt.on.y + vt.ay + (vt.by-vt.ay)*plant)*S-z;
+    s.plantX = (vt.on.x + vt.ax + (vt.bx-vt.ax)*plant)*S-x;
+    s.plantY = A.h+vt.height;
+  }
+  const u = s.leap ?? s.vault;
+  s.gather = me && u != null && u < .19;
+  // The takeoff leg can already be swinging towards the door of a
+  // parked car. Keep the toe on this side until the knee folds.
+  s.lip = s.gather && vt ? (vt.approach+e.r*.6 -
+    (e.x-vt.on.x-vt.ax)*vt.dx - (e.y-vt.on.y-vt.ay)*vt.dy)*S : null;
+  s.blocked = !!dg?.blocked;
+  s.dodge = !!dg && !dg.leap;
+  s.dodgeU = s.dodge ? clamp(1-dg.t/DODGE,0,1) : 0;
+  let air = wr ? wallHeight(s.wall) : 0;
+  if (s.dodge && !s.blocked && !(e.perfectT > 0)) air = dodgeHeight(s.dodgeU);
+  if (k === 'wallkick' && a.offWall != null) air = wallHeight(1)*Math.max(0,1-a.offWall/.10)**2;
+  if (me && u != null) air = airHeight(u,vt);
+  else if (vt) air = (1-Math.abs(2*s.vault-1)**2.6)*(vt.h-.3);
+  A.height = A.h+air;
+  A.g.position.set(x,(o.y || 0)+A.height,z);
+  s.ground = town && !e.roof && !vt && !air && s.drop == null ? floorAt : null;
+  s.reset = reset;
+  s.far = !me && camera.position.distanceToSquared(A.g.position) > 14*14;
+  s.gaitClock = me && G.slow && !wr && !dg?.leap ? .62 : 1;
+  s.travelSpeed = me && !carried && !k ? actual : null;
+  s.v = wr ? 4.8 : vt ? 3.4 : dg?.leap ? 4 : A.v;
+  if (me && u != null) {
+    const exit = (vt ? Math.max(55,vt.pace) : e.speed*1.18)*S;
+    s.v = Math.max(A.v,exit*smooth(.02,.34,u));
+    if (u > .72) A.v = mix(A.v,exit,24,dt);
+    if (s.gather) s.travelSpeed = speed;
+  }
+  s.guard = guard;
+  s.sit = !!o.sit;
+  s.talk = !!(A.identity && (G.dialog?.speaker === A.identity ||
+    !town && hall.talk.lines[hall.talk.i]?.startsWith(A.identity+':'))) || e.act?.type === 'chat' && e.act.phase === 'do';
+  s.doubt = e.awake ? 0 : e.cracked || e.lag > 0 ? 1 : (e.doubt || 0)/3;
+  s.dazed = e.dazed || !town && e === hall.me && G.control !== 'tick' && hall.daze > 1;
+  s.reaction = e.dying ? null : e.reaction;
+  if (s.reaction && (!s.reaction.wall || s.reaction.fall)) s.v = A.v = 0; // recoil is travel of the root, never a forward run
+  s.down = knockedDown(e) || !!o.fall || e.ko > 0 || e.dying > 0 || e.alive === false;
+  s.dodgeSide = dg ? Math.sin(e.facing)*dg.dx-Math.cos(e.facing)*dg.dy : 0;
+  s.evade = me && e.perfectT > .8 && !e.roof && !wr && !vt && !G.slidLate ? clamp(((e.perfectTotal || 2.3)-e.perfectT)/1.5,0,1) : null;
+  s.charge = e.charging;
+  s.raise = e.raiseT > 0 || e.callT > 0;
+  s.aim = !s.raise && o.aim;
+  s.busy = o.busy && !s.sit;
+  s.landing = e.landing;
+  s.yaw = dg?.leap ? Math.atan2(dg.dx,dg.dy) : Math.PI/2-e.facing;
+  const t = k && me && e.aimT || (!s.far || guard ? attention(A,e,guard || passing,dt) : null);
+  s.range = t && guard ? Math.sqrt(dist2(t,e))*S : null;
+  s.look = t ? Math.atan2(t.x-e.x,t.y-e.y) : (me || e.moving) ? s.yaw : null;
+  const heightDiff = (A.g.scale.y-(actors.get(t)?.g.scale.y || 1))*.97;
+  s.nod = t ? Math.atan2(heightDiff, Math.max(.35,Math.sqrt(dist2(e,t))*S)) : 0;
+  if (passing && t && t === cam.foe) {
+    s.look = s.yaw + .35*clamp(angDiff(s.look,s.yaw),-1,1);
+  }
+  if (s.reaction && !s.reaction.fall) s.yaw = body.motion.yaw ?? s.yaw;
+  if (t && guard && !s.reaction && !dg && !wr && !k && !s.aim && !recoil && s.range < 4) s.yaw = s.look;
+  // A shot fired while running away: the body holds the way it fired for the moment the pistol is up; the feet keep travelling.
+  if (me && o.aim && typeof e.shotYaw === 'number' && !dg && !wr && !e.vault) s.yaw = s.look = Math.PI/2-e.shotYaw;
+  if (speed > .12) A.travel = Math.atan2(dx,dz);
+  s.travel = A.travel ?? s.yaw;
+  if (me && town) {
+    s.go = down('KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown');
+    // Traffic and separation can move her back after player.js records
+    // velocity. Give the lens and the feet the same remaining travel.
+    const intended = Math.hypot(e.vx || 0,e.vy || 0);
+    cam.clipped = !carried && !reset && !recoil && !k && dt > 0 && speed*T < intended*.93;
+    // A wall can remove the normal component before the street step
+    // records velocity. Turn onto the surviving tangent on a scrape.
+    if (s.go && !guard && !carried && !k && !s.reaction && !o.aim && speed > .4 &&
+        Math.abs(angDiff(s.travel,s.yaw)) < .85 &&
+        (Math.abs(dx) < .001 || Math.abs(dz) < .001)) s.yaw = s.look = s.travel;
+    if (cam.clipped) {
+      cam.vx = dx/dt; cam.vy = dz/dt;
+      if (s.go && !guard && !o.aim && speed > .4) s.yaw = s.look = s.travel;
+    }
+  }
+  s.newHit = null;
+  if (e.hitFlash > 0 && (!A.wasHit || e.hitFlash > A.wasHit+.001 || s.reaction && A.reaction !== s.reaction)) {
+    const angle = Math.atan2(e.kx || 0,e.ky || 0) - (body.motion.yaw ?? s.yaw);
+    const speed = Math.hypot(e.kx || 0,e.ky || 0);
+    s.newHit = { back: speed > 1 ? -Math.cos(angle) : 1, side: speed > 1 ? -Math.sin(angle) : 0,
+      amt: clamp(.3+speed/850,.3,.94), kind: e.lastHitKind };
+  }
+  A.reaction = s.reaction;
+  A.wasHit = e.hitFlash;
+  if (k && A.attack !== a) { A.attack = a; A.blowN = (A.blowN || 0)+1; }
+  s.blow = k === 'usher' && A.blowN%2 ? 'hook' : k;
+  s.blowPhase = a.phase;
+  const length = a.total - (a.phase === 'recover' ? a.hold || 0 : 0);
+  s.blowU = clamp(1-a.t/Math.max(.001,length),0,1);
+  // Give a player strike a visible anticipation pose even on the
+  // input frame, without advancing contact or enemy windups.
+  if (me && k && a.phase === 'windup') s.blowU = .14 + .86*s.blowU;
+  s.target = town && k ? contactPoint(A,e,k) : null;
+  body.update(dt,s);
+  const stepN = Math.floor((body.phase+.69)%1*2);
+  const landed = body.feet[0].landed ? body.feet[0] : body.feet[1].landed ? body.feet[1] : null;
+  const footfall = me ? landed && body.motion.opening > .09 && !carried && s.drop == null &&
+    (A.v > .45 || body.motion.brake > .2) : stepN !== A.stepN && A.v > .45;
+  if (footfall && town && !s.reaction && !reset && !dg && !k && !recoil && (me ? !e.landing : !e.roof) && dist2(e,G.player) < EARSHOT**2) {
+    const tile = me ? tileAt(Math.floor(landed.ball.x),Math.floor(landed.ball.z)) : tileAt(Math.floor(x),Math.floor(z));
+    step(!e.roof && (tile === GRASS || tile === TREE),e,me,me ? body.motion.sprint : 0);
+  }
+  A.stepN = stepN;
+  return A.height;
+}
+
+function pose(A, e, o = {}) {
+  // A deep call can change how big someone is: they grow or shrink into it.
+  const big = (A.base || 1) * clamp(mod(e, 'size'), 0.45, 2.2);
+  if (Math.abs(big - A.g.scale.x) > 0.001) A.g.scale.setScalar(A.g.scale.x + (big - A.g.scale.x) * 0.09);
+  // The game clock stands still on the title, but the street behind it still breathes: use real time there.
+  const now = G.started ? G.t : performance.now() / 1000;
+  const gap = A.lastT === undefined ? .016 : now-A.lastT;
+  const dt = A.dt = clamp(gap,0,.05); A.lastT = now;
+  const dx = e.x-(A.px ?? e.x), dz = e.y-(A.py ?? e.y), moved = Math.hypot(dx,dz);
+  const reset = A.px === undefined || moved >= 40 || gap > .1;
+  A.px = e.x; A.py = e.y; A.location = e;
+  if (A.body) return poseBody(A,e,o,dx,dz,dt,reset);
+  const v = moved < 40 ? moved / Math.max(dt, 1e-3) : 0;                 // a teleport is not a sprint
+  A.v += ((e.moving && !e.dodge ? v : 0) - A.v) * (1 - Math.exp(-10 * dt));
+  const amp = clamp(A.v / 70, 0, 1), run = clamp((A.v - 90) / 80, 0, 1);
+  A.amp = amp;
+  if (amp > 0.02) A.ph += moved / STRIDE * TAU;
+  const s = Math.sin(A.ph), c = Math.cos(A.ph);
+  // a footstep each time a foot comes down
+  const stepN = Math.floor(A.ph / Math.PI);
+  if (stepN !== A.stepN) {
+    A.stepN = stepN;
+    if (amp > 0.3 && A.scene === city && !e.roof && dist2(e, G.player) < EARSHOT**2) {
+      const tl = tileAt(Math.floor(e.x / T), Math.floor(e.y / T));
+      step(tl === GRASS || tl === TREE, e, e === G.player);
+    }
+  }
+  // hit: a snap back for a moment, whatever else is going on
+  // the moment a blow lands on this one: which way it pushed them, relative to where they face, and how hard
+  let newHit = null;
+  if (e.hitFlash > 0 && !A.wasHit) {
+    A.hitT = 0.4;
+    const kl = Math.hypot(e.kx || 0, e.ky || 0);
+    if (kl > 1) {
+      const fx = Math.cos(e.facing), fy = Math.sin(e.facing);
+      newHit = { back: -((e.kx * fx + e.ky * fy) / kl), side: (e.kx * -fy + e.ky * fx) / kl, amt: clamp(0.35 + kl / 900, 0.35, 0.9), kind: e.lastHitKind };
+    } else newHit = { back: 1, side: 0, amt: 0.35, kind: e.lastHitKind };
+  }
+  A.wasHit = e.hitFlash > 0;
+  A.hitT = Math.max(0, (A.hitT || 0) - dt);
+  const hit = A.hitT / 0.4;
+
+  const a = e.atk || IDLE, k = a.phase !== 'idle' ? blowLook(a.kind) : null;   // the kind of the last blow is kept after it ends: ignore it
+  if (k && a.phase === 'windup' && !A.winding) A.blowN = (A.blowN || 0) + 1;     // Guards alternate a cross and a hook
+  A.winding = !!k && a.phase === 'windup';
+  // A held blow (a flurry's last) stays at full reach for its hold, then recovers in the time left.
+  const held = a.hold || 0, recT = a.total - held;
+  const wind = a.phase === 'windup' ? 1 - a.t / a.total : 0, rec = a.phase === 'recover' ? (a.t > recT ? 0.92 : a.t / Math.max(0.01, recT)) : 0;
+  const ext = a.phase === 'windup' ? wind : rec;    // 0 -> 1 as the blow goes out, 1 -> 0 as it comes back
+  const guard = threatened3d(e) && !o.sit;
+  const breathe = Math.sin(now * 1.7 + (A.seed || 0)) * 0.025;
+
+  // ---- legs, arms and body while walking or running (or standing) ----
+  let lL = -s * (0.5 + 0.35 * run) * amp, lR = -lL;
+  let kL = (Math.max(0, c) * (0.9 + 0.5 * run) + 0.08) * amp, kR = (Math.max(0, -c) * (0.9 + 0.5 * run) + 0.08) * amp;
+  let aL = s * (0.45 + 0.25 * run) * amp, aR = -aL;
+  let fL = -0.15 - (0.25 + 1.05 * run) * amp, fR = fL, zL = 0.07, zR = -0.07, lzL = 0, lzR = 0;
+  let tx = 0.04 * amp + 0.16 * run + breathe, tz = 0, ty = s * 0.14 * amp, hx = -0.06 * run, hy = -ty * 0.6, hipY = -s * 0.1 * amp, hipZ = c * 0.04 * amp;
+  let yaw = 0, drop = 0, pitch = 0, roll = 0, lunge = 0, lift = Math.abs(c) * (0.025 + 0.045 * run) * amp;
+
+  if (guard && !k && amp < 0.6) {                    // fists up, side-on, weight on the balls of the feet
+    const g = 1 - amp, bob = Math.sin(now * 5.5) * 0.02 * g;
+    aL = aL * amp - 0.95 * g; aR = aR * amp - 0.75 * g; fL = fL * amp - 1.9 * g; fR = fR * amp - 2.0 * g;
+    zL = 0.25; zR = -0.25; ty += 0.35 * g; hipY += 0.25 * g; tx += 0.08 * g;
+    lL += -0.25 * g; lR += 0.22 * g; kL += 0.3 * g; kR += 0.35 * g; drop = 0.035 * g + bob;
+  }
+  if (o.sit) { lL = lR = -1.5; kL = kR = 1.45; aL = aR = -0.55; fL = fR = -0.7; drop = 0.27; tx = 0.12; ty = hy = hipY = 0; }
+  if (e.dazed) { hx = 0.35; tx += 0.12; fL = fR = -0.05; tz = Math.sin(now * 2.2) * 0.08; }
+  if (o.busy) { aL = aR = -0.95; fL = fR = -0.8; tx = 0.15; }
+  if (e.charging) { aL = aR = 0.7; fL = fR = -1.7; tx = 0.25; ty = 0.5; hipY = 0.3; drop = 0.08; }
+  if (e.stun > 0 && !k) { tx = -0.3; hx = -0.35; aL = aR = 0.45; zL = 0.55; zR = -0.55; tz = Math.sin(now * 6) * 0.12; kL = kR = 0.35; drop = 0.05; }
+
+  // ---- blows ----
+  if (k === 'jab' || k === 'uppercut') {                                 // lead hand: shoulder turns in, a short step
+    aL = -1.55 * ext; fL = -0.12 - 1.6 * (1 - ext); zL = 0.05; aR = -0.8; fR = -2.0; zR = -0.25;
+    ty = -0.45 * ext; hipY = -0.15 * ext; tx = 0.12; lunge = 0.12 * ext; lL = -0.3; kL = 0.25; lR = 0.25; kR = 0.3;
+  } else if (k === 'cross' || k === 'hook') {                        // rear hand: the hips and shoulders turn right through
+    aR = -1.6 * ext; fR = -0.1 - 1.6 * (1 - ext); zR = -0.05; aL = -0.85; fL = -2.0; zL = 0.25;
+    ty = 0.8 * ext; hipY = 0.4 * ext; tx = 0.18 * ext; lunge = 0.24 * ext; lL = -0.35; kL = 0.3; lR = 0.35 * ext; kR = 0.5 * ext;
+  } else if (k === 'palm') {                         // both palms, the whole body behind them
+    aL = aR = -1.5 * ext; fL = fR = -0.1; zL = 0.12; zR = -0.12; tx = 0.35 * ext; lunge = 0.4 * ext; lL = -0.6 * ext; kL = 0.4; lR = 0.4 * ext; drop = 0.08 * ext;
+  } else if (k === 'npc' || k === 'usher' || k === 'reg') {
+    if (a.phase === 'windup') {                      // a big, slow load-up: this is the tell to dodge on
+      aR = 0.75 * wind; fR = -1.9 * wind; zR = -0.35 * wind; aL = -0.7; fL = -1.6;
+      ty = -0.65 * wind; hipY = -0.3 * wind; tx = -0.12 * wind; lR = 0.3 * wind; kR = 0.3 * wind; lL = -0.2; kL = 0.25;
+    } else {
+      aR = -1.6 * rec; fR = -0.15; aL = -0.6; fL = -1.5; ty = 0.75 * rec; hipY = 0.35 * rec; tx = 0.25 * rec; lunge = 0.28 * rec; lL = -0.4 * rec; kL = 0.3;
+    }
+  } else if (k === 'slam') {
+    if (a.phase === 'windup') { aL = aR = -3.0 * wind; fL = fR = -0.4; zL = 0.2; zR = -0.2; tx = -0.3 * wind; drop = -0.05 * wind; }
+    else { aL = aR = -0.9 * rec; fL = fR = -0.2; tx = 0.6 * rec; drop = 0.18 * rec; kL = kR = 0.7 * rec; lL = lR = -0.5 * rec; }
+  } else if (k === 'round' || k === 'wallkick') {    // roundhouse: the leg comes up and out to the side
+    lR = -0.55 * ext; lzR = -1.35 * ext; kR = 0.25 * (1 - ext) + 0.1; lL = 0.1; kL = 0.2;
+    tz = 0.45 * ext; tx = -0.1 * ext; aL = -0.4; fL = -1.6; aR = 0.3 * ext; zR = -0.6 * ext; zL = 0.5 * ext;
+    if (a.phase === 'recover') yaw = (1 - rec) * 0.9;
+  } else if (k === 'sweep') {                        // low spinning sweep
+    lR = -0.3; lzR = -1.45 * ext; kR = 0.1; lL = -1.1 * ext; kL = 1.9 * ext; drop = 0.38 * ext;
+    tx = 0.45 * ext; aL = aR = 0.3 * ext; zL = 0.9 * ext; zR = -0.9 * ext;
+    if (a.phase === 'recover') yaw = (1 - rec) * TAU;
+  } else if (k === 'flykick') {                      // airborne, one leg out straight
+    lR = -1.55 * ext; kR = 0.05; lL = -0.6 * ext; kL = 1.7 * ext; tx = -0.3 * ext; aL = aR = 0.4 * ext; zL = 0.8; zR = -0.8;
+    pitch = -0.2 * ext; lift += 0.35 * ext;
+  }
+  if (o.aim) { aR = -1.55; fR = 0; zR = 0; ty = 0.35; hipY = 0.15; aL = -0.4; fL = -1.2; }
+  let air = 0;
+  if (e.dodge) {
+    if (e.dodge.leap) { const u = clamp(1 - e.dodge.t / LEAP, 0, 1); air = airHeight(u);
+ lL = -1.1; lR = 0.4; kL = 1.6; kR = 1.0; aL = aR = -2.4; zL = 0.5; zR = -0.5; tx = 0.35; }
+    else {                                          // a low, quick slip to the side the dodge is going
+      if (!e.dodge.blocked && !(e.perfectT > 0)) air = dodgeHeight(1-e.dodge.t/DODGE);
+      const side = (-Math.sin(e.facing) * e.dodge.dx + Math.cos(e.facing) * e.dodge.dy);
+      tx = 0.35; tz = -side * 0.5; drop = 0.16; lL = -0.6; lR = 0.5; kL = 0.9; kR = 0.7; aL = aR = -0.3; fL = fR = -1.6; roll = -side * 0.25;
+    }
+  }
+  if (hit > 0) { tx = tx * (1 - hit) - 0.5 * hit; hx = -0.5 * hit; aL += 0.5 * hit; aR += 0.5 * hit; zL += 0.4 * hit; zR -= 0.4 * hit; lunge -= 0.12 * hit; }
+
+  const R = k ? 34 : 16;                             // blows snap; walking flows
+  ease(A, 'LegL', lL, lzL, 0, R); ease(A, 'LegR', lR, lzR, 0, R); ease(A, 'ShinL', kL, 0, 0, R); ease(A, 'ShinR', kR, 0, 0, R);
+  ease(A, 'ArmL', aL, zL, 0, R); ease(A, 'ArmR', aR, zR, 0, R); ease(A, 'ForeL', fL, 0, 0, R); ease(A, 'ForeR', fR, 0, 0, R);
+  ease(A, 'Torso', tx, tz, ty, R); ease(A, 'Head', hx, 0, hy, R); ease(A, 'Hips', 0, hipZ, hipY, R);
+
+  // height: the street, a roof, or the top of a leap between two roofs
+  // On the pavement you stand a kerb higher than in the road. The Hall has no kerbs.
+  let target = A.scene === city && tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) !== ROAD ? KERB : 0;
+  if (e.roof) {
+    const b = cityB.find(c => e.x >= c.b.x && e.x <= c.b.x + c.b.pw && e.y >= c.b.y && e.y <= c.b.y + c.b.ph);
+    if (b) A.lastRoof = b.h + 0.03;
+    target = b || (e.dodge && e.dodge.leap) ? A.lastRoof : target;
+  }
+  A.h += (target - A.h) * (target > A.h ? 0.22 : 0.3);
+  if (e.dropT > 0 && A.lastRoof) { const u = 1 - e.dropT / (e.dropTotal || DROP); A.h = target + dropHeight(A.lastRoof-target,u,e.dropSpeed || 0,e.dropTotal || DROP); }   // falling, faster and faster
+  A.lunge += (lunge - A.lunge) * (1 - Math.exp(-30 * dt));
+  A.sink += (drop - A.sink) * (1 - Math.exp(-20 * dt));
+  // turn smoothly, the short way round
+  const want = Math.PI / 2 - e.facing + yaw;
+  if (A.yaw === undefined) A.yaw = want;
+  let dy = ((want - A.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
+  // Turn smoothly toward where she is going, but never faster than about 720 degrees a second outside a blow,
+  // so reversing direction is a quick pivot instead of a snap.
+  const turn = clamp(dy * (1 - Math.exp(-(k || e.dodge ? 40 : 14) * dt)), -(k || e.dodge ? 60 : 12.5) * dt, (k || e.dodge ? 60 : 12.5) * dt);
+  A.yaw += turn;
+  // Running into a turn, the body leans into it, like a runner on a bend; walking barely tilts.
+  const lean = A.body && !k && !e.dodge && dt > 0 ? clamp(-turn / dt * A.v * S * 0.035, -0.2, 0.2) : 0;
+  A.lean = (A.lean || 0) + (lean - (A.lean || 0)) * (1 - Math.exp(-8 * dt));
+  roll += A.lean;
+  const fall = A.body ? 0 : o.fall || 0;              // a real body falls down by itself
+  const fx = Math.cos(e.facing) * A.lunge, fz = Math.sin(e.facing) * A.lunge;
+  A.g.position.set(e.x * S + fx, (o.y || 0) + A.h + air + lift - A.sink * (A.g.scale.x) + fall * 0.12, e.y * S + fz);
+  A.g.rotation.y = A.yaw;
+  A.g.rotation.x = pitch - fall * Math.PI / 2;
+  A.g.rotation.z = roll;
+  A.g.visible = true;
+  return A.h + air;
+}
+
+function actorFor(map, scene, key) {
+  let A = map.get(key);
+  if (!A) { A = new Actor(scene, key); map.set(key, A); }
+  A.kept = A.seen = frameNo;
+  return A;
+}
+function sweep(map) {
+  for (const [k, A] of map) if (A.seen !== frameNo) {
+    A.g.visible = A.mark.visible = false;
+    if (frameNo - A.kept > 240) { A.drop(); map.delete(k); }
+  }
+}
+
+const inSeam = e => G.seams.some(s => e.x > s.x && e.x < s.x + s.w && e.y > s.y && e.y < s.y + s.h);
+
+/* ---------- drawing over the 3D picture ---------- */
+
+// Bullet time, on screen: the picture goes cold and green, the edges darken, and the code the town is made of
+// shows through, falling. The colour is a filter on the 3D canvas itself, so it costs next to nothing.
+// A blow that lands in a held frame: a white flash where it lands, and lines rushing in to it.
+// A heavy blow: for two frames the world snaps to hard black and green (a finishing blow adds two more, inverted),
+// the way comics draw an impact; then the picture itself ripples out in a ring from where the blow landed.
+let lastImpact = null, impFrames = 0, impBig = false;
+const IMPACT_GREEN = 'grayscale(1) contrast(3.2) brightness(0.85) sepia(1) hue-rotate(72deg) saturate(4)';
+function impactFrame(sw, sh) {
+  const I = G.impact;
+  if (I && I !== lastImpact) {
+    lastImpact = I; impBig = !!I.big; impFrames = G.calm ? 0 : I.big ? 4 : 2;
+    G.wave = { x: I.x, y: I.y, at: performance.now(), big: I.big };
+  }
+  if (impFrames > 0) {
+    // The first frames hard green; a finisher's last two inverted. bulletTime() puts the normal grade back after.
+    glc.style.filter = impBig && impFrames <= 2 ? IMPACT_GREEN + ' invert(1)' : IMPACT_GREEN;
+    lastGrade = -1; impFrames--;
+    const q = I && project(I.x, I.y, 0.75);
+    if (impBig && I && !q.behind) {
+      // speed lines, thin and green, only while the frame is held
+      const R = Math.max(sw, sh);
+      ctx.save(); ctx.strokeStyle = 'rgba(190,255,205,0.55)'; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 32; i++) {
+        const a = i / 32 * TAU + (i * 0.37) % 0.2, r0 = R * (0.14 + ((i * 7) % 5) * 0.03), r1 = R * 0.72;
+        ctx.beginPath(); ctx.moveTo(q.x + Math.cos(a) * r0, q.y + Math.sin(a) * r0); ctx.lineTo(q.x + Math.cos(a) * r1, q.y + Math.sin(a) * r1); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  shockwave(sw, sh);
+}
+
+// The shockwave: a ring of the picture, magnified a little about the impact, spreading out and fading.
+// (A 2D stand-in for a distortion pass: the ring is the same frame drawn larger, clipped to an annulus.)
+function shockwave(sw, sh) {
+  const Wv = G.wave;
+  if (!Wv || G.calm) return;
+  const life = Wv.big ? 0.6 : 0.42, age = (performance.now() - Wv.at) / 1000;
+  if (age > life) { G.wave = null; return; }
+  const k = age / life, e = 1 - (1 - k) * (1 - k), q = project(Wv.x, Wv.y, 0.7);
+  if (q.behind) return;
+  const R = Math.max(sw, sh) * (Wv.big ? 0.5 : 0.26) * e + 8, w = (Wv.big ? 60 : 36) * (1 - 0.5 * k);
+  const s = 1 + (Wv.big ? 0.07 : 0.04) * (1 - k);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(q.x, q.y, R + w / 2, 0, TAU); ctx.arc(q.x, q.y, Math.max(0, R - w / 2), 0, TAU, true); ctx.clip('evenodd');
+  ctx.filter = glc.style.filter || 'none';                        // so the ring matches the grade in bullet time
+  const d = G.dpr || 1;
+  ctx.setTransform(d * s, 0, 0, d * s, d * q.x * (1 - s), d * q.y * (1 - s));
+  ctx.drawImage(glc, 0, 0, glc.width, glc.height, 0, 0, sw, sh);
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = `rgba(160,255,190,${0.22 * (1 - k)})`; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(q.x, q.y, R + w / 2, 0, TAU); ctx.stroke();
+  ctx.restore();
+}
+
+const RAIN = [];
+const GLYPH = '0123456789|:+-=<>[]{}#%'.split('');
+let lastGrade = -1, rainT = 0;
+export function resetGrade() { lastGrade = -1; }
+function bulletTime(sw, sh, amt) {
+  const g = Math.round(amt * 40) / 40;
+  if (g !== lastGrade) {
+    lastGrade = g;
+    glc.style.filter = g > 0 ? `saturate(${1 - 0.6 * g}) sepia(${0.6 * g}) hue-rotate(${74 * g}deg) saturate(${1 + 0.5 * g}) contrast(${1 + 0.25 * g}) brightness(${1 - 0.2 * g})` : '';
+  }
+  if (amt < 0.02) { RAIN.length = 0; return; }
+  const v = ctx.createRadialGradient(sw / 2, sh / 2, Math.min(sw, sh) * 0.3, sw / 2, sh / 2, Math.max(sw, sh) * 0.75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(2,14,6,${0.62 * amt})`);
+  ctx.fillStyle = v; ctx.fillRect(0, 0, sw, sh);
+  const fs = 15, cols = Math.ceil(sw / (fs * 1.6));
+  while (RAIN.length < cols) RAIN.push({ y: Math.random() * sh, v: 40 + Math.random() * 120, n: 6 + Math.floor(Math.random() * 14), seed: Math.random() * 99 });
+  ctx.font = `600 ${fs}px Menlo, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const now = performance.now() / 1000, rdt = clamp(now - (rainT || now), 0, 0.05); rainT = now;   // falls by elapsed time, at any frame rate
+  for (let i = 0; i < cols; i++) {
+    const c = RAIN[i]; c.y += c.v * rdt; if (c.y - c.n * fs > sh) { c.y = -Math.random() * sh * 0.5; c.v = 40 + Math.random() * 120; }
+    if ((i * 7 + Math.floor(c.seed)) % 3) continue;                       // only some columns: a glimpse, not a wall
+    // Keep the silhouettes clear during a counter. Let the code fall
+    // in the edges of the frame where relative speed is easiest to see.
+    const x = i*fs*1.6 + fs*.8, edge = smooth(.18,.42,Math.abs(x/sw-.5));
+    if (edge < .01) continue;
+    ctx.globalAlpha = edge;
+    for (let k = 0; k < c.n; k++) {
+      const y = c.y - k * fs; if (y < -fs || y > sh) continue;
+      const head = k === 0;
+      ctx.fillStyle = head ? `rgba(220,255,225,${0.55 * amt})` : `rgba(70,230,120,${0.32 * amt * (1 - k / c.n)})`;
+      ctx.fillText(GLYPH[Math.floor(c.seed * 13 + k * 5 + now * (head ? 12 : 3)) % GLYPH.length], x, y);
+    }
+  }
+  ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
+}
+
+function groundArc(x, y, r, a0, a1, h = 0.04, close = false) {
+  const n = Math.max(6, Math.ceil(Math.abs(a1 - a0) * 6)), pts = close ? [[x, y, h]] : [];
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r, h]); }
+  ctx.beginPath();
+  if (close) return poly(pts);
+  for (let i = 1; i < pts.length; i++) seg(...pts[i - 1], ...pts[i]);
+  return true;
+}
+
+// The mark everything in a fight is drawn with: short strokes standing on an arc, like the edge of a watch face.
+// Every fifth is longer. `lit` (0..1) is how much of the arc is struck; the rest is left faint.
+function tickArc(x, y, r, a0, a1, h, len, rgb, alpha, wide, lit = 1, gap = 0.1) {
+  const n = Math.max(4, Math.round((a1 - a0) / gap));
+  for (let pass = 0; pass < 2; pass++) {               // faint ones first, then the struck ones in one stroke each
+    ctx.beginPath(); let any = false;
+    for (let i = 0; i <= n; i++) {
+      if ((i / n <= lit) !== !!pass) continue;
+      const a = a0 + (a1 - a0) * i / n, l = i % 5 ? len : len * 1.9, ca = Math.cos(a), sa = Math.sin(a);
+      if (seg(x + ca * r, y + sa * r, h, x + ca * (r + l), y + sa * (r + l), h)) any = true;
+    }
+    if (any) { ctx.strokeStyle = `rgba(${rgb},${pass ? alpha : alpha * 0.25})`; ctx.lineWidth = wide; ctx.stroke(); }
+  }
+}
+const BONE_RGB = '250,243,228', RED_RGB = '226,62,36';
+
+// Gone or going: no threat drawn over them.
+const gone = e => !!e.leaving || e.dying > 0 || e.alive === false;
+// Stunned, or held by Stop: that blow is not coming, so it shows no tell (as threatened() in player.js).
+const frozen = e => e.stun > 0 || (G.hold > 0 && (e.kind === 'usher' || e.kind === 'registrar'));
+// The rendered floor (street, kerb or roof) under whoever an effect belongs to, and how tall they are drawn.
+const floorOf = e => actors.get(e)?.h ?? 0;
+const tallOf = e => actors.get(e)?.g.scale.y ?? (e.r / 10) * (e.kind === 'registrar' ? 1.32 : 1);
+const MUZZLE = 0.838;                                   // the aimed hand's height, as a share of the body (anim/contact.js)
+const barSeen = new WeakMap();                          // a resident's hp, and when it last changed
+
+function overlayCity(list, heights) {
+  const p = G.player, u = clamp(pxPerUnit / 70, 0.9, 1.6);   // how big to draw marks and lettering, near Wren
+  // Under a dialog, help or the loom the fight's passing marks are not drawn: they wait.
+  const paused = !!(G.dialog || G.help || G.code);
+  // Marks over someone behind a building are not drawn either. One look per person per frame.
+  const vis = new Map();
+  const sees = e => { if (!vis.has(e)) vis.set(e, seen(e.x, e.y, (heights.get(e) ?? floorOf(e)) + 0.9)); return vis.get(e); };
+  if (!paused) for (const e of list) {
+    const a = e.atk, A = a && a.kind ? ATK[a.kind] : null, hh = heights.get(e) || 0;
+    if (!A || gone(e) || !sees(e)) continue;
+    const reach = A.range * Math.sqrt(mod(e, 'size'));     // the same reach combat.js uses
+    if (e.kind !== 'player' && a.phase === 'windup' && !frozen(e)) {    // where the blow will land, so it can be read and dodged
+      const prog = 1 - a.t / a.total, R = reach + (e.target?.r ?? 10);
+      ctx.fillStyle = `rgba(${RED_RGB},${0.06 + prog * 0.16})`;
+      groundArc(e.x, e.y, R, e.facing - A.arc, e.facing + A.arc, hh + 0.04, true); ctx.fill();
+      // The edge counts round toward the moment it lands: when the last stroke is lit, it hits.
+      tickArc(e.x, e.y, R, e.facing - A.arc, e.facing + A.arc, hh + 0.05, 5, RED_RGB, 0.95, 2 * u, prog);
+    }
+    const k = a.kind;
+    if (a.phase === 'recover' && (k === 'round' || k === 'sweep' || k === 'slam' || k === 'flykick' || k === 'wallkick')) {
+      // The swing leaves its path behind as strokes that go out one by one, the oldest first.
+      const rec = a.t / a.total, span = A.arc * 2;
+      tickArc(e.x, e.y, reach - 12, e.facing - A.arc + span * (1 - rec) * 0.8, e.facing + A.arc, hh + 0.5, 3 + 5 * rec, e.kind === 'player' ? BONE_RGB : RED_RGB, rec * 0.85, (0.8 + 0.7 * rec) * u, 1, 0.07);
+    }
+  }
+  ctx.lineCap = 'butt';
+
+  // The tell: the instant an enemy's blow can be beaten, a hard glint flashes at its head (dodge now, or hit first).
+  if (!paused) for (const e of list) {
+    if (!telling(e, p) || gone(e) || frozen(e)) continue;
+    const a = e.atk;
+    if (!a.told) { a.told = true; sfx('tell'); }
+    if (!sees(e)) continue;
+    const k = clamp(a.t / TELL, 0, 1), q = project(e.x, e.y, (heights.get(e) || 0) + 1.15 * tallOf(e));
+    const r = (5 + 16 * k) * u, w = 1.6 * u;
+    ctx.globalAlpha = 0.35 + 0.65 * k; ctx.fillStyle = '#f4fff8';
+    ctx.beginPath(); ctx.moveTo(q.x, q.y - r); ctx.lineTo(q.x + w, q.y - w); ctx.lineTo(q.x + r, q.y); ctx.lineTo(q.x + w, q.y + w);
+    ctx.lineTo(q.x, q.y + r); ctx.lineTo(q.x - w, q.y + w); ctx.lineTo(q.x - r, q.y); ctx.lineTo(q.x - w, q.y - w); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  if (!paused) for (const g of G.ushers) if (g.aimT > 0 && g.target && g.variant !== 'caller' && !gone(g) && !g.away && sees(g)) {
+    ctx.globalAlpha = 0.3 + 0.6 * (1 - g.aimT / 0.6); ctx.strokeStyle = '#e0604a'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    if (seg(g.x, g.y, floorOf(g) + MUZZLE * tallOf(g), g.target.x, g.target.y, floorOf(g.target) + 0.62)) ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+  const bt = G.bt ?? clamp((1 - G.ts) / 0.78, 0, 1);    // how much bullet time is showing (a finisher's dip is not it)
+  if (!paused) for (const s of G.shots) {
+    // A bolt flies at the height of the hand that fired it.
+    if (s.h == null) { s.fl = s.owner ? floorOf(s.owner) : 0; s.h = s.owner ? s.fl + MUZZLE * tallOf(s.owner) : 0.62; }
+    // A stopped bolt hangs, turning slowly in a ring of rippled air; then it drops to the stone and fades.
+    const fallK = s.stopped && s.fallT ? clamp(s.fallT / 0.32, 0, 1) : 0;
+    const hz = s.h + (s.fl + 0.04 - s.h) * fallK * fallK;
+    if (!seen(s.x, s.y, hz)) continue;
+    const k = s.stopped ? Math.min(1, Math.max(0, (s.life - s.t) / 0.8)) : 1, a = Math.atan2(s.vy, s.vx), q = project(s.x, s.y, hz);
+    if (q.behind) continue;
+    if (s.stopped && s.hang > 0) {
+      const ph = (performance.now() / 1000 * 0.9 + (s.spin || 0)) % 1;
+      ctx.strokeStyle = `rgba(190,240,255,${0.55 * (1 - ph)})`; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(q.x, q.y, (6 + ph * 22) * u, (3 + ph * 11) * u, 0, 0, TAU); ctx.stroke();
+      const sp = Math.cos(s.spin || 0) * 7 * u;
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(q.x - sp, q.y - 1.5 * u); ctx.lineTo(q.x + sp, q.y + 1.5 * u); ctx.stroke();
+    }
+    ctx.globalAlpha = k;
+    if (!s.stopped) {
+      // In bullet time a shot drags a long wake behind it, but never longer than the way it has come.
+      const flown = s.sx != null ? Math.hypot(s.x - s.sx, s.y - s.sy) : s.t * Math.hypot(s.vx, s.vy);
+      const tl = Math.min(26 + 140 * bt, flown);
+      ctx.strokeStyle = s.foe ? 'rgba(255,255,255,0.7)' : 'rgba(255,179,92,0.75)'; ctx.lineWidth = 3.5 * u;
+      ctx.beginPath();
+      if (tl > 0.5 && seg(s.x, s.y, hz, s.x - Math.cos(a) * tl, s.y - Math.sin(a) * tl, hz)) ctx.stroke();
+    }
+    ctx.fillStyle = s.foe ? '#ffffff' : '#ffb35c'; ctx.beginPath(); ctx.arc(q.x, q.y, 4.5 * u, 0, TAU); ctx.fill();
+    ctx.strokeStyle = s.foe ? CYAN : '#3a2e2a'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  if (!paused) for (const f of G.fx) {
+    const k = f.t / f.life;
+    // Effects stand on the floor of whoever made them (a roof, too), taken when they first show.
+    // A pistol's flash sits at the hand that fired it.
+    if (f.h == null) {
+      const o = f.owner, shot = f.muzzle || f.type === 'muzzle';
+      f.h = o ? floorOf(o) : 0; f.lift = shot && o ? MUZZLE * tallOf(o) : 0.06;
+    }
+    if (f.type === 'spark') {                         // a fleck drawn along the way it flies
+      if (!seen(f.x, f.y, f.h + 0.62)) continue;
+      ctx.globalAlpha = 1 - k; ctx.strokeStyle = f.color; ctx.lineWidth = 2 * u * (1 - k * 0.6);
+      ctx.beginPath();
+      if (seg(f.x, f.y, f.h + 0.62, f.x - f.vx * 0.035, f.y - f.vy * 0.035, f.h + 0.62)) ctx.stroke();
+    }
+    else if (f.type === 'dust') {
+      // Grit thrown up by a landing: low, spreading, fading.
+      const q = project(f.x, f.y, f.h + 0.05 + 0.12 * k), r = (f.big ? 7 : 4) * (0.6 + 1.6 * k) * u;
+      if (q.behind || !seen(f.x, f.y, f.h + 0.6)) continue;
+      ctx.globalAlpha = 0.45 * (1 - k) * (1 - k); ctx.fillStyle = '#d9cbb0'; ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, TAU); ctx.fill();
+    }
+    else if (f.type === 'ring' || f.type === 'muzzle') {
+      if (!seen(f.x, f.y, f.h + 0.6)) continue;
+      ctx.globalAlpha = 1; tickArc(f.x, f.y, (f.r || 2) + (1 - (1 - k) ** 2) * 50, 0, TAU, f.h + f.lift, 2 + 3 * (1 - k), f.color === '#2aa7c9' ? '160,225,240' : BONE_RGB, (1 - k) * 0.6, 1.1 * u, 1, TAU / 60);
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // slow motion: clock ticks radiate from Wren
+  const amt = bt;
+  bulletTime(innerWidth, innerHeight, amt);
+  if (paused) { impFrames = 0; G.wave = null; } else impactFrame(innerWidth, innerHeight);
+  if (amt > 0.02) {
+    const ph0 = heights.get(p) || 0;
+    for (let ring = 0; ring < 3; ring++) {
+      const ph = (G.t * 0.55 + ring / 3) % 1, R = 34 + ph * 190;
+      ctx.strokeStyle = `rgba(42,167,201,${(1 - ph) * 0.8 * amt})`; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = i / 12 * TAU - Math.PI / 2, len = i % 3 === 0 ? 14 : 7;
+        seg(p.x + Math.cos(a) * R, p.y + Math.sin(a) * R, ph0 + 0.05, p.x + Math.cos(a) * (R + len), p.y + Math.sin(a) * (R + len), ph0 + 0.05);
+      }
+      ctx.stroke();
+    }
+  }
+
+  // things floating over heads
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const e of list) {
+    if (!sees(e)) continue;
+    const hh = heights.get(e) || 0, tall = tallOf(e);
+    if (e.kind === 'resident' && e.dazed && !e.dying) {
+      const q = project(e.x, e.y, hh + 1.38 * tall);
+      ctx.fillStyle = e.follow ? '#2f8f5b' : '#d9822b'; ctx.font = `800 ${Math.round(15 * u)}px ${SIGN}`;
+      ctx.strokeStyle = 'rgba(251,243,228,0.9)'; ctx.lineWidth = 3;
+      const tx = q.x + (e.follow ? 0 : Math.sin(G.t * 9 + e.x) * 1.5), txt = e.follow ? '››' : '?';
+      ctx.strokeText(txt, tx, q.y); ctx.fillText(txt, tx, q.y);
+    }
+    // A resident's strokes go once they have healed, or a few seconds after the last blow.
+    let bar = barSeen.get(e);
+    if (!bar || bar.hp !== e.hp) barSeen.set(e, bar = { hp: e.hp, at: G.t });
+    const fresh = e.kind !== 'resident' || G.t - bar.at < 6;
+    if (fresh && e.hp < e.maxHp && e.hp > 0 && e.kind !== 'player' && e.kind !== 'registrar' && !e.dying) {
+      // Ten strokes over the head; each one gone is a tenth of them.
+      const q = project(e.x, e.y, hh + 1.22 * tall), gap = 3.6 * u, left = Math.ceil(e.hp / e.maxHp * 10), x0 = Math.round(q.x - gap * 4.5);
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass ? `rgb(${BONE_RGB})` : 'rgba(20,16,14,0.75)'; ctx.lineWidth = (pass ? 1.6 : 3.6) * u; ctx.beginPath();
+        for (let i = 0; i < (pass ? left : 10); i++) { const l = (i % 5 ? 6 : 9) * u; ctx.moveTo(x0 + i * gap, q.y + 2); ctx.lineTo(x0 + i * gap, q.y + 2 - l); }
+        ctx.stroke();
+      }
+    }
+  }
+  // What a blow did: a light numeral that jumps out and settles. Words are small and widely spaced.
+  // A floater keeps its owner's spot on the map; it stands on the owner's floor and rises on screen, not across the map.
+  if (!paused) for (const f of G.floaters) {
+    f.h ??= f.owner ? floorOf(f.owner) : 0;
+    const dmg = f.tone === 'dmg';
+    if (f.row == null) {                                // words that show together take a row each
+      const taken = new Set();
+      for (const o of G.floaters) if (o !== f && o.row != null && (o.tone === 'dmg') === dmg && o.t < o.life && Math.hypot(o.x - f.x, o.y - f.y) < 48) taken.add(o.row);
+      f.row = 0; while (taken.has(f.row)) f.row++;
+    }
+    const q = project(f.x, f.y, f.h + 1.0), k = f.t / f.life, pop = 1 + 0.7 * Math.max(0, 1 - f.t / 0.1);
+    if (q.behind || !seen(f.x, f.y, f.h + 1.0)) continue;
+    ctx.globalAlpha = Math.min(1, (1 - k) * 2);
+    ctx.font = dmg ? `300 ${Math.round((Number(f.text) >= 14 ? 30 : 21) * u * pop)}px ${SIGN}` : `700 ${Math.round(11 * u)}px ${SIGN}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = dmg ? '-0.5px' : `${(2.6 * u).toFixed(1)}px`;
+    ctx.strokeStyle = 'rgba(20,16,14,0.8)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+    ctx.fillStyle = f.text === 'COUNTER' || f.text === 'BETWEEN TICKS' ? '#ff6a4a' : `rgb(${BONE_RGB})`;
+    const y = q.y - (1 - (1 - k) ** 3) * 26 * u - (dmg ? 44 : 66) * u - f.row * (dmg ? 26 : 17) * u;
+    ctx.strokeText(f.text, q.x, y); ctx.fillText(f.text, q.x, y);
+  }
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  ctx.globalAlpha = 1;
+  return amt;
+}
+
+/* ---------- camera ---------- */
+
+// A third-person camera on Wren's shoulder. The mouse turns it (once a click has captured the pointer),
+// the arrow keys turn it too, the wheel pulls it in or out. Nearby walls open around the lens.
+const F = makeFeel();
+const cam = { yaw: -1.1, pitch: 0.26, want: 5.4, cur: 5.4, lastT: 0, cf: 0, fx: 0, fz: 0, foe: null, bt: 0, bf: 0, btOn: false, btSide: 1, dive: 0 };
+const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+const SH_R = 40;                                    // half the width of the sun's shadow box
+
+function solidCity(x, y, z) {
+  if (y < 0.15) return true;
+  const tx = Math.floor(x), tz = Math.floor(z);
+  if (tx < 0 || tz < 0 || tx >= W || tz >= H) return y < 70;           // the rest of the city, past the edge
+  return y < heightGrid[tz * W + tx];
+}
+function solidHall(x, y, z) {
+  return y < 0.15 || y > HALL_H - 0.4 || x < 0.35 || z < 0.35 || x > HW * S - 0.35 || z > HH * S - 0.35;
+}
+
+let snapNext = false;
+function aim(tx, ty, h, snap, solid = solidCity) {
+  if (snapNext) { snap = true; snapNext = false; }
+  const now = performance.now(), dt = Math.min(0.05, cam.lastT ? (now - cam.lastT) / 1000 : 0.016);
+  cam.lastT = now;
+  if (G.started && !G.code && !G.help && !G.over) {
+    cam.yaw += look.dx * 0.0026; cam.pitch += look.dy * 0.0021;
+    if (down('ArrowLeft')) cam.yaw -= 2.3 * dt;
+    if (down('ArrowRight')) cam.yaw += 2.3 * dt;
+    if (down('ArrowLeft', 'ArrowRight')) look.t = performance.now();
+    cam.want = clamp(cam.want + look.wheel * 0.7, 2.4, 13);
+  }
+  look.dx = look.dy = look.wheel = 0;
+  cam.pitch = clamp(cam.pitch, -0.2, 1.3);
+
+  v3.set(tx * S, h, ty * S);
+  cam.floorY = h;
+  // Follow Wren exactly across the ground: any lag here turns uneven frame times into a shaking world.
+  // Only the height is smoothed (stepping off a kerb), and by elapsed time, not per frame.
+  if (snap || focus.distanceTo(v3) > 8) focus.copy(v3);
+  else if (solid === solidCity && (G.player?.dropT > 0 || G.player?.landing?.big)) focus.copy(v3);
+  else { focus.x = v3.x; focus.z = v3.z; focus.y += (v3.y - focus.y) * (1 - Math.exp(-12 * dt)); }
+  // In a fight the camera stands back and a little higher, and leans toward the enemy so both are in view.
+  const foe = cam.foe, p0 = G.player;
+  // The sprint (src/feel.js). Read before framing a fight: a Guard she is only running past is not a fight shot.
+  const town = solid === solidCity && p0, dodging = p0 && p0.dodge && !p0.dodge.leap;
+  const threat = !!p0 && (p0.atk.phase !== 'idle' || p0.shotCd > 0 || p0.charging || p0.hitFlash > 0 || p0.stun > 0 || boltNear(p0) ||
+    (foe && ((foe.atk.phase !== 'idle' && foe.target === p0) || foe.aimT > 0)));
+  feel(F, {
+    vx: town && cam.clipped ? cam.vx : p0?.vx || 0, vy: town && cam.clipped ? cam.vy : p0?.vy || 0, shift: down('ShiftLeft', 'ShiftRight'), go: down('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'),
+    clipped: town && cam.clipped, yaw: cam.yaw, roof: !!(p0 && p0.roof), leap: p0 && p0.dodge && p0.dodge.leap ? clamp(1 - p0.dodge.t / LEAP, 0, 1) : null,
+    hold: !!(dodging || (p0 && p0.vault)), landing: !!p0?.landing, attacking: threat && !!p0 && (p0.atk.phase !== 'idle' || p0.shotCd > 0 || p0.charging),
+    slow: G.slow || !!(p0 && (p0.focusOn || p0.perfectT > 0 || p0.wallRun)),
+    still: !!G.calm || !!reducedMotion?.matches,
+    block: !town || snap || !G.started || G.over || !!G.dialog || !!G.code || !!G.help || G.hitstop > 0 || p0.ko > 0 || !!p0.channel,
+    want: cam.want, clear: cam.cur, tune: TUNE,
+  }, dt);
+  if (F.launched) sfx('launch');
+  // Near a Guard the camera stands back for the fight, but only part way while she sprints past one doing nothing.
+  const cfWant = foe ? (threat ? 1 : 1 - .94 * F.run * F.free) : 0;
+  cam.cf += (cfWant - cam.cf) * Math.min(1, dt * (threat && cfWant > cam.cf ? 8 : 2.5));
+  if (foe) { cam.fx += (foe.x * S - cam.fx) * Math.min(1, dt * 6); cam.fz += (foe.y * S - cam.fz) * Math.min(1, dt * 6); }
+  // Bullet time: when a late dodge stops the clock, the camera swings a quarter way round Wren, low and in close,
+  // then settles back behind her as time starts again. Focus (Q) only draws it in a little.
+  const still = G.calm || reducedMotion?.matches;
+  const dodgeBT = town && !still && G.slow && p0.perfectT > 0;
+  const near = town && foe && dist2(p0,foe) < 135**2 && !p0.roof;
+  const manual = now-look.t < 1500;
+  const moving = down('KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown');
+  const freeLook = town && !still && G.started && !G.dialog && !G.fade && !p0.auto &&
+    !p0.dodge && !p0.wallRun && !p0.vault && !p0.ko && !p0.stun && !dodgeBT && cam.bt < .02;
+  frameFight(cam,near ? foe : null,p0,threat || !p0.moving,manual || still,moving || !freeLook,dt);
+  const forward = freeLook && !foe && !manual && !threat && !G.slow && !p0.reaction &&
+    down('KeyW','ArrowUp') && !down('KeyA','KeyD','KeyS','ArrowDown');
+  followRun(cam,forward,p0?.vx || 0,p0?.vy || 0,dt);
+  if (dodgeBT && !cam.btOn) {
+    cam.btOn = true;
+    const side = cam.sideWant || 1;
+    const room = sign => clearance(solid,focus.x,focus.y+1,focus.z,cam.yaw+sign*1.55,.12,4);
+    cam.btSide = room(side) >= room(-side) ? side : -side;
+  }
+  if (!dodgeBT) cam.btOn = false;
+  cam.bt += ((dodgeBT ? 1 : 0) - cam.bt) * Math.min(1, dt * (dodgeBT ? 2.2 : 3.5));
+  cam.bf += ((G.slow ? 1 : 0) - cam.bf) * Math.min(1, dt * 3);
+  const btE = cam.bt * cam.bt * (3 - 2 * cam.bt);
+  // WASD, minimap and audio share the actual view, even in a late dodge.
+  const yawB = cam.yaw + (cam.btSide || 1) * btE * 1.55;
+  cam.view = G.camYaw = G.moveYaw = yawB;
+  // A calm camera does not punch in on a blow either.
+  const punch = G.impact && !G.calm ? (G.impact.big ? 0.9 : 0.35) * clamp(G.impact.t / G.impact.total, 0, 1) : 0;
+  // A heavy hit already has a freeze and a kick. Let the lens
+  // follow over a few frames instead of cutting into the freeze.
+  cam.punch = snap || G.calm ? 0 : mix(cam.punch || 0,punch,24,dt);
+  cam.fightRange = mix(cam.fightRange || 0,(near ? -.38 : .8) * cam.cf,6,dt);
+  const stand = Math.max(2.1, cam.want + cam.fightRange - 1.1 * btE - .48 * cam.bf - .55*cam.punch);
+  const lean = 0.38 * cam.cf * (1 - cam.dive), want = stand + (3.55 - stand) * cam.dive;
+  // Ease out below the default angle. Even at 120% the mouse must
+  // continue to move the view in the same direction through the ramp.
+  // Let the chase view see over the car as she pushes off the far edge.
+  const vault = town ? p0.vault : null;
+  const high = vault?.on.len && !G.calm && !reducedMotion?.matches ?
+    smooth(.15,.78,vault.t/vault.total)*vault.height : 0;
+  cam.clearance = snap ? 0 : mix(cam.clearance || 0,high,high ? 17 : 6,dt);
+  const pitch = cam.pitch + .32*cam.clearance*smooth(1.1,.42,cam.pitch) - F.lower * smooth(0,.26,cam.pitch) + 0.10 * cam.cf - 0.18 * btE;
+  // Over the right shoulder, so Wren is not a wall in the middle of the screen.
+  // While she is laid out in the dive the camera drops to her level, stands back and puts her in the middle.
+  cam.dive += ((dodgeBT && p0.perfectT > 0.8 && !p0.roof && !p0.vault && !G.slidLate ? 1 : 0) - cam.dive) * (1 - Math.exp(-(dodgeBT ? 7 : 4) * dt));
+  // Over the open shoulder: with a wall at her right, the camera moves to her left instead of
+  // grazing along the wall face, where every small turn hits the wall and pulls the camera into her back.
+  const shoulderRoom = sgn => {
+    const w = (0.42 + F.side) * sgn, ox = -Math.sin(yawB) * w + F.leadX, oz = Math.cos(yawB) * w + F.leadZ, n = Math.hypot(ox, oz);
+    for (let t = .1; t < n + .45; t += .1) { const u = t / n; if (solid(focus.x + ox * u, focus.y + 1.3, focus.z + oz * u)) return Math.max(0, (t - .45) / n); }
+    return 1;
+  };
+  if (town) {
+    const right = shoulderRoom(1);
+    // Back to the right only once it has been clear for most of a second, so it does not swing to and fro along a wall.
+    cam.rightClear = right >= .99 ? (cam.rightClear || 0) + dt : 0;
+    if (right < .9 && shoulderRoom(-1) > right + .25) { cam.sideWant = -1; cam.rightClear = 0; }
+    else if (cam.sideWant !== -1 || cam.rightClear > .8) cam.sideWant = 1;
+  } else cam.sideWant = 1;
+  cam.sideK = snap ? (cam.sideWant ?? 1) : mix(cam.sideK ?? 1, cam.sideWant ?? 1, 5, dt);
+  const side = (0.42 + F.side) * (1 - cam.dive) * cam.sideK, sx = -Math.sin(yawB) * side, sz = Math.cos(yawB) * side;
+  // A landing dips the camera with her, a little behind the body, so the weight is felt.
+  const L = town && p0.landing, dipWant = L ? (L.big ? 0.42 : 0.14) * Math.min(1, (L.t / L.total) / 0.35) : 0;
+  cam.dip = (cam.dip || 0) + (dipWant - (cam.dip || 0)) * (1 - Math.exp(-(dipWant > (cam.dip || 0) ? 22 : 6) * dt));
+  const py = focus.y + 1.45 - F.drop - cam.dip - .26*cam.cf - .52 * cam.dive;
+  const offX = sx + F.leadX + clamp(cam.fx-focus.x,-2.8,2.8)*lean;
+  const offZ = sz + F.leadZ + clamp(cam.fz-focus.z,-2.8,2.8)*lean;
+  // Check the shoulder as well as the boom. A corner can be between the
+  // actor and the pivot before any sample behind the pivot hits it.
+  const span = Math.hypot(offX,offZ);
+  let room = 1;
+  for (let t = .1; t < span+.26; t += .1) {
+    const u = t / Math.max(span,.001);
+    if (solid(focus.x+offX*u,py,focus.z+offZ*u)) { room = clamp((t-.32)/Math.max(span,.001),0,1); break; }
+  }
+  cam.shoulder = snap ? room : mix(cam.shoulder ?? 1,room,room < cam.shoulder ? 14 : 8,dt);
+  const px = focus.x + offX*cam.shoulder, pz = focus.z + offZ*cam.shoulder;
+  // A wall cannot steer, lift or shorten the city shot. Keep the lens
+  // above pavement even when the player looks up at a rooftop.
+  cam.armPitch = town ? clamp(pitch,Math.asin(clamp((.28-py)/want,-1,0)),1.3) : pitch;
+  const free = town ? want : clearance(solid,px,py,pz,yawB,pitch,want);
+  const cp = Math.cos(cam.armPitch), dy = Math.sin(cam.armPitch);
+  const dx = -Math.cos(cam.view)*cp, dz = -Math.sin(cam.view)*cp;
+  cam.cur = snap ? free : Math.min(free,mix(cam.cur,free,5,dt));
+  // Shake (after Eiserloh, GDC 2016): every jolt adds trauma; what you see is trauma squared, so a jab barely
+  // stirs the camera and a finishing blow rocks it. It moves along smooth waves, not a fresh random spot each frame,
+  // and rolls a little. A blow also knocks the whole view along its own line, then lets it spring back.
+  // Keep the impact flash immediate. Build the displacement over the
+  // freeze, scaled for the closer two-person shot, so the first visible
+  // contact stays where the strike was aimed.
+  const calm = !!G.calm, tr = calm ? 0 : clamp(G.shake / 12, 0, 1), tn = performance.now() / 1000;
+  const power = tr*tr*(near ? .64 : 1);
+  cam.shock = snap || calm ? 0 : Math.min(power,mix(cam.shock || 0,power,23,dt));
+  const amt = cam.shock;
+  const wave = (f, ph) => Math.sin(tn * f + ph) * 0.6 + Math.sin(tn * f * 2.17 + ph * 1.7) * 0.4;
+  const jx = wave(23, 1) * amt * 0.32, jy = wave(29, 4) * amt * 0.22, jz = wave(19, 2) * amt * 0.32, rollJ = wave(17, 7) * amt * 0.05;
+  let kx = 0, kz = 0;
+  const K = G.kick;
+  if (K && !calm) {
+    const t = (tn * 1000 - K.at) / 1000;
+    if (t > 0.6) G.kick = null;
+    else { const f = t < 0.035 ? t / 0.035 : Math.exp(-(t - 0.035) * 9) * Math.cos((t - 0.035) * 16); kx = K.x * K.amp * f * .6; kz = K.y * K.amp * f * .6; }
+  }
+  // The wider sprint lens with the boom brought in to match.
+  if (Math.abs(camera.fov - F.fov) > 1e-4) { camera.fov = F.fov; camera.updateProjectionMatrix(); }
+  // The collision budget is a ceiling on the actual lens distance.
+  // Do not apply the sprint pull a second time to a shortened arm.
+  const boom = Math.min(cam.cur, Math.max(.6*cam.cur, sprintBoom(F,want)));
+  // Backed against a wall, a short boom would leave the camera just behind her head, looking over her,
+  // and she slides off the bottom of the screen. So the more the wall squeezes it, the more it comes in off
+  // the shoulder and tips down to her chest, keeping her in the picture.
+  const sq = smooth(2.6, 0.9, cam.cur) * (1 - cam.dive);
+  cam.sq = snap ? sq : mix(cam.sq ?? sq, sq, 6, dt);
+  const inX = (px - focus.x) * 0.6 * cam.sq, inZ = (pz - focus.z) * 0.6 * cam.sq;
+  camera.position.set(px - inX + dx * boom + jx + kx, py + 0.2 * cam.sq + dy * boom + jy, pz - inZ + dz * boom + jz + kz);
+  camera.lookAt(px - inX + jx + kx, py + 0.15 - 0.55 * cam.sq + jy, pz - inZ + jz + kz);
+  if (rollJ || F.roll) camera.rotateZ(rollJ + F.roll);
+  if (town) sprintAir(p0, dt); else rush(0, 0, 0, 0, null, null, true);
+  camera.updateMatrixWorld();
+  // Cut from where she stands, not from the eased follow height: just after a climb the focus is
+  // still rising to the roof, and a corridor from below it would slice the roof off behind her.
+  cutRoot.set(focus.x, Math.max(focus.y, cam.floorY ?? focus.y), focus.z);
+  cam.cut = !!town && cutWalls(wallPlanes,solid,camera.position,cutRoot);
+  aimLens(camera, focus.x, focus.y + 0.75, focus.z, solid === solidCity);
+  // How many pixels a tile is, measured across the screen (along the camera's right), so it does not change with heading.
+  v3b.setFromMatrixColumn(camera.matrixWorld, 0); v3b.y = 0;
+  const rl = v3b.length() || 1, rx = v3b.x / rl, rz = v3b.z / rl;
+  const a = project(focus.x / S, focus.z / S, focus.y + 1), b = project(focus.x / S + rx * T, focus.z / S + rz * T, focus.y + 1);
+  pxPerUnit = clamp(Math.hypot(b.x - a.x, b.y - a.y) || 48, 20, 160);
+}
+
+// The air around a sprint: wind that rises with her speed, louder on a side where a wall or a car is close,
+// and a rush as a car or a Guard goes past her shoulder. Sound only; nothing here changes how she moves.
+const passed = new Map();
+let passCd = 0;
+function sprintAir(p, dt) {
+  const travel = cam.clipped ? cam : p;
+  const sp = Math.hypot(travel.vx || 0, travel.vy || 0), x = p.x * S, z = p.y * S, y = focus.y + 0.8;
+  const near = [0, 0];
+  passCd -= dt;
+  if (sp > 40 && F.wind > 0.02 && !G.slow && !(G.hitstop > 0) && !p.dodge && !p.landing) {
+    const ux = travel.vx / sp, uz = travel.vy / sp;
+    // Walls: probe out to each side of the way she is going.
+    for (const k of [0, 1]) {
+      const sgn = k ? -1 : 1;
+      for (const d of [0.45, 0.8, 1.2, 1.6]) if (solidCity(x - uz * d * sgn, y, z + ux * d * sgn)) { near[k] = Math.max(near[k], 1 - smooth(0.08, 1.35, d - 0.2)); break; }
+    }
+    const fast = sp / T > 3.25 && passCd <= 0;
+    const check = (o, hx, hy, ax, ay, vx, vy) => {
+      const rx = o.x - p.x, ry = o.y - p.y;
+      if (Math.abs(rx) > 6 * T || Math.abs(ry) > 6 * T) { passed.delete(o); return; }
+      // the gap between her and the nearest point of the box (in tiles), and which side it is on
+      const qx = rx * ax + ry * ay, qy = -rx * ay + ry * ax;
+      const gap = Math.hypot(Math.max(0, Math.abs(qx) - hx), Math.max(0, Math.abs(qy) - hy)) / T - 0.2;
+      const across = -rx * uz + ry * ux, along = rx * ux + ry * uz, k = across >= 0 ? 0 : 1;
+      if (Math.abs(along) < Math.max(hx, hy) + T) near[k] = Math.max(near[k], 1 - smooth(0.08, 1.35, gap));
+      const was = passed.get(o);
+      passed.set(o, { along, t: (was?.t || 0) - dt });
+      // It was ahead and now it is behind, close, and going past fast enough to hear.
+      const rel = (sp - (vx * ux + vy * uz)) / T;
+      if (fast && was && was.along > 0 && along <= 0 && gap < 1.05 && rel > 2 && was.t <= 0) {
+        sfx('pass', o); passCd = 0.22; passed.get(o).t = 0.9;
+      }
+    };
+    if (!p.roof) for (const c of cars) check(c, c.len / 2, c.wid / 2, c.dx, c.dy, (c.v || 0) * c.dx, (c.v || 0) * c.dy);
+    for (const e of G.ents) if ((e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.away && !!e.roof === !!p.roof && !telling(e, p))
+      check(e, 0.3 * T, 0.3 * T, 1, 0, e.vx || 0, e.vy || 0);
+  } else passed.clear();
+  // Where each side is, as a point on the map, so the sound sits on the right ear.
+  // Side 0 (near[0], the first point) is the runner's right, (-uz, ux) of the way she goes, though rush() calls it left/atL.
+  // audio.js pans each by its map position, so the names do not change what is heard.
+  const ux = sp > 1 ? travel.vx / sp : Math.cos(cam.yaw), uz = sp > 1 ? travel.vy / sp : Math.sin(cam.yaw);
+  rush(F.wind, sp / T, near[0] * F.sound, near[1] * F.sound, { x: p.x - uz * 3 * T, y: p.y + ux * 3 * T }, { x: p.x + uz * 3 * T, y: p.y - ux * 3 * T }, G.hitstop > 0);
+}
+
+// Keep the sun's shadow box centred on the view, moving it only in whole shadow-map texels so shadows do not crawl.
+const SUN_DIR = new THREE.Vector3(-0.62, 0.5, 0.6).normalize();
+const SUN_X = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIR).normalize(), SUN_Y = new THREE.Vector3().crossVectors(SUN_DIR, SUN_X);
+function placeSun() {
+  // Centre the shadows a little ahead of Wren, where the camera is looking.
+  const texel = SH_R * 2 / sun.shadow.mapSize.x, f = v3.copy(focus); f.x += Math.cos(cam.yaw) * SH_R * 0.45; f.z += Math.sin(cam.yaw) * SH_R * 0.45;
+  const r = Math.round(f.dot(SUN_X) / texel) * texel, u = Math.round(f.dot(SUN_Y) / texel) * texel, d = f.dot(SUN_DIR);
+  sunTarget.position.set(0, 0, 0).addScaledVector(SUN_X, r).addScaledVector(SUN_Y, u).addScaledVector(SUN_DIR, d);
+  sun.position.copy(sunTarget.position).addScaledVector(SUN_DIR, 110);
+}
+
+/* ---------- Evergreen, every frame ---------- */
+
+const windowPlanes = new THREE.Frustum(), clipMatrix = new THREE.Matrix4(), bounds = new THREE.Sphere();
+function visibleActor(e) {
+  if (e === G.player || e.roof || e.vault || e.reaction || e.atk?.phase === 'windup' || e.aimT > 0) return true;
+  // Leave a margin for arms, tags and shadows. A body close enough to
+  // cast across the shot still gets posed even just outside the picture.
+  bounds.center.set(e.x*S,.8,e.y*S);
+  bounds.radius = 3 * Math.max(1,mod(e,'size'));
+  return camera.position.distanceToSquared(bounds.center) < 7*7 || windowPlanes.intersectsSphere(bounds);
+}
+
+let warmed = false;
+function drawCity(sw, sh) {
+  const p = G.player;
+  const A0 = actorFor(actors,city,p);
+  let foe = null, fd = 260 * 260;
+  // Frame the actual recipient of a strike. Between blows keep
+  // the same partner until another Guard is appreciably closer.
+  for (const e of G.ents) {
+    if ((e.kind !== 'usher' && e.kind !== 'registrar') || !e.alive || knockedDown(e) || e.leaving || e.away) continue;
+    const gap = dist2(e,p);
+    if (gap >= 260**2) continue;
+    if (p.atk.phase !== 'idle' && e === p.aimT) { foe = e; break; }
+    const score = e === cam.foe ? .8*gap : gap;
+    if (score < fd) { fd = score; foe = e; }
+  }
+  if (foe && !cam.foe) { cam.fx = foe.x * S; cam.fz = foe.y * S; }
+  // Hold the follow-through long enough to see the body land. A live
+  // threat always takes precedence over a fallen one.
+  if (!foe && cam.foe?.alive && !cam.foe.away && cam.foe.reaction?.fall &&
+      cam.foe.reaction.age < .9 && dist2(cam.foe,p) < 180**2) foe = cam.foe;
+  cam.foe = foe;
+  // Pose once, before aiming. Follow the current floor through a drop,
+  // and only a quarter of the leap so the skyline stays readable.
+  A0.look(lookFor(p));
+  const playerHeight = pose(A0,p,{aim:p.shotCd > 0,busy:!!p.channel,fall:p.ko > 0 ? clamp((2.2-p.ko)*3,0,1) : 0});
+  aim(p.x,p.y,A0.h + (p.dodge?.leap ? .25*(playerHeight-A0.h) : 0));
+  placeSun();
+  sky.position.copy(camera.position);
+  street.update(); carView.update(); wind.value = G.wt;
+  // The rest of the game asks roughly what is on screen (for where seams may open).
+  G.view.w = 24 * T; G.view.h = 16 * T; G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
+
+  const fxm = focus.x / S, fym = focus.z / S;
+  windowPlanes.setFromProjectionMatrix(clipMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  const list = [];
+  for (const e of G.ents) {
+    if (!e.alive || e.away || Math.abs(e.x-fxm) >= 34*T || Math.abs(e.y-fym) >= 34*T) continue;
+    if (!warmed || visibleActor(e)) { list.push(e); continue; }
+    // Keep foot contact on the animation clock for threats in earshot,
+    // even behind the listener. No meshes, shadows or labels to submit.
+    if ((e.kind === 'usher' || e.kind === 'registrar') && dist2(e,p) < EARSHOT**2) {
+      const A = actorFor(actors,city,e);
+      A.look(lookFor(e));
+      pose(A,e);
+      A.g.visible = A.mark.visible = false;
+    } else {
+      // A camera turn costs no allocations. Only a departure from the
+      // neighbourhood (or the simulation) starts the disposal timer.
+      const A = actors.get(e);
+      if (A) A.kept = frameNo;
+    }
+  }
+  if (G.oda && !G.oda.hidden) list.push(G.oda);
+  const heights = new Map(), koHide = p.ko > 0 && p.ko < 1.2;
+  for (const e of list) {
+    const A = actorFor(actors, city, e);
+    A.look(lookFor(e));
+    const wire = (e !== p && inSeam(e)) || e.spawnT > 0 || e.dying > 0;
+    A.setWire(wire, e.dying ? 0.85 * (1 - e.dying) : 0.85);
+    A.setFlash(e.hitFlash > 0 && !wire);
+    A.n.Gun.visible = e.dying > 0 ? false : e.kind === 'usher' ? !!e.gun && !e.leaving : e.kind === 'player' ? e.shotCd > 0 : e.kind === 'ally' ? !!e.target : false;
+    const aiming = (e.kind === 'usher' && e.aimT > 0) || (e.kind === 'player' && e.shotCd > 0) || (e.kind === 'ally' && A.n.Gun.visible);
+    const hh = e === p ? playerHeight : pose(A,e,{aim:aiming});
+    heights.set(e, hh);
+    if (e === p && koHide) A.g.visible = false;
+    // Nobody is drawn when they are right up against the lens.
+    if (camera.position.distanceTo(v3b.set(e.x * S, hh + 0.8, e.y * S)) < 0.85) A.g.visible = false;
+
+    // what Tally's residents wear over their heads
+    const mk = A.mark; mk.visible = false;
+    if (e.kind === 'resident' && !wire && !e.dazed) {
+      const y = hh + 1.36 + Math.sin(G.t * 2) * 0.05;
+      if (e.bot) { mk.visible = true; mk.geometry = MARK.box; mk.material = MARK.hollow; }
+      else if (!e.awake && G.stage >= 2 && !(e.cracked && Math.floor(G.t * 8) % 2)) { mk.visible = true; mk.geometry = MARK.geo; mk.material = e.doubt >= 3 ? MARK.amber : MARK.cyan; }
+      if (mk.visible) { mk.position.set(e.x * S, y, e.y * S); mk.rotation.y = G.t * 1.5; }
+    }
+  }
+  sweep(actors);
+
+  for (const c of cityB) {
+    const b = c.b;
+    const wire = G.seams.length > 0 && G.seams.some(s => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y);
+    if (wire !== c.wire) { c.wire = wire; c.g.traverse(o => { if (o.isMesh && o.userData.mat) { o.material = wire ? wireMat : o.userData.mat; o.castShadow = !wire && o.userData.shadow !== false; } }); }
+  }
+  seamPool.forEach((m, i) => {
+    const s = G.seams[i];
+    m.visible = !!s;
+    if (s) { m.position.set((s.x + s.w / 2) * S, KERB + 0.02, (s.y + s.h / 2) * S); m.scale.set(s.w * S, s.h * S, 1); m.material.map.repeat.set(s.w / T, s.h / T); }
+  });
+
+  // The clock always reads late afternoon. As the district wakes, a second set of hands drifts away from the first.
+  const sec = Math.floor(G.wt * 2) / 2 * 0.2;          // world time: slowing it slows the hand, never winds it back
+  for (const h of hands) {
+    h.hour.rotation.z = -0.9; h.sec.rotation.z = -(sec - 1.57);
+    h.ghost.visible = G.glitchLv > 0.05 || G.stage >= 1; h.ghost.rotation.z = -(sec * 1.7 + 1 + G.glitchLv * 3);
+  }
+  const ck = (G.t % 45) / 45;
+  cloud.position.x = (-500 + ck * (PW + 1000)) * S; cloud.position.z = PH * 0.42 * S;
+
+  if (edgeMat) {
+    const U = edgeMat.uniforms, p = G.player, hk = G.edgeHit;
+    U.time.value = performance.now() / 1000;
+    U.pl.value.set(p.x * S, 0, p.y * S);
+    const age = hk ? (performance.now() - hk.at) / 1000 : 99;
+    U.hit.value.set(hk ? hk.x * S : 0, 0, hk ? hk.y * S : 0, age);
+    // Shown only when it matters: within five tiles of the edge, far stronger when heading at it, and full on contact.
+    const tx = p.x * S, tz = p.y * S, m = EDGE_IN;
+    const gaps = [[tx - m, -1, 0], [W - m - tx, 1, 0], [tz - m, 0, -1], [H - m - tz, 0, 1]];
+    const [dEdge, nx, nz] = gaps.reduce((a, b) => (b[0] < a[0] ? b : a));
+    const toward = ((p.vx || 0) * nx + (p.vy || 0) * nz) > 20;
+    const want = Math.max(age < 1.3 ? 1 - age / 1.3 * 0.4 : 0, dEdge < 5 ? (1 - dEdge / 5) * (toward ? 1 : 0.35) : 0);
+    U.vis.value += (want - U.vis.value) * Math.min(1, 0.016 * (want > U.vis.value ? 6 : 2.5) * 60 / 60);
+    // The code itself only once she has started to see through Tally, or for a moment when she touches it.
+    const codeWant = G.stage >= 1 || age < 1.5 ? 1 : 0;
+    U.code.value += (codeWant - U.code.value) * 0.08;
+  }
+  if (!warmed) {
+    // The first frame, behind the title, draws the whole town once. After that nothing has to be loaded in the middle of a fight.
+    warmed = true; const was = [];
+    city.traverse(o => { if (o.isMesh) { was.push([o, o.frustumCulled, o.visible]); o.frustumCulled = false; if (o.userData.warm) o.visible = true; } });
+    renderer.render(city, camera);
+    for (const [o, f, v] of was) { o.frustumCulled = f; o.visible = v; }
+  }
+  renderer.render(city, camera);
+
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  ctx.clearRect(0, 0, sw, sh);
+  const amt = overlayCity(list.filter(e => ahead(e.x, e.y)), heights);
+  // (the bullet-time colour grade is set in bulletTime())
+
+  // warm light pooling at the edges
+  const grad = ctx.createRadialGradient(sw / 2, sh / 2, sh * 0.45, sw / 2, sh / 2, sh * 1.05);
+  grad.addColorStop(0, 'rgba(255,190,110,0)'); grad.addColorStop(1, `rgba(120,70,40,${0.2 * (1 - amt)})`);
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, sw, sh);
+
+  // The stutter: bands of the picture slip sideways.
+  if (G.stutter > 0) {
+    const k = Math.min(1, G.stutter);
+    for (let i = 0; i < 6; i++) {
+      const by = Math.random() * sh, bh = 6 + Math.random() * 36, off = (Math.random() - 0.5) * 70 * k, ry = glc.height / sh;
+      ctx.filter = glc.style.filter || 'none';      // the slipped bands keep the bullet-time grade
+      ctx.drawImage(glc, 0, by * ry, glc.width, bh * ry, off, by, sw, bh);
+      ctx.filter = 'none';
+    }
+    // The picture goes green for a moment, and a few rows of the code underneath show through the slipped bands.
+    ctx.fillStyle = `rgba(40,200,100,${0.1 * k})`; ctx.fillRect(0, 0, sw, sh);
+    const fs = 14, now = performance.now() / 1000;
+    ctx.font = `600 ${fs}px Menlo, monospace`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    for (let b = 0; b < 4; b++) {
+      const by = Math.random() * sh;
+      ctx.fillStyle = `rgba(110,255,150,${(0.25 + 0.4 * Math.random()) * k})`;
+      let line = ''; for (let i = 0; i < sw / (fs * 0.62); i++) line += GLYPH[Math.floor(Math.random() * GLYPH.length + now) % GLYPH.length];
+      ctx.fillText(line, (Math.random() - 0.5) * 40, by);
+    }
+    ctx.textBaseline = 'alphabetic';
+  }
+}
+
+/* ---------- the Hall ---------- */
+
+function buildHall() {
+  hallS = new THREE.Scene();
+  groundPeople(hallS, hallActors);
+  hallS.background = col(0x04090c);
+  hallS.fog = new THREE.Fog(0x04090c, 10, 40);
+  hallS.add(new THREE.AmbientLight(0x5a7884, 1.25));
+  const top = new THREE.DirectionalLight(0x7f9fae, 0.6); top.position.set(-4, 10, 6); hallS.add(top);
+  const X = hallX = { cots: [], lockers: [], drones: [], sits: [] };
+
+  if (envMap) { hallS.environment = envMap; hallS.environmentIntensity = 0.08; }
+  const fc = canvas(1500, 920), fx = fc.getContext('2d'), rng = mulberry(3);
+  fx.fillStyle = '#22383f'; fx.fillRect(0, 0, HW, HH);
+  for (let i = 0; i < 5000; i++) { fx.fillStyle = rng() < 0.5 ? 'rgba(140,180,190,0.05)' : 'rgba(0,0,0,0.08)'; fx.fillRect(rng() * HW, rng() * HH, 2 + rng() * 5, 2 + rng() * 5); }
+  fx.strokeStyle = '#2d4a54'; fx.lineWidth = 2; fx.beginPath();
+  for (let x = 0; x <= HW; x += 50) { fx.moveTo(x, 0); fx.lineTo(x, HH); }
+  for (let y = 0; y <= HH; y += 50) { fx.moveTo(0, y); fx.lineTo(HW, y); }
+  fx.stroke();
+  const fm = surface('concrete_floor_worn_001', { size: 3, color: '#5f7c84', flat: null });
+  const fg = new THREE.PlaneGeometry(HW * S, HH * S); fg.rotateX(-Math.PI / 2); fg.translate(HW * S / 2, 0, HH * S / 2); worldUV(fg);
+  const floor = new THREE.Mesh(fg, fm.map ? fm : new THREE.MeshStandardMaterial({ map: tex(fc), roughness: 0.82, metalness: 0.1 }));
+  floor.receiveShadow = true; hallS.add(floor);
+  const wallM = new THREE.MeshStandardMaterial({ color: 0x1b2f36, roughness: 0.9 });
+  const wall = (w, h, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallM); m.position.set(x, h / 2, z); hallS.add(m); };
+  wall(HW * S + 1, HALL_H, 0.5, HW * S / 2, -0.25); wall(0.5, HALL_H, HH * S, -0.25, HH * S / 2); wall(0.5, HALL_H, HH * S, HW * S + 0.25, HH * S / 2);
+  wall(HW * S + 1, HALL_H, 0.5, HW * S / 2, HH * S + 0.25);
+  for (let x = 4; x < HW * S; x += 7.8) { wall(0.6, HALL_H, 0.35, x, 0.15); wall(0.6, HALL_H, 0.35, x, HH * S - 0.15); }   // piers
+  // the ceiling, its beams, and a few dead lamps hanging from it
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(HW * S + 1, HH * S + 1), new THREE.MeshStandardMaterial({ color: 0x0d1a1f, roughness: 1 }));
+  ceil.rotation.x = Math.PI / 2; ceil.position.set(HW * S / 2, HALL_H, HH * S / 2); hallS.add(ceil);
+  const beamM = new THREE.MeshStandardMaterial({ color: 0x16262c, roughness: 0.9 });
+  for (let x = 4; x < HW * S; x += 7.8) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, HH * S), beamM); b.position.set(x, HALL_H - 0.25, HH * S / 2); hallS.add(b); }
+  // a thin strip of cold light high along every wall, so the room has edges
+  const stripM = new THREE.MeshBasicMaterial({ color: 0x1d5f70 });
+  for (const [w2, d2, x2, z2] of [[HW * S, 0.06, HW * S / 2, 0.02], [HW * S, 0.06, HW * S / 2, HH * S - 0.02], [0.06, HH * S, 0.02, HH * S / 2], [0.06, HH * S, HW * S - 0.02, HH * S / 2]]) {
+    for (const y of [4.6, 0.25]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w2, 0.05, d2), stripM); m.position.set(x2, y, z2); hallS.add(m); }
+  }
+  const shadeM = new THREE.MeshStandardMaterial({ color: 0x2a3a40, roughness: 0.6, metalness: 0.4 });
+  for (let x = 8; x < HW * S; x += 7.8) for (const z of [7, 20]) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.6), shadeM); c.position.set(x, HALL_H - 0.8, z);
+    const sh = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.35, 16, 1, true), shadeM); sh.position.set(x, HALL_H - 1.7, z);
+    hallS.add(c, sh);
+  }
+
+  // every cot, and whoever is on it
+  const m4 = () => new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), q0 = new THREE.Quaternion();
+  instanced(M.cot, hall.cots.map(c => m4().compose(new THREE.Vector3(c.x * S, 0, c.y * S), q0, one)), hallS);
+  X.pulse = new THREE.MeshBasicMaterial({ color: 0x5ac8eb });
+  X.amber = new THREE.MeshBasicMaterial({ color: 0xe0a83a });
+  X.red = new THREE.MeshBasicMaterial({ color: 0xb4463a });
+  X.line = new THREE.MeshBasicMaterial({ color: CYAN });
+  const arc = new THREE.TorusGeometry(0.2, 0.02, 6, 14, Math.PI), stub = new THREE.BoxGeometry(0.06, 0.04, 21 * S), dot = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+  for (const c of hall.cots) {
+    const o = { c };
+    if (c.res || c.mine || c.oda) {
+      const s = own(M.sleeper); o.g = s.g; o.mats = s.mats;
+      s.g.position.set(c.x * S, 0.44, c.y * S); hallS.add(s.g);
+      o.body = pick(s.g, 'Body'); o.head = pick(s.g, 'Head'); o.crumple = pick(s.g, 'Crumple');
+      o.skin = s.mats.find(m => m.name === 'Skin'); o.hair = s.mats.find(m => m.name === 'Hair'); o.blanket = s.mats.find(m => m.name === 'Blanket');
+      const face = appearance(c.res || { kind: c.mine ? 'player' : 'oda' }, true);
+      o.rest = col(face.skin).lerp(col('#a8b5ba'), .21);
+      o.skin.color.copy(o.rest); o.hair.color.set(face.hair);
+    }
+    if (c.res) {
+      o.halo = new THREE.Mesh(arc, X.pulse); o.halo.position.set(c.x * S, 0.56, c.y * S - 0.62); hallS.add(o.halo);
+      o.stub = new THREE.Mesh(stub, X.line); o.stub.position.set(c.x * S, 0.02, (c.y - 41.5) * S); hallS.add(o.stub);
+      o.dot = new THREE.Mesh(dot, X.red); o.dot.position.set(c.x * S, 0.95, c.y * S - 1.0); hallS.add(o.dot);
+    }
+    X.cots.push(o);
+  }
+  // the lines: every cot is wired to a trunk, and every trunk runs to Tally's cabinet
+  const cab = hall.cabinet;
+  for (const y of ROWS) { const m = new THREE.Mesh(new THREE.BoxGeometry((cab.x - 230) * S, 0.05, 0.1), X.line); m.position.set((cab.x + 230) / 2 * S, 0.025, (y - 52) * S); hallS.add(m); }
+  { const len = (ROWS[3] - 52 - cab.y) * S, m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, len), X.line); m.position.set(cab.x * S, 0.03, (cab.y + (ROWS[3] - 52 - cab.y) / 2) * S); hallS.add(m); }
+
+  const P = M.hall_props, prop = (name, x, y, rot = 0) => {
+    const g = pick(P, name).clone(true); g.position.set(x * S, 0, y * S); g.rotation.y = rot; hallS.add(g); return g;
+  };
+  for (const l of hall.lockers) { const g = prop('Locker', l.x, l.y, l.y > HH / 2 ? Math.PI : 0); X.lockers.push({ l, light: pick(g, 'LockerLight') }); }
+  prop('Tap', hall.tap.x, hall.tap.y);
+  X.cab = prop('Cabinet', cab.x, cab.y);
+  X.glow = pick(X.cab, 'CabinetGlow').material = pick(X.cab, 'CabinetGlow').material.clone();
+  const cs = hall.console;
+  X.console = prop('Console', cs.x, cs.y);
+  X.crate = prop('Crate', hall.camp.x + 36, hall.camp.y);
+  X.tins = [0, 1, 2, 3, 4, 5].map(i => pick(X.crate, 'Tin' + i));
+  X.lantern = prop('Lantern', hall.camp.x, hall.camp.y);
+  X.lanternGlow = pick(X.lantern, 'LanternGlow'); X.lanternGlow.material = X.lanternGlow.material.clone();
+  X.tin = pick(P, 'TinCarried').clone(true); hallS.add(X.tin);
+
+  const pt = (c, i, d, x, y, h) => { const l = new THREE.PointLight(c, i, d, 1.7); l.position.set(x * S, h, y * S); hallS.add(l); return l; };
+  X.meLight = pt(0xe6f2f4, 16, 8, 0, 0, 1.6);
+  X.lampLight = pt(0xffc56e, 14, 7.5, hall.camp.x, hall.camp.y, 0.7);
+  X.cabLight = pt(0x2aa7c9, 9, 6, cab.x, cab.y + 50, 1.6);
+  pt(0x2aa7c9, 2.5, 3, cs.x, cs.y + 14, 1.2);
+
+  X.cone = new THREE.MeshBasicMaterial({ color: 0xd7eef4, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false });
+  X.eye = pick(M.drone, 'DroneEye').material.clone();
+  for (let i = 0; i < 2; i++) {
+    // Each Drone has its own cone and eye, so only the one that sees you turns red.
+    const cone = X.cone.clone(), eye = X.eye.clone();
+    const g = M.drone.clone(true); pick(g, 'DroneEye').material = eye;
+    const beam = new THREE.Group(), fan = new THREE.Mesh(new THREE.CircleGeometry(1, 28, -CONE, CONE * 2), cone);
+    fan.rotation.x = Math.PI / 2; beam.add(fan);
+    const spot = new THREE.SpotLight(0xe4f4f8, 70, 9, CONE * 1.05, 0.35, 1.4);
+    hallS.add(g, beam, spot, spot.target);
+    X.drones.push({ g, beam, spot, cone, eye });
+  }
+}
+
+const hallLook = {
+  get wren() { return lookFor(hallWren, true); },
+  get oda() { return lookFor(hallOda, true); },
+  get tick() { return lookFor(hallTick, true); },
+};
+const hallWren = { kind: 'player' }, hallOda = { kind: 'oda' }, hallTick = { kind: 'tick' };
+
+function drawHall(sw, sh, flash) {
+  if (!hallX) buildHall();
+  const X = hallX, m = hall.me, cp = hall.camp, cs = hall.console, tick = G.control === 'tick';
+  const pulse = 0.5 + 0.5 * Math.sin(G.t * 2);       // every sleeper pulses in unison
+  const fx = flash ? hall.myCot.x : m.x, fy = flash ? hall.myCot.y : m.y;
+  cam.foe = null;
+  aim(fx, fy, 0, flash, solidHall);
+  G.view.w = 24 * T; G.view.h = 15 * T; if (!flash) { G.cam.x = fx - G.view.w / 2; G.cam.y = fy - G.view.h * 0.62; }
+
+  X.pulse.color.setRGB(0.2 + pulse * 0.25, 0.55 + pulse * 0.4, 0.7 + pulse * 0.3);
+  X.amber.color.setRGB(0.9, 0.62, 0.2).multiplyScalar(0.5 + 0.5 * Math.abs(Math.sin(G.t * 11)));
+  X.line.color.setRGB(0.1 + pulse * 0.08, 0.42 + pulse * 0.25, 0.52 + pulse * 0.28);
+  X.glow.emissiveIntensity = 2 + pulse * 3;
+  X.cabLight.intensity = 6 + pulse * 5;
+
+  for (const o of X.cots) {
+    const c = o.c, r = c.res;
+    if (c.mine) { const here = tick || flash; o.body.visible = o.head.visible = here; o.crumple.visible = !here; continue; }
+    if (c.oda) { o.body.visible = o.head.visible = false; o.crumple.visible = true; continue; }
+    if (!r) continue;
+    const gone = !r.out && (!r.alive || r.dying), up = !!r.out;
+    o.body.visible = o.head.visible = !up; o.crumple.visible = up;
+    o.blanket.color.set(gone ? '#2f3d41' : '#5a6e72'); if (gone) o.skin.color.set('#4a4f50'); else o.skin.color.copy(o.rest);
+    o.halo.visible = !up && !gone; o.halo.material = r.dazed ? X.amber : X.pulse;
+    o.stub.visible = !r.awake && r.alive && !r.dying && !up;
+    o.dot.visible = !!gone;
+  }
+  for (const k of X.lockers) k.light.visible = k.l.tins > 0;
+  X.tins.forEach((t, i) => { t.visible = i < hall.crate; });
+  const lit = !(hall.lampOff > 0);
+  X.lampLight.intensity = lit ? 13 + Math.sin(G.t * 9) * 0.8 : 0;
+  X.lanternGlow.material.emissiveIntensity = lit ? 4 : 0; X.lanternGlow.material.color.set(lit ? '#ffd98a' : '#3a3a34');
+
+  // whoever is on their feet, and everyone round the lamp
+  const dz = flash ? 0 : clamp(hall.daze / 9, 0, 1);
+  if (!flash) {
+    const A = actorFor(hallActors, hallS, 'me');
+    A.look(tick ? hallLook.tick : hallLook.wren);
+    pose(A, m);
+    A.n.Gun.visible = false;
+    X.tin.visible = tick && G.op.carrying;
+    if (X.tin.visible) X.tin.position.set(m.x * S + Math.cos(m.facing) * 0.3, 0.62, m.y * S + Math.sin(m.facing) * 0.3);
+    X.meLight.position.set(m.x * S, 1.7, m.y * S);
+    X.meLight.distance = (215 - dz * 150) * S * 1.35; X.meLight.intensity = 16;
+  } else { X.tin.visible = false; X.meLight.position.set(fx * S, 1.9, fy * S); X.meLight.distance = 10; X.meLight.intensity = 22; }
+  const sit = (key, look, ang, rad = 34) => {
+    const A = actorFor(hallActors, hallS, key);
+    A.look(look); A.n.Gun.visible = false;
+    pose(A, { x: cp.x + Math.cos(ang) * rad, y: cp.y + Math.sin(ang) * rad, facing: ang + Math.PI, moving: false }, { sit: true });
+  };
+  sit('oda', hallLook.oda, -2.4);
+  G.freed.forEach((r, i) => sit(r, lookFor(r, true),
+    i < 9 ? -1.5 + i * 0.62 : -1.3 + (i - 9) * 0.5, i < 9 ? 34 : 56));   // past the ninth, a second ring further from the lamp
+  if (G.op.unlocked && G.op.down <= 0 && !tick) {                 // Tick at his desk
+    const A = actorFor(hallActors, hallS, 'tick');
+    A.look(hallLook.tick); A.n.Gun.visible = false;
+    pose(A, { x: cs.x, y: cs.y + 24, facing: -Math.PI / 2, moving: false }, { sit: true, busy: true, y: 0.2 });
+  }
+  sweep(hallActors);
+
+  const R = droneRange();
+  X.drones.forEach((d, i) => {
+    const w = hall.wardens[i];
+    d.g.visible = d.beam.visible = d.spot.visible = !!w;
+    if (!w) return;
+    const y = 1.15 + Math.sin(G.t * 2.3 + i) * 0.06;
+    d.g.position.set(w.x * S, y, w.y * S); d.g.rotation.y = Math.PI / 2 - w.facing;
+    d.beam.position.set(w.x * S, 0.03, w.y * S); d.beam.rotation.y = -w.facing; d.beam.scale.setScalar(R * S);
+    d.spot.position.set(w.x * S, y, w.y * S); d.spot.distance = R * S * 1.25;
+    d.spot.target.position.set((w.x + Math.cos(w.facing) * R * 0.75) * S, 0, (w.y + Math.sin(w.facing) * R * 0.75) * S);
+    const al = w.alert ?? hall.seen;
+    d.cone.color.set(al > 0 ? 0xe65a46 : 0xd7eef4); d.cone.opacity = al > 0 ? 0.16 + al * 0.22 : 0.1;
+    d.eye.emissive.set(al > 0 ? 0xe0503e : 0x2aa7c9); d.eye.color.copy(d.eye.emissive);
+    d.spot.color.set(al > 0 ? 0xff9a88 : 0xe4f4f8);
+  });
+
+  renderer.render(hallS, camera);
+  if (glc.style.filter) { glc.style.filter = ''; lastGrade = -1; }
+
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  ctx.clearRect(0, 0, sw, sh);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // name plates, for the cots close enough to read
+  for (const c of hall.cots) {
+    const d = Math.hypot(c.x - fx, c.y - fy);
+    if (c.mine) { const q = project(c.x, c.y + 40, 0); ctx.fillStyle = '#e0a83a'; ctx.font = `700 10px ${MONO}`; ctx.fillText('YOUR COT', q.x, q.y); continue; }
+    if (!c.res || d > 150) continue;
+    const r = c.res, gone = !r.out && (!r.alive || r.dying), q = project(c.x, c.y + 40, 0);
+    ctx.globalAlpha = clamp((150 - d) / 60, 0, 1);
+    ctx.fillStyle = gone ? '#b0655c' : '#8fc3d0'; ctx.font = `600 10px ${MONO}`;
+    ctx.fillText(r.kin ? 'SOL · YOUR FATHER' : r.name.toUpperCase(), q.x, q.y);
+    ctx.globalAlpha = 1;
+  }
+  { const q = project(cab.x, cab.y + 60, 0); ctx.fillStyle = '#6fc7de'; ctx.font = `700 11px ${MONO}`; ctx.fillText('TALLY', q.x, q.y); }
+  const line = hall.talk.lines[hall.talk.i];                 // camp talk
+  if (line && !flash) {
+    const q = project(cp.x, cp.y, 1.5);
+    ctx.font = `600 12px ${MONO}`;
+    const tw = ctx.measureText(line).width;
+    ctx.fillStyle = 'rgba(8,18,22,0.85)'; ctx.beginPath(); ctx.roundRect(q.x - 30, q.y - 12, tw + 18, 24, 6); ctx.fill();
+    ctx.fillStyle = '#ffd98a'; ctx.textAlign = 'left'; ctx.fillText(line, q.x - 21, q.y); ctx.textAlign = 'center';
+  }
+  if (dz > 0.05) { ctx.fillStyle = `rgba(226,240,244,${dz * dz * 0.85})`; ctx.fillRect(0, 0, sw, sh); }   // waking: everything is white and swimming
+  if (!flash && hall.seen > 0) {
+    const q = project(m.x, m.y, 0.55);
+    ctx.strokeStyle = '#e0503e'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(q.x, q.y, 30, -Math.PI / 2, -Math.PI / 2 + hall.seen * TAU); ctx.stroke();
+    ctx.fillStyle = '#e0503e'; ctx.font = `800 13px ${MONO}`; ctx.fillText('SEEN', q.x, q.y - 46);
+  }
+}
+const cab = hall.cabinet;
+
+/* ---------- one frame ---------- */
+
+// The pointer is only held while you are steering the camera.
+function releasePointer() {
+  if (locked() && (G.code || G.help || G.over || !G.started)) document.exitPointerLock();
+}
+function crosshair(sw, sh) {
+  // Nothing to steer while knocked out or while the picture fades between places.
+  if (G.over || !G.started || G.code || G.help || G.dialog || G.fade || G.player?.ko > 0) return;
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  if (locked()) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(sw / 2, sh / 2, 5, 0, TAU); ctx.stroke();
+  }
+}
+
+export function render() {
+  releasePointer();
+  if (G.help || G.code || G.over) {
+    // Both reference sheets are opaque, and the loom pauses the street
+    // behind its DOM panel. Keep the last WebGL image until play resumes.
+    lastF = 0;
+    look.dx = look.dy = look.wheel = 0;
+    ctx.setTransform(G.dpr,0,0,G.dpr,0,0);
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+    drawHUD(ctx,innerWidth,innerHeight,mini);
+    return;
+  }
+  frameNo++; watchSpeed();
+  if (G.started && !G.code && !G.help && !G.over && look.tryAgain) look.tryAgain();   // a click that came too soon after Esc
+  const sw = innerWidth, sh = innerHeight;
+  // A new realm, or a new body to follow: drop the old fight framing and cut straight to whoever is in control.
+  const where = G.realm + ':' + G.control;
+  if (where !== cam.where) {
+    if (cam.where !== undefined) { cam.foe = null; cam.fightRange = cam.runT = cam.cf = cam.bt = cam.bf = cam.dive = cam.dip = 0; cam.btOn = false; snapNext = true; }
+    cam.where = where;
+  }
+  // Outside, or for the split second when a starving body bleeds through into the game.
+  if (G.realm === 'real') drawHall(sw, sh, false);
+  else if (G.bleed > 0 && !G.dialog) {
+    // The flash borrows the camera. Put the city's camera back afterwards so the next frame does not pump.
+    const keep = { ...cam }, feelKept = { ...F }, at = focus.clone(), yaw = G.camYaw, px = pxPerUnit, sn = snapNext;
+    drawHall(sw, sh, true);
+    snapNext = sn; Object.assign(cam, keep); Object.assign(F, feelKept); focus.copy(at); G.moveYaw = G.camYaw = yaw; pxPerUnit = px;
+  }
+  else drawCity(sw, sh);
+  if (G.fade) { ctx.fillStyle = `rgba(234,246,249,${1 - Math.abs(2 * G.fade.t / G.fade.dur - 1)})`; ctx.fillRect(0, 0, sw, sh); }
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  drawHUD(ctx, sw, sh, mini);
+  crosshair(sw, sh);
+}
+
+export const _debug = { cam, actors, hallActors, get hallX() { return hallX; }, get renderer() { return renderer; }, get camera() { return camera; }, focus };

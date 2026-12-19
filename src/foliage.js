@@ -1,0 +1,113 @@
+// Trees and planting with real leaves: sprays of foliage on cards, shaded as one round crown. They sway on the world's own
+// clock, so in bullet time the leaves slow down with everything else.
+import * as THREE from 'three';
+import { mulberry } from './util.js';
+import { seeThrough } from './street3d.js';
+
+export const wind = { value: 0 };
+
+function sprayTexture() {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N;
+  const x = c.getContext('2d'), rng = mulberry(77);
+  const leaf = (px, py, a, L, tone) => {
+    x.save(); x.translate(px, py); x.rotate(a); x.fillStyle = tone;
+    x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(L * 0.5, -L * 0.36, L, 0); x.quadraticCurveTo(L * 0.5, L * 0.36, 0, 0); x.fill();
+    x.strokeStyle = 'rgba(255,255,225,0.28)'; x.lineWidth = 1; x.beginPath(); x.moveTo(0, 0); x.lineTo(L * 0.9, 0); x.stroke(); x.restore();
+  };
+  for (let i = 0; i < 11; i++) {
+    const a = i / 11 * Math.PI * 2 + rng() * 0.4, R = N * (0.28 + rng() * 0.14);
+    x.strokeStyle = '#6d5a40'; x.lineWidth = 2; x.beginPath(); x.moveTo(N / 2, N / 2); x.lineTo(N / 2 + Math.cos(a) * R, N / 2 + Math.sin(a) * R); x.stroke();
+    for (let k = 0; k < 8; k++) {
+      const r = R * (k + 1.5) / 9, v = 165 + Math.floor(rng() * 90);
+      leaf(N / 2 + Math.cos(a) * r, N / 2 + Math.sin(a) * r, a + (k % 2 ? 0.8 : -0.8) + (rng() - 0.5) * 0.5, 20 + rng() * 15, `rgb(${v},${v},${Math.round(v * 0.86)})`);
+    }
+  }
+  // Spread the leaf colour under the transparent parts, so distant leaves have no dark rim.
+  const d = x.getImageData(0, 0, N, N);
+  for (let i = 0; i < d.data.length; i += 4) if (d.data[i + 3] < 8) { d.data[i] = d.data[i + 1] = 200; d.data[i + 2] = 172; d.data[i + 3] = 1; }
+  x.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+let leafM, barkM;
+function materials() {
+  if (leafM) return;
+  leafM = new THREE.MeshStandardMaterial({ map: sprayTexture(), alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.75, vertexColors: true, envMapIntensity: 0.8 });
+  leafM.onBeforeCompile = s => {
+    s.uniforms.uWind = wind;
+    s.vertexShader = 'uniform float uWind;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float ph = instanceMatrix[3].x * 1.3 + instanceMatrix[3].z * .9;
+      transformed += vec3(sin(uWind * 1.1 + ph), 0., cos(uWind * .9 + ph)) * .012 * position.y + vec3(sin(uWind * 3.1 + position.y * 9. + ph), cos(uWind * 2.7 + position.x * 8.), sin(uWind * 2.3 + position.z * 9.)) * .009;`);
+    // light the cards by the round of the crown, whichever side of a card is showing
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
+      // leaves right in front of the lens thin out, so a tree never hides the fight
+      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if (smoothstep(1.1, 2.6, length(vViewPosition)) < fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard;');
+  };
+  seeThrough(leafM);
+  barkM = new THREE.MeshStandardMaterial({ color: '#5b4a3b', roughness: 0.95 });
+  seeThrough(barkM);
+}
+
+// Leaves scattered through a set of soft balls [x, y, z, radius].
+function crown(balls, count, size, rng, palette) {
+  const p = [], n = [], uv = [], c = [], mid = balls.reduce((m, b) => m.add(new THREE.Vector3(b[0], b[1], b[2])), new THREE.Vector3()).divideScalar(balls.length);
+  const lo = Math.min(...balls.map(b => b[1] - b[3])), hi = Math.max(...balls.map(b => b[1] + b[3])), total = balls.reduce((a, b) => a + b[3] ** 2, 0);
+  const e = new THREE.Euler(), v = new THREE.Vector3(), out = new THREE.Vector3(), col = new THREE.Color();
+  for (const b of balls) for (let i = 0, m = Math.round(count * b[3] ** 2 / total); i < m; i++) {
+    const z = rng() * 2 - 1, a = rng() * 6.283, r = Math.sqrt(1 - z * z), deep = 0.62 + 0.38 * Math.sqrt(rng());
+    out.set(r * Math.cos(a), z, r * Math.sin(a));
+    const cx = b[0] + out.x * b[3] * deep, cy = b[1] + out.y * b[3] * deep * 0.88, cz = b[2] + out.z * b[3] * deep, s = size * (0.75 + rng() * 0.5);
+    e.set(rng() * 6.283, rng() * 6.283, rng() * 6.283);
+    col.set(palette[Math.floor(rng() * palette.length)]).multiplyScalar((0.45 + 0.55 * (cy - lo) / (hi - lo)) * (0.35 + 0.65 * ((deep - 0.62) / 0.38)));
+    for (const [u, w] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
+      v.set((u - 0.5) * s, (w - 0.5) * s, 0).applyEuler(e); p.push(cx + v.x, cy + v.y, cz + v.z); uv.push(u, w); c.push(col.r, col.g, col.b);
+      v.set(cx + v.x, cy + v.y, cz + v.z).sub(mid).normalize().lerp(out, 0.45).normalize(); n.push(v.x, v.y, v.z);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [k, q, d] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(q, d));
+  return g;
+}
+
+// A trunk and its boughs, as tapering tubes.
+function limbs(list) {
+  const p = [], n = [], N = 8, up = new THREE.Vector3(0, 1, 0);
+  for (const [a, b, r0, r1] of list) {
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), q = new THREE.Quaternion().setFromUnitVectors(up, B.clone().sub(A).normalize());
+    const at = (i, e) => { const t = i / N * 6.2832, d = new THREE.Vector3(Math.cos(t), 0, Math.sin(t)).applyQuaternion(q); return [(e ? B : A).clone().addScaledVector(d, (e ? r1 : r0) * (1 + 0.12 * Math.sin(i * 2.4))), d]; };
+    for (let i = 0; i < N; i++) for (const [j, e] of [[i, 0], [i + 1, 1], [i + 1, 0], [i, 0], [i, 1], [i + 1, 1]]) { const [w, d] = at(j % N, e); p.push(w.x, w.y, w.z); n.push(d.x, d.y, d.z); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
+  return g;
+}
+
+const GREENS = [['#7d9a45', '#6a8a3e', '#8fa64c', '#5f7f3c'], ['#8d9c42', '#a3a349', '#77903f', '#b3a04a'], ['#5f8448', '#6d9150', '#547a42', '#83a058']];
+function put(scene, geo, mat, mats) {
+  const m = new THREE.InstancedMesh(geo, mat, mats.length); mats.forEach((x, i) => m.setMatrixAt(i, x));
+  m.castShadow = m.receiveShadow = true; scene.add(m); return m;
+}
+
+export function plantTrees(scene, mats) {
+  materials();
+  const rng = mulberry(404);
+  for (let k = 0; k < 3; k++) {
+    const mine = mats.filter((_, i) => i % 3 === k); if (!mine.length) continue;
+    const top = 1.2, list = [[[0, -0.03, 0], [0, 0.12, 0], 0.085, 0.058], [[0, 0.12, 0], [0.02, top, 0.01], 0.058, 0.04]], balls = [[0, 1.95, 0, 0.42]];
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.047 + rng() * 0.5, r = 0.3 + rng() * 0.16, y = 1.42 + rng() * 0.36;
+      balls.push([Math.cos(a) * r, y, Math.sin(a) * r, 0.27 + rng() * 0.1]); list.push([[0.02, top - 0.12 - rng() * 0.1, 0.01], [Math.cos(a) * r, y, Math.sin(a) * r], 0.026, 0.01]);
+    }
+    list.push([[0.02, top, 0.01], [0, 1.95, 0], 0.036, 0.01]);
+    put(scene, crown(balls, 420, 0.3, rng, GREENS[k]), leafM, mine); put(scene, limbs(list), barkM, mine);
+  }
+}
+
+// What grows in the stone planters.
+export function plantBoxes(scene, mats) {
+  if (!mats.length) return;
+  materials();
+  const rng = mulberry(91), balls = [[-0.23, 0.36, 0, 0.15], [0, 0.4, 0, 0.19], [0.23, 0.36, 0, 0.15]];
+  put(scene, crown(balls, 110, 0.17, rng, GREENS[2]), leafM, mats);
+  put(scene, crown([[-0.2, 0.43, 0, 0.14], [0.06, 0.48, 0, 0.15], [0.25, 0.42, 0, 0.12]], 22, 0.075, rng, ['#e3a33c', '#d4553f', '#efe0c8']), leafM, mats);
+}

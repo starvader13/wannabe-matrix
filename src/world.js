@@ -1,0 +1,287 @@
+import { mulberry } from './util.js';
+
+// The district is a grid of city blocks separated by three-tile-wide streets.
+export const T = 32, BW = 5, BH = 4;
+export const W = BW * 15 + 3, H = BH * 13 + 3, PW = W * T, PH = H * T;
+export const ROAD = 0, PAVE = 1, GRASS = 2, BUILD = 3, TREE = 4, PLAZA = 5, TOWER = 6;
+
+export const tiles = new Uint8Array(W * H);
+export const buildings = [], trees = [], parkSpots = [], parks = [];
+export const places = { cafe: [], workshop: [], office: [], arcade: [], home: [] };
+export const plaza = { x: 0, y: 0, ix: 0, iy: 0, tower: { x: 0, y: 0 } };
+
+const set = (x, y, v) => { tiles[y * W + x] = v; };
+export const tileAt = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? BUILD : tiles[y * W + x]);
+export const walkable = (x, y) => { const t = tileAt(x, y); return t !== BUILD && t !== TREE && t !== TOWER; };
+// Tiles are for finding a way; this is what is really in the way. A tree is only its trunk (a solid, below), and the
+// clock tower is a little smaller than the four tiles it stands on.
+const TOWER_HALF = 1.64 * T;
+export function walkPx(px, py) {
+  const t = tileAt(Math.floor(px / T), Math.floor(py / T));
+  return t !== BUILD && (t !== TOWER || Math.abs(px - plaza.tower.x) > TOWER_HALF || Math.abs(py - plaza.tower.y) > TOWER_HALF);
+}
+// How much room someone takes up. Wren's is measured from her model, so she can stand right up against things.
+export const girth = e => e.r * (e.kind === 'player' ? 0.66 : 0.8);
+
+export function gen() {
+  const rng = mulberry(7);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) set(x, y, (x % 15 < 3 || y % 13 < 3) ? ROAD : PAVE);
+
+  const slots = [];
+  for (let by = 0; by < BH; by++) for (let bx = 0; bx < BW; bx++) {
+    const ix = bx * 15 + 3, iy = by * 13 + 3;
+    if (bx === 2 && by === 1) {            // central plaza with the clock tower
+      for (let y = 0; y < 10; y++) for (let x = 0; x < 12; x++) set(ix + x, iy + y, PLAZA);
+      for (let y = 3; y < 7; y++) for (let x = 4; x < 8; x++) set(ix + x, iy + y, TOWER);     // the base is a good four tiles across
+      plaza.ix = ix; plaza.iy = iy;
+      plaza.tower.x = (ix + 6) * T; plaza.tower.y = (iy + 5) * T;
+      plaza.x = (ix + 6) * T; plaza.y = (iy + 7.5) * T;
+      continue;
+    }
+    if ((bx === 2 && by === 2) || (bx === 4 && by === 0) || (bx === 0 && by === 3)) {   // parks
+      for (let y = 0; y < 10; y++) for (let x = 0; x < 12; x++) {
+        const path = y === 5 || x === 6;
+        if (path) { set(ix + x, iy + y, PAVE); parkSpots.push({ x: (ix + x + 0.5) * T, y: (iy + y + 0.5) * T }); }
+        else if (rng() < 0.11) { set(ix + x, iy + y, TREE); trees.push({ x: (ix + x + 0.5) * T, y: (iy + y + 0.5) * T, s: 0.8 + rng() * 0.5 }); }
+        else set(ix + x, iy + y, GRASS);
+      }
+      parks.push({ ix, iy });
+      continue;
+    }
+    for (const ax of [ix + 1, ix + 7]) {   // two buildings per block, doors facing the yard
+      for (let y = 1; y <= 5; y++) for (let x = 0; x < 4; x++) set(ax + x, iy + y, BUILD);
+      slots.push({ tx: ax, ty: iy + 1, w: 4, h: 5, door: { x: (ax + 2) * T, y: (iy + 6.5) * T } });
+    }
+    for (let y = 7; y <= 9; y++) for (let x = 1; x <= 10; x++) {
+      if (rng() < 0.1) { set(ix + x, iy + y, TREE); trees.push({ x: (ix + x + 0.5) * T, y: (iy + y + 0.5) * T, s: 0.7 + rng() * 0.4 }); }
+      else set(ix + x, iy + y, GRASS);
+    }
+  }
+
+  for (const t of trees) addSolid(t.x, t.y, 0.1 * t.s * T).tree = true;
+
+  // Hand out building types in a fixed shuffled order.
+  for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
+  const types = ['cafe', 'cafe', 'cafe', 'workshop', 'workshop', 'workshop', 'office', 'office', 'office', 'arcade', 'arcade'];
+  slots.forEach((s, i) => {
+    s.type = types[i] || 'home';
+    s.tint = Math.floor(rng() * 6);
+    s.x = s.tx * T; s.y = s.ty * T; s.pw = s.w * T; s.ph = s.h * T;
+    buildings.push(s);
+    places[s.type].push(s);
+  });
+}
+
+// Up on the roofs (or mid-leap) buildings are floor and trees pass underneath. Only the tower and the edge of the map stop you.
+const airPx = (px, py) => { const x = Math.floor(px / T), y = Math.floor(py / T); if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false; return tiles[y * W + x] !== TOWER; };
+export const onRoofTile = e => tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) === BUILD;
+
+// After dropping off a roof, make sure the whole body is on walkable ground.
+export function settle(e) {
+  const r = girth(e), ok = (x, y) => roomAt(x, y, r);
+  if (ok(e.x, e.y)) return;
+  for (let d = 2; d <= 40; d += 2) for (let a = 0; a < 16; a++) {
+    const x = e.x + Math.cos(a * Math.PI / 8) * d, y = e.y + Math.sin(a * Math.PI / 8) * d;
+    if (ok(x, y)) { e.x = x; e.y = y; return; }
+  }
+}
+
+// Trunks, posts and bins as circles, benches and shelter panels as boxes, filed by tile. The 3D city registers them as it places them.
+const solidGrid = new Map(), empty = [];
+export function addSolid(x, y, r) {          // pixels
+  return file({ x, y, r, hx: 0, hy: 0 });
+}
+export const addBox = (x, y, hx, hy) => file({ x, y, r: 0, hx, hy });
+function file(s) {
+  const { x, y } = s, ex = s.hx + s.r, ey = s.hy + s.r;
+  for (let ty = Math.floor((y - ey) / T); ty <= Math.floor((y + ey) / T); ty++) for (let tx = Math.floor((x - ex) / T); tx <= Math.floor((x + ex) / T); tx++) {
+    const k = ty * W + tx; if (!solidGrid.has(k)) solidGrid.set(k, []); solidGrid.get(k).push(s);
+  }
+  return s;
+}
+export const clearSolids = () => solidGrid.clear();
+// Room for someone this wide to stand: no wall, and no trunk.
+export function roomAt(x, y, r) {
+  if (!(walkPx(x - r, y - r) && walkPx(x + r, y - r) && walkPx(x - r, y + r) && walkPx(x + r, y + r))) return false;
+  const tx = Math.floor(x / T), ty = Math.floor(y / T);
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) for (const s of solidGrid.get((ty + oy) * W + tx + ox) || empty) if (s.tree && Math.hypot(x - s.x, y - s.y) < s.r + r) return false;
+  return true;
+}
+// People who bump into furniture: Wren and the Guards. Residents keep to paths that are already clear.
+const bumps = e => !e.roof && (e.kind === 'player' || e.kind === 'usher' || e.kind === 'registrar');
+
+const checked = new Set();
+export function moveEntity(e, dx, dy) {
+  const r = girth(e), at = e.roof ? airPx : walkPx;
+  const free = (x, y) => at(x - r, y - r) && at(x + r, y - r) && at(x - r, y + r) && at(x + r, y + r);
+  let nx = e.x + dx, ny = e.y + dy;
+  if (!free(nx, e.y)) nx = e.x;
+  if (!free(nx, ny)) ny = e.y;
+  if (solidGrid.size) {                                       // everyone goes round a trunk
+    const all = e.roof || bumps(e);                           // up on a roof, only what stands on the roof is in the way
+    // Slide around anything in the way: push out along the line from its centre, keep the sideways part of the step.
+    const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
+    checked.clear();
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) for (const s of solidGrid.get((ty + oy) * W + tx + ox) || empty) {
+      if (s.off || !!s.roof !== !!e.roof || !(all || s.tree) || checked.has(s)) continue; checked.add(s);
+      // The nearest point of it: the centre of a circle, or somewhere on a box.
+      const cx = Math.max(s.x - s.hx, Math.min(s.x + s.hx, nx)), cy = Math.max(s.y - s.hy, Math.min(s.y + s.hy, ny));
+      const ddx = nx - cx, ddy = ny - cy, d = Math.hypot(ddx, ddy), min = s.r + r;
+      if (d >= min) continue;
+      let px, py;
+      if (d > 0.01) { px = cx + ddx / d * min; py = cy + ddy / d * min; }
+      else if (s.hx + min - Math.abs(nx - s.x) < s.hy + min - Math.abs(ny - s.y)) { px = s.x + (nx < s.x ? -1 : 1) * (s.hx + min); py = ny; }
+      else { px = nx; py = s.y + (ny < s.y ? -1 : 1) * (s.hy + min); }
+      if (free(px, py)) { nx = px; ny = py; } else { nx = e.x; ny = e.y; }
+    }
+  }
+  e.x = nx; e.y = ny;
+}
+
+function nearWalk(tx, ty) {
+  if (walkable(tx, ty)) return [tx, ty];
+  for (let r = 1; r < 7; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+    if (Math.max(Math.abs(x), Math.abs(y)) === r && walkable(tx + x, ty + y)) return [tx + x, ty + y];
+  }
+  return null;
+}
+
+// A* over the tile grid, eight directions, no cutting corners.
+const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+const gScore = new Float32Array(W * H), came = new Int32Array(W * H), seen = new Uint32Array(W * H), shut = new Uint32Array(W * H);
+let run = 0;
+
+// Zebra crossings: the first row of each street's tiles past a junction. Which road a crossing tile crosses:
+// 'h' for the east-west road (walkers cross it going north-south), 'v' for a north-south road.
+export function crossingAt(tx, ty) {
+  if (tileAt(tx, ty) !== ROAD) return null;
+  if (tx % 15 === 3 && ty % 13 < 3) return 'h';
+  if (ty % 13 === 3 && tx % 15 < 3) return 'v';
+  return null;
+}
+
+// ped: walk like a pedestrian, on pavements, crossing the road only at a zebra.
+export function findPath(sx, sy, gx, gy, ped = false) {
+  const s = nearWalk(Math.floor(sx / T), Math.floor(sy / T)), g = nearWalk(Math.floor(gx / T), Math.floor(gy / T));
+  if (!s || !g) return null;
+  const si = s[1] * W + s[0], gi = g[1] * W + g[0];
+  run++;
+  const heap = [];
+  const push = (f, i) => {
+    heap.push([f, i]);
+    let c = heap.length - 1;
+    while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; }
+  };
+  const pop = () => {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      let p = 0;
+      for (;;) {
+        const l = p * 2 + 1, r = l + 1; let m = p;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === p) break;
+        [heap[p], heap[m]] = [heap[m], heap[p]]; p = m;
+      }
+    }
+    return top;
+  };
+  const hx = g[0], hy = g[1];
+  gScore[si] = 0; seen[si] = run; came[si] = -1;
+  push(0, si);
+  let found = false;
+  while (heap.length) {
+    const cur = pop()[1];
+    if (cur === gi) { found = true; break; }
+    if (shut[cur] === run) continue;
+    shut[cur] = run;
+    const cx = cur % W, cy = (cur / W) | 0;
+    for (const [dx, dy, cost] of DIRS) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!walkable(nx, ny)) continue;
+      if (dx && dy && (!walkable(cx + dx, cy) || !walkable(cx, cy + dy))) continue;
+      const ni = ny * W + nx;
+      if (shut[ni] === run) continue;
+      const ng = gScore[cur] + (ped && tiles[ni] === ROAD && !crossingAt(nx, ny) ? cost * 14 : cost);
+      if (seen[ni] !== run || ng < gScore[ni]) {
+        gScore[ni] = ng; seen[ni] = run; came[ni] = cur;
+        push(ng + Math.hypot(nx - hx, ny - hy), ni);
+      }
+    }
+  }
+  if (!found) return null;
+  const idx = [];
+  for (let c = gi; c !== -1 && c !== si; c = came[c]) idx.push(c);
+  idx.reverse();
+  const pts = idx.map(i => ({ x: (i % W + 0.5) * T, y: (((i / W) | 0) + 0.5) * T }));
+  // Drop points that sit on a straight line between their neighbours.
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = out[out.length - 1] || { x: sx, y: sy }, b = pts[i], c = pts[i + 1];
+    if (c && Math.abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) < 1 && out.length) continue;
+    out.push(b);
+  }
+  if (walkPx(gx, gy)) { if (out.length) out[out.length - 1] = { x: gx, y: gy }; else out.push({ x: gx, y: gy }); }
+  return out;
+}
+
+// Walk one step along e.path. Returns true once the path is finished.
+export function followPath(e, dt, speed) {
+  const p = e.path;
+  if (!p || !p.length) return true;
+  const n = p[0], dx = n.x - e.x, dy = n.y - e.y, d = Math.hypot(dx, dy);
+  if (d < 5) {
+    p.shift();
+    if (!p.length) { e.pathSpeed = 0; return true; }
+    return followPath(e, dt, speed);
+  }
+  // Look into the bend, but keep the path itself on the safe side of corners.
+  const next = p[1], lead = next ? Math.max(0, 1-d/21) : 0;
+  const yaw = Math.atan2(dy,dx);
+  const turn = next ? Math.atan2(next.y-n.y, next.x-n.x)-yaw : 0;
+  e.facing = yaw + Math.atan2(Math.sin(turn),Math.cos(turn))*lead*.72;
+  const pace = next ? speed*(1-.15*lead*(1-Math.cos(turn))) : Math.min(speed, 12+6*(d-5));
+  e.pathSpeed = pace + ((e.pathSpeed ?? speed*.44)-pace)*Math.exp(-13*dt);
+  const st = Math.min(d, e.pathSpeed*dt);
+  moveEntity(e,dx/d*st,dy/d*st);
+  e.moving = true;
+  return false;
+}
+
+export function randomWalkPoint(nx, ny, radius) {
+  for (let i = 0; i < 30; i++) {
+    const tx = Math.floor((nx + (Math.random() * 2 - 1) * radius) / T), ty = Math.floor((ny + (Math.random() * 2 - 1) * radius) / T);
+    const t = tileAt(tx, ty);
+    if ((t === PAVE || t === PLAZA) && tx > 0 && ty > 0 && tx < W - 1 && ty < H - 1) return { x: (tx + 0.5) * T, y: (ty + 0.5) * T };
+  }
+  return { x: plaza.x, y: plaza.y };
+}
+
+// Can one see the other? Every tile the line crosses is checked, so the corner of a building blocks it.
+// The tiles the two stand on are not counted: they are standing there.
+export function lineClear(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, sx = Math.sign(dx), sy = Math.sign(dy);
+  let tx = Math.floor(a.x / T), ty = Math.floor(a.y / T);
+  const ex = Math.floor(b.x / T), ey = Math.floor(b.y / T);
+  const stepX = dx ? T / Math.abs(dx) : Infinity, stepY = dy ? T / Math.abs(dy) : Infinity;
+  let nx = dx ? (sx > 0 ? (tx + 1) * T - a.x : a.x - tx * T) / Math.abs(dx) : Infinity;
+  let ny = dy ? (sy > 0 ? (ty + 1) * T - a.y : a.y - ty * T) / Math.abs(dy) : Infinity;
+  const end = (x, y) => (x === ex && y === ey);
+  let tower = false;
+  const wall = (x, y) => { if (end(x, y)) return false; const t = tileAt(x, y); if (t === TOWER) tower = true; return t === BUILD; };
+  for (let k = 0; k < 600 && !end(tx, ty); k++) {
+    if (Math.abs(nx - ny) < 1e-9) {                     // exactly through a corner: both sides of it count
+      if (wall(tx + sx, ty) || wall(tx, ty + sy)) return false;
+      nx += stepX; ny += stepY; tx += sx; ty += sy;
+    } else if (nx < ny) { nx += stepX; tx += sx; } else { ny += stepY; ty += sy; }
+    if (nx > 1 + stepX && ny > 1 + stepY) break;
+    if (wall(tx, ty)) return false;
+  }
+  // The clock tower is a little smaller than its tiles: walk it in small steps.
+  if (tower) {
+    const n = Math.ceil(Math.hypot(dx, dy) / 2);
+    for (let i = 1; i < n; i++) if (!walkPx(a.x + dx * i / n, a.y + dy * i / n)) return false;
+  }
+  return true;
+}

@@ -1,0 +1,108 @@
+import { look, locked } from '../input.js';
+import { G } from '../state.js';
+import { BONE, DARK, FACE, SERIF, limit, font, text, rect, label, tally, wrap, shadow } from './paint.js';
+
+// Keep commands together when wrapping. The compact layout shares
+// the bottom of the picture with dialogue, so report the space used.
+export function controls(c, w, h, d) {
+  const p = G.player, tick = G.control === 'tick';
+  if (p.auto || p.ko > 0 || G.fade) return 0;
+  const where = d.real ? tick ? 'THE HALL   /   You are Tick, at the loom' : G.stage < 2 ? '' : 'THE HALL   /   The real world'
+    : G.stage < 2 ? 'EVERGREEN   /   A lovely afternoon' : 'EVERGREEN   /   Inside the game';
+  let keys;
+  if (tick) keys = ['WASD  Move','E  Interact','TAB  Wren','O  Loom'];
+  else if (d.real) keys = G.stage <= 2 ? [] : ['WASD  Move','E  Interact','H  Help'];
+  else if (p.roof) keys = ['SPACE  Leap','J  Strike','K  Kick','H  Help'];
+  else if (G.stage < 3) keys = ['WASD  Jog','C  Walk','SHIFT  Sprint','SPACE  Dodge','T  Let Tally play','H  Help'];
+  else if (p.hadGun) keys = ['L  Shoot ('+p.ammo+')','SPACE  Dodge','H  Help'];
+  else if (G.stage >= 4) keys = ['SPACE  Dodge','1 2 3  Call Tick','H  Help'];
+  else keys = ['J  Strike','K  Kick','SPACE  Dodge','H  Help'];
+  // Count visible time, not street age. Esc starts a fresh interval.
+  const remind = G.is3d && !locked() && look.hint > 0;
+  if (remind) {
+    keys.push('Click for mouse look','← →  Turn');
+    look.hint -= d.dt;
+  }
+  const x = d.compact ? 20 : 30, bottom = h-(d.compact ? 18 : 30);
+  const max = d.compact ? w-180 : 326;
+  const rows = [];
+  font(c,13);
+  for (const command of keys) {
+    const i = rows.length-1, next = rows[i]+'    '+command;
+    if (i < 0 || c.measureText(next).width > max) rows.push(command);
+    else rows[i] = next;
+  }
+  if (!where && !rows.length) return 0;
+  const top = bottom - 19*(rows.length-1);
+  if (d.real || !(G.tallyLine?.until > G.t)) shadow(c,130,bottom-12,425,106);
+  if (!d.compact && !d.combat && !remind) label(c,where,x,top-24,d.fg,'left',338);
+  for (let i=0; i<rows.length; i++) text(c,rows[i],x,top+19*i,13,d.fg);
+  return d.compact && rows.length ? h-top+8 : 0;
+}
+
+let subtitleFade;
+export function subtitleShade(c, w, h) {
+  if (G.dialog || G.realm === 'real' || !G.tallyLine || G.t >= G.tallyLine.until) return;
+  c.save();
+  c.translate(0, h); c.scale(w, 146);
+  if (!subtitleFade) {
+    subtitleFade = c.createLinearGradient(0, 0, 0, -1);
+    subtitleFade.addColorStop(0, '#080b0cef');
+    subtitleFade.addColorStop(.55, '#080b0cc9');
+    subtitleFade.addColorStop(1, '#080b0c00');
+  }
+  rect(c, 0, -1, 1, 1, subtitleFade);
+  c.restore();
+}
+
+export function messages(c, w, h, d, unit, footer) {
+  const th = G.thought, tl = G.tallyLine;
+  const speaking = tl && G.t < tl.until && !d.real;
+  const max = d.compact ? w-252 : Math.min(600,w-680);
+  const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
+  const bottom = h-footer-(unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
+  if (th && G.t < th.until) {
+    const max = Math.min(600, w - (d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
+    const base = Math.min(h-(d.compact ? 88 : 120),speaking ? top-31 : h-footer-20);
+    const y = base - (rows.length - 1) * 12;
+    c.globalAlpha = d.still ? 1 : limit((th.until - G.t) / 1.2);
+    shadow(c, w / 2, y, max, rows.length * 24 + 21);
+    for (let i = 0; i < rows.length; i++) {
+      text(c, rows[i], w / 2, y + (i - (rows.length - 1) / 2) * 24, 19, d.fg, 'italic 400', 'center', max, SERIF);
+    }
+    c.globalAlpha = 1;
+  }
+  if (!speaking) return;
+  const x = d.compact ? 96 : w/2 + 110 - max/2;
+  c.globalAlpha = d.still ? 1 : limit((tl.until - G.t) / .6);
+  label(c, 'TALLY', x - 23, top + 1, BONE, 'right');
+  rect(c, x - 14, top - 9, 2, bottom - top + 18, d.accent);
+  for (let i = 0; i < lines.length; i++) text(c, lines[i], x, top + i * 20, 16, BONE, 500, 'left', max);
+  c.globalAlpha = 1;
+}
+
+export function announce(c, w, h, top, d) {
+  const p = G.player, bn = G.banner, x = w / 2;
+  if (p.ko > 0) {
+    c.globalAlpha = d.still ? .85 : limit((2.4 - p.ko) / 1.2, .62, .93);
+    rect(c, 0, 0, w, h, DARK); c.globalAlpha = 1;
+    tally(c, x - 12, h / 2 - 36, G.strikes, 3, d.fg, 12, 32);
+    text(c, 'Tally is tidying up.', x, h / 2 + 20, 38, d.fg, 400, 'center', w - 60, SERIF);
+    return;
+  }
+  const win = G.won && G.t - G.wonT < 9;
+  if (!win && !(bn && G.t - bn.t0 < 6)) return;
+  const age = G.t - (win ? G.wonT : bn.t0);
+  c.globalAlpha = d.still ? 1 : limit(Math.min(age / .32, ((win ? 9 : 6) - age) / .8));
+  const y = Math.max(top + 56, h * (win ? .36 : .235));
+  const max = Math.min(w - (d.compact || d.combat ? 330 : 570), 670);
+  const title = win ? 'DISTRICT 01 IS AWAKE' : bn.title || '';
+  const kicker = win ? 'EVERGREEN' : bn.kicker || 'YOU ARE STRONGER  /  ' + G.rank + ' OF 6';
+  const body = win ? 'The city is still running. What they do with it is up to them.' : bn.text || '';
+  const rows = wrap(c, body, max, 15);
+  shadow(c, x, y + 6, max, 94 + rows.length * 18);
+  label(c, kicker, x, y - 30, d.fg, 'center', max);
+  text(c, title, x, y + 1, win ? 38 : 28, d.fg, 500, 'center', max, FACE);
+  for (let i = 0; i < rows.length; i++) text(c, rows[i], x, y + 33 + i * 19, 15, d.fg, 500, 'center', max);
+  c.globalAlpha = 1;
+}

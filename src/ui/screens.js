@@ -1,0 +1,228 @@
+import { G } from '../state.js';
+import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate } from './paint.js';
+
+// Two lines cut to the same measure. The I shares the proportions of the sweep hand.
+function wordmark(c, x, y) {
+  c.save(); c.translate(x, y);
+  c.strokeStyle = BONE; c.lineWidth = 17;
+  c.beginPath();
+  c.moveTo(9, 45); c.lineTo(9, 9); c.lineTo(36, 9);
+  c.bezierCurveTo(64, 9, 64, 45, 36, 45); c.lineTo(8, 45);
+  c.lineTo(40, 45); c.bezierCurveTo(69, 45, 69, 83, 40, 83);
+  c.lineTo(9, 83); c.lineTo(9, 44); c.stroke();
+  function E(x) {
+    rect(c, x, 0, 17, 92, BONE);
+    rect(c, x, 0, 59, 15, BONE); rect(c, x, 38, 53, 15, BONE); rect(c, x, 77, 59, 15, BONE);
+  }
+  E(80);
+  rect(c, 145, 0, 69, 15, BONE); rect(c, 171, 0, 17, 92, BONE);
+  c.beginPath(); c.moveTo(218, 0); c.lineTo(236, 0); c.lineTo(246, 63);
+  c.lineTo(261, 0); c.lineTo(277, 0); c.lineTo(292, 63); c.lineTo(302, 0);
+  c.lineTo(320, 0); c.lineTo(301, 92); c.lineTo(284, 92); c.lineTo(269, 31);
+  c.lineTo(254, 92); c.lineTo(237, 92); c.closePath(); c.fill();
+  E(327); E(397);
+  rect(c, 467, 0, 17, 92, BONE); rect(c, 523, 0, 17, 92, BONE);
+  c.beginPath(); c.moveTo(473, -6); c.lineTo(534, 98); c.stroke();
+
+  c.translate(0, 108);
+  rect(c, 0, 0, 103, 23, BONE); rect(c, 38, 0, 27, 134, BONE);
+  rect(c, 129, -6, 13, 152, RED);
+  for (let i = 1; i <= 3; i++) {
+    const h = i === 2 ? 16 : 9;
+    rect(c, 127 - i * 6, 134 - h, 2, h, BONE);
+    rect(c, 142 + i * 6, 134 - h, 2, h, BONE);
+  }
+  c.lineWidth = 26;
+  c.beginPath(); c.moveTo(278, 45);
+  c.bezierCurveTo(265, -5, 184, -3, 184, 67);
+  c.bezierCurveTo(184, 137, 266, 140, 279, 88); c.stroke();
+  rect(c, 308, 0, 26, 134, BONE);
+  c.beginPath(); c.moveTo(321, 84); c.lineTo(409, -10); c.moveTo(356, 48); c.lineTo(416, 144); c.stroke();
+  c.lineWidth = 24;
+  c.beginPath(); c.moveTo(524, 39);
+  c.bezierCurveTo(519, -2, 440, 2, 444, 40);
+  c.bezierCurveTo(447, 72, 528, 55, 528, 96);
+  c.bezierCurveTo(528, 132, 443, 136, 439, 93); c.stroke();
+  c.restore();
+}
+
+function prompt(c, x, y, key, action, fg, bg, accent) {
+  const width = key.length > 1 ? 83 : 38;
+  rect(c, x, y - 17, width, 34, fg);
+  label(c, key, x + width / 2 + 1, y + 1, bg, 'center', width - 8, 13);
+  label(c, action, x + width + 18, y + 1, fg, 'left', 220, 15);
+  const end = x + width + (key.length > 1 ? 140 : 194);
+  line(c, end - 36, y, end, y, accent, 2);
+  line(c, end, y, end - 8, y - 7, accent, 2); line(c, end, y, end - 8, y + 7, accent, 2);
+}
+
+function hand(c, seconds, length, tail, width, color) {
+  c.save(); c.rotate(seconds * TAU / 60);
+  rect(c, -width / 2, -length, width, length + tail, color);
+  c.restore();
+}
+function chapter(c) {
+  dot(c, 0, 0, 239, '#fff5dc85', 1);
+  dot(c, 0, 0, 201, '#fff5dc52', 1);
+  for (let i = 0; i < 240; i++) {
+    const major = i % 20 === 0, mid = i % 4 === 0;
+    const weight = major ? 4 : mid ? 1.8 : 1;
+    const len = major ? 30 : mid ? 16 : 7;
+    rect(c, -weight / 2, -233, weight, len, major && !i ? RED : mid ? BONE : '#fff5dca6');
+    c.rotate(TAU / 240);
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = i * TAU / 12, big = i % 3 === 0, r = big ? 167 : 179;
+    const x = Math.sin(a) * r, y = -Math.cos(a) * r;
+    if (big) {
+      shadow(c, x, y, 62, 49);
+      text(c, pad(i || 12), x, y + 1, 42, BONE, 200, 'center', 65, FACE);
+    } else dot(c, x, y, 2, BONE);
+  }
+  shadow(c, 0, 101, 86, 43);
+  hand(c, 20 + 5/6, 105, 19, 8, BONE);
+  hand(c, 10, 185, 24, 4, BONE);
+  line(c, -9, 114, 9, 114, RED, 2);
+  label(c, '04:10  PM', 1, 95, BONE, 'center');
+}
+function titleBase(c, w, h) {
+  const x = Math.round(w * .067);
+  const g = c.createLinearGradient(0, 0, w, 0);
+  g.addColorStop(0, '#0e100ef2'); g.addColorStop(.36, '#10100fd9');
+  g.addColorStop(.514, '#10100fb0'); g.addColorStop(.66, '#12120f66'); g.addColorStop(1, '#10121038');
+  rect(c, 0, 0, w, h, g);
+  const foot = c.createLinearGradient(0, h, 0, h - 134);
+  foot.addColorStop(0, '#080b0cf5'); foot.addColorStop(.42, '#080b0caa'); foot.addColorStop(1, '#080b0c00');
+  rect(c, 0, h - 134, w, 134, foot);
+  tally(c, x + 3, 58, 5, 5, RED, 5, 23);
+  label(c, 'EVERGREEN', x + 40, 59, BONE, 'left', 120, 13);
+  line(c, x + 157, 52, x + 157, 65, BONE);
+  label(c, 'DISTRICT 01', x + 178, 59, BONE, 'left', 140, 13);
+  c.save(); c.translate(x, h / 2 - 208);
+  c.scale(Math.min(1.12, w / 1220), 1);
+  c.beginPath(); c.rect(-2, 0, 550, 92); c.rect(-2, 108, 550, 134);
+  c.rect(125, 101, 20, 7); c.rect(125, 242, 20, 14);
+  c.clip();
+  wordmark(c, 0, 0);
+  c.restore();
+  text(c, 'Everyone here logged in years ago.', x, h / 2 + 98, 23, BONE, 400, 'left', 480, SERIF);
+  text(c, 'Nobody logged out.', x, h / 2 + 128, 23, BONE, 'italic 400', 'left', 400, SERIF);
+  prompt(c, x, h / 2 + 212, 'ENTER', 'LOG IN', BONE, INK, RED);
+
+  line(c, x, h - 76, w - x, h - 76, '#fff5dc66');
+  const strip = G.is3d ? ['WASD  Move', 'SHIFT  Run', 'MOUSE  Look', 'E  Interact'] :
+    ['WASD / ARROWS  Move', 'SHIFT  Run', 'E  Interact'];
+  let tx = x;
+  for (const hint of strip) {
+    text(c, hint, tx, h - 42, 13, BONE, 500);
+    tx += c.measureText(hint).width + 38;
+  }
+  text(c, 'V   Calm camera' + (G.calm ? ' on' : '') + '         H   Field notes & controls', w - x, h - 42, 13, BONE, 500, 'right');
+  c.translate(w * .765, h * .49); chapter(c);
+}
+
+const titlePlate = plate();
+export function title(c, w, h, time, still, scale, create) {
+  const z = Math.min(w / 1152, h / 720);
+  // Keep both axes proportionate on wide and narrow streets.
+  c.save(); c.scale(z, z); w /= z; h /= z;
+  // Centre the composition on shorter screens.
+  titlePlate(c, w, h, scale * z, 2 * G.is3d + +!!G.calm, titleBase, create);
+  c.translate(w * .765, h * .49);
+  const t = still ? 0 : time % 6;
+  // The hand approaches twelve, hesitates on the last second and slips back.
+  const sec = t < 2 ? 57 + Math.floor(t) + Math.min(1, (t % 1) * 8) :
+    t < 4.9 ? 59 + .14 * Math.pow(Math.sin((t - 2) * Math.PI * 1.35), 8) :
+    59 - 2 * Math.min(1, ((t - 4.9) / .55) ** 2);
+  // Leave a break at the numerals, like the window of a skeleton hand.
+  hand(c, sec, 134, 54, 2.5, RED);
+  c.save(); c.rotate(sec * TAU / 60); rect(c, -1.25, -250, 2.5, 55, RED); c.restore();
+  dot(c, 0, 0, 11, RED); dot(c, 0, 0, 4, INK);
+  c.restore();
+}
+
+// Full-width lower third. Nothing in here gates input or advances the conversation.
+export function dialog(c, w, h, real) {
+  const d = G.dialog, options = d.idx === d.pages.length - 1 && d.options;
+  const n = options ? Math.min(9, options.length) : 0;
+  const color = real ? ICE : BONE, dim = real ? MUTED : '#e1d6bf', accent = real ? MUTED : RED;
+  // Short choices can sit beside the speaker. The longer arguments in a
+  // persuasion menu get the full measure, including room for a reason.
+  // Reasons for locked choices need their own room. On a narrow
+  // window use the width below the speaker, even for short labels.
+  const compact = w < 960 || h < 540;
+  const split = !compact && n >= 4 && n <= 6 && options.every(shortChoice);
+  const width = Math.min(split ? 1180 : 990, w - 106), x = (w - width) / 2, right = x + width;
+  const size = compact ? 18 : split || n > 6 ? 20 : 23;
+  const measure = split ? width * .40 : width;
+  const lines = wrap(c, d.pages[d.idx], measure, size, 400, SERIF, true);
+  const sub = marks(d.sub);
+  const sublines = split && sub ? wrap(c, sub, measure, 14) : null;
+  const step = n > 6 ? 27 : compact ? 30 : n > 4 ? 32 : 36, lh = size + 6;
+  const height = split ? Math.max(58 + n * step, 108 + lines.length * lh + (sublines?.length || 0) * 18)
+    : 96 + lines.length * lh + (n ? n * step : 32);
+  let y = h - height;
+  rect(c, 0, 0, w, y, '#080b0c46');
+  rect(c, 0, y, w, height, real ? '#080e14fa' : '#151714f7');
+  line(c, 0, y, w, y, '#fff5dc44');
+  rect(c, x, y - 2, 64, 4, accent);
+  for (let i = 0; i < 21; i++) rect(c, right - i * 6, y, 1, i % 5 ? 5 : 12, dim);
+  const start = y;
+  if (split) {
+    label(c, real ? 'THE HALL' : 'EVERGREEN REGISTRY   /   FORM 7   /   STATEMENT', x, y + 27, dim, 'left', measure, 10);
+    line(c, x + measure + 20, y + 28, x + measure + 20, h - 28, '#fff5dc44');
+  }
+  y += split ? 63 : 34;
+  const name = d.speaker.toUpperCase();
+  text(c, name, x, y, 25, color, 700, 'left', width * .4);
+  const offset = Math.min(width * .4, c.measureText(name).width) + 20;
+  if (d.sub && !split) text(c, sub, x + offset, y + 2, 14, dim, 500, 'left', width - offset - 92);
+  if (d.pages.length > 1) text(c, pad(d.idx + 1) + ' / ' + pad(d.pages.length), x + measure, y + 2, 13, dim, 500, 'right', 90, MONO);
+  if (sublines) {
+    for (const row of sublines) { y += 18; text(c, row, x, y + 7, 14, dim); }
+  }
+  y += 39;
+  for (const row of lines) { text(c, row, x, y, size, color, 400, 'left', measure, SERIF); y += lh; }
+  if (!n) { label(c, 'E   CONTINUE', right, h - 34, color, 'right', 200, 13); return; }
+  const left = split ? x + measure + 42 : x;
+  y = split ? start + (height - step * (n - 1)) / 2 : y + step / 2 - 2;
+  for (let i = 0; i < n; i++, y += step) {
+    const o = options[i], disabled = o.disabled;
+    const note = marks(o.note || (disabled ? o.label === 'Give 2 coins' ? 'you are short' : 'unavailable' : ''));
+    line(c, left, y - step / 2, right, y - step / 2, '#fff5dc33');
+    if (disabled) line(c, left + 1, y + 10, left + 21, y - 10, dim, 1);
+    else rect(c, left, y - 10, 22, 20, color);
+    text(c, i + 1, left + 11, y + 1, 14, disabled ? dim : DARK, 700, 'center');
+    let space = 0;
+    if (note) {
+      const noteWidth = (right-left-38)*.48;
+      text(c, note, right, y, 14, disabled && !real ? '#ffb29a' : dim, 500, 'right', noteWidth);
+      space = Math.min(noteWidth, c.measureText(note).width) + 20;
+    }
+    text(c, o.label, left + 38, y, 16, disabled ? '#b0afa6' : color, disabled ? 400 : 600, 'left', right - left - space - 38);
+  }
+}
+const shortChoice = option => option.label.length < 45;
+
+export function ending(c, w, h) {
+  const o = G.over, fg = o.win ? INK : ICE, bg = o.win ? BONE : DARK, accent = o.win ? RUST : MUTED;
+  rect(c, 0, 0, w, h, bg);
+  const x = w * .09, width = Math.min(w * .7, 880);
+  let y = h / 2 - 208;
+  tally(c, x + 2, y, G.woken, Math.max(G.goal, G.woken), accent, 8, 27);
+  label(c, 'EVERGREEN   /   DISTRICT 01', x + 30 + Math.max(G.goal, G.woken) * 8, y, fg);
+  text(c, o.title, x - 3, y + 78, 56, fg, 300, 'left', width);
+  line(c, x, y + 129, w - x, y + 129, fg);
+  for (let i = 0; i <= 60; i++) {
+    rect(c, w - x - i * 4, y + 129, 1, i % 5 ? 5 : 12, fg);
+  }
+  y += 173;
+  for (const para of o.lines) {
+    for (const row of wrap(c, para, width, 20, 400, SERIF)) {
+      text(c, row, x, y, 20, fg, 400, 'left', width, SERIF); y += 27;
+    }
+    y += 12;
+  }
+  text(c, G.woken + ' of ' + G.pop + ' people walked out with you  ·  ' + Math.floor(G.t / 60) + ' minutes', x, y + 10, 15, fg);
+  prompt(c, x, y + 76, 'R', 'START AGAIN', fg, bg, accent);
+}

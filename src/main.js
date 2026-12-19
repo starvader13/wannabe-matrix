@@ -1,0 +1,218 @@
+import { G, feed } from './state.js';
+import { gen, places, moveEntity } from './world.js';
+import { initInput, hit, endFrame } from './input.js';
+import { initAudio, sfx, updateAudio } from './audio.js';
+import { makePlayer, updatePlayer } from './player.js';
+import { spawnResidents, spawnOda, updateResident, updateGuard, updateKeeper, updateTally, updateAlly } from './agents.js';
+import { physics, hooks, interrupt } from './combat.js';
+import { updateShots } from './guns.js';
+import { initStory, updateStory, tickFade, switchControl } from './story.js';
+import { updateDialog } from './ui.js';
+import { initHall, updateHall } from './hall.js';
+import { initConsole } from './console.js';
+import { updateThings } from './things.js';
+import { initTraffic, updateTraffic, cars } from './traffic.js';
+import { initModel, toggleModel, MODEL } from './mind/model.js';
+import { tickFight } from './mind/fight.js';
+import { initLearning, resetLearning } from './mind/learn.js';
+
+const cv = document.getElementById('c');
+gen();
+// The 3D view is the game; add ?2d to the address for the old flat one (also used if 3D cannot start).
+let view = null;
+if (!location.search.includes('2d')) {
+  try { view = await import('./render3d.js'); await view.initRender(cv); }
+  catch (err) { console.error('3D view failed to start, falling back to 2D', err); view = null; }
+}
+if (!view) { view = await import('./render.js'); view.initRender(cv); }
+const render = view.render;
+initInput(cv, initAudio);
+
+const home = places.home[0];
+G.player = makePlayer(home.door.x, home.door.y + 6, home);
+G.ents.push(G.player);
+G.byId.set('player', G.player);
+G.cam.x = G.player.x - G.view.w / 2; G.cam.y = G.player.y - G.view.h / 2;
+spawnResidents(30);
+spawnOda();
+initHall();
+initStory();
+initConsole();
+if (G.is3d) initTraffic();
+// Ask the local server, without waiting, whether a model can help people think. Nothing depends on the answer.
+initModel().then(ok => { if (ok && MODEL.on) console.info(`Minds: ${MODEL.name} is helping with conversations and reactions. M switches it off.`); });
+// And whether it keeps what the Guards have learned about Wren from earlier visits (save/hall.json). Nothing waits on it.
+initLearning();
+
+// An enemy sent flying into another enemy hurts them both.
+function bowl(a, b) {
+  if (Math.hypot(a.kx, a.ky) < 300 || a.kind === 'player' || !(b.kind === 'usher' || b.kind === 'registrar' || b.bot)) return;
+  b.kx += a.kx * 0.6; b.ky += a.ky * 0.6; a.kx *= 0.35; a.ky *= 0.35;
+  b.hp -= 6; b.stun = Math.max(b.stun, 0.35); b.hitFlash = 0.12; b.lastHitBy = a.lastHitBy || G.player; if (b.kind !== 'registrar') interrupt(b);
+  if (b.hp <= 0 && hooks.onHit) hooks.onHit(b.lastHitBy, b);
+}
+
+// Keep characters from standing inside one another. Only those on the same level: someone up on a roof,
+// or in the air over a leap, a drop, a slide or a wall, passes over the people below.
+const aloft = e => !!(e.dodge && e.dodge.leap) || e.dropT > 0 || !!e.vault || !!e.wallRun;
+function separate() {
+  const es = G.ents;
+  for (let i = 0; i < es.length; i++) {
+    const a = es[i];
+    if (!a.alive || a.dying || a.spawnT > 0 || a.away || aloft(a)) continue;
+    for (let j = i + 1; j < es.length; j++) {
+      const b = es[j];
+      if (!b.alive || b.dying || b.spawnT > 0 || b.away || aloft(b) || !!a.roof !== !!b.roof) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r - 2;
+      if (Math.abs(dx) > min || Math.abs(dy) > min) continue;
+      const d = Math.hypot(dx, dy) || 0.01;
+      if (d >= min) continue;
+      bowl(a, b); bowl(b, a);
+      const push = (min - d) / 2, ux = dx / d, uy = dy / d;
+      moveEntity(a, -ux * push, -uy * push);
+      moveEntity(b, ux * push, uy * push);
+    }
+  }
+}
+
+// A kicked bin finds a Guard.
+function binHit(g, dx, dy) {
+  g.hp -= 14; g.kx += dx * 330; g.ky += dy * 330; g.stun = Math.max(g.stun, 0.8); g.hitFlash = 0.15; g.lastHitBy = G.player; g.lastHitKind = 'round'; interrupt(g);
+  G.floaters.push({ x: g.x, y: g.y, up: 24, owner: g, text: 'BIN', t: 0, life: 0.8 }, { x: g.x, y: g.y, up: 10, owner: g, text: '14', t: 0, life: 0.7, tone: 'dmg' });
+  G.hitstop = Math.max(G.hitstop, 0.08); G.shake = Math.max(G.shake, 5); G.impact = { t: 0.08, total: 0.08, x: g.x, y: g.y }; sfx('heavy', g); sfx('crunch', g);
+  if (hooks.onHit) hooks.onHit(G.player, g);
+}
+
+// Sparks, rings, words and shake age in real seconds, and keep ageing under a conversation, the help or the loom,
+// so nothing is left hanging in the air behind a menu.
+function ageEffects(dt) {
+  for (const f of G.fx) { f.t += dt; if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt; const k = Math.exp(-5 * dt); f.vx *= k; f.vy *= k; } }      // the same damping at any frame rate
+  for (const f of G.floaters) f.t += dt;
+  G.fx = G.fx.filter(f => f.t < f.life);
+  G.floaters = G.floaters.filter(f => f.t < f.life);
+  G.shake *= Math.exp(-dt * 6);                // trauma fades over about half a second
+}
+
+// G.bt: how much of the bullet-time look is on screen, 0 to 1. It follows real bullet time (G.slow) only,
+// never a finisher's short dip, and it does not move while the game is paused.
+G.bt = 0;
+let wasPaused = false;
+function look(dt) {
+  const paused = !!(G.dialog || G.help || G.code);
+  if (paused && !wasPaused) {
+    // Opening a menu lets go of time: no slow motion, no bullet-time look, no hit pause waiting behind it.
+    G.slow = false; G.ts = 1; G.bt = 0; G.hitstop = 0;
+    if (G.dialog && G.player) G.player.focusOn = false;
+  }
+  wasPaused = paused;
+  if (paused || !G.started || G.over) return;
+  const want = G.slow ? 1 : 0;
+  G.bt += (want - G.bt) * Math.min(1, dt * (want > G.bt ? 14 : 9));
+  if (G.bt < 0.001) G.bt = 0;
+}
+
+let tickT = 0;
+function update(dt) {
+  const p = G.player;
+  const inSim = G.realm === 'sim';
+  G.slow = inSim && (p.perfectT > 0 || p.focusOn || !!p.wallRun) && !(p.ko > 0);
+  // Process input before choosing the world rate. A perfect dodge
+  // slows the incoming punch and starts the grade on its first frame.
+  if (inSim) {
+    updatePlayer(dt); physics(p, dt);
+    G.slow = !!(p.perfectT > 0 || p.focusOn || p.wallRun) && !(p.ko > 0);
+  } else updateHall(dt);
+  // A flurry's last blow dips time for a breath (G.dip), without the full bullet-time look; then it snaps back.
+  if (G.dip > 0) G.dip -= dt;
+  const tsWant = G.slow ? 0.22 : G.dip > 0 && inSim ? 0.3 : 1;
+  G.ts += (tsWant - G.ts) * Math.min(1, dt * (tsWant < G.ts ? 14 : 9));
+  const wdt = dt * G.ts;
+  G.wt += wdt;
+  if (inSim) tickFight(dt, wdt);                 // the Guards watch what she just did, and keep the fight's books
+
+  // Evergreen keeps running whether or not you are in it.
+  for (const r of G.residents) {
+    if (r.dying) { r.dying += wdt * 1.2; if (r.dying >= 1) r.alive = false; continue; }
+    updateResident(r, wdt); physics(r, wdt);
+  }
+  const held = G.hold > 0;                       // Tick is holding them still from the console
+  for (const u of G.ushers) { if (!held || u.leaving) updateGuard(u, wdt); physics(u, wdt); }
+  if (G.registrar) { if (!held || G.registrar.leaving) updateKeeper(G.registrar, wdt); physics(G.registrar, wdt); if (!G.registrar.alive) G.registrar = null; }
+  for (const a of G.allies) { updateAlly(a, wdt); physics(a, wdt); }
+  if (G.allies.some(a => !a.alive)) G.allies = G.allies.filter(a => a.alive);
+  updateShots(wdt, dt);
+  updateTraffic(wdt);
+  updateThings(wdt, binHit);
+  separate();
+  updateTally(wdt);
+  updateStory(dt);
+
+  ageEffects(dt);
+  if (G.residents.some(r => !r.alive) || G.ushers.some(u => !u.alive) || G.ents.some(e => !e.alive)) {
+    G.residents = G.residents.filter(r => r.alive);
+    G.ushers = G.ushers.filter(u => u.alive);
+    G.ents = G.ents.filter(e => e.alive);
+  }
+  if (G.slow) { tickT -= dt; if (tickT <= 0) { sfx('tick'); tickT = 0.5; } }
+}
+
+try { G.calm = localStorage.getItem('calmCamera') === '1'; } catch (e) {}
+if (location.search.includes('skipintro')) G.started = true;   // for automated screenshots
+let last = performance.now();
+// One bad frame must not stop the game: log it once and keep the loop alive.
+let lastErr = '';
+function frame(now) {
+  try { step(now); }
+  catch (err) { const m = String(err && err.stack || err); if (m !== lastErr) { lastErr = m; console.error(err); } last = now; endFrame(); requestAnimationFrame(frame); }
+}
+function step(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  // The game clock runs only while the game is being played: not on the title, the help, the loom editor or the ending.
+  if (G.started && !G.code && !G.help && !G.over) G.t += dt;
+  if (!G.over) tickFade(dt);
+  if (G.impact) { G.impact.t -= dt; if (G.impact.t <= 0) G.impact = null; }
+  // A blow that lands stops the world for a few frames. Keys pressed in that moment wait for it: they are not lost.
+  if (G.started && !G.over && !G.help && !G.code && !G.dialog && G.hitstop > 0) {
+    G.hitstop = Math.max(0, G.hitstop - dt);   // never below zero: everyone tests hitstop > 0
+    look(dt);
+    render();
+    requestAnimationFrame(frame);
+    return;
+  }
+  if (G.started && !G.over && !G.dialog && !G.code) {
+    if (hit('KeyH')) { G.help = !G.help; G.notesPage = 0; }
+    if (G.help) {
+      if (hit('ArrowRight','KeyD','PageDown')) G.notesPage++;
+      if (hit('ArrowLeft','KeyA','PageUp')) G.notesPage--;
+      // X twice: forget what Tally has learned about how she fights (the save too).
+      if (hit('KeyX')) {
+        if (G.t - (G.forgetAt ?? -9) < 3) { G.forgetAt = -9; resetLearning(); feed('Tally has forgotten how you fight. The Guards start from nothing.', 'good'); }
+        else { G.forgetAt = G.t; feed('Press X again to wipe what Tally has learned about you.'); }
+      }
+    }
+  }
+  // Help is a pause: the keys under it wait.
+  if (G.started && !G.over && !G.dialog && !G.code && !G.help) {
+    // V: a calmer camera (no shake, no knock, no impact frames or shockwave), remembered between visits
+    if (hit('KeyV')) { G.calm = !G.calm; try { localStorage.setItem('calmCamera', G.calm ? '1' : ''); } catch (e) {} feed(G.calm ? 'Calm camera: shake and impact flashes are off. V turns them back on.' : 'Camera shake and impact flashes are back on.'); }
+    if (hit('Tab')) switchControl();
+    // M: let a model help people think, or not. Everyone has a mind of their own either way.
+    if (hit('KeyM')) { const on = toggleModel(); feed(!MODEL.ready ? 'No model is connected. Everyone in Evergreen is thinking for themselves.' : on ? 'Minds: a model is helping people talk and react again.' : 'Minds: everyone is thinking for themselves now. M brings the model back.'); }
+    if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? 'The loom is running again. Tick\'s threads are live.' : 'The loom is paused. No thread will run until you press O again.'); }
+  }
+  if (G.over) { if (hit('KeyR')) location.reload(); }
+  else if (!G.started) { if (hit('Enter', 'Space', 'Mouse0')) { G.started = true; sfx('ui'); } }
+  else if (G.help) { if (hit('Escape', 'Enter')) G.help = false; ageEffects(dt); }
+  else if (G.code) ageEffects(dt);             // the loom editor is open: the world waits, its sparks do not
+  else if (G.dialog) { updateDialog(); ageEffects(dt); }
+  else update(dt);
+  look(dt);
+  updateAudio(dt, cars);
+  render();
+  endFrame();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+window.G = G;   // handy for poking at the simulation from the browser console

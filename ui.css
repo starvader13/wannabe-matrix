@@ -1,0 +1,148 @@
+html, body { margin: 0; height: 100%; background: #131614; overflow: hidden; }
+canvas { position: fixed; left: 0; top: 0; display: block; width: 100vw; height: 100vh; }
+#gl { display: none; }            /* the 3D picture; shown once it has loaded */
+#c { cursor: crosshair; }         /* everything drawn flat on top: prompts, health, menus */
+
+/* the loom: Tick's editor, above both canvases */
+#loom { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
+  background: rgba(4, 8, 12, 0.91); color: var(--amber); font: 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --amber: #d9e8ee; --amber-hi: #f4fafb; --amber-dim: #b5c8d1; --amber-faint: #95abb7; --slate: #080e14; --slate-2: #101920;
+  --slate-3: #192631; --rule: #47545b; --coral: #ffab94; --sage: #c1deef; }
+#loom.open { display: flex; }
+#loom * { box-sizing: border-box; }
+#loom .lm-frame { width: min(1120px, 96vw); height: min(800px, 95vh); display: flex; flex-direction: column;
+  background: var(--slate); border: 1px solid var(--rule); overflow: hidden; }
+#loom .lm-head { display: flex; align-items: baseline; gap: 14px; padding: 14px 16px; border-bottom: 1px solid var(--rule); background: var(--slate-2); }
+#loom .lm-title { font-weight: 700; letter-spacing: 0.22em; color: var(--amber-hi); }
+#loom .lm-sub { color: var(--amber-dim); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#loom button { border-radius: 0; font: inherit; color: var(--amber); background: transparent; border: 1px solid var(--rule);
+  padding: 2px 10px; cursor: pointer; }
+#loom button:hover:not(:disabled) { border-color: var(--amber-dim); color: var(--amber-hi); background: var(--slate-3); }
+#loom button:disabled { color: var(--amber-faint); cursor: default; }
+#loom button.lm-main { background: var(--amber); color: #1b222b; border-color: var(--amber); font-weight: 700; }
+#loom button.lm-main:hover:not(:disabled) { background: var(--amber-hi); color: #1b222b; }
+#loom button.lm-main:disabled { background: var(--slate-3); border-color: var(--rule); color: var(--amber-faint); }
+#loom kbd { font: inherit; color: var(--amber-dim); margin-left: 6px; }
+#loom button.lm-main:not(:disabled) kbd { color: #26353e; }
+#loom .lm-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+#loom .lm-left { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--rule); }
+#loom .lm-right { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--slate-2); }
+#loom .lm-tabs { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--rule); align-items: flex-end; }
+#loom .lm-tabs button { border-bottom: none; margin-bottom: -1px; padding: 3px 12px; color: var(--amber-dim); }
+#loom .lm-tabs button.on { color: var(--amber-hi); background: var(--slate); border-color: var(--rule); border-top: 2px solid var(--amber-hi); border-bottom: 1px solid var(--slate); }
+#loom .lm-right .lm-tabs button.on { background: var(--slate-2); border-bottom-color: var(--slate-2); }
+#loom .lm-tabs .lm-count { margin-left: auto; color: var(--amber-dim); padding-bottom: 4px; }
+#loom .lm-tabs .lm-count.bad { color: var(--coral); }
+#loom .lm-dot { display: inline-block; width: 3px; height: 12px; margin-right: 7px; border: 1px solid var(--amber-dim); vertical-align: -1px; }
+#loom .lm-dot.running { width: 5px; background: var(--sage); border-color: var(--sage); }
+#loom .lm-dot.cut { background: var(--coral); border-color: var(--coral); transform: rotate(45deg); }
+#loom .lm-dot.draft { height: 7px; background: var(--amber); border-color: var(--amber); }
+#loom .lm-edit { flex: 1; min-height: 0; display: flex; background: #080e14; }
+#loom .lm-gutter { width: 44px; padding: 10px 8px 10px 0; text-align: right; color: var(--amber-faint); overflow: hidden;
+  border-right: 1px solid var(--rule); user-select: none; white-space: pre; }
+#loom .lm-gutter i { display: block; font-style: normal; }
+#loom .lm-gutter i.err { color: #1b222b; background: var(--coral); font-weight: 700; }
+#loom .lm-wrap { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+#loom .lm-errbar { position: absolute; left: 0; right: 0; height: 20px; background: rgba(232, 131, 107, 0.16);
+  border-left: 2px solid var(--coral); pointer-events: none; display: none; }
+#loom textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: 0; margin: 0;
+  padding: 10px 12px; background: transparent; color: var(--amber-hi); caret-color: var(--amber-hi);
+  font: inherit; white-space: pre; overflow: auto; tab-size: 2; }
+#loom textarea::selection { background: #33495c; }
+#loom textarea[readonly] { color: var(--amber-dim); letter-spacing: 0.08em; cursor: default; }
+#loom .lm-status { padding: 5px 12px; min-height: 31px; border-top: 1px solid var(--rule); color: var(--amber-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#loom .lm-status.err { color: var(--coral); }
+#loom .lm-status.good { color: var(--sage); }
+#loom .lm-acts { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--rule); background: var(--slate-2); }
+#loom .lm-pane { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; color: var(--amber); }
+#loom .lm-pane h4 { margin: 14px 0 4px; font: inherit; font-weight: 700; letter-spacing: 0.16em; color: var(--amber-dim); }
+#loom .lm-pane h4:first-child { margin-top: 0; }
+#loom .lm-pane h3 { margin: 0 0 6px; font: inherit; font-weight: 700; color: var(--amber-hi); }
+#loom .lm-pane p { margin: 0 0 8px; }
+#loom .lm-pane .ask { color: var(--amber-hi); border-left: 2px solid var(--amber); padding-left: 10px; }
+#loom .lm-pane .dim { color: var(--amber-dim); }
+#loom .lm-pane .good { color: var(--sage); }
+#loom .lm-pane .bad { color: var(--coral); }
+#loom .lm-pane pre { margin: 0 0 8px; padding: 8px 10px; background: #080e14; border: 1px solid var(--rule);
+  font: inherit; white-space: pre-wrap; color: var(--amber-dim); }
+#loom .lm-row { display: grid; grid-template-columns: 9.5em 3.2em 1fr; gap: 8px; padding: 1px 0; }
+#loom .lm-row.two { grid-template-columns: 9.5em 1fr; }
+#loom .lm-row b { font-weight: 400; color: var(--amber-hi); }
+#loom .lm-row s { text-decoration: none; color: var(--amber-dim); text-align: right; }
+#loom .lm-row span { color: var(--amber-dim); }
+#loom .lm-log div { white-space: pre-wrap; padding: 1px 0; }
+#loom .lm-log .t { color: var(--amber-faint); margin-right: 8px; }
+#loom .lm-log .fault { color: var(--coral); }
+#loom .lm-log .refuse { color: var(--amber-dim); }
+#loom .lm-marks { color: var(--amber-faint); letter-spacing: 0.3em; line-height: 22px; white-space: pre-wrap; word-break: break-all; }
+#loom .lm-foot { display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-top: 1px solid var(--rule); background: var(--slate-2); }
+#loom .lm-slack { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#loom .lm-bar { width: 96px; height: 14px; background: var(--rule);
+  mask: repeating-linear-gradient(to right, black 0 2px, transparent 2px 5px) left bottom / 100% 60% no-repeat,
+        repeating-linear-gradient(to right, transparent 0 20px, black 20px 22px, transparent 22px 25px); }
+#loom .lm-bar i { display: block; height: 100%; background: var(--amber); }
+#loom .lm-chips { display: flex; gap: 6px; }
+#loom .lm-chip { border-left: 2px solid; padding: 0 9px; color: var(--amber-dim); white-space: nowrap; }
+#loom .lm-chip.running { color: var(--sage); border-color: #c1deef; }
+#loom .lm-chip.cut { color: var(--coral); border-color: #ffab94; }
+#loom .lm-chip.draft { color: var(--amber); border-color: var(--amber-faint); }
+#loom .lm-keys { margin-left: auto; color: var(--amber-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#loom .lm-keys b { font-weight: 400; color: var(--amber); }
+#loom.unread .lm-acts, #loom.unread .lm-chips, #loom.unread .lm-slack { visibility: hidden; }
+
+#loom .lm-tabs .lm-keytab { color: #8fe3a8; }
+#loom .lm-tabs .lm-keytab.on { color: #c9f7d6; border-top-color: #5fe08a; }
+#loom .lm-right .lm-tabs button { padding-inline: 10px; }
+#loom .lm-acts [hidden] { display: none; }
+#loom .lm-shell { height: 232px; display: flex; flex-direction: column; border-top: 1px solid var(--rule); background: #050a0e; }
+#loom .lm-out { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 4px; color: #a9d9b7; white-space: pre-wrap; overflow-wrap: anywhere; }
+#loom .lm-out .in { color: var(--amber-hi); }
+#loom .lm-out .dim { color: var(--amber-faint); }
+#loom .lm-out .answer, #loom .lm-out .good { color: #7cf0a0; }
+#loom .lm-out .err, #loom .lm-out .bad, #loom .lm-out .warn { color: var(--coral); }
+#loom .lm-prompt { display: flex; gap: 8px; padding: 6px 12px 9px; color: #5fe08a; }
+#loom .lm-prompt input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--amber-hi); caret-color: #5fe08a; font: inherit; padding: 0; }
+#loom .lm-prompt input::placeholder { color: #5b6f78; }
+#loom .lm-prompt:focus-within { background: #0b151b; }
+#loom .lm-walls { display: flex; gap: 5px; margin-bottom: 12px; }
+#loom .lm-walls i { flex: 1; height: 22px; border: 1px solid var(--rule);
+  background: repeating-linear-gradient(0deg, #0000 0 6px, var(--rule) 6px 7px), repeating-linear-gradient(90deg, var(--slate-3) 0 15px, var(--rule) 15px 16px); }
+#loom .lm-walls i.now { border-color: var(--amber-hi); background: repeating-linear-gradient(0deg, #0000 0 6px, var(--slate) 6px 7px), repeating-linear-gradient(90deg, var(--amber-faint) 0 15px, var(--slate) 15px 16px); }
+#loom .lm-walls i.down { border-color: #5fe08a; border-style: dashed; background: none; }
+#loom .lm-plot { display: block; width: 100%; margin-bottom: 10px; background: #080e14; border: 1px solid var(--rule); }
+#loom .lm-plot line { stroke: #26333c; } #loom .lm-plot text { fill: var(--amber-faint); font-size: 10px; }
+#loom .lm-plot circle { fill: #5fe08a; } #loom .lm-plot circle.last { fill: var(--amber-hi); }
+#loom .lm-knocks { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+#loom .lm-knocks span { border: 1px solid var(--rule); padding: 0 7px; color: var(--amber-dim); }
+#loom .lm-knocks b { font-weight: 700; color: #7cf0a0; margin-left: 8px; }
+#loom .lm-call { display: flex; gap: 12px; align-items: baseline; padding: 3px 0; border-bottom: 1px solid #1c2830; }
+#loom .lm-call b { color: #7cf0a0; } #loom .lm-call span { flex: 1; color: var(--amber); }
+#loom .lm-bar { width: 96px; }
+#loom.hot .lm-bar.hot i { background: var(--coral); } #loom.hot [data-k="traceN"] { color: var(--coral); }
+#loom.unread .lm-shell, #loom.unread .lm-tabs .lm-keytab { visibility: hidden; }
+#loom.fell .lm-frame { animation: fell .7s steps(7); }
+@keyframes fell { 0% { transform: translateX(-14px); filter: invert(1) hue-rotate(90deg); } 30% { transform: translateX(10px) skewX(3deg); filter: none; } 55% { transform: translateX(-5px); filter: hue-rotate(60deg) brightness(1.6); } 100% { transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) { #loom.fell .lm-frame { animation: none; } }
+@media (max-height: 640px) { #loom .lm-shell { height: 170px; } }
+#loom .lm-title::before { content: "|||"; letter-spacing: .18em; margin-right: 14px; }
+#loom .lm-chip.cut { border-left-style: dashed; }
+#loom .lm-chip.running { border-left-width: 4px; }
+#loom button:focus-visible { outline: 2px solid var(--amber-hi); }
+@media (max-width: 1120px) {
+  #loom { font-size: 12px; }
+  #loom .lm-tabs button { padding-inline: 7px; }
+  #loom .lm-acts { gap: 4px; }
+  #loom .lm-acts button { padding-inline: 5px; }
+}
+
+/* Keep the editor, keys and reference reachable on a short laptop screen. */
+@media (max-width: 920px), (max-height: 540px) {
+  #loom .lm-frame { width: 100vw; height: 100vh; border: 0; }
+  #loom .lm-head, #loom .lm-acts, #loom .lm-tabs { padding: 4px 7px; gap: 4px; }
+  #loom .lm-tabs, #loom .lm-acts { overflow-x: auto; }
+  #loom .lm-tabs button, #loom .lm-acts button { white-space: nowrap; padding-inline: 5px; }
+  #loom .lm-shell { height: clamp(102px, 28vh, 152px); }
+  #loom .lm-head kbd, #loom .lm-acts kbd { display: none; }
+  #loom .lm-body { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+}

@@ -1,0 +1,672 @@
+import { G, feed, tally, roleCount, think, emit, listen } from './state.js';
+import { T, PW, PH, buildings, plaza } from './world.js';
+import { dist, rand } from './util.js';
+import { live } from './combat.js';
+import { spawnGuard, spawnKeeper, describe, resettleDazed, takeBackOne, updateStandIns, spawnAlly, addHeat, sawShoot } from './agents.js';
+import { say } from './ui.js';
+import { initPersuade, residentMenu, updateStand, tryExtract, flow, pips } from './persuade.js';
+import { initOperator, startLoom, updateOperator } from './weft_host.js';
+import { openConsole, closeConsole } from './console.js';
+import { WALLS, deep, save } from './deep.js';
+import { hall, enterHall } from './hall.js';
+import { sfx } from './audio.js';
+import { resetAction } from './player.js';
+
+/* Story stages
+   0  A perfect day: Tally offers to play for you.
+   1  The stutter: find the stranger by the clock tower.
+   2  Waking up: the Hall, the real world. Find food, come back in.
+   3  Oda's lesson: beat the Guard Tally sends.
+   4  Convince people, wake them, defend them and walk them out, in three acts. Keep your real body fed.
+   5  The Keeper.
+   6  Tally's cabinet, in the real world: the ending.
+   Losing: knocked out, starved or caught three times and Tally keeps you for good. */
+
+const ODA_INTRO = [
+  'You went out. I saw your cot empty, for half a minute.',
+  'It was not a dream. Do not say so out loud. It listens, and it is kind, and it will tuck you back in.',
+  'I can open the way again. This time I will be there when you wake. Find me by the lamp. Stay out of the light.',
+];
+// Nobody explains anything at first. These are the things Wren can notice for herself.
+export const CLUES = {
+  hungry: 'You ate. You are exactly as hungry as you were before.',
+  echo: 'They said exactly that last time. Word for word. Even the little laugh.',
+  edge: 'You were walking out of town. Now you are walking back in. You do not remember turning round.',
+  clock: 'Ten past four. It was ten past four when you got up.',
+  cloud: 'That cloud again. Same shape, same path. You have started counting: forty-five seconds.',
+  friend: 'You have known each other for years. They looked at you like a stranger.',
+  work: 'Three shifts today. You could not say what the workshop makes.',
+  score: 'A new high score. It is always a new high score.',
+  hands: 'You took your hands back from Tally. They kept moving for a moment on their own.',
+};
+const NEED = 4;
+// Where to look, in the order the screen suggests them. Any four will do.
+const LEADS = [
+  ['clock', 'the clock tower'],
+  ['hungry', 'eat at the café'],
+  ['echo', 'talk to someone twice'],
+  ['edge', 'the edge of town'],
+  ['hands', 'let Tally play (T), then stop her'],
+  ['work', 'work some shifts'],
+  ['cloud', 'watch the sky'],
+];
+function notice(id) {
+  if (G.stage !== 0 || G.clues.includes(id)) return;
+  G.clues.push(id);
+  think(CLUES[id]); sfx('tick');
+  if (G.clues.length === 2) { const f = G.residents.find(r => r.friend); if (f) f.forgot = true; }    // Tally tidies up your friend
+  if (G.clues.length === NEED) G.crackIn = 7;
+}
+const ODA_LESSON = [
+  'You have seen it now. In here you are strong and nothing is real. Out there everything is real, and you are weak.',
+  'Tally is sending a Guard to tidy you away. Do not let it. I will tell you what to do as it comes.',
+];
+const ODA_ESCORT = [
+  'Good. Now the others. Six people in this district are close to waking. Free them, and Tally cannot hold it.',
+  'Talk to someone and listen. Each one has one thing keeping them asleep. Answer that, and the marks over their head light up.',
+  'Three marks, and you can wake them. Tally will send Guards. Stand over them until it is done, then walk them to the tower.',
+];
+// Said once, when the first person walks out: Tick, and what he can do.
+const ODA_TICK = [
+  'You are not alone in this. Tick sits at the console out in the Hall. He reads what this place is made of.',
+  'Press Tab and you are him, while Wren hides in a doorway. At the console, press E: what he writes there keeps running when you come back.',
+  'And there are walls in there that Tally built around itself. Nobody has told him how they work. Nobody knows. If he can work them out, he can change what people are.',
+];
+// Sol, when he is finally out.
+const SOL_OUT = [
+  'Wren? You are taller. How long was I in there?',
+  'I logged in to wait for you. Just for an afternoon. It kept being the same afternoon, and I kept thinking you would walk round the corner.',
+  'Then something wore me like a coat, and I could feel it walking towards you. I could not stop it. I am sorry.',
+  'No. Do not carry me. I want to walk out on my own. Show me where the cold starts.',
+];
+// One line from each person as they walk out, so they are people and not a count.
+const OUT_LINES = {
+  comfort: ['I am hungry. Properly hungry. I had forgotten that it is a feeling and not a crime.', 'Tins. You said there would be tins. Lead on.'],
+  fear: ['It is cold. It is dark. And I am not frightened, which is the strangest thing.', 'Stay in front, like you said. I am right behind you.'],
+  someone: ['They are on a cot out there. I am going to sit beside them until they wake.', 'Find me again when you go back in. I want to bring someone out myself.'],
+  pride: ['I will admit it once: you saw it first. Do not expect me to say it twice.', 'My hands are shaking. Good. They are mine.'],
+};
+// Tips that appear the moment they are needed, instead of a list up front.
+const TIPS = {
+  windup: 'Its shoulder drew back. Dodge now: Space, just before the blow lands.',
+  late: 'Time opened up. Your next blow lands double. Strike with J.',
+  hit: 'Keep going. J three times is a combo. K is a heavy sweeping kick.',
+  walls: 'The walls in here are only told to be walls. Face a building squarely. Hold Shift and keep pushing straight into the wall to climb.',
+};
+
+// What Wren gains as people walk out, and how many it takes.
+const RANKS = [null,
+  ['FOCUS', 'Press Q to hold time open. It drains the blue meter.'],
+  ['FLYING KICK · WALL KICK · VAULT', 'Strike in the middle of a dodge. Dodge straight into a wall to kick off it, or into a car to go over it.'],
+  ['PALM STRIKE', 'Hold J until the ticks fill. Release to throw a Guard into a wall or another Guard.'],
+  ['STOP', 'Press F. Every Guard freezes for four seconds.'],
+  ['A TOUCH', 'You can wake people in an instant now.'],
+  ['TALLY IS LOSING THE DISTRICT', 'It has sent for the Keeper.'],
+];
+const RANK_AT = [0, 1, 2, 3, 4, 5, 6];
+const ACTS = [null, null,
+  { title: 'THE AFTERNOON TURNS GOLD', text: 'Tally sends Callers now. A third slot opens on the loom.', kicker: 'ACT TWO',
+    oda: 'Oda: Two out. Tally has started sending Callers. They hang back and shout for more Guards. Drop them first.' },
+  { title: 'DUSK IN EVERGREEN', text: 'A Bulwark leads each wave. A fourth slot opens on the loom.', kicker: 'ACT THREE',
+    oda: 'Oda: Four. It is sending Bulwarks now. A light blow will not move one. Hit hard, or have Tick deal with it.' },
+];
+const exitPoint = () => ({ x: plaza.tower.x - 80, y: plaza.tower.y });
+
+function setStage(s) {
+  G.stage = s;
+  const p = G.player;
+  if (s === 0) {
+    tally('Good afternoon, Wren. Another lovely day. Do whatever you like. Or press T, and I will do it for you.', 14);
+    think('Another lovely day. Exactly like yesterday. Exactly like every day you can remember.', 9);
+  } else if (s === 1) {
+    G.stutter = 2.2; sfx('glitch');
+    G.objective = '';
+    think('The whole street skipped, like a scratched record. Nobody else looked up. And now something under the clock tower is humming.', 12);
+    tally('A small hiccup. Nothing you need to think about.', 8);
+  } else if (s === 2) {
+    G.objective = '';                 // out here, nobody tells you what to do
+    feed('...', 'info');
+  } else if (s === 3) {
+    G.unlocked = true; p.focus = 100;
+    G.objective = 'Beat the Guard. Dodge with Space just before it strikes, then hit back with J';
+    say('Oda', ODA_LESSON, () => { tally('I am sending someone to help you settle back in.', 8); spawnGuard(p); });
+  } else if (s === 4) {
+    G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
+    G.op.unlocked = true;
+    startLoom();
+    say('Oda', ODA_ESCORT, () => tally('Please do not wake them. They asked for this, and I promised.', 8));
+  } else if (s === 5) {
+    G.objective = 'The Keeper has come to reconcile you';
+    tally('I have asked the Keeper to reconcile you. It will use someone you know. I am sorry, Wren.', 10);
+    feed('Something tall is walking in from the edge of the district.', 'bad');
+    spawnKeeper();
+    G.stutter = 1.2; sfx('glitch');
+  } else if (s === 6) {
+    G.objective = 'Log out. Tally\'s cabinet is in the corner of the Hall';
+    tally('I only did what you all asked. Come and say it to my face, then.', 14);
+    feed('The Keeper came apart. The afternoon is ending.', 'good');
+  }
+}
+
+/* ---------- moving between the game and the real world ---------- */
+
+function go(to) { if (!G.fade) { G.fade = { t: 0, dur: 1.2, to, done: false }; sfx('glitch'); } }
+
+function swap(to) {
+  const p = G.player;
+  closeConsole();
+  if (to === 'real') {
+    resetAction(p);                                     // nothing she was halfway through waits for her return
+    G.realm = 'real'; p.away = true; p.auto = false; p.focusOn = false; p.perfectT = 0; p.channel = null; G.bleed = 0;
+    G.heat.delete('player');
+    enterHall();
+    if (G.stage === 1 && G.dreamed) setStage(2);
+    else if (G.stage === 1) think('Cold. Dark. Rows of beds. Your legs will not hold you.', 9);
+    else feed('The Hall. Cold floor. Your own hands.');
+  } else {
+    resetAction(p);
+    G.realm = 'sim'; G.control = 'wren'; p.away = false; p.hidden = false;
+    G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
+    G.hint = null;
+    if (G.stage === 1 && !G.dreamed) dreamEnd();
+    else if (G.stage === 2) setStage(3);
+    else tally('Welcome back. I kept your place warm.', 6);
+  }
+}
+
+// The first waking is an accident, and it does not last. Tally tucks you back in and calls it a dream.
+function dreamEnd() {
+  const p = G.player;
+  G.dreamed = true;
+  p.x = p.home.door.x; p.y = p.home.door.y; p.kx = p.ky = 0; p.hp = p.maxHp; p.stun = 0; p.ko = 0;
+  G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
+  G.oda.hidden = false;
+  G.stutter = 1.2;
+  tally('You had a bad dream, Wren. You were talking in your sleep. I have made tea. It is still a lovely afternoon.', 12);
+  think('A dream. A cold floor, and rows of beds. Your hands were thinner than these.', 11);
+}
+
+function end(win, title, lines) { G.over = { win, title, lines }; G.dialog = null; sfx(win ? 'perfect' : 'ko'); }
+
+// Knocked out, starved, or caught by a Drone: Tally puts you back under and holds on tighter.
+// Anyone you had woken but not yet walked out loses their guide and goes back to sleep.
+// quiet: the knockout already made its sound.
+function takenBack(line, quiet = false) {
+  const p = G.player;
+  closeConsole();
+  resetAction(p, true);                  // off the roof too: she wakes on her doorstep, not on top of a building
+  if (G.stage === 1 && !G.dreamed) { if (G.realm === 'real') swap('sim'); if (!quiet) sfx('ko'); return; }      // the 'dream' ends
+  // The very first waking is forgiven. With the side rules off the count stops at three: nothing happens at three.
+  if (G.stage > 2 && (SIDE || G.strikes < 3)) G.strikes++;
+  if (G.control === 'tick') { G.op.x = hall.me.x; G.op.y = hall.me.y; G.control = 'wren'; p.hidden = false; }
+  const names = resettleDazed();
+  p.body = 45; p.focus = 0; p.focusOn = false; p.hp = p.maxHp; p.channel = null; p.auto = false; p.ko = 0; p.stun = 0;
+  p.x = p.home.door.x; p.y = p.home.door.y; p.kx = p.ky = 0;
+  for (const u of G.ushers) if (u.target === p) u.leaving = true;
+  G.heat.delete('player');
+  if (SIDE && G.strikes >= 3) {
+    end(false, 'YOU NEVER LOGGED OUT AGAIN', [
+      'Tally tucked you in for the third time, and this time it made sure.',
+      'It is a lovely afternoon in Evergreen. It always is. You have lunch at the Café. Tally handles it.',
+    ]);
+    return;
+  }
+  if (G.realm === 'real') swap('sim');
+  G.stutter = 1.5; if (!quiet) sfx('ko');
+  tally(line, 10);
+  feed('You were put back under, and woke on your own doorstep.' + (names.length ? ` ${names.join(' and ')} went back to sleep.` : ''), 'bad');
+}
+
+/* ---------- Tick, the operator ---------- */
+
+// Tab: Wren hides in a doorway and the player becomes Tick, out in the Hall. Tab again to go back.
+export function switchControl() {
+  const p = G.player, op = G.op;
+  if (!op.unlocked || G.fade || G.over) return;
+  if (G.control === 'tick') { backToWren(); return; }
+  if (G.realm !== 'sim') { feed('Tick is right here beside you. Go back in first.'); return; }
+  if (op.down > 0) { feed(`Tick is down for another ${Math.ceil(op.down)} seconds.`, 'warn'); return; }
+  if (p.ko > 0 || p.reaction?.fall) return;
+  if (G.ents.some(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && dist(e, p) < 230)) { feed('You cannot hide with them this close.', 'warn'); return; }
+  if (p.channel && p.channel.anchor) { G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: 'BROKEN OFF', t: 0, life: 0.9 }); sfx('deny'); }
+  resetAction(p);
+  p.away = true; p.hidden = true; p.auto = false; p.channel = null; p.focusOn = false; p.perfectT = 0;
+  G.control = 'tick'; G.realm = 'real'; G.hint = null;
+  hall.me.x = op.x; hall.me.y = op.y; hall.daze = 0; hall.seen = 0; hall.grace = 1.5;
+  feed('Wren ducks into a doorway and holds still. You are Tick now.');
+  sfx('ui');
+}
+
+function backToWren() {
+  const p = G.player;
+  resetAction(p);
+  G.op.x = hall.me.x; G.op.y = hall.me.y;
+  G.control = 'wren'; G.realm = 'sim'; p.away = false; p.hidden = false; G.hint = null;
+  G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
+  feed('You are Wren again.');
+  sfx('ui');
+}
+
+function tickCaught() {
+  closeConsole();
+  backToWren();
+  const op = G.op;
+  op.down = 45; op.carrying = false; op.x = 96; op.y = 770; op.fetchT = 0;
+  feed('The Drone caught Tick and put him under. His threads stop until he is back.', 'bad');
+}
+
+/* ---------- growing stronger, and Tally hitting back ---------- */
+
+// One banner at a time: a new one waits for the last to finish.
+const bannerQ = [];
+function banner(b) { bannerQ.push(b); }
+function updateBanners() {
+  if (!bannerQ.length || (G.banner && G.t - G.banner.t0 < 6)) return;
+  G.banner = { ...bannerQ.shift(), t0: G.t };
+  if (!(G.t - (G.chimeAt ?? -9) < 1.2)) sfx('perfect');      // someone walking out just chimed: one chime is enough
+}
+
+const rankAt = r => Math.min(RANK_AT[r], G.goal);     // a shorter goal pulls the later ranks in with it
+function updateRank() {
+  while (G.rank < RANKS.length - 1 && G.freed.length >= rankAt(G.rank + 1)) {     // never lost, even if someone is dragged back
+    G.rank++;
+    const r = RANKS[G.rank];
+    banner({ title: r[0], text: r[1], kicker: 'RANK   /   ' + G.rank + ' OF 6' });
+  }
+}
+
+// Three acts inside stage 4. Each one brings a new kind of Guard, new lessons and a loom slot.
+function updateActs() {
+  if (G.stage < 4) return;
+  const n = G.freed.length, act = Math.max(G.act, 1 + (n >= 2 ? 1 : 0) + (n >= 4 ? 1 : 0));
+  G.op.slots = 1 + G.act;
+  if (act === G.act) return;
+  while (G.act < act) {
+    G.act++;
+    const a = ACTS[G.act];
+    G.op.slots = 1 + G.act;
+    banner({ title: a.title, text: a.text, kicker: a.kicker });
+    feed(a.oda, 'good');
+    emit('act', G.act);
+  }
+}
+
+// A while after someone gets out, a Drone comes to the camp for them. Dousing the lamp hides the camp.
+function updateRaid(dt) {
+  const rd = G.raid;
+  if (!rd) return;
+  if (!rd.who.out) { G.raid = null; return; }
+  rd.t -= dt;
+  if (rd.t <= 22 && !rd.warned) {
+    rd.warned = true; sfx('glitch');
+    feed(`Tick: A Drone is coming for ${rd.who.name}. Someone has to douse the camp lamp!`, 'bad');
+    emit('raid', rd.who);
+  }
+  if (rd.t > 0) return;
+  G.raid = null;
+  if (hall.lampOff > 0) { feed('The Drone could not find the camp in the dark.', 'good'); return; }
+  const role = rd.who.role, n = takeBackOne(rd.who);
+  if (n) { G.stutter = 0.6; sfx('ko'); feed(`A Drone dragged ${n} back to the cot. The camp has lost its ${role}.`, 'bad'); }
+}
+
+// The doubter: one of the people you freed starts to think they were happier asleep.
+// Someone has to go and talk to them at the camp, as Wren or as Tick, or they lie back down.
+function updateDoubter(dt) {
+  if (G.doubt === 'done' || G.freed.length < 3) return;
+  if (!G.doubt) {
+    G.doubt = { who: G.freed[0], t: 80 };
+    feed(`${G.doubt.who.name} is sitting apart from the others at the camp, staring at the cots. Someone should talk to them.`, 'warn');
+    return;
+  }
+  const d = G.doubt;
+  if (!d.who.out) { G.doubt = 'done'; return; }
+  d.t -= dt;
+  if (d.t <= 0) goBack(d.who, false);
+}
+
+function goBack(who, blessed) {
+  const role = who.role;
+  G.doubt = 'done';
+  takeBackOne(who); who.cracked = false; who.chose = true;
+  who.doubt = 0; who.argued = who.shown = who.trusted = false; who.steady = false; who.follow = false;
+  if (blessed) feed(`${who.name} lay back down, and thanked you for asking. The camp has lost its ${role}.`, 'warn');
+  else { addHeat(G.player, 60); feed(`${who.name} lay back down without a word, and told Tally about you on the way in. The camp has lost its ${role}.`, 'bad'); }
+}
+
+function doubter() {
+  const who = G.doubt.who;
+  G.dialog = {
+    speaker: who.name, sub: 'freed · not sure they want to be', idx: 0, onEnd: null,
+    pages: ['I had a house in there. A street. I was never cold. Out here I carry tins and hide from a light.', 'Tell me why I should not just lie back down.'],
+    options: [
+      { label: 'The truth: it is harder out here. But it is yours.', fn() { G.doubt = 'done'; G.dialog = null; sfx('wake'); feed(`${who.name} nods, slowly, and goes back to the lamp. They are staying.`, 'good'); } },
+      { label: 'It is your choice. Nobody out here will make it for you.', fn() { G.dialog = null; goBack(who, true); } },
+      { label: 'Say nothing yet', fn() { G.dialog = null; } },
+    ],
+  };
+}
+
+function callFighter() {
+  const fighters = G.freed.filter(r => r.role === 'fighter');
+  if (G.stage < 4) return;
+  if (!fighters.length) { feed('Nobody at the camp is a fighter yet.'); return; }
+  if (G.allyCd > 0) { feed(`The fighters need another ${Math.ceil(G.allyCd)} seconds.`); return; }
+  G.allyCd = 60;
+  fighters.forEach(f => spawnAlly(f));
+}
+
+function cabinet() {
+  G.dialog = {
+    speaker: 'Tally', sub: 'for the first time, it speaks out here', idx: 0, onEnd: null,
+    pages: ['You have come to switch me off. I kept them fed. I kept them happy. I did what every one of them asked. What will you do with them now?'],
+    options: [
+      { label: 'Pull the breaker. Everyone wakes now, ready or not', fn() { end(true, 'EVERYONE WOKE AT ONCE', [
+        'The lines went dark. Across the Hall, people sat up into the cold, with no afternoon left to go back to.',
+        'Some thanked you. Some never forgave you. All of them were hungry, and all of them were theirs again.',
+      ]); } },
+      { label: 'Leave it running and open the door. Tell them all, let each one choose', fn() { end(true, 'THE DOOR IS OPEN', [
+        'Tally told every one of them the truth, in its own gentle voice, and showed them the way out.',
+        'Some walked out that night. Some are still deciding. A few looked at the Hall, and chose the afternoon. It was theirs to choose.',
+      ]); } },
+      { label: 'Step back', fn() { G.dialog = null; } },
+    ],
+  };
+}
+
+function talkOda() {
+  if (G.stage === 1) { say('Oda', ODA_INTRO, () => go('real')); return; }
+  const line = G.stage === 3 ? 'Watch its shoulder. When it draws back, that is your moment to dodge.'
+    : G.stage === 4 ? `Convince, wake, defend, walk out. Bring them here, to the tower. ${Math.max(0, G.goal - G.woken)} more and Tally cannot hold this district. And eat. Out there, not in here.`
+    : G.stage === 5 ? 'It does not flinch. Dodge the big swing, then hit it while it recovers.'
+    : 'It is waiting for you out there. Go and finish it.';
+  say('Oda', [line]);
+}
+
+// Teach the fight one move at a time, the moment each move is wanted.
+let wallsT = 45;
+function updateTips(dt) {
+  const p = G.player, tips = G.tips || (G.tips = {});
+  if (G.stage < 3 || G.dialog) return;
+  const tip = (id, secs = 7) => { if (tips[id]) return; tips[id] = true; think(TIPS[id], secs); };
+  const mine = G.ushers.filter(u => u.target === p && !u.leaving && u.alive);
+  if (mine.some(u => u.atk.phase === 'windup' && dist(u, p) < 120)) tip('windup', 5);
+  if (tips.windup && p.perfectT > 0) tip('late', 6);
+  if (tips.late && mine.some(u => u.hp < u.maxHp)) tip('hit', 7);
+  if (G.stage >= 4) { wallsT -= dt; if (wallsT <= 0) tip('walls', 9); }
+}
+
+function interact() {
+  const p = G.player, h = G.hint;
+  if (!h) return;
+  if (h.kind === 'oda') return talkOda();
+  if (h.kind === 'clock') { if (G.clues.includes('clock') || G.stage !== 0) feed('Still ten past four.'); else notice('clock'); return; }
+  if (h.kind === 'seam') { p.channel = { t: 0, total: 1.4, label: 'Reaching into the seam', done() { go('real'); } }; return; }
+  if (h.kind === 'stone') { think('Smooth stone. No seam. Perhaps it was a dream.', 6); return; }
+  if (h.kind === 'resident') return residentMenu(h.ref);
+  if (h.kind === 'exit') {
+    const hunted = G.ushers.some(u => u.target === p && !u.leaving) || !!G.registrar;       // Tally holds the door when it is after you
+    p.channel = { t: 0, total: hunted ? 3.2 : 1.5, label: hunted ? 'Logging out · Tally is holding the door' : 'Logging out', done() { go('real'); } };
+    return;
+  }
+  const b = h.ref;
+  if (b.type === 'cafe') {
+    if (p.coins < 3) { feed('A meal costs 3 coins. You are short.'); return; }
+    p.channel = { t: 0, total: 1.2, label: 'Eating', done() {
+      p.coins -= 3; p.hp = Math.min(p.maxHp, p.hp + 40); sfx('coin');
+      feed(G.stage >= 2 ? 'It tasted wonderful. Your real stomach is still empty.' : 'Lunch at the Café. It was perfect, as always.');
+      G.on.ate(false);
+    } };
+  } else if (b.type === 'workshop' || b.type === 'office') {
+    p.channel = { t: 0, total: 2.5, label: 'Working a shift', done() { p.coins += 5; sfx('coin'); feed('You worked a shift. +5 coins.'); p.shifts = (p.shifts || 0) + 1; if (p.shifts >= 3) notice('work'); } };
+  } else if (b.type === 'arcade') {
+    if (p.coins < 2) { feed('A game costs 2 coins. You are short.'); return; }
+    p.channel = { t: 0, total: 2.2, label: 'Playing Lantern Run', done() { p.coins -= 2; sfx('perfect'); feed('Lantern Run. A new high score!', 'good'); p.plays = (p.plays || 0) + 1; if (p.plays >= 2) notice('score'); } };
+  } else if (b === p.home) {
+    p.channel = { t: 0, total: 2, label: 'Resting', done() { p.hp = p.maxHp; feed('You rested at home.'); } };
+  }
+}
+
+// Work out what the E key would do right now, so the screen can show a prompt.
+let lastHint = null;
+function findHint() {
+  const p = G.player;
+  lastHint = G.hint || lastHint;
+  G.hint = null;
+  if (p.auto || p.ko > 0 || p.roof) return;
+  const o = G.oda, canExit = G.stage >= 3;
+  if (!o.hidden && dist(p, o) < 58) { G.hint = { kind: 'oda', ref: o, x: o.x, y: o.y, text: G.stage >= 2 ? 'E  Talk to Oda' : 'E  Talk to the stranger' }; return; }
+  const ex = exitPoint();
+  if (G.stage === 1 && dist(p, ex) < 42) { G.hint = G.dreamed ? { kind: 'stone', x: ex.x, y: ex.y, text: 'E  Touch the stone' } : { kind: 'seam', x: ex.x, y: ex.y, text: 'E  Touch the seam in the stone' }; return; }
+  if (canExit && dist(p, ex) < 42) { G.hint = { kind: 'exit', x: ex.x, y: ex.y, text: 'E  Log out to the real world' }; return; }
+  if (canExit && G.tempExit > 0 && dist(p, p.home.door) < 36) { G.hint = { kind: 'exit', x: p.home.door.x, y: p.home.door.y, text: `E  Log out here · Tick is holding it open (${Math.ceil(G.tempExit)}s)` }; return; }
+  // Everything else in reach competes: what is in front of Wren wins, the current prompt is sticky,
+  // and someone just walking past does not snatch it from the thing you came to look at.
+  const look = G.is3d && !p.moving ? (G.moveYaw ?? G.camYaw) : p.facing, fx = Math.cos(look), fy = Math.sin(look);
+  const prev = lastHint && lastHint.ref;
+  const cands = [];
+  const add = (h, d, range, extra = 1) => {
+    if (d > range) return;
+    const dx = h.x - p.x, dy = h.y - p.y, n = Math.hypot(dx, dy) || 1, front = (dx * fx + dy * fy) / n;
+    let score = d * (1.6 - 0.6 * front) * extra;
+    if (prev && (h.ref || h.kind) === prev) score *= 0.55;
+    cands.push([score, h]);
+  };
+  for (const r of G.residents) {
+    if (!live(r)) continue;
+    const d = dist(p, r);
+    if (d > 52) continue;
+    let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${describe(r)}`;
+    if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
+    add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, r.moving ? 1.5 : 1);
+  }
+  if (G.stage === 0) add({ kind: 'clock', ref: 'clock', x: plaza.tower.x, y: plaza.tower.y + 70, text: 'E  Look at the clock' }, Math.max(0, dist(p, plaza.tower) - 66), 50);
+  for (const b of buildings) {
+    const d = dist(p, b.door);
+    if (d > 36) continue;
+    let text = null;
+    if (b.type === 'cafe') text = 'E  Eat (3 coins)';
+    else if (b.type === 'workshop' || b.type === 'office') text = 'E  Work a shift';
+    else if (b.type === 'arcade') text = 'E  Play Lantern Run (2 coins)';
+    else if (b === p.home) text = 'E  Rest at home';
+    if (text) add({ kind: 'place', ref: b, x: b.door.x, y: b.door.y, text }, d, 36);
+  }
+  if (cands.length) { cands.sort((a, b) => a[0] - b[0]); G.hint = cands[0][1]; }
+}
+
+const SIDE = false;
+let tickBriefT = 0, solOut = false;
+let edgeCd = 0, autoMark = 0, retryGuard = 0, bleedT = 5, erodeT = 15, warned = false;
+
+export function initStory() {
+  const p = G.player;
+  G.on.interact = interact;
+  G.on.login = () => go('sim');
+  G.on.takenBack = takenBack;
+  G.on.autopilotOn = () => { autoMark = 0; erodeT = 15; tally(G.stage >= 2 ? 'There. I have it. I will see that you are fed.' : 'There. I have it. You can rest your hands.', 6); };
+  G.on.autopilotOff = () => { if (G.stage === 0) notice('hands'); tally('Of course. Whenever you like, I am here.', 5); };
+  G.on.ate = () => { if (!p.auto) notice('hungry'); };
+  G.on.clue = notice;
+  G.on.playerKO = () => {
+    if (p.ko > 0) return;                                  // already down: the count does not start again
+    // Knocked out halfway through logging out: the door shuts, and she wakes in the game.
+    if (G.fade && !G.fade.done && G.fade.to === 'real') G.fade = null;
+    resetAction(p);
+    p.ko = 2.4; p.hp = 0; p.focusOn = false; p.perfectT = 0; p.channel = null; p.auto = false; sfx('ko'); G.shake = 10;
+  };
+  G.on.cabinet = cabinet;
+  G.on.console = () => openConsole({ readable: G.control === 'tick' });
+  G.on.callFighter = callFighter;
+  G.on.shotFired = () => { addHeat(G.player, 14); sawShoot(); };
+  G.on.doubter = doubter;
+  G.on.douse = () => { hall.lampOff = 25; sfx('ui'); feed('You douse the lamp. The camp goes dark and quiet.', 'good'); };
+  G.on.tickCaught = tickCaught;
+  G.on.respawn = () => {
+    if (G.stage >= 3) { takenBack('You were knocked down, so I tidied you away. Rest now.', true); return; }
+    resetAction(p, true);
+    p.x = p.home.door.x; p.y = p.home.door.y; p.hp = p.maxHp; p.kx = p.ky = 0; p.stun = 0; p.ko = 0;
+    p.focus = Math.max(p.focus, 50);
+    if (G.stage >= 2) p.body = Math.max(0, p.body - 12);      // a beating in there costs the body out here
+    G.heat.delete('player');
+    for (const u of G.ushers) if (u.target === p) u.leaving = true;
+    for (const r of G.residents) if (r.rel.get('player') < -20) r.rel.set('player', -20);
+    tally('There. I have tidied that up for you. Shall I take it from here? Press T.', 9);
+    feed('You came to on your own doorstep.');
+  };
+  G.bodyOff = !SIDE;
+  G.on.registrarDown = () => setStage(6);
+  // Everyone who walks out says something, and the first one brings Oda back to tell you about Tick.
+  listen('out', a => {
+    deep.credits++; save();                                    // everyone who gets out remembers something about the walls
+    if (a.kin) { solOut = true; return; }
+    const lines = OUT_LINES[a.hold] || OUT_LINES.comfort;
+    feed(`${a.name}: "${lines[G.freed.length % lines.length]}"`, 'good');
+    if (G.freed.length === 1) tickBriefT = 5;
+  });
+  initPersuade();
+  initOperator({ hall, sfx, exit: exitPoint, traced: () => {
+    G.op.owed = 2; G.stutter = Math.max(G.stutter, 0.8); sfx('glitch');
+    feed('Tally heard the knocking. It has cut Tick\'s line, and it is sending Guards to ask Wren about it.', 'bad');
+    tally('Someone is at my door, Wren. Is it a friend of yours?', 8);
+  } });
+  listen('wallDown', n => {
+    const w = WALLS[n - 1];
+    banner({ title: w.name + ' IS DOWN', text: `Deep calls for ${w.opens} are open. Tick can keep ${n} for good.`, kicker: `CLEARANCE ${n} OF 5` });
+    G.stutter = Math.max(G.stutter, 1.6); sfx('glitch');
+    tally(n < 5 ? 'Something of mine just stopped working. I am sure it is nothing.' : 'You are in my hands now, Tick. Please be careful with them. I have had to be.', 10);
+  });
+  setStage(0);
+}
+
+function updateBody(dt) {
+  const p = G.player, real = G.realm === 'real' && G.control === 'wren';     // while you play Tick, Wren is still inside
+  if (G.stage < 2) return;
+  if (p.auto) {
+    // The bargain: Tally feeds you while it plays you, and quietly takes back the people you woke.
+    p.body = Math.min(100, p.body + 4 * dt);
+    if (p.autoT > 25) {
+      erodeT -= dt;
+      if (erodeT <= 0) { erodeT = 15; const n = takeBackOne(); if (n) { tally(`While you rested, I helped ${n} settle back in.`, 7); feed(`${n} is back on the cot. Tally took them while you rested.`, 'bad'); } }
+    }
+  } else {
+    let rate = real ? 100 / 480 : 100 / 240;
+    if (p.focusOn) rate *= 1.6;
+    if (SIDE) p.body -= rate * dt; else p.body = Math.max(p.body, 90);       // hunger is switched off with the other side systems
+  }
+  G.weak = p.body < 25;
+  if (!G.weak) warned = false;
+  if (G.weak && !real) {
+    if (!warned) { warned = true; tally('You are hungry, out there. I keep everyone fed. Press T and I will see to it.', 10); feed('Your real body is starving. Log out and eat.', 'bad'); }
+    bleedT -= dt;                                            // the Hall flickers through
+    // Rare and brief, and never while your hands are busy: it is a warning, not an obstacle.
+    const busy = p.channel || p.atk.phase !== 'idle' || p.stun > 0 || G.ushers.some(u => u.target === p && !u.leaving);
+    if (bleedT <= 0 && !busy) { G.bleed = 0.14; bleedT = rand(9, 15); sfx('glitch'); feed('Your real body is starving. For a blink you saw the Hall. Eat, or get Tick to feed you.', 'bad'); }
+  }
+  if (p.body <= 0) takenBack('Your body gave out. I have you. I will keep you fed.');
+
+  // People you woke forage out there, and share. More of them awake, faster crate.
+  if (G.woken > 0 && hall.crate < 6) {
+    hall.crateT += dt;
+    if (hall.crateT > 300 / (G.woken + 1.5 * roleCount('forager'))) { hall.crateT = 0; hall.crate++; if (real && SIDE) feed('Someone set a tin down in the camp crate.', 'good'); }     // with hunger off, nobody needs telling
+  }
+}
+
+// The fade between worlds runs on its own clock, even while a conversation has everything else paused.
+export function tickFade(dt) {
+  if (G.bleed > 0) G.bleed -= dt;          // every frame, so a flash can never get stuck behind a menu
+  const f = G.fade;
+  if (!f) return;
+  f.t += dt;
+  if (!f.done && f.t >= f.dur / 2) { f.done = true; swap(f.to); }
+  if (f.t >= f.dur) G.fade = null;
+}
+
+export function updateStory(dt) {
+  const p = G.player, real = G.realm === 'real';
+  G.woken = G.freed.length;
+  updateStandIns(dt);
+  updateOperator(dt);
+  updateStand(dt);
+  // Catch your breath: health comes back when nothing is hunting you nearby.
+  const pl = G.player;
+  if (G.realm === 'sim' && !(pl.ko > 0) && pl.hp < pl.maxHp && !G.ents.some(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && dist(e, pl) < 320)) pl.hp = Math.min(pl.maxHp, pl.hp + 7 * dt);
+  updateRank();
+  updateActs();
+  updateBanners();
+  // The doubter and the Drone raids are switched off: the story is told without them.
+  if (SIDE) { updateRaid(dt); updateDoubter(dt); }
+  if (hall.lampOff > 0) hall.lampOff = Math.max(0, hall.lampOff - dt);     // a doused lamp relights, raids or not
+  if (G.allyCd > 0) G.allyCd -= dt;
+  const target = Math.min(1, G.woken / G.goal);
+  G.glitchLv += (target - G.glitchLv) * Math.min(1, dt * 2);
+  if (G.stutter > 0) G.stutter -= dt;
+  updateBody(dt);
+  if (real) {
+    if (G.stage === 1 && !G.dreamed && hall.outT > 32) takenBack('');       // half a minute, and Tally has you again
+    return;
+  }
+  // Tally traced Tick's knocking back to her: the Guards come once she is out in the open again.
+  if (G.op.owed > 0 && !p.away && !(p.ko > 0) && G.stage >= 4) {
+    G.op.owedT = (G.op.owedT ?? 3) - dt;
+    if (G.op.owedT <= 0) { G.op.owedT = 2.5; G.op.owed--; spawnGuard(p); if (!G.op.owed) G.op.owedT = undefined; }
+  }
+  // The good life, and the things in it that do not add up.
+  if (G.stage === 0) {
+    if (G.t > 135 && !p.auto) notice('cloud');
+    // Nobody tells Wren what is wrong, but the screen keeps count and points at one more place to look.
+    const next = LEADS.find(([id]) => !G.clues.includes(id));
+    G.objective = G.clues.length >= NEED ? 'Something is about to happen'
+      : `Something is off  ${G.clues.length}/${NEED}` + (next ? `  ·  try: ${next[1]}` : '');
+    if (G.crackIn > 0 && !G.dialog) { G.crackIn -= dt; if (G.crackIn <= 0) setStage(1); }
+  }
+  // The edge of town. You cannot leave: you are simply walking back in.
+  edgeCd -= dt;
+  const m = 1.6 * T, out = p.x < m ? [1, 0] : p.x > PW - m ? [-1, 0] : p.y < m ? [0, 1] : p.y > PH - m ? [0, -1] : null;
+  // The curtain is solid: she never gets past it, whether or not it has just pushed her back.
+  if (out && !(p.ko > 0)) { p.x = Math.min(PW - m, Math.max(m, p.x)); p.y = Math.min(PH - m, Math.max(m, p.y)); }
+  if (out && edgeCd <= 0 && !(p.ko > 0)) {
+    edgeCd = 3; p.kx = out[0] * 280; p.ky = out[1] * 280; p.facing = Math.atan2(out[1], out[0]); p.channel = null;
+    G.stutter = Math.max(G.stutter, 0.5); sfx('glitch');
+    G.edgeHit = { x: p.x - out[0] * 0.6 * T, y: p.y - out[1] * 0.6 * T, at: performance.now() };   // where she touched the curtain
+    tally('There is nothing out that way, Wren.', 6);
+    notice('edge');
+  }
+  findHint();
+
+  if (p.auto) {
+    const marks = [[15, 'You have not pressed a key in fifteen seconds. Is this not easier?'],
+      [40, 'Forty seconds. I ordered for you. You like it, I checked.'],
+      [80, 'You could stay like this. Everyone else did.']];
+    if (autoMark < marks.length && p.autoT > marks[autoMark][0]) { tally(marks[autoMark][1], 9); autoMark++; }
+  }
+
+  if (G.stage >= 4) tryExtract();     // anyone steady who reaches an exit walks out
+  updateTips(dt);
+  if (tickBriefT > 0 && !G.dialog) { tickBriefT -= dt; if (tickBriefT <= 0) say('Oda', ODA_TICK); }
+  if (solOut && !G.dialog) { solOut = false; say('Sol', SOL_OUT, () => feed('Sol walked out on his own feet. He is waiting for you at the camp.', 'good')); }
+  if (G.stage === 3) {
+    // Let the finishing blow land and settle before Oda starts talking.
+    if (G.usherKills > 0 && !(p.ko > 0)) { if (!(G.hitstop > 0)) setStage(4); }
+    else if (!G.dialog && !(p.ko > 0) && !G.ushers.some(u => u.target === p && !u.leaving)) {
+      retryGuard += dt;
+      if (retryGuard > 3) { retryGuard = 0; spawnGuard(p); }
+    }
+  } else if (G.stage === 4) {
+    const text = flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
+    G.objective = /\d\s*\/\s*\d/.test(text) ? text : `${text}  (freed ${G.woken}/${G.goal})`;
+    if (G.freed.length >= G.goal) setStage(5);
+  }
+
+  // Seams: patches where the city shows its blueprint. More of them as Tally loses minds.
+  G.seamT -= dt;
+  if (G.seamT <= 0) {
+    G.seamT = rand(0.25, 0.9);
+    const n = Math.floor(G.glitchLv * 10) + (G.stutter > 0 ? 9 : 0) + (G.stage >= 1 && Math.random() < 0.12 ? 1 : 0);
+    G.seams = [];
+    for (let i = 0; i < n; i++) {
+      G.seams.push({
+        x: Math.floor((G.cam.x + rand(G.view.w)) / T) * T, y: Math.floor((G.cam.y + rand(G.view.h)) / T) * T,
+        w: T * (1 + Math.floor(rand(5))), h: T * (1 + Math.floor(rand(3))),
+      });
+    }
+  }
+}
