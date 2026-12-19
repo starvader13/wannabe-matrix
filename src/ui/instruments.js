@@ -3,7 +3,7 @@ import { G, compute } from '../state.js';
 import { operator } from '../weft_host.js';
 import { active } from '../deep.js';
 import { callNames } from '../tick.js';
-import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow } from './paint.js';
+import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow, slab } from './paint.js';
 
 // UI motion uses wall time, including during hit-stop. Integrate the world rate
 // explicitly: G.t also advances in menus and does not track every change of G.ts.
@@ -92,6 +92,8 @@ function meter(c, x, y, width, height, count, fraction, color, hp = false) {
     const xx = x + i * pitch;
     c.moveTo(xx, y + offset); c.lineTo(xx, y + offset - (i < n ? length : 2));
   }
+  // A dark edge under every tooth, as the lettering has: thin strokes vanish against a bright wall without it.
+  c.lineWidth = (hp ? 2.5 : 1.8) + 2.4; c.strokeStyle = 'rgba(10,12,12,0.55)'; c.stroke();
   c.lineWidth = hp ? 2.5 : 1.8; c.strokeStyle = color; c.stroke();
   if (!hp || n === count) return;
   // The discarded teeth peel off right to left, leaving a witness at the baseline.
@@ -153,7 +155,7 @@ function vitals(c, shade) {
   // The three strikes are one of the side rules (with hunger) that the story switches off together.
   const hold = G.stage >= 3 && !G.bodyOff;
   const bottom = (early ? 95 : 138) + (body ? 40 : 0) + (watched ? 40 : 0) + (hold ? 28 : 0);
-  if (shade) return shadow(c, 107, bottom * .4, 335, bottom * 1.28);
+  if (shade) return slab(c, 0, 0, 400, bottom + 110);
   tally(c, x + 2, 31, 5, 5, d.accent, 4, 16);
   label(c, 'WREN ADEYEMI', x + 29, 32, fg);
   text(c, Math.ceil(Math.max(0, p.hp)), x - 2, 72, 47, fg, 200, 'left', 78, FACE);
@@ -244,7 +246,7 @@ function right(c, w, shade) {
   const offer = !d.real && G.tick?.offer, loose = offer && !d.detail;
   if (!d.detail && !raid && !effects && !offer) return 0;
   const height = (d.detail ? early ? 64 : op.unlocked ? 258 : 88 : 0) + (raid ? 56 : 0) + (effects ? 48 : 0) + calls.length * 17 + (loose ? 40 : 0);
-  if (shade) return shadow(c, w - 104, height * .4, early ? 192 : 346, height * 1.27);
+  if (shade) return slab(c, w - (early ? 260 : 390), 0, early ? 260 : 390, height + 110, true);
   let y = 33;
   if (raid) {
     label(c, 'DRONE RAID ON THE CAMP', x, y, fg, 'right');
@@ -264,36 +266,34 @@ function right(c, w, shade) {
       line(c, x - 225, y - 10, x, y - 10 + d.error, '#ffffff80');
       const st = G.control === 'tick' ? (op.carrying ? 'carrying a tin for Wren' : 'Tab to return to Wren')
         : op.down > 0 ? 'down · ' + Math.ceil(op.down) + 's' : !op.auto ? 'loom paused · O to resume'
-        : op.fetchT > 0 ? 'fetching you a tin' : G.hold > 0 ? 'holding the Guards' : d.real ? 'at his console' : 'on the line · Tab to play him';
+        : op.fetchT > 0 ? 'fetching you a tin' : G.hold > 0 ? 'holding the Guards'
+        : slots.slice(0, op.slots || 2).includes('cut') ? 'a thread has stopped · fix it at his console' : d.real ? 'at his console' : 'on the line · Tab to play him';
       label(c, 'TICK   /   YOUR OPERATOR', x - 226, y + 6, fg);
       text(c, st, x - 226, y + 25, 13, fg, 500, 'left', 236);
       y += 50;
       if (Number.isFinite(op.slack)) {
         label(c, 'SLACK', x - 226, y, fg);
-        meter(c, x - 172, y + 5, 57, 12, 15, op.slack / (op.slackMax || 100), fg);
-        text(c, Math.floor(op.slack), x - 79, y, 14, fg, 500, 'right');
-        const n = Math.min(4, op.slots || 4);
-        for (let i = 0; i < n; i++) {
-          const state = slots[i], tx = x - (n - i) * 18 + 10;
-          text(c, i + 1, tx, y, 12, fg, 600, 'center');
-          if (state === 'running' && op.auto && !(op.down > 0)) rect(c, tx - 6, y + 9, 12, 2, d.accent);
-          else if (state === 'cut') line(c, tx - 6, y + 7, tx + 6, y - 7, fg, 2);
-          else rect(c, tx - 1, y + 9, 2, 2, fg);
-        }
+        meter(c, x - 172, y + 5, 48, 12, 13, op.slack / (op.slackMax || 100), fg);
+        text(c, Math.floor(op.slack) + ' / ' + (op.slackMax || 100) + ' to spend', x, y, 13, fg, 500, 'right', 108);
         y += 26;
       }
       // What he will do if asked, and what it costs him. Greyed while he cannot pay or cannot answer.
       if (G.stage >= 4 && !d.real) {
-        const names = callNames(), can = op.auto && !(op.down > 0);
+        // A key no running thread answers is left out: the row only ever shows what pressing a key will do.
+        const names = callNames().filter(k => k.label), can = op.auto && !(op.down > 0);
+        const busy = { hold: G.hold, blind: G.scramble, door: G.tempExit };
         let tx = x - 226;
         for (const k of names) {
-          const str = k.n + '  ' + (k.label ? k.label.replace(/ [\d.]+s$/, '') : 'unset') + (k.cost != null ? ' ' + Math.ceil(k.cost) : '');
-          c.globalAlpha = can && k.label && (k.cost ?? 0) <= op.slack ? 1 : .45;
+          // Working right now: the seconds left, underlined. Otherwise its price, dimmed if he cannot pay or answer.
+          const on = busy[k.verb] > 0, name = k.label.replace(/ [\d.]+s$/, '');
+          const str = k.n + '  ' + name + ' ' + (on ? Math.ceil(busy[k.verb]) + 's' : k.cost != null ? Math.ceil(k.cost) : '');
+          c.globalAlpha = on || (can && (k.cost ?? 0) <= op.slack) ? 1 : .45;
           text(c, str, tx, y, 12, fg, 600, 'left', 76);
+          if (on) rect(c, tx, y + 9, Math.min(76, c.measureText(str).width), 2, d.accent);
           tx += 80;
         }
         c.globalAlpha = 1;
-        y += 20;
+        if (names.length) y += 20;
         y = offer ? offerRow(c, x, y, offer, fg) : (text(c, '4   take his offer, when he makes one', x, y, 12, fg, 400, 'right', 236), y + 22);
       }
       const rows = wrap(c, 'CAMP   /   ' + camp, 236, 13);
@@ -349,7 +349,7 @@ function condensed(c, w, h, flow, floor, boss) {
   const active = d.cue;
   let y = 66;
   if (d.compact) {
-    shadow(c,60,29,197,120);
+    slab(c,0,0,260,190);
     label(c,d.real && G.control === 'tick' ? 'TICK' : 'WREN',x,24,fg);
     text(c,Math.max(0,Math.ceil(p.hp)),x+124,24,20,fg,600,'right');
     meter(c,x+1,47,112,14,24,p.hp/p.maxHp,d.accent,true);
@@ -374,7 +374,7 @@ function condensed(c, w, h, flow, floor, boss) {
     if (d.heat >= 30) label(c,'GUARDS COMING',x,y,fg);
     let row = 24;
     function status(str) { text(c,str,edgeX,row,13,fg,600,'right',149); row += 20; }
-    shadow(c,edgeX-10,31,208,110);
+    slab(c,w-270,0,270,190,true);
     if (G.raid) status('Raid   '+Math.ceil(G.raid.t)+'s');
     if (G.hold > 0) status('Guards held   '+Math.ceil(G.hold)+'s');
     if (G.scramble > 0) status('Blinded   '+Math.ceil(G.scramble)+'s');

@@ -443,7 +443,7 @@ function startHtml() {
     + two('The city', `act ${G.act || 1} · ${G.freed ? G.freed.length : 0} of ${G.goal || 6} people out` + (G.beat ? (G.beat.kind === 'count' ? ' · Tally is counting heads' : ' · a seam is open') : ''))
     + two('Your loom', (running.length ? `thread${running.length > 1 ? 's' : ''} ${running.join(' and ')} running` : 'nothing running') + (o.auto === false ? ' · PAUSED, press O outside' : '') + ` · slack ${Math.floor(o.slack || 0)} of ${max}`);
   html += '<h4>WHAT SHE CAN ASK FOR · key, cost in slack</h4>';
-  for (const k of callNames()) html += k.label ? row(`${k.n}  ${k.label}`, k.cost == null ? '?' : String(Math.ceil(k.cost)), DOES[k.verb] || 'whatever your thread says') : row(`${k.n}  unset`, '', 'no running thread answers this key');
+  for (const k of callNames()) html += k.label ? row(`${k.n}  ${k.label}`, k.cost == null ? '?' : String(Math.ceil(k.cost)), DOES[k.verb] || 'whatever your thread says') : row(`${k.n}  not wired`, '', 'no running thread answers this key yet. Thread 2, on the left, is where it goes.');
   html += row('4  your offer', '15+', 'you spot a chance and call it: ring the next street, patch her up, hold a seam open, trip the Keeper. She has nine seconds to take it.');
   html += `<p class="dim">Keys 1 2 3 are three lines in thread 2, on the left. Change a number or a verb, press Weave, and the key does something else.</p>`;
   html += '<h4>WHAT IT COSTS</h4>'
