@@ -13,16 +13,18 @@ const S = 1 / T;
 
 export const lens = { uWren: { value: new THREE.Vector3(0, 0, -5) }, uLens: { value: 0 } };
 // The hole's shape, shared by the shader below and lensKeep() (the same sum on the CPU, for the tests and tools/cam).
-// IN..OUT: its radius in tiles, gone inside, whole outside. TALL: it is an upright oval. GAP: it stops this far short of her.
+// IN..OUT: its radius in tiles, gone inside, whole outside: a wide feather, so the edge never shows as a line.
+// TALL: it is an upright oval. GAP..GAP+FADE: it stops short of her, and fades out towards her over that depth
+// (a tree level with her used to be cut by a hard plane through its crown).
 // NEAR: only what is right against the glass thins out by depth alone.
-export const HOLE = { IN: 0.42, OUT: 0.95, TALL: 0.72, GAP: 0.55, NEAR: [0.45, 1.3] };
+export const HOLE = { IN: 0.3, OUT: 1.15, TALL: 0.72, GAP: 0.4, FADE: 0.45, NEAR: [0.45, 1.3] };
 const sight = { eye: new THREE.Vector3(), to: new THREE.Vector3(), on: false, air: false, dt: 0, last: 0 };
 const wp = new THREE.Vector3();
 // air: she is in a jump, a slide, a climb or a fall. The camera sweeps past things then; they only cross the view.
 export function aimLens(camera, x, y, z, on, air = false) {
   wp.set(x, y, z); sight.eye.copy(camera.position); sight.on = !!on; sight.air = !!air;
-  // The hole ends GAP short of her, so the sight line does too.
-  const d = wp.distanceTo(sight.eye); sight.to.copy(wp).lerp(sight.eye, Math.min(1, HOLE.GAP / Math.max(d, 1e-3)));
+  // The hole has half faded in by GAP + FADE / 2 short of her; the sight line stops there too.
+  const d = wp.distanceTo(sight.eye); sight.to.copy(wp).lerp(sight.eye, Math.min(1, (HOLE.GAP + HOLE.FADE * 0.5) / Math.max(d, 1e-3)));
   lens.uWren.value.copy(wp.applyMatrix4(camera.matrixWorldInverse)); lens.uLens.value = on ? 1 : 0;
 }
 
@@ -45,11 +47,13 @@ export function seeThrough(m, see = NONE) {
       #endif`);
     s.fragmentShader = 'uniform vec3 uWren; uniform float uLens; varying float vSee;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       { vec3 q = vec3(-vViewPosition.xy, vViewPosition.z); float far = -uWren.z, k = q.z / max(far, .1);
-        float hole = q.z < far - ${f(HOLE.GAP)} ? smoothstep(${f(HOLE.IN)}, ${f(HOLE.OUT)}, length((q.xy - uWren.xy * k) * vec2(1., ${f(HOLE.TALL)})) / mix(.75, 1., k)) : 1.;
-        float keep = min(mix(1., hole, clamp(vSee, 0., 1.)), smoothstep(${f(HOLE.NEAR[0])}, ${f(HOLE.NEAR[1])}, q.z));
-        if (uLens > .5 && keep < .999 && keep < .08 + fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard; }`);
+        float hole = smoothstep(${f(HOLE.IN)}, ${f(HOLE.OUT)}, length((q.xy - uWren.xy * k) * vec2(1., ${f(HOLE.TALL)})) / mix(.75, 1., k));
+        float deep = smoothstep(${f(HOLE.GAP)}, ${f(HOLE.GAP + HOLE.FADE)}, far - q.z);
+        float keep = min(mix(1., hole, deep * clamp(vSee, 0., 1.)), smoothstep(${f(HOLE.NEAR[0])}, ${f(HOLE.NEAR[1])}, q.z));
+        // Grain, not a screen-door: a plain hash has no rows or diagonals for the eye to pick out.
+        if (uLens > .5 && keep < .999 && keep < .04 + .96 * fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard; }`);
   };
-  m.customProgramCacheKey = () => key + '|lens2';
+  m.customProgramCacheKey = () => key + '|lens3';
   return m;
 }
 // The shader's sum for one point. q: the point seen from the camera (x right, y up, z depth ahead), wren: lens.uWren.value,
@@ -57,12 +61,13 @@ export function seeThrough(m, see = NONE) {
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function lensKeep(q, wren, see) {
   const far = -wren.z, k = q.z / Math.max(far, 0.1);
-  const hole = q.z < far - HOLE.GAP ? sm(HOLE.IN, HOLE.OUT, Math.hypot(q.x - wren.x * k, (q.y - wren.y * k) * HOLE.TALL) / (0.75 + 0.25 * k)) : 1;
-  return Math.min(1 + (hole - 1) * Math.min(1, Math.max(0, see)), sm(HOLE.NEAR[0], HOLE.NEAR[1], q.z));
+  const hole = sm(HOLE.IN, HOLE.OUT, Math.hypot(q.x - wren.x * k, (q.y - wren.y * k) * HOLE.TALL) / (0.75 + 0.25 * k));
+  const deep = sm(HOLE.GAP, HOLE.GAP + HOLE.FADE, far - q.z);
+  return Math.min(1 + (hole - 1) * deep * Math.min(1, Math.max(0, see)), sm(HOLE.NEAR[0], HOLE.NEAR[1], q.z));
 }
 
 // Does the sight line pass within Wren's outline of this box? [x0, y0, z0, x1, y1, z1] at `at` in `box`.
-const BODY_W = 0.5, BODY_H = 0.9;
+const BODY_W = 0.28, BODY_H = 0.85;                   // her own outline and no more: a crown that only grazes the line stays shut
 function blocks(box, at, a = sight.eye, b = sight.to) {
   let t0 = 0, t1 = 1;
   for (let i = 0; i < 3; i++) {

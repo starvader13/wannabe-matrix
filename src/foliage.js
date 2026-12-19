@@ -42,7 +42,7 @@ function materials() {
     // light the cards by the round of the crown, whichever side of a card is showing
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
       // leaves right in front of the lens thin out, so a tree never hides the fight
-      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if (smoothstep(1.1, 2.6, length(vViewPosition)) < fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard;');
+      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if (smoothstep(1.1, 2.6, length(vViewPosition)) < fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453)) discard;');
   };
   seeThrough(leafM);
   barkM = new THREE.MeshStandardMaterial({ color: '#5b4a3b', roughness: 0.95 });
