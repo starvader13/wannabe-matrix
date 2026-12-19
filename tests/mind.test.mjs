@@ -44,7 +44,7 @@ const inView = (() => {
 })();
 const put = (e, s) => { e.x = s.x; e.y = s.y; e.kx = e.ky = 0; e.path = null; };
 const face = (a, s) => { a.facing = Math.atan2(s.y - a.y, s.x - a.x); };
-const sleeper = i => { const r = G.residents.filter(r => !r.bot && !r.kin && !r.friend)[i]; r.away = false; r.awake = false; r.dazed = false; r.stun = 0; r.lag = 0; r.act = { type: 'idle', t: 99 }; M.mindOf(r); return r; };
+const sleeper = i => { const r = G.residents.filter(r => !r.bot && !r.kin && !r.friend)[i]; r.away = false; r.awake = false; r.dazed = false; r.stun = 0; r.lag = 0; r.doubt = 0; r.cracked = false; r.inStep = null; r.steered = 0; r.act = { type: 'idle', t: 99 }; M.mindOf(r); return r; };
 // Everyone else out of the way, so only the people a test is about can see anything.
 function clearStreet(keep) { for (const r of G.residents) if (!keep.includes(r)) { r.x = 40 + (r.id.length * 7) % 80; r.y = 40; r.act = { type: 'idle', t: 99 }; } }
 function reset() {
