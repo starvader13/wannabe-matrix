@@ -7,7 +7,7 @@ import { findPath, randomWalkPoint } from '../world.js';
 import { live } from '../combat.js';
 import { MIND, KINDS, events, stir, rebuild, near, sees, hears, SIGHT } from './senses.js';
 import { makeMemory, remember, forget, recall, believe, belief, fearAt, weight } from './memory.js';
-import { report } from './tally.js';
+import { report, slipping } from './tally.js';
 import { DAY, dayPart, offlinePlan, GOALS } from './schedule.js';
 import { ask, modelLive } from './model.js';
 
@@ -65,7 +65,8 @@ export function tickWorld(dt) {
 /* ---------- thinking ---------- */
 
 // Sol is too deep to wake: Tally holds him so tightly he only ever looks, or looks away. He never reports.
-const reporter = a => !a.kin && (!!a.bot || (!a.awake && !a.dazed && !a.out));
+// Nor does anyone far enough into doubt: Tally no longer has their eyes.
+const reporter = a => !a.kin && !slipping(a) && (!!a.bot || (!a.awake && !a.dazed && !a.out));
 // Busy with something that should not be broken off for a glance.
 const BUSY = ['fight', 'flee', 'listen', 'report', 'steal'];
 const free = a => !a.dazed && !directed(a) && !BUSY.includes(a.act.type) && !(a.act.type === 'chat' && a.act.phase === 'do');
