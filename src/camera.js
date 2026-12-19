@@ -72,8 +72,15 @@ export function followRun(cam, forward, vx, vy, dt) {
 // on architecture. Open a corridor from the eye up to Wren, keeping
 // the floor under her, the walls ahead and the rest of the building.
 // Probe from her body (not the offset shoulder) and include the near
-// corners of the lens. A clear shot turns off the cut immediately.
-export function cutWalls(planes, solid, eye, root) {
+// corners of the lens.
+// With `ease` ({k, hold, seen, air, dt}, kept by the caller) the
+// corridor opens outward from her over a few frames and closes again
+// the same way, and stays open a moment after the shot clears. While
+// she is in the air a wall must stay in the way for `wait` before it
+// opens at all: a corner the camera only sweeps past in a dodge is
+// left standing. Without `ease` the cut is at once.
+export const CUT = { wide: 2.4, body: .4, open: .14, close: .22, hold: .3, wait: .2 };
+export function cutWalls(planes, solid, eye, root, ease) {
   const dx = root.x-eye.x, dz = root.z-eye.z, d = Math.hypot(dx,dz) || .001;
   const fx = dx/d, fz = dz/d;
   let blocked = false;
@@ -82,14 +89,25 @@ export function cutWalls(planes, solid, eye, root) {
     const y = eye.y+(root.y+.68-eye.y)*u, r = .30-.15*u;
     blocked = solid(x,y,z) || solid(x-r*fz,y,z+r*fx) || solid(x+r*fz,y,z-r*fx);
   }
+  let k = blocked ? 1 : 0;
+  if (ease) {
+    ease.seen = blocked ? (ease.seen || 0)+ease.dt : 0;
+    const open = blocked && (!ease.air || ease.k > 0 || ease.seen > CUT.wait);
+    if (open) ease.hold = CUT.hold; else ease.hold = Math.max(0,ease.hold-ease.dt);
+    const want = open || ease.hold > 0 ? 1 : 0;
+    ease.k = clamp(ease.k+(want ? ease.dt/CUT.open : -ease.dt/CUT.close),0,1);
+    k = ease.k;
+  }
+  // Her own width is clear from the first frame; the rest slides open.
+  const e = k*k*(3-2*k), half = blocked && k > 0 ? CUT.body+(CUT.wide-CUT.body)*e : CUT.wide*e;
   const [end, floor, left, right] = planes;
   end.normal.set(fx,0,fz);
   end.constant = -end.normal.dot(root)-.08;
   floor.normal.set(0,-1,0);
-  floor.constant = blocked ? root.y+.02 : 1e4;
+  floor.constant = k > 0 ? root.y+.02 : 1e4;
   left.normal.set(-fz,0,fx);
   right.normal.set(fz,0,-fx);
-  left.constant = -left.normal.dot(root)-2.4;
-  right.constant = -right.normal.dot(root)-2.4;
-  return blocked;
+  left.constant = -left.normal.dot(root)-half;
+  right.constant = -right.normal.dot(root)-half;
+  return k > 0;
 }
