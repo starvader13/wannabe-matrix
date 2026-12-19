@@ -8,7 +8,7 @@ import { G } from './state.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid } from './world.js';
 import { look, locked, down } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHeight, leapDistance } from './traversal.js';
-import { DROP } from './player.js';
+import { DROP, canSprint } from './player.js';
 import { dressStreet, aimLens } from './street3d.js';
 import { plantTrees, wind } from './foliage.js';
 import { buildBuildings, buildKerbs, buildSkyline, buildSky, buildStreet, buildCars, KERB } from './city3d.js';
@@ -1395,7 +1395,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   const threat = !!p0 && (p0.atk.phase !== 'idle' || p0.shotCd > 0 || p0.charging || p0.hitFlash > 0 || p0.stun > 0 || boltNear(p0) ||
     (foe && ((foe.atk.phase !== 'idle' && foe.target === p0) || foe.aimT > 0)));
   feel(F, {
-    vx: town && cam.clipped ? cam.vx : p0?.vx || 0, vy: town && cam.clipped ? cam.vy : p0?.vy || 0, shift: down('ShiftLeft', 'ShiftRight'), go: down('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'),
+    vx: town && cam.clipped ? cam.vx : p0?.vx || 0, vy: town && cam.clipped ? cam.vy : p0?.vy || 0, shift: down('ShiftLeft', 'ShiftRight') && !!p0 && canSprint(p0), go: down('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'),
     clipped: town && cam.clipped, yaw: cam.yaw, roof: !!(p0 && p0.roof), leap: p0 && p0.dodge && p0.dodge.leap ? clamp(1 - p0.dodge.t / LEAP, 0, 1) : null,
     hold: !!(dodging || (p0 && p0.vault)), landing: !!p0?.landing, attacking: threat && !!p0 && (p0.atk.phase !== 'idle' || p0.shotCd > 0 || p0.charging),
     slow: G.slow || !!(p0 && (p0.focusOn || p0.perfectT > 0 || p0.wallRun)),
