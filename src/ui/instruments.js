@@ -3,6 +3,7 @@ import { G, compute } from '../state.js';
 import { operator } from '../weft_host.js';
 import { active } from '../deep.js';
 import { callNames } from '../tick.js';
+import { latest } from './notices.js';
 import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow, slab, measure } from './paint.js';
 
 // UI motion uses wall time, including during hit-stop. Integrate the world rate
@@ -369,21 +370,26 @@ function pocket(c, w) {
   if (G.hold > 0) row('Guards held   ' + Math.ceil(G.hold) + 's');
   if (G.scramble > 0) row('Blinded   ' + Math.ceil(G.scramble) + 's');
   if (G.tempExit > 0) row('Door open   ' + Math.ceil(G.tempExit) + 's');
-  if (!d.combat || d.detail) {
+  // The latest thing the game said, for a few seconds. It takes the place of the quiet counts, never more room:
+  // it ends above where the stick rests, and keeps to this column (the middle of the screen is the objective's).
+  const f = latest();
+  if (f) {
+    const room = Math.max(1, Math.floor(((d.stickTop || 1e9) - 6 - y) / 19)), lines = wrap(c, marks(f.text), wide - 10, 14);
+    if (lines.length > room) { lines.length = room; lines[room - 1] = lines[room - 1].replace(/[\s.,;:]*\S*$/, '') + '…'; }
+    y += 2;
+    for (const str of lines) { text(c, str, x, y, 14, fg, 500, 'left', wide - 10); y += 19; }
+  } else if (!d.combat || d.detail) {
     if (G.stage >= 2) row(G.woken + ' / ' + G.goal + ' freed', 500);
     if (p.coins || G.stage >= 2) row(p.coins + ' coins', 500);
     if (G.op.unlocked) row('Tick   ' + (G.op.down > 0 ? 'down ' + Math.ceil(G.op.down) + 's' : !G.op.auto ? 'paused' : Math.floor(G.op.slack) + ' slack'), 500);
   }
-  // The latest thing the game said, for a few seconds.
-  const f = G.feed.find(f => f.tone !== 'think' && G.t - f.t < 6);
-  if (f) { y += 4; for (const str of wrap(c, marks(f.text), wide + 20, 14).slice(0, 4)) { text(c, str, x, y, 14, fg, 500, 'left', wide + 20); y += 19; } }
 }
 
 // In a fight leave the middle of the picture to the two bodies.
 // Small windows use the same short scales even on a quiet street.
 function condensed(c, w, h, flow, floor, boss) {
   const d = dial, p = G.player, fg = d.fg, x = 20, edgeX = w-x;
-  const span = d.touch ? Math.min(w-388,520) : Math.min(w-348,540), mid = w/2;
+  const span = d.touch ? Math.min(w-408,520) : Math.min(w-348,540), mid = w/2;
   const active = d.cue;
   let y = 66;
   if (d.touch) pocket(c,w);

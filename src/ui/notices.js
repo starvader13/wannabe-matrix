@@ -41,10 +41,35 @@ export function controls(c, w, h, d) {
   return d.compact && rows.length ? h-top+8 : 0;
 }
 
+// A phone has room for one voice at a time. An act banner comes first and everything else waits for it; then
+// whoever is speaking (Tally, Tick); then the feed's latest line; then Wren's own thoughts. Waiting is not losing: a line that is held back
+// keeps all of its time and is shown when its turn comes. Desktop and tablet-size windows show them together.
+export const turn = { banner: false, voice: false, feed: false, on: false };
+let turnT = 0;
+const wait = (line, dt) => { if (line && G.t < line.until) { line.until += dt; if (line.t0 != null) line.t0 += dt; } };
+export function takeTurns(d) {
+  const dt = Math.max(0, Math.min(.1, G.t - turnT)); turnT = G.t;
+  turn.on = !!d.touch;
+  const bn = G.banner, p = G.player;
+  turn.banner = turn.on && !(p.ko > 0) && ((bn && G.t - bn.t0 < 6) || (G.won && G.t - G.wonT < 9));
+  const tl = G.tallyLine, tk = G.tickLine;
+  if (turn.banner) { wait(tl, dt); wait(tk, dt); wait(G.thought, dt); }
+  turn.voice = turn.on && !turn.banner && !d.real && ((tl && G.t < tl.until) || (tk && G.t < tk.until && !p.away));
+  if (turn.voice) wait(G.thought, dt);
+  // The feed's talk waits its turn as well. News that cannot wait (a warning, a loss) only waits for a banner.
+  if (turn.banner || turn.voice) for (const f of G.feed) if (G.t - f.t < 6 && (turn.banner || !urgent(f))) f.t += dt;
+  turn.feed = turn.on && !turn.banner && !turn.voice && !!latest();
+  if (turn.feed) wait(G.thought, dt);
+}
+const urgent = f => f.tone === 'bad' || f.tone === 'warn';
+// (and her thoughts wait for the feed's talk: takeTurns ends by settling that)
+// The newest line of the feed that is still worth showing in the phone's one-line feed, when it is the feed's turn.
+export const latest = () => turn.banner ? null : G.feed.find(f => f.tone !== 'think' && G.t - f.t < 6 && !(turn.voice && !urgent(f)));
+
 let subtitleFade;
 export function subtitleShade(c, w, h) {
   const tick = G.tickLine && G.t < G.tickLine.until && !G.player.away, tally = G.tallyLine && G.t < G.tallyLine.until;
-  if (G.dialog || G.realm === 'real' || !(tally || tick)) return;
+  if (G.dialog || G.realm === 'real' || !(tally || tick) || turn.banner) return;
   c.save();
   // Deep enough for both voices when Tick is talking over Tally.
   c.translate(-safe.l, h + safe.b); c.scale(w + safe.l + safe.r, (tally && tick ? 212 : 146) + safe.b);
@@ -59,22 +84,28 @@ export function subtitleShade(c, w, h) {
 }
 
 export function messages(c, w, h, d, unit, footer, head = 0) {
+  if (turn.banner) return;                     // the banner has the screen
   const th = G.thought, tl = G.tallyLine;
   const speaking = tl && G.t < tl.until && !d.real;
-  // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons.
-  const max = d.touch ? Math.min(560,w-440) : d.compact ? w-252 : Math.min(600,w-680);
+  // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons. Tick's calls unfold
+  // over the acting side of it, so while they are open the lines are set in what is left (d.clear).
+  let max = d.touch ? Math.min(560,w-440) : d.compact ? w-252 : Math.min(600,w-680), left = (w-max)/2;
+  if (d.touch && !d.lefty && w < 900) left += 20;      // the speaker's name stands clear of the stick's run scale
+  if (d.touch && d.clear) {
+    const a = Math.max(left, d.clear[0] + 62), b = Math.min(left + max, d.clear[1]);
+    left = a; max = Math.max(150, b - a - 26);
+  }
   const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
   const bottom = h-footer-(d.touch ? 16 : unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
   // Tick's line sits where Tally's does, or stacked above it when both are talking. He is only heard inside the game.
   const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away;
   const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];
   const tickTop = (speaking ? top-34 : bottom)-(said.length-1)*20;
-  if (th && G.t < th.until) {
+  if (th && G.t < th.until && !turn.voice && !turn.feed) {
     const max = Math.min(600, w - (d.touch ? 440 : d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
     const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31 : speaking ? top-31 : h-footer-20);
     // On a phone the foot of the picture is thumbs and buttons: her thoughts go up under the objective instead.
-    const banner = G.banner && G.t - G.banner.t0 < 6 || G.won && G.t - G.wonT < 9;
-    const y = d.touch ? Math.max(head + 40, h * .27) + (banner ? 112 : 0) + (rows.length - 1) * 12 : base - (rows.length - 1) * 12;
+    const y = d.touch ? Math.max(head + 40, h * .27) + (rows.length - 1) * 12 : base - (rows.length - 1) * 12;
     c.globalAlpha = d.still ? 1 : limit((th.until - G.t) / 1.2);
     shadow(c, w / 2, y, max, rows.length * 24 + 21);
     for (let i = 0; i < rows.length; i++) {
@@ -82,7 +113,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
     }
     c.globalAlpha = 1;
   }
-  const x = d.touch ? (w-max)/2 + 26 : d.compact ? 96 : w/2 + 110 - max/2;
+  const x = d.touch ? left + 26 : d.compact ? 96 : w/2 + 110 - max/2;
   if (calling) {
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - tk.t0) / .15, (tk.until - G.t) / .6));
     label(c, 'TICK', x - 23, tickTop + 1, BLUE, 'right');
@@ -112,7 +143,8 @@ export function announce(c, w, h, top, d) {
   const age = G.t - (win ? G.wonT : bn.t0);
   c.globalAlpha = d.still ? 1 : limit(Math.min(age / .32, ((win ? 9 : 6) - age) / .8));
   const y = Math.max(top + 56, h * (win ? .36 : .235));
-  const max = Math.min(w - (d.touch ? 400 : d.compact || d.combat ? 330 : 570), 670);
+  // On a phone the banner keeps to the clear middle: between the vitals column and the button cluster.
+  const max = Math.min(w - (d.touch ? 408 : d.compact || d.combat ? 330 : 570), 670);
   const title = win ? 'DISTRICT 01 IS AWAKE' : bn.title || '';
   const kicker = win ? 'EVERGREEN' : bn.kicker || 'YOU ARE STRONGER  /  ' + G.rank + ' OF 6';
   const body = win ? 'The city is still running. What they do with it is up to them.' : bn.text || '';

@@ -6,7 +6,7 @@ import { advance, instruments, sectors } from './ui/instruments.js';
 import { field, map } from './ui/field.js';
 import { title, dialog, ending, padLost } from './ui/screens.js';
 import { reference } from './ui/reference.js';
-import { messages, controls, announce, subtitleShade } from './ui/notices.js';
+import { messages, controls, announce, subtitleShade, takeTurns } from './ui/notices.js';
 import { initPaint, rect, safe } from './ui/paint.js';
 import { clearZones } from './ui/zones.js';
 import { pad as thumbs } from './touch.js';
@@ -98,6 +98,17 @@ export function drawHUD(ctx, w, h, mini) {
     const d = advance(now, still), fl = currentStep();
     d.touch = touch; d.lefty = touch && thumbs.lefty; d.corner = thumbs.corner / unit;
     d.compact = touch || w < 1100 || h < 605;
+    d.stickTop = touch ? (thumbs.stick.restY - thumbs.stick.r) / unit : 0;
+    // Tick's unfolded calls and his offer cover part of the foot of the screen: what is left of it, for the subtitles.
+    d.clear = null;
+    if (touch) {
+      const low = thumbs.buttons.filter(b => b.pill && b.y + b.h / 2 > thumbs.h - thumbs.safe.b - 132);
+      if (low.length) {
+        const edge = thumbs.lefty ? Math.max(...low.map(b => b.x + b.w / 2)) + 14 : Math.min(...low.map(b => b.x - b.w / 2)) - 14;
+        d.clear = thumbs.lefty ? [(edge - thumbs.safe.l) / unit, w] : [0, (edge - thumbs.safe.l) / unit];
+      }
+    }
+    takeTurns(d);
     if (!d.real && G.act >= 2) rect(ctx, -sl, 0, w + sl + sr, h + sb, G.act >= 3 ? '#543a8c21' : '#ffc44617');
     if (G.dialog) return dialog(ctx, w, h, d.real);      // someone is talking: nothing else on screen
     sectors(ctx, w, h);

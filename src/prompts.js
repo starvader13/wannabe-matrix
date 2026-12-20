@@ -32,6 +32,12 @@ export const PROMPTS = {
 };
 
 const COLUMN = { keys: 0, pad: 1, touch: 2 };
+// On a phone some things have no button: they are a row in the menu. In a list of controls that is shown as a
+// path. In a sentence ("Press {tally}") a path reads badly, so there the whole instruction is said in words.
+const WORDS = { tally: 'open the menu and choose Let Tally play', tick: 'open the menu and choose Play as Tick',
+  loom: 'open the menu and switch the loom', resume: 'open the menu and choose Resume the loom', fighter: "tap Tick's button and choose Fighters",
+  help: 'open the menu' };
+const inWords = str => str.replace(/\b([Pp])ress \{([a-z0-9]+)\}/g, (all, p, name) => { const w = WORDS[name]; return w ? (p === 'P' ? w[0].toUpperCase() + w.slice(1) : w) : all; });
 const TOKEN = /\{([A-Za-z0-9]+)\}/g;
 const cache = new Map();
 let epoch = -1;
@@ -41,12 +47,14 @@ export function keyed(str) {
   if (epoch !== device.epoch) { epoch = device.epoch; cache.clear(); }
   let out = cache.get(str);
   if (out === undefined) {
-    out = str.replace(TOKEN, (all, name) => {
+    const touch = device.kind === 'touch';
+    out = (touch ? inWords(str) : str).replace(TOKEN, (all, name) => {
       const row = PROMPTS[name.toLowerCase()];
       if (!row) return all;
       const label = row[COLUMN[device.kind] ?? 0] ?? row[1];
       return device.kind !== 'pad' && name === name.toUpperCase() ? label.toUpperCase() : label;
     });
+    if (touch) out = out.replace(/\b([Pp])ress(?= [\uE000-\uE03F])/g, (all, p) => p === 'P' ? 'Tap' : 'tap');     // a button on glass is tapped
     if (cache.size > 400) cache.clear();
     cache.set(str, out);
   }

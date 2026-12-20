@@ -15,10 +15,10 @@ const roles = ['forager', 'lookout', 'fighter', 'fixer'];
 function contents(step) {
   const later = G.stage >= 4, tick = G.op.unlocked;
   const basics = [
-    ['Move', pick(null, null, 'Put a thumb down on the stick side and drag: {move} appears under it. A short pull walks, a longer one jogs. Push past the ring ({run}) to run: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she jogs until some comes back. Drag anywhere on the other side to turn the camera.') || pick(null, 'The left stick moves: a light push walks, a full push jogs. Hold {run} to run, or click the stick in once: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she jogs until some comes back. {look} turns the camera.') ||
+    ['Move', pick(null, null, 'Put a thumb down on the stick side and drag: {move} appears under it. A short pull walks, a longer one jogs. Push past the ring ({run}) to run, or double-tap the stick side to lock the run on (double-tap again to let go): it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she jogs until some comes back. Drag anywhere on the other side to turn the camera.') || pick(null, 'The left stick moves: a light push walks, a full push jogs. Hold {run} to run, or click the stick in once: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she jogs until some comes back. {look} turns the camera.') ||
       (G.is3d ? 'WASD moves. Hold Shift to run: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she jogs until some comes back. C walks. Click to steer, Esc to release. Wheel zooms. ← → turn.' :
       'WASD or arrows move. Hold Shift to run. Sprinting spends her breath, the thin line under health. C walks.')],
-    ['Interact', '{use} to talk, eat, work or use. ' + pick('{tally} lets Tally play for you.', '{tally} lets Tally play for you.', 'It appears when there is something to use, and says what it will do. Tally can play for you: {tally}.')],
+    ['Interact', '{use} to talk, eat, work or use. ' + pick('{tally} lets Tally play for you.', '{tally} lets Tally play for you.', 'It appears when there is something to use, and says what it will do. Tally can play for you: open the menu and choose Let Tally play.')],
     ['Strike', pick('J or left click', '{strike}') + '. Three for a combo, five for a flurry ending in a kick. ' + pick('K or right click', '{kick}') + ' for a sweeping kick.'],
     ['Dodge', '{dodge}. When a Guard flashes, dodge late to slow time and get your breath back. {strike} counters for double damage.'],
     ...(G.is3d ? [['Street', pick('Running with {run}', 'Running with {run}', 'A run ({run})') + ' takes her over a bench or planter. Cars too, from rank 2. {dodge} does the same on the spot. Cars stop bolts. {kick} beside a bin kicks it at a Guard.']] : []),
@@ -33,7 +33,7 @@ function contents(step) {
       ['', G.stage === 1 && !G.dreamed ? 'Something under the clock tower is humming.' :
         G.dreamed ? 'It was only a dream. Was it?' : 'Live your day. Talk to people. Go where you like.']],
     [['CONTROLS'], ...basics,
-      ['Later', 'More moves come as you free people. {tick} lets you play Tick at the console and weave threads that watch your back.']],
+      ['Later', 'More moves come as you free people. ' + pick('{tick} lets you play Tick', '{tick} lets you play Tick', 'From the menu you can play Tick') + ' at the console and weave threads that watch your back.']],
   ].reverse();
   const people = [
     ['WHO IS WHO'],
@@ -77,8 +77,9 @@ function contents(step) {
       ['Tick', 'Your operator, at the console in the Hall, watching your street. He calls out what you cannot see. Everything he does costs slack, shown under his name, and slack comes back slowly.'],
       ['{ask}', pick('', '', 'His calls unfold beside the button. ') + 'Ask him. As his threads stand: {ask1} holds every Guard still, {ask2} fills Tally\'s eyes with static so nobody can report you, {ask3} opens your front door as a way out. The price of each is on the screen.'],
       ['{offer}', 'Take his offer. When he sees a chance he says so and it appears under his name with its price: ring the next street to send the hunt there, patch you up, hold a seam open, trip the Keeper. It lasts nine seconds.'],
-      ['Playing him', '{tick} to be Tick, {wren} to return. Carry tins to Wren\'s cot. Mind the Drone: caught, he is silent for 45 seconds.'],
-      ['The console', 'By the lamp. {use} to read and write short threads of Weft that act on Evergreen while you fight. Slack refills as you spend it. As Tick, {loom} pauses the loom.' + pick('', ' Writing a thread takes a keyboard.', ' Writing a thread brings up the on-screen keyboard; a tablet or a real keyboard is kinder.')],
+      ['Playing him', pick('{tick} to be Tick, {wren} to return.', '{tick} to be Tick, {wren} to return.', 'Open the menu and choose Play as Tick to be him; {wren} brings you back.') + ' Carry tins to Wren\'s cot. Mind the Drone: caught, he is silent for 45 seconds.'],
+      ['The console', pick(null, null, 'By the lamp: {use} opens it. Threads act on Evergreen while you fight. A phone picks what each thread does from ready ones; a tablet or a computer can also write its own. Slack refills as you spend it. The menu can pause the loom.')
+        || 'By the lamp. {use} to read and write short threads of Weft that act on Evergreen while you fight. Slack refills as you spend it. As Tick, {loom} pauses the loom.' + pick('', ' Writing a thread takes a keyboard.')],
       ['The walls', 'Tally built five walls round itself. Knock on one from the console shell, work out its rule, write a key, and break it. Too much noise and Tally traces you.'],
       ['Deep calls', 'Behind the walls, three-digit numbers change what people are. Find the pattern and you can build your own powers, for Wren, the crew, Tick, or against the Guards.'],
     ];

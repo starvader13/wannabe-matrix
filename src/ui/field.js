@@ -2,6 +2,7 @@ import { G } from '../state.js';
 import { PW, PH, T, buildings, parks, plaza } from '../world.js';
 import { BONE, INK, RED, ICE, DARK, TAU, limit, text, rect, dot, line, label, tally, marks, font, shadow, plate, safe } from './paint.js';
 import { known } from '../mind/tally.js';
+import { turn } from './notices.js';
 
 const EXIT = '#a4ebbe', XY = new Float64Array(82);
 for (let i = 0; i <= 40; i++) {
@@ -93,7 +94,7 @@ export function map(c, w, h, mini, d, scale, create) {
 }
 
 // Projection is always in viewport pixels, even in the flat view.
-let unit, width, height;
+let unit, width, height, keepL = 0, keepR = 0;
 // In 3D the height is above the floor the actor is drawn on (a roof, a kerb), not the street.
 function over(e, meters, pixels) {
   const q = G.toScreen(e.x, e.y, G.is3d ? meters + (G.floorOf?.(e) ?? 0) : 0);
@@ -123,17 +124,17 @@ function ground(c, x, y, r, color, dashed = false) {
 }
 function tag(c, str, x, y, color = BONE, interact = false) {
   font(c, 14, 600);
-  const tw = Math.min(c.measureText(str).width, width * .5);
-  x = limit(x, tw / 2 + (interact ? 48 : 20), width - tw / 2 - 20);
+  const tw = Math.min(c.measureText(str).width, keepL + keepR ? width - keepL - keepR - 70 : width * .5);
+  x = tw ? limit(x, keepL + tw / 2 + (interact ? 48 : 20), width - keepR - tw / 2 - 20) : limit(x, 30, width - 30);     // a bare marker stays over its thing
   y = limit(y, 108, height - 68);
   if (interact) {
-    const key = x - tw / 2 - 27;
-    shadow(c, x - 14, y, (tw + 64) * .98, 42);
+    const key = tw ? x - tw / 2 - 27 : x;
+    if (tw > 0) shadow(c, x - 14, y, (tw + 64) * .98, 42);
     rect(c, key - 12, y - 12, 24, 24, color);
     text(c, '{USE}', key, y + 1, 15, DARK, 700, 'center');
     line(c, key, y + 14, key, y + 28, color);
   } else shadow(c, x, y, tw + 44, 36);
-  text(c, str, x, y, 14, color, 600, 'center', tw);
+  if (tw > 0) text(c, str, x, y, 14, color, 600, 'center', tw);
 }
 function arrow(c, target, color, title) {
   if (visible(over(target, .5, 0))) return false;
@@ -231,10 +232,17 @@ function progress(c, x, y, r, f, color) {
 export function field(c, w, h, scale, d, fl) {
   unit = scale; width = w; height = h;
   const p = G.player, hint = G.hint;
+  // On a phone a label in the world keeps out from under the thumbs: clear of the vitals and of the buttons.
+  keepL = d.touch ? (d.lefty ? 232 : 196) : 0; keepR = d.touch ? (d.lefty ? 196 : 232) : 0;
   if (!d.real && G.stage >= 4) residents(c, fl, d);
-  if (hint && (!p.channel || d.real)) {
+  if (hint && (!p.channel || d.real) && !turn.banner) {
     const q = over(hint, 1.25, 0), key = hint.text.startsWith('E  ');
-    const str = marks(key ? hint.text.slice(3) : hint.text);
+    // There the interact button already says what it will do, so the label only marks the thing and adds what
+    // the button has no room for (who they are held by, what they doubt).
+    const full = key ? hint.text.slice(3) : hint.text, cut = full.indexOf(' · ');
+    let str = marks(d.touch && key ? (cut < 0 ? '' : full.slice(cut + 3)) : full);
+    // Too long for the gap between the thumbs: the middle of it goes, the end (how far along they are) stays.
+    if (d.touch) { font(c, 14, 600); const room = w - keepL - keepR - 70; let parts = str.split(' · '); while (parts.length > 2 && c.measureText(parts.join(' · ')).width > room) parts.splice(parts.length - 2, 1); str = parts.join(' · '); }
     const thought = G.thought && G.t < G.thought.until;
     const y = q.behind ? h * .55 : limit(q.y - (G.is3d ? 22 : 34), 152, h - (thought ? 232 : 164));
     tag(c, str, q.behind ? w / 2 : q.x, y, d.fg, key);
