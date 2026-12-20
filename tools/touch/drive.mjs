@@ -345,7 +345,7 @@ try {
   await run(() => document.querySelector('#loom .lp-ready').scrollTo(0, 0)); await frames(4);
   await shot('25b_loom_phone_woven');
   const leave = await run(() => { const b = document.querySelector('#loom [data-do=close]').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, h: b.height }; });
-  check('its Leave button is thumb-sized', leave.h >= 38, leave.h + 'px');
+  check('its Leave button is thumb-sized', leave.h >= 44, leave.h + 'px');
   await touch.tap(leave.x, leave.y); await frames(10);
   check('Leave closes the loom by touch', !(await state()).code);
   await press('swap'); await frames(90);
