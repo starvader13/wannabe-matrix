@@ -24,13 +24,14 @@ const finger = (type, id, x, y, kind = 'touch') => (onCanvas[type] || []).forEac
 
 const { G } = await import('../src/state.js');
 const { initInput, keys, pressed, look, hit, down, endFrame, moveAxes, device, useDevice } = await import('../src/input.js');
-const { TOUCH, pad, initTouch, pollTouch, layout, touchDown, touchMove, touchUp, resetTouch, touchState, buzz } = await import('../src/touch.js');
+const { TOUCH, pad, initTouch, pollTouch, layout, touchDown, touchMove, touchUp, resetTouch, touchState, buzz, nameAt } = await import('../src/touch.js');
 const { context, pollPad, resetPad } = await import('../src/pad.js');
 const { keyed, spoken, GLYPH, PROMPTS, onTouch, hasGlyph } = await import('../src/prompts.js');
 const { getSetting, setSetting, range, SETTINGS } = await import('../src/settings.js');
 const { setQuality, getQuality, QUALITY_LEVELS, onQuality } = await import('../src/quality.js');
 const { openPause, openSettings, updateMenu, drawMenu, menuKeys } = await import('../src/ui/menu.js');
 const { zones, zoneAt, clearZones } = await import('../src/ui/zones.js');
+const { takeTurns, turn, latest } = await import('../src/ui/notices.js');
 const { dialog, ending } = await import('../src/ui/screens.js');
 const { drawTouch } = await import('../src/ui/touchpad.js');
 const { drawGlyph, hasIcon } = await import('../src/ui/glyphs.js');
@@ -133,6 +134,34 @@ test('walk, jog and run are really three paces on the street', () => {
   assert.ok(run > jog * 1.15, `run ${run.toFixed(0)} > jog ${jog.toFixed(0)}`);
 });
 
+test('a double tap on the stick side locks the run on; another lets it go', () => {
+  street();
+  const tapAt = (x, y) => { touchDown(1, x, y, clock); clock += 60; touchUp(1, x, y, clock); clock += 80; };
+  tapAt(200, 260); assert.ok(!pad.stick.lock, 'one tap is only a tap');
+  touchDown(1, 204, 258, clock);
+  assert.ok(pad.stick.lock, 'the second, straight after and close by, locks it');
+  touchMove(1, 204, 258 - TOUCH.stick * .5, clock); frame();
+  assert.ok(pad.stick.run && down('ShiftLeft'), 'locked, a short pull already runs');
+  touchMove(1, 204, 258, clock); frame();
+  assert.ok(!down('ShiftLeft'), 'the stick at rest is still standing still');
+  touchUp(1, 204, 258, clock + 900); frame();
+  assert.ok(pad.stick.lock && !down('ShiftLeft'), 'the lock outlives the thumb');
+  clock += 1000;
+  touchDown(1, 200, 260, clock); touchMove(1, 200, 220, clock); frame();
+  assert.ok(down('ShiftLeft'), 'and the next push runs again');
+  touchUp(1, 200, 220, clock + 900); clock += 1000; frame();
+  // Two taps far apart in time or place are two taps.
+  tapAt(200, 260); clock += 600; tapAt(200, 260); assert.ok(pad.stick.lock, 'slow taps change nothing');
+  clock += 600; tapAt(120, 300); touchDown(1, 120 + TOUCH.near * 1.5, 300, clock); assert.ok(pad.stick.lock, 'nor taps far apart'); touchUp(1, 0, 0, clock + 900); clock += 1000;
+  tapAt(200, 260); touchDown(1, 200, 260, clock);
+  assert.ok(!pad.stick.lock, 'a second double tap lets go');
+  touchMove(1, 200, 260 - TOUCH.stick, clock); frame(); assert.ok(!down('ShiftLeft'), 'and a pull to the ring is a jog again');
+  touchUp(1, 0, 0, clock + 900); clock += 1000;
+  // A conversation, or going down, lets go of it too.
+  tapAt(200, 260); touchDown(1, 200, 260, clock); touchUp(1, 200, 260, clock + 900); assert.ok(pad.stick.lock);
+  G.dialog = { pages: ['x'], idx: 0 }; frame(); assert.ok(!pad.stick.lock, 'a new screen starts unlocked'); G.dialog = null;
+});
+
 /* ---------- the camera ---------- */
 
 test('a drag on the other side turns the camera; sensitivity and invert-Y are the player\'s', () => {
@@ -216,9 +245,47 @@ test('at every size, on every screen and for either hand: 44 px or more, on the 
       }
       for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) assert.ok(Math.hypot(bs[i].x - bs[j].x, bs[i].y - bs[j].y) >= bs[i].r + bs[j].r + 3, where + bs[i].id + ' and ' + bs[j].id + ' are apart');
       assert.equal(pad.stick.restX < w / 2, !lefty, where + 'the stick is on the other side');
+      // Each button's name has its own band under it: on the glass, and not under a neighbour.
+      for (const b of bs.filter(b => b.name)) {
+        const n = nameAt(b);
+        assert.ok(n.y + n.h <= h && n.x >= 0 && n.x + n.w <= w, where + b.id + "'s name is on the glass");
+        for (const o of bs) if (o !== b && !o.pill) {
+          const dx = Math.max(n.x - o.x, 0, o.x - (n.x + n.w)), dy = Math.max(n.y - o.y, 0, o.y - (n.y + n.h));
+          assert.ok(Math.hypot(dx, dy) >= o.r, where + b.id + "'s name is under " + o.id + ' by ' + (o.r - Math.hypot(dx, dy)).toFixed(1));
+        }
+      }
     }
   }
   globalThis.innerWidth = W; globalThis.innerHeight = H;
+});
+
+test('every button wears its name until it is known, and a new one is shown off', () => {
+  const p = street({ stage: 0, rank: 0 });
+  let d = btn('dodge');
+  assert.equal(d.name, 'DODGE'); assert.ok(d.fresh > .9 && d.show === 1, 'met for the first time: shown off');
+  assert.ok(!btn('menu').name, 'the menu button needs no name');
+  frame(Math.ceil(TOUCH.intro * 60) + 5);
+  d = btn('dodge'); assert.equal(d.fresh, 0, 'the fuss is over'); assert.equal(d.show, 1, 'but the name stays until she has used it');
+  for (let i = 0; i < TOUCH.learn; i++) { press('dodge'); lift(); endFrame(); }
+  frame(60);
+  assert.ok(btn('dodge').show < .01, 'used a few times: the name fades');
+  assert.equal(JSON.parse(mem.get('touchUsed')).dodge, TOUCH.learn, 'and that is remembered');
+  assert.ok(mem.get('touchMet').split(',').includes('dodge'));
+  // Three buttons at once (Guards have come): shown off one after another.
+  G.stage = 3; G.rank = 1; frame();
+  const fresh = () => ['strike', 'kick', 'focus'].filter(id => btn(id).fresh > 0);
+  assert.equal(fresh().length, 1, 'one at a time: ' + fresh());
+  assert.ok(['strike', 'kick', 'focus'].every(id => btn(id).show === 1), 'all three named meanwhile');
+  const order = new Set(); for (let i = 0; i < 600; i++) { frame(); for (const id of fresh()) order.add(id); }
+  assert.equal(order.size, 3, 'each had its turn'); assert.equal(fresh().length, 0);
+  // On a roof the dodge is a leap, and says so.
+  p.roof = true; frame(); assert.equal(btn('dodge').name, 'LEAP'); p.roof = false;
+  // The player can keep the names for good.
+  setSetting('touchLabels', true); frame(60); assert.ok(btn('dodge').show > .99, 'kept');
+  setSetting('touchLabels', false); frame(60); assert.ok(btn('dodge').show < .01);
+  // A later visit remembers: nothing is shown off twice.
+  const kept = new Map(mem); resetTouch(); for (const [k, v] of kept) mem.set(k, v); frame();
+  assert.equal(btn('strike').fresh, 0); assert.ok(btn('dodge').show < .01 && btn('strike').show === 1);
 });
 
 /* ---------- pressing them ---------- */
@@ -427,11 +494,72 @@ test('hints follow the device: touch names its own buttons, never a key', () => 
   assert.equal(keyed('{dodge}'), GLYPH.TDODGE);
 });
 
+test('a sentence never carries a menu path on touch: it is said in words', () => {
+  street();
+  const line = 'Do whatever you like. Or press {tally}, and I will do it for you.';
+  assert.equal(keyed(line), 'Do whatever you like. Or open the menu and choose Let Tally play, and I will do it for you.');
+  assert.ok(!hasGlyph(keyed(line)));
+  assert.equal(keyed('Shall I take it from here? Press {tally}.'), 'Shall I take it from here? Open the menu and choose Let Tally play.');
+  assert.equal(keyed('Press {tick} and you are him.'), 'Open the menu and choose Play as Tick and you are him.');
+  assert.equal(keyed('press {fighter} and they log in'), "tap Tick's button and choose Fighters and they log in");
+  assert.equal(keyed('At his console, press {use}.'), 'At his console, tap ' + GLYPH.TUSE + '.', 'a button on glass is tapped, not pressed');
+  // In a list of controls the path is still the short way to say it; and nothing changes for keys or a pad.
+  assert.ok(hasGlyph(keyed('{tally}')));
+  useDevice('keys'); assert.equal(keyed(line), 'Do whatever you like. Or press T, and I will do it for you.');
+  useDevice('pad', 'xbox'); assert.ok(/^Press ./.test(keyed('Press {use}.')) && hasGlyph(keyed('Press {use}.')), 'a pad button is still pressed');
+  useDevice('touch');
+});
+
+test('on a phone the voices take turns: a banner, then whoever speaks, then the feed, then her thoughts', () => {
+  street({ stage: 4 });
+  const d = { touch: true, real: false };
+  G.t = 100; takeTurns(d);
+  G.banner = { t0: 100, title: 'THE AFTERNOON TURNS GOLD' };
+  G.tallyLine = { text: 'Good afternoon.', until: 107 }; G.thought = { text: 'Hm.', until: 108 };
+  G.feed = [{ text: 'A Guard is on you.', tone: 'warn', t: 100 }, { text: 'Oda: two out.', tone: 'good', t: 100 }];
+  for (let i = 0; i < 300; i++) { G.t += 1 / 60; takeTurns(d); }                    // five seconds of banner
+  assert.ok(turn.banner && !turn.voice);
+  assert.ok(G.tallyLine.until > 111.9 && G.thought.until > 112.9, 'held back, losing no time');
+  assert.equal(latest(), null, 'the feed waits as well');
+  for (let i = 0; i < 90; i++) { G.t += 1 / 60; takeTurns(d); }                     // the banner goes
+  assert.ok(!turn.banner && turn.voice, 'now Tally');
+  assert.equal(latest().tone, 'warn', 'a warning does not wait for talk');
+  G.feed.shift(); assert.ok(!latest(), 'the rest of the feed does');
+  const th = G.thought.until - G.t;
+  for (let i = 0; i < 120; i++) { G.t += 1 / 60; takeTurns(d); }
+  assert.ok(Math.abs((G.thought.until - G.t) - th) < .05, 'her thought is still waiting, whole');
+  G.tallyLine.until = G.t; G.t += 1 / 60; takeTurns(d);
+  assert.ok(!turn.voice && turn.feed && latest().text === 'Oda: two out.', "then the feed's talk");
+  for (let i = 0; i < 120; i++) { G.t += 1 / 60; takeTurns(d); }
+  assert.ok(Math.abs((G.thought.until - G.t) - th) < .1, 'and still her thought waits');
+  for (let i = 0; i < 300; i++) { G.t += 1 / 60; takeTurns(d); }
+  assert.ok(!turn.feed && !latest() && G.thought.until > G.t + 5, 'and then it is its turn, with all of its time');
+  // A desktop window shows them together, as it always has.
+  G.banner = { t0: G.t }; G.tallyLine = { text: 'x', until: G.t + 5 };
+  const until = G.tallyLine.until; G.t += 1; takeTurns({ touch: false, real: false });
+  assert.ok(!turn.banner && !turn.voice && G.tallyLine.until === until);
+  G.banner = null; G.tallyLine = null; G.thought = null; G.feed = []; takeTurns(d);
+});
+
+test('the ready threads a phone weaves all read as Weft, and say what keys 1 2 3 will do', async () => {
+  const W = await import('../src/weft.js'), B = await import('../src/weft_book.js');
+  assert.ok(B.READY.length >= 6);
+  assert.ok(B.READY.some(r => r.src === B.STARTERS[0]) && B.READY.some(r => r.src === B.STARTERS[1]), "Tick's own two are among them");
+  const early = new Set(['say', 'hold', 'blind', 'door', 'feed', 'lamp']);
+  for (const r of B.READY) {
+    const res = W.parse(r.src);
+    assert.ok(res.ok, r.id + ': ' + JSON.stringify(res.error));
+    assert.ok(r.title && r.does && /^(watch|calls)$/.test(r.kind));
+    for (const m of r.src.matchAll(/!(\w+)/g)) assert.ok(early.has(m[1]), r.id + ' uses !' + m[1] + ', which is not there from the start');
+    if (r.kind === 'calls') for (const n of [1, 2, 3]) assert.ok(new RegExp('\\bn\\s*=\\s*' + n + '\\s*:\\s*!(hold|blind|door)\\s*[\\d.]+').test(r.src), r.id + ' answers key ' + n);
+  }
+});
+
 /* ---------- settings ---------- */
 
 test('settings are kept, each within its range, and older visits are honoured', () => {
   street();
-  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate'].sort());
+  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate'].sort());
   assert.equal(getSetting('touchSens'), 1); assert.equal(getSetting('vibrate'), true); assert.equal(getSetting('lefty'), false); assert.equal(getSetting('touchOpacity'), .8);
   setSetting('touchSens', 1.7); setSetting('touchInvert', true); setSetting('lefty', true); setSetting('touchSize', 1.2); setSetting('touchOpacity', .5); setSetting('mouseSens', .6); setSetting('padSens', 2); setSetting('vibrate', false);
   assert.deepEqual([mem.get('lookTouch'), mem.get('touchInvertY'), mem.get('touchLefty'), mem.get('touchSize'), mem.get('touchOpacity'), mem.get('lookMouse'), mem.get('lookPad'), mem.get('padRumble')], ['1.7', '1', '1', '1.2', '0.5', '0.6', '2', '0']);

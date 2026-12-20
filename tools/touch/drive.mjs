@@ -48,6 +48,8 @@ try {
   check('audio was unlocked by the first touch', await run(async () => { const a = await import('/src/audio.js'); return a.audioStatus().state !== 'off'; }));
   await frames(60);
   await shot('03_street_first_afternoon');
+  const dg = await run(() => { const b = M.touch.pad.buttons.find(b => b.id === 'dodge'); return { name: b.name, fresh: b.fresh, show: b.show }; });
+  check('a button the player has not met is shown off, with its name', dg.name === 'DODGE' && dg.fresh > 0 && dg.show > .9, JSON.stringify(dg));
   // She starts at her own door: the interact button is there, and says what it will do.
   const use0 = await run(() => { const b = M.touch.pad.buttons.find(b => b.id === 'use'); return b ? b.label : null; });
   check('near something, the interact button says what it will do', !!use0, use0);
@@ -89,6 +91,20 @@ try {
   await touch.up(3); await touch.up(2); await touch.up(1); await frames(10);
   check('lifting everything lets go of everything', await run(() => !M.input.down('ShiftLeft', 'Space') && M.input.moveAxes().amt === 0 && !M.touch.pad.stick.on));
 
+  /* run lock: a double tap on the stick side */
+  const twice = async () => { await touch.down(1, 170, 280); await ph.sleep(50); await touch.up(1); await ph.sleep(70); await touch.down(1, 170, 280); await frames(3); };
+  await twice();
+  check('a double tap on the stick side locks the run on', await run(() => M.touch.pad.stick.lock));
+  await touch.move(1, 170, 252, 3); await frames(20);
+  check('locked, a short pull is already a run', await run(() => M.input.down('ShiftLeft') && M.touch.pad.stick.run));
+  await shot('04b_run_locked');
+  await touch.up(1); await frames(8);
+  check('the lock outlives the thumb lifting', await run(() => M.touch.pad.stick.lock && !M.input.down('ShiftLeft')));
+  await shot('04c_run_locked_at_rest');
+  await ph.sleep(500); await twice(); await touch.up(1); await frames(6);
+  check('another double tap lets it go', await run(() => !M.touch.pad.stick.lock));
+  await ph.sleep(500);
+
   /* later in the game: the whole cluster */
   await run(() => {
     const p = G.player; Object.assign(G, { stage: 4, rank: 4, act: 1 }); G.op.unlocked = true; G.op.slack = 70; p.focus = 80; p.hadGun = true; p.ammo = 4;
@@ -104,7 +120,34 @@ try {
       if (b.x - hw < l || b.x + hw > W - r || b.y + hh > H - bt || b.y - hh < 0) bad.push(b.id + ' outside'); if (!b.pill && b.r * 2 < 44) bad.push(b.id + ' small ' + b.r * 2); }
     for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const p = bs[i], q = bs[j]; if (!p.pill && !q.pill && Math.hypot(p.x - q.x, p.y - q.y) < p.r + q.r + 4) bad.push(p.id + '/' + q.id + ' touch'); } return bad; }, [W, H, ...SAFE]);
   check('every button is at least 44 px, inside the safe area, and none overlap', fit.length === 0, fit.join('; '));
+  // Everything that can speak, all at once: on a phone they take turns. The banner first.
+  await run(() => {
+    G.banner = { t0: G.t, kicker: 'ACT TWO', title: 'THE AFTERNOON TURNS GOLD', text: 'Tally sends Callers now. A third slot opens on the loom.' };
+    M.state.tally('Good afternoon, Wren. Another lovely day. Do whatever you like. Or press {tally}, and I will do it for you.', 9);
+    M.state.think('Another lovely day. Exactly like yesterday. Exactly like every day you can remember.', 7);
+    M.state.feed('Oda: Two out. Tally has started sending Callers. They hang back and shout for more Guards. Drop them first.');
+    window.until0 = G.tallyLine.until;
+  });
+  await frames(50);
+  const n1 = await run(async () => { const n = await import('/src/ui/notices.js'); return { banner: n.turn.banner, voice: n.turn.voice, held: G.tallyLine.until - until0, think: G.thought.until - G.t }; });
+  check('a banner has the screen to itself: Tally and her thoughts wait, losing none of their time', n1.banner && !n1.voice && n1.held > .5 && n1.think > 6.5, JSON.stringify(n1));
   await shot('06_street_late_cluster');
+  await run(() => { G.banner.t0 = G.t - 6.1; });
+  await frames(30);
+  const n2 = await run(async () => { const n = await import('/src/ui/notices.js'); return { banner: n.turn.banner, voice: n.turn.voice, think: G.thought.until - G.t }; });
+  check('then whoever is speaking, while her thought still waits', !n2.banner && n2.voice && n2.think > 6.5, JSON.stringify(n2));
+  check('a sentence does not carry a menu path: it says it in words', await run(() => { const t = M.prompts.keyed(G.tallyLine.text); return /Or open the menu and choose Let Tally play, and/.test(t) && !M.prompts.hasGlyph(t); }));
+  await shot('06c_then_the_voice');
+  await run(() => { G.tallyLine.until = G.t; });
+  await frames(30);
+  check("then the feed's talk, kept to its column", await run(async () => { const n = await import('/src/ui/notices.js'); return !n.turn.voice && n.turn.feed && G.thought.until - G.t > 6.5; }));
+  await shot('06d_then_the_feed');
+  await run(() => { G.feed.length = 0; });
+  await frames(20);
+  check('and then her thought', await run(async () => { const n = await import('/src/ui/notices.js'); return !n.turn.voice && !n.turn.feed && G.thought.until > G.t; }));
+  await shot('06e_then_the_thought');
+  await run(() => { G.thought.until = G.t; G.feed.length = 0; });
+  await frames(6);
   // The same at the smallest and the largest size the player can choose.
   const overlaps = () => run(([W, H, l, r, bt]) => { M.touch.layout(); const bs = M.touch.pad.buttons, bad = [], mapBottom = 100;
     for (const b of bs) { if (b.x - b.r < l || b.x + b.r > W - r || b.y + b.r > H - bt || b.y - b.r < 0) bad.push(b.id + ' outside'); if (b.r * 2 < 43.9) bad.push(b.id + ' small'); if (b.id !== 'menu' && b.y - b.r < mapBottom) bad.push(b.id + ' over the map'); }
@@ -140,8 +183,10 @@ try {
   const fan = await run(() => M.touch.pad.buttons.filter(b => b.pill).map(b => b.id + ':' + b.label));
   check("Tick's button unfolds his calls and the fighters", fan.length === 4 && await run(() => M.touch.pad.fan), fan.join(' '));
   await run(() => { G.tick.offer = { id: 'ring', label: 'RING NEXT STREET', cost: 20, until: G.t + 8, does() { return 'Done.'; } }; });
-  await frames(6);
+  await run(() => { M.state.tally('I can see you asking him for things, Wren. It will not help. Nothing out there is as kind to you as I am.', 9); });
+  await frames(12);
   await shot('09_tick_calls_and_offer');
+  await run(() => { G.tallyLine.until = G.t; });
   const slack = await run(() => G.op.slack), ask = (await run(() => M.touch.pad.buttons.filter(b => b.pill && b.id !== 'offer').map(b => b.id)))[0];
   if (ask) { await press(ask); await frames(10); }
   check('a call is made and the list folds away', await run(() => !M.touch.pad.fan), 'slack ' + slack + ' -> ' + await run(() => G.op.slack));
@@ -288,6 +333,17 @@ try {
   check('the loom opens', (await state()).code);
   check('and does not throw the keyboard up by itself', await run(() => document.activeElement === document.body));
   await shot('25_loom_phone');
+  const lm = await run(() => ({ short: document.getElementById('loom').classList.contains('short'), editor: getComputedStyle(document.querySelector('#loom .lm-left')).display, cards: document.querySelectorAll('#loom .lp-card').length,
+    fields: [...document.querySelectorAll('#loom textarea, #loom input')].filter(n => n.offsetParent).length }));
+  check('on a phone the loom is the short one: ready threads, nothing to type in', lm.short && lm.editor === 'none' && lm.cards >= 6 && lm.fields === 0, JSON.stringify(lm));
+  const pickAt = id => run(id => { const b = document.querySelector('#loom [data-ready=' + id + ']'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height }; }, id);
+  let pk = await pickAt('fight');
+  check('its Weave buttons are thumb-sized', pk.h >= 44, pk.h + 'px');
+  await touch.tap(pk.x, pk.y); await frames(10);
+  const wv = await run(async () => { const h = await import('/src/weft_host.js'); const s = h.operator.slots[1]; return { state: s.state, woven: /!hold 10/.test(s.woven || ''), live: !!document.querySelector('#loom .lp-card.live') }; });
+  check('one tap weaves a ready thread onto the chosen thread', wv.woven && wv.live, JSON.stringify(wv));
+  await run(() => document.querySelector('#loom .lp-ready').scrollTo(0, 0)); await frames(4);
+  await shot('25b_loom_phone_woven');
   const leave = await run(() => { const b = document.querySelector('#loom [data-do=close]').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, h: b.height }; });
   check('its Leave button is thumb-sized', leave.h >= 38, leave.h + 'px');
   await touch.tap(leave.x, leave.y); await frames(10);
@@ -311,6 +367,10 @@ try {
   const small = await run(([W, H]) => M.touch.pad.buttons.filter(b => b.x - b.r < 0 || b.x + b.r > W || b.y + b.r > H || b.y - b.r < 0).map(b => b.id), [667, 375]);
   check('667 x 375: everything still on screen', small.length === 0, small.join(','));
   await ph.size(1024, 768); await frames(30); await shot('28_tablet_1024x768');
+  await run(async () => { const c = await import('/src/console.js'); c.openConsole(); }); await frames(20);
+  check('a tablet keeps the whole loom, editor and all', await run(() => !document.getElementById('loom').classList.contains('short') && getComputedStyle(document.querySelector('#loom .lm-left')).display !== 'none'));
+  await shot('29_tablet_loom_full');
+  await run(async () => { const c = await import('/src/console.js'); c.closeConsole(); }); await frames(6);
   await ph.size(W, H); await frames(20);
 } catch (e) { fails++; console.log('FAIL  the run stopped: ' + (e.stack || e)); try { await shot('99_where_it_stopped'); } catch (x) { /* no picture */ } }
 const noise = ph.log.filter(l => !/GPU stall|Automatic fallback to software|GroupMarkerNotSet|\[quality\]/.test(l));
