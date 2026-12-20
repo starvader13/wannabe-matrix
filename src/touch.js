@@ -11,6 +11,7 @@ import { getSetting, lookScale, lookFlip, recall, keep } from './settings.js';
 import { view, onView, watchView } from './view.js';
 import { zoneAt } from './ui/zones.js';
 import { callNames } from './tick.js';
+import { hackRows, kindOf } from './hacks.js';
 import { openPause } from './ui/menu.js';
 
 // The feel, in one place. Lengths in screen pixels at size 1, times in seconds.
@@ -122,7 +123,7 @@ function pill(row, n, wide = 1) {
   return AT;
 }
 const FN = { mode: 'fn' };
-const playing = ctx => ctx === 'play' || ctx === 'hall' || ctx === 'tick';
+const playing = ctx => ctx === 'play' || ctx === 'hall' || ctx === 'tick' || ctx === 'feed';
 
 // Decide which buttons there are, and where. Run every frame: cheap, and never out of step with the game.
 export function layout(ctx = context(), force = false) {
@@ -141,10 +142,24 @@ export function layout(ctx = context(), force = false) {
   button('menu', 'TMENU', AT, FN);
   if (G.fade || p.ko > 0) return;
   const hint = G.hint && typeof G.hint.text === 'string' && G.hint.text.startsWith('E  ') ? G.hint.text.slice(3).split(' · ')[0] : null;
+  if (ctx === 'feed') {
+    // Tick's street feed: a finger on a lit thing picks it, and his three hacks fan out beside his button,
+    // the one that fits the pick lit. Back to Wren and standing up sit where the thumb rests.
+    button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', label: 'Back to Wren' });
+    button('leave', 'TX', spot('dodge'), { code: 'FeedLeave', mode: 'tap', label: 'Stand up' });
+    const sel = G.watch && G.watch.sel, rows = hackRows();
+    rows.forEach((r, i) => {
+      const lit = sel && kindOf(sel) === r.id;
+      button('hack' + r.n, null, pill(i, rows.length, 1.25), { code: 'Digit' + r.n, mode: 'tap', pill: true, n: r.n, label: r.label, urgent: lit,
+        cost: r.state === 'cooling' || r.state === 'locked' ? null : r.cost, secs: r.state === 'cooling' ? r.cool : 0, dim: r.state !== 'ready' || (sel && !lit) });
+    });
+    return;
+  }
   if (ctx !== 'play') {
     // The Hall: there is nothing to fight. As Tick, one more button takes you back to Wren.
     if (hint) button('use', 'TUSE', spot(ctx === 'tick' ? 'dodge' : 'strike'), { code: 'KeyE', mode: 'tap', label: hint, big: ctx !== 'tick' });
     if (ctx === 'tick') button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', label: hint ? null : 'Back to Wren' });
+    if (ctx === 'tick' && G.hint && G.hint.kind === 'console' && G.on.canWatch?.()) button('watch', 'TTICK', spot('kick'), { code: 'KeyF', mode: 'tap', label: 'Street feed' });
     return;
   }
   const fights = G.stage >= 3;
@@ -251,7 +266,7 @@ export function touchDown(id, x, y, now = performance.now()) {
       if (lastTap && now - lastTap.t < TOUCH.again * 1000 && Math.hypot(x - lastTap.x, y - lastTap.y) < TOUCH.near * pad.size) { st.lock = !st.lock; lastTap = null; buzz(st.lock ? 16 : 8); }
       st.bx = Math.min(pad.w - sf.r - m, Math.max(sf.l + m, x)); st.by = Math.min(pad.h - sf.b - m, Math.max(sf.t + m, y));
       stickTo(pt);
-    } else pt.role = 'look';
+    } else pt.role = ctx === 'feed' ? 'feed' : 'look';
     return pt;
   }
   // A menu, a conversation, the notes: whatever was drawn there.
@@ -267,6 +282,11 @@ export function touchMove(id, x, y, now = performance.now()) {
   pt.x = x; pt.y = y; pt.far = Math.max(pt.far, Math.hypot(x - pt.x0, y - pt.y0));
   look.touchT = now;
   if (pt.role === 'stick') stickTo(pt);
+  else if (pt.role === 'feed') {
+    // Dragging the street moves the feed's cursor with the finger, as a map is dragged.
+    const f = G.watch, pick = G.watchPick;
+    if (f && pick && pt.far > TOUCH.tap) { const a = pick(x - dx, y - dy), b = pick(x, y); if (a && b) { f.x -= b.x - a.x; f.y -= b.y - a.y; } }
+  }
   else if (pt.role === 'look') {
     if (playing(context())) src.turn(dx * TOUCH.yaw * lookScale('touch'), dy * TOUCH.pitch * lookScale('touch') * lookFlip('touch'));
   } else if (pt.role === 'ui') {
@@ -289,6 +309,7 @@ export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
     if (pt.id === 'menu' && !cancelled && ctx === pt.ctx) { openPause(); buzz(8); }
     return;
   }
+  if (pt.role === 'feed') { if (quick && !cancelled && G.watch) G.watch.tap = { x, y }; return; }
   if (pt.role === 'ui') offRows();
   if (pt.role !== 'ui' || cancelled || ctx !== pt.ctx) return;
   if (ctx === 'title') { if (quick || pt.far < 40) { src.tap('Enter'); goFullscreen(); } return; }

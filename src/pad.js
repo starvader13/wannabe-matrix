@@ -35,7 +35,9 @@ const MAP = {
   help: { VIEW: 'PadSettings', B: 'Escape', START: 'Escape', LB: 'PageUp', RB: 'PageDown', DL: 'PageUp', DR: 'PageDown', SL: 'PageUp', SR: 'PageDown', X: 'KeyX', Y: 'PadCalm' },
   dialog: { A: 'NavOk', B: 'Escape', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
   hall: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab' },
-  tick: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
+  tick: { A: 'KeyE', B: 'KeyE', X: 'KeyF', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
+  // Tick's street feed: the stick moves the cursor, A takes the lit target, the D-pad picks a hack by number.
+  feed: { A: 'HackGo', B: 'FeedLeave', LB: 'HackPrev', RB: 'HackNext', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
   play: {
     A: 'Space', B: 'KeyE', X: 'KeyJ', Y: 'KeyK', RB: 'KeyL', LB: 'KeyF',
     DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH',
@@ -52,7 +54,7 @@ export function context() {
   if (G.code) return 'code';
   if (G.help) return G.menu ? 'menu' : 'help';             // the pause menu and the settings ride on the notes' pause
   if (G.dialog) return 'dialog';
-  if (G.realm === 'real') return G.control === 'tick' ? 'tick' : 'hall';
+  if (G.realm === 'real') return G.control === 'tick' ? (G.watch ? 'feed' : 'tick') : 'hall';
   return 'play';
 }
 
@@ -168,7 +170,7 @@ export function pollPad(now = performance.now()) {
   }
 
   // Movement only where there is somewhere to walk; a menu reads the stick as up, down, left and right instead.
-  const walking = ctx === 'play' || ctx === 'hall' || ctx === 'tick';
+  const walking = ctx === 'play' || ctx === 'hall' || ctx === 'tick' || ctx === 'feed';
   src.move.x = walking ? mv.x : 0; src.move.y = walking ? mv.y : 0;
   // Sprint: hold the right trigger, or click the stick in once and it stays on until she stops.
   if (S.latch) {

@@ -1,3 +1,4 @@
+import { HACKS, HK, unlocked } from '../hacks.js';
 import { G, ROLE_DOES } from '../state.js';
 import { CLUES } from '../story.js';
 import { MODEL } from '../mind/model.js';
@@ -83,7 +84,7 @@ function contents(step) {
       ['The walls', 'Tally built five walls round itself. Knock on one from the console shell, work out its rule, write a key, and break it. Too much noise and Tally traces you.'],
       ['Deep calls', 'Behind the walls, three-digit numbers change what people are. Find the pattern and you can build your own powers, for Wren, the crew, Tick, or against the Guards.'],
     ];
-    rescue.push(...loom);
+    rescue.push(...loom, ...hackNotes());
   }
   if (G.realm === 'real') people.push(['The Hall', 'You cannot fight out here, and nobody will play for you.']);
   if (later && step) rescue[step][2] = true;
@@ -168,4 +169,19 @@ export function reference(c, w, h, scale, create, step) {
   zone(c, R - 46, 0, 58, by + 30, { key: 'close', tap() { pressed.add('Escape'); } });
   c.strokeRect(R - 160, by - 17, 110, 34); label(c, 'SETTINGS', R - 105, by + 1, ink, 'center', 100, 13);
   zone(c, R - 168, 0, 122, by + 30, { key: 'settings', tap() { openSettings('notes'); } });
+}
+
+// Tick's own hacks (src/hacks.js), with the numbers they really use. A hack he does not have yet says when he gets it.
+function hackNotes() {
+  const H = HACKS, has = id => unlocked(id), when = id => has(id) ? '' : ' (Tick gets this ' + H[id].from + '.)';
+  const price = id => `${H[id].cost} slack, +${H[id].trace} trace, ${H[id].cool}s to cool.`;
+  return [
+    ["TICK'S HACKS"],
+    ['Street feed', pick('{tick} to play Tick: at his console he is straight on the street feed, Wren\'s block from above. ', '{tick} to play Tick: at his console he is straight on the street feed, Wren\'s block from above. ', 'Play as Tick: at his console he is straight on the street feed, Wren\'s block from above. ')
+      + 'Everything within his reach of her is bracketed. {pan} looks along the street, {hackgo} hacks the lit target, {hacks} picks a hack by number, {hackcycle} steps through targets, {feedleave} stands him up ({watch} at the console sits him back down).'],
+    ['Freeze camera', `Tally keeps cameras on the corners. Each sweeps its junction and reports Wren if it holds her for a moment; in a count, it counts her. Looped, it sees nothing for ${H.cam.lasts}s. ` + price('cam') + when('cam')],
+    ['Open door', `Opens a building for Wren alone for ${H.door.lasts}s: {use} at either door and she steps out of the far one. Tally's people find it locked. ` + price('door') + when('door')],
+    ['Stop traffic', `Jams a junction for ${H.traffic.lasts}s: every car near it stops dead and he writes more into the crossing. Guards climb through at half pace; Wren goes over the bonnets. ` + price('traffic') + when('traffic')],
+    ['Trace', `Each hack is a short upload. A Guard watching the target adds ${HK.noticed} more trace and points Tally at it; a Guard standing on it bounces the upload. At ${HK.hot} trace Tally turns to the street he worked in and the Keeper comes on faster. At 100 his line is cut and Guards come for Wren.`],
+  ];
 }

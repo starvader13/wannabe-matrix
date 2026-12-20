@@ -85,6 +85,7 @@ export function updateTraffic(dt) {
     let want = MAX;
     if (block) want = 0;
     if (c.alarm > 0 || c.hurt > 0.5 && G.wt - c.hurtT < 8) want = 0;          // just been hit: it stays put and complains
+    if (c.held > 0) { c.held -= dt; want = 0; if (c.v > 0) c.v = Math.max(0, c.v - 3 * BRAKE * dt); }     // jammed by Tick: stopped dead
     if (block === 'someone' && c.v > 2.4 * T && c.hornT <= 0) { c.hornT = 4; if (G.realm === 'sim' && Math.hypot(c.x - G.player.x, c.y - G.player.y) < 330) sfx('horn', c); }
     const d = toStopLine(c);
     if (light !== 'green' && d < 2.6 * T + c.v * 0.35 && !(light === 'amber' && d < 0.6 * T)) want = Math.min(want, Math.max(0, (d - 4) * 2.2));
@@ -107,6 +108,34 @@ export function updateTraffic(dt) {
     if (!e.alive || e.away || e.roof || e.vault) continue;
     clearCars(e);
   }
+}
+
+// Tick jams a junction: every car within r of it stops dead for secs, and he writes up to three more into the
+// crossing (one each way across it, one nosed in from the north) so the box is shut whichever way the traffic was.
+// The written ones are taken from cars far from the junction. Returns the cars held.
+export function jamJunction(jx, jy, r, secs) {
+  const held = [];
+  for (const c of cars) if (Math.hypot(c.x - jx, c.y - jy) < r) { c.held = Math.max(c.held || 0, secs); held.push(c); }
+  const spots = [
+    { x: jx - 0.2 * T, y: jy + LANE, dx: 1, dy: 0 },
+    { x: jx + 1.6 * T, y: jy - LANE, dx: -1, dy: 0 },
+    { x: jx - LANE, y: jy - 2.2 * T, dx: 0, dy: 1 },
+  ];
+  const free = (s, len, wid) => {
+    const hx = (s.dx ? len : wid) / 2 + 4, hy = (s.dx ? wid : len) / 2 + 4;
+    for (const o of cars) { const ox = (o.dx ? o.len : o.wid) / 2, oy = (o.dx ? o.wid : o.len) / 2; if (Math.abs(o.x - s.x) < hx + ox && Math.abs(o.y - s.y) < hy + oy) return false; }
+    for (const e of G.ents) if (e.alive && !e.away && !e.roof && Math.abs(e.x - s.x) < hx + 10 && Math.abs(e.y - s.y) < hy + 10) return false;
+    return true;
+  };
+  for (const s of spots) {
+    const pool = cars.filter(c => !(c.held > 0) && Math.hypot(c.x - jx, c.y - jy) > 600).sort((a, b) => Math.hypot(b.x - jx, b.y - jy) - Math.hypot(a.x - jx, a.y - jy));
+    const c = pool[0];
+    if (!c || !free(s, c.len, c.wid)) continue;
+    Object.assign(c, { x: s.x, y: s.y, dx: s.dx, dy: s.dy, v: 0, held: secs, stopT: 0, ignore: 0 });
+    G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 8, t: 0, life: 0.6, color: '#7dffb0' });
+    held.push(c);
+  }
+  return held;
 }
 
 // Resolve Wren's own step before the traffic moves too, so a car driving

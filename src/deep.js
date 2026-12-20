@@ -165,6 +165,8 @@ function noise(n) {
   onTraced();
   return true;
 }
+// Tick's own hacks on the street (src/hacks.js) are heard the same way. True if this one got the line cut.
+export const raiseTrace = n => noise(n);
 const CUT = () => `the line is cut. Tally is listening for another ${Math.ceil(deep.shut)}s: let the city run`;
 
 /* ---------- knocking, and breaking ---------- */

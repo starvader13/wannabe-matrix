@@ -309,6 +309,8 @@ if (!G.bodyOff) {
 // Tick's seat, and the console
 {
   press('Tab'); frame(); assert.equal(G.control, 'tick'); assert.equal(G.realm, 'real');
+  // At his desk, Tab puts him straight on the street feed (src/hacks.js); F stands him up again.
+  assert(G.watch, 'Tick starts on the street feed'); press('KeyF'); frame(); assert.equal(G.watch, null, 'F leaves the feed');
   put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 20 }); hall.grace = 99; frame();
   assert.equal(G.hint.kind, 'console'); press('KeyE'); frame();
   assert.equal(consoleOpen(), false); assert.equal(G.code, false, 'no page to draw on: the editor stays shut');

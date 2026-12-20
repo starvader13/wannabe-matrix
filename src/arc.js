@@ -17,6 +17,7 @@ import { sees, MIND } from './mind/senses.js';
 import { tell, BOARD, slipping } from './mind/tally.js';
 import { look } from './grip.js';
 import { tickSay, dirTo } from './tick.js';
+import { camEye } from './hacks.js';
 
 // Which set piece follows which rescue: the count of people out, and what Tally does next.
 const PLAN = { 1: 'count', 2: 'run', 4: 'count', 5: 'run' };
@@ -50,7 +51,7 @@ export function beatText() {
 function startCount(a) {
   a.counts++;
   G.beat = { kind: 'count', left: COUNT_FOR, t: 0, pulse: 0, seen: 0, hard: a.counts > 1, check: 0 };
-  banner({ kicker: 'TALLY TAKES A COUNT', title: 'EVERYONE STOPS', text: 'Four times, everyone it holds will turn to find you. Be out of their sight each time: a roof, a corner, or Tick\'s static (2).' });
+  banner({ kicker: 'TALLY TAKES A COUNT', title: 'EVERYONE STOPS', text: 'Four times, everyone it holds will turn to find you, and so will its cameras. Be out of their sight each time: a roof, a corner, Tick\'s static (2), or a camera he has looped.' });
   tally('One moment, everyone. I am only counting heads.', 7);
   tickSay('Head count. Anything it sees that is not asleep gets a Guard. Get above them. Nobody in there looks up.', { dur: 7, log: true });
   G.stutter = Math.max(G.stutter, 0.5); sfx('glitch');
@@ -70,7 +71,8 @@ function updateCount(b, dt) {
   if (b.check > 0) {
     b.check -= dt;
     if (b.check <= 0 && !(G.scramble > 0) && !(p.ko > 0)) {
-      const eye = G.residents.find(r => r.inStep && !slipping(r) && sees(r, p));
+      // Tally's cameras count too, unless Tick has looped them (src/hacks.js).
+      const eye = G.residents.find(r => r.inStep && !slipping(r) && sees(r, p)) || camEye(p);
       if (eye) {
         b.seen++;
         tell('player', p.x, p.y, MIND.now, eye.id, true);

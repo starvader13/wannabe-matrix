@@ -78,7 +78,7 @@ function findHint(m) {
     return set('locker', l, !l.tins ? 'Empty locker' : tick ? (op.carrying ? 'Your hands are full' : hungerOn() ? `E  Take a tin for Wren (${l.tins} left)` : `Ration tins (${l.tins} left)`)
       : canEat() ? `E  Take a ration tin (${l.tins} left)` : `Ration tins (${l.tins} left)`, l);
   }
-  if (tick && near(hall.console, 48)) return set('console', hall.console, "E  Sit at the loom");
+  if (tick && near(hall.console, 48)) return set('console', hall.console, G.on.canWatch?.() ? 'E  Sit at the loom · F  Watch the street' : 'E  Sit at the loom');
   if (!tick && G.stage >= 4 && near(hall.console, 48)) return set('console', hall.console, 'E  Look at the console');
   if (near(hall.camp, 60) && G.raid && G.raid.t <= 22 && !(hall.lampOff > 0)) return set('douse', hall.camp, `E  Douse the lamp · a Drone is coming for ${G.raid.who.name}`);
   if (near(hall.camp, 60) && G.doubt && G.doubt !== 'done') return set('doubt', hall.camp, `E  Talk to ${G.doubt.who.name}, who is sitting apart`);
@@ -167,7 +167,8 @@ function chatter(dt) {
 export function updateHall(dt) {
   const m = hall.me, p = G.player, tick = isTick();
   m.moving = false;
-  const { mx, my, amt } = moveAxes();
+  // On the street feed the sticks and keys steer the feed's cursor (src/hacks.js), not Tick's feet.
+  const { mx, my, amt } = G.watch ? { mx: 0, my: 0, amt: 0 } : moveAxes();
   if (mx || my) {
     // Tick was born out here and moves like it. Wren has not used her legs in years.
     const len = Math.hypot(mx, my), sp = tick ? 114 : 86 * (p.body < 25 ? 0.72 : 1) * (hall.daze > 0 ? 0.3 + 0.7 * (1 - Math.min(1, hall.daze / 9)) : 1);
@@ -215,8 +216,11 @@ export function updateHall(dt) {
   for (const w of hall.wardens) { if (!hall.seen) w.saw = false; w.alert = w.saw ? hall.seen : 0; }
 
   chatter(dt);
+  if (G.watch) { G.hint = null; return; }
   findHint(m);
   if (hit('KeyE')) interact();
+  // F at the console: watch Wren's street and work it (Tick's own hacks).
+  if (tick && hit('KeyF') && G.hint && G.hint.kind === 'console' && G.on.watch) G.on.watch();
 }
 
 /* ---------- drawing ---------- */
