@@ -1,0 +1,243 @@
+// The pause menu and the Settings screen. Both sit on top of the field notes' pause (G.help), so the world waits
+// and nothing else needs to know. One list of rows serves the keyboard, the pad, the mouse and a finger:
+// the first three move a marker and change the row it is on, the last two touch the row itself.
+import { G, feed } from '../state.js';
+import { hit, device } from '../input.js';
+import { sfx } from '../audio.js';
+import { onTouch, pick } from '../prompts.js';
+import { getSetting, setSetting, range } from '../settings.js';
+import { getQuality, setQuality, QUALITY_LEVELS } from '../quality.js';
+import { resetLearning } from '../mind/learn.js';
+import { layout, fingers, canFullscreen, isFullscreen, goFullscreen, leaveFullscreen } from '../touch.js';
+import { drawTouch } from './touchpad.js';
+import { zone } from './zones.js';
+import { BONE, RED, ICE, MUTED, DARK, FACE, limit, text, rect, line, label, tally, safe } from './paint.js';
+import { drawIcon } from './glyphs.js';
+
+const queue = [];                                   // keys to press once the menu has closed (T, Tab, O)
+export const menuKeys = () => queue.splice(0);
+const click = () => { try { sfx('ui'); } catch (e) { /* no sound yet */ } };
+
+export function toggleCalm() {
+  G.calm = !G.calm; try { localStorage.setItem('calmCamera', G.calm ? '1' : ''); } catch (e) { /* not kept */ }
+  feed(G.calm ? 'Calm camera: shake and impact flashes are off. {calmhow} turns them back on.' : 'Camera shake and impact flashes are back on.');
+}
+
+// auto: the page was hidden or the phone turned. Only a game in play is paused; a menu or a conversation already waits.
+export function openPause(auto = false) {
+  if (!G.started || G.over || G.code || G.padLost) return false;
+  if (G.help || (auto && G.dialog)) return false;
+  if (G.dialog) return false;
+  G.help = true; G.notesPage = 0; G.menu = { screen: 'pause', sel: 0, tab: 0, from: null };
+  return true;
+}
+export function openSettings(from = 'notes') {
+  G.help = true;
+  G.menu = { screen: 'settings', sel: 1, tab: device.kind === 'touch' ? 0 : 1, from, armed: 0, preview: 0 };
+}
+function back() {
+  const m = G.menu;
+  if (m.screen === 'settings' && m.from === 'pause') G.menu = { screen: 'pause', sel: 2, tab: 0, from: null };
+  else if (m.screen === 'settings') G.menu = null;                      // back to the notes it was opened from
+  else { G.menu = null; G.help = false; }
+}
+const resume = () => { G.menu = null; G.help = false; };
+
+/* ---------- the rows ---------- */
+
+function pauseRows() {
+  const op = G.op, p = G.player, tick = G.control === 'tick';
+  const rows = [
+    { name: 'Resume', go: resume },
+    { name: 'Field notes', note: 'who is who, your powers, the controls', go() { G.menu = null; G.notesPage = 0; } },
+    { name: 'Settings', note: 'camera, controls, graphics', go() { openSettings('pause'); } },
+  ];
+  if (G.realm === 'sim' && !tick && p && !p.auto) rows.push({ name: 'Let Tally play', note: 'she carries on by herself until you move', go() { resume(); queue.push('KeyT'); } });
+  if (op.unlocked) {
+    rows.push({ name: tick ? 'Back to Wren' : 'Play as Tick', note: tick ? '' : 'Wren hides in a doorway while you are him', go() { resume(); queue.push('Tab'); } });
+    rows.push({ name: op.auto ? 'Pause the loom' : 'Resume the loom', note: op.auto ? "Tick's threads are running" : 'no thread runs while it is paused', go() { queue.push('KeyO'); resume(); } });
+  }
+  if (fingers() && canFullscreen()) rows.push({ name: isFullscreen() ? 'Leave full screen' : 'Full screen', go() { if (isFullscreen()) leaveFullscreen(); else goFullscreen(true); } });
+  return rows;
+}
+
+const TABS = ['TOUCH', 'CAMERA', 'GAME'];
+const STEP = { touchSize: .05, touchOpacity: .05 };
+const slider = (name, key, show, preview = false) => ({ name, key, kind: 'slider', show, preview });
+const toggle = (name, key, note, preview = false) => ({ name, key, kind: 'switch', note, preview });
+const times = v => v.toFixed(1) + '×', percent = v => Math.round(v * 100) + '%';
+function settingsRows(tab) {
+  if (tab === 0) return [
+    slider('Button size', 'touchSize', percent, true),
+    slider('Button opacity', 'touchOpacity', percent, true),
+    toggle('Left-handed', 'lefty', 'stick on the right, buttons on the left', true),
+    slider('Camera drag', 'touchSens', times),
+  ];
+  if (tab === 1) return [
+    { name: 'Touch', kind: 'look', key: 'touchSens', flip: 'touchInvert', show: times },
+    { name: 'Mouse', kind: 'look', key: 'mouseSens', flip: 'mouseInvert', show: times },
+    { name: 'Controller', kind: 'look', key: 'padSens', flip: 'padInvert', show: times },
+  ];
+  const rows = [
+    { name: 'Graphics', kind: 'choice', options: QUALITY_LEVELS, get: getQuality, set: setQuality, note: 'Auto steps down by itself if frames run slow' },
+    toggle('Vibration', 'vibrate', 'the phone buzzes and the controller rumbles on a hit'),
+    { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
+  ];
+  if (G.stage >= 3) rows.push({ name: 'Wipe what Tally has learned', kind: 'action', note: 'the Guards forget how you fight', confirm: true, go() { resetLearning(); feed('Tally has forgotten how you fight. The Guards start from nothing.', 'good'); } });
+  return rows;
+}
+const value = r => r.get ? r.get() : r.key ? getSetting(r.key) : null;
+function change(r, v) {
+  if (r.set) r.set(v); else setSetting(r.key, v);
+  if (r.preview && G.menu) { G.menu.preview = performance.now() + 1300; G.menu.changed = r.key; }
+}
+function nudge(r, dir) {
+  if (r.kind === 'slider' || r.kind === 'look') { const g = range(r.key); change(r, limit(value(r) + dir * (STEP[r.key] || .1), g.min, g.max)); return true; }
+  if (r.kind === 'choice') { const i = r.options.indexOf(r.get()), n = r.options.length; r.set(r.options[limit(i + dir, 0, n - 1)]); return true; }
+  if (r.kind === 'switch') { change(r, dir > 0); return true; }
+  return false;
+}
+function act(r, m) {
+  if (r.kind === 'switch') return change(r, !value(r));
+  if (r.kind === 'look') return setSetting(r.flip, !getSetting(r.flip));
+  if (r.kind === 'choice') { const i = r.options.indexOf(r.get()); return r.set(r.options[(i + 1) % r.options.length]); }
+  if (r.kind === 'action') {
+    // Anything that cannot be undone is asked for twice.
+    if (r.confirm && !(performance.now() < m.armed)) { m.armed = performance.now() + 3000; return; }
+    m.armed = 0; return r.go();
+  }
+  if (r.go) r.go();
+}
+
+// Keys and the pad. (Fingers and the mouse reach the rows through their zones, drawn below.)
+export function updateMenu() {
+  const m = G.menu;
+  if (!m) return;
+  const settings = m.screen === 'settings', rows = settings ? settingsRows(m.tab) : pauseRows();
+  const n = rows.length, first = settings ? -1 : 0;                      // -1 is the row of tabs
+  const up = hit('NavUp', 'ArrowUp', 'KeyW'), down = hit('NavDown', 'ArrowDown', 'KeyS');
+  const left = hit('NavLeft', 'ArrowLeft', 'KeyA'), right = hit('NavRight', 'ArrowRight', 'KeyD');
+  m.sel = limit(m.sel, first, n - 1);
+  if (up || down) { m.sel = first + (m.sel - first + (down ? 1 : -1) + (n - first)) % (n - first); m.armed = 0; click(); }
+  if (settings && hit('PageUp', 'PageDown', 'KeyQ', 'KeyE')) { m.tab = (m.tab + (hit('PageDown', 'KeyE') ? 1 : TABS.length - 1)) % TABS.length; m.sel = limit(m.sel, -1, settingsRows(m.tab).length - 1); m.armed = 0; click(); return; }
+  if (left || right) {
+    if (m.sel === -1) { m.tab = (m.tab + (right ? 1 : TABS.length - 1)) % TABS.length; click(); }
+    else if (settings && nudge(rows[m.sel], right ? 1 : -1)) click();
+  }
+  if (hit('NavOk', 'Enter', 'Space') && m.sel >= 0 && rows[m.sel]) { click(); act(rows[m.sel], m); return; }
+  if (hit('Escape', 'Backspace')) { click(); back(); }
+}
+
+/* ---------- drawing ---------- */
+
+const show = () => onTouch() ? -9 : G.menu.sel;      // a finger needs no marker
+function head(c, w, title, fg) {
+  tally(c, 3, 34, 5, 5, RED, 5, 22);
+  text(c, title, 40, 34, 28, fg, 300, 'left', w - 220, FACE);
+  // Close: a button for a finger, a hint for a key.
+  if (onTouch()) {
+    rect(c, w - 44, 12, 44, 44, '#fff5dc1c'); drawIcon(c, 'TX', w - 22, 34, 15, fg);
+    zone(c, w - 56, 0, 68, 62, { key: 'back', tap: back });
+  } else label(c, G.menu.screen === 'pause' ? '{BACK}   RESUME' : '{BACK}   BACK', w, 34, fg, 'right', 200, 12);
+  line(c, 0, 60, w, 60, '#fff5dc55');
+}
+function marker(c, y, hgt, w, on, touched) {
+  if (on || touched) { rect(c, -12, y, w + 24, hgt, touched ? '#fff5dc30' : '#fff5dc1c'); rect(c, -12, y, 4, hgt, RED); }
+}
+
+function drawPause(c, w, h, fg, dim) {
+  const m = G.menu, rows = pauseRows();
+  head(c, w, G.control === 'tick' ? 'Paused  /  Tick' : 'Paused', fg);
+  const top = 70, step = Math.min(50, (h - top - 12) / rows.length);
+  rows.forEach((r, i) => {
+    const y = top + i * step;
+    marker(c, y, step - 2, w, i === show(), m.touch === i);
+    text(c, r.name, 8, y + step / 2, 20, fg, i === 0 ? 600 : 500, 'left', w * .5);
+    if (r.note) text(c, r.note, w - 8, y + step / 2 + 1, 14, dim, 400, 'right', w * .48);
+    line(c, 0, y + step - 1, w, y + step - 1, '#fff5dc22');
+    zone(c, -12, y, w + 24, step, { key: 'row' + i, over() { m.touch = i; }, tap() { m.touch = -1; click(); act(r, m); } });
+  });
+}
+
+function track(c, x, y, w, f, fg, key, r) {
+  // A scale like every other meter in the game: short strokes, a long one every fifth, and a hand on it.
+  c.beginPath();
+  for (let i = 0; i <= 20; i++) { const X = x + w * i / 20; c.moveTo(X, y + 7); c.lineTo(X, y + 7 - (i / 20 <= f + .001 ? i % 5 ? 9 : 14 : 3)); }
+  c.strokeStyle = fg; c.lineWidth = 2; c.stroke();
+  rect(c, x + w * f - 1.5, y - 13, 3, 24, RED);
+  const g = range(key);
+  zone(c, x, y - 24, w, 48, { key: 'drag' + key, drag(t) { change(r, g.min + t * (g.max - g.min)); } });
+}
+function box(c, x, y, on, fg) {
+  c.strokeStyle = fg; c.lineWidth = 1.5; c.strokeRect(x, y - 10, 20, 20);
+  if (on) rect(c, x + 4, y - 6, 12, 12, RED);
+}
+
+function drawSettings(c, w, h, fg, dim) {
+  const m = G.menu, rows = settingsRows(m.tab), now = performance.now(), sel = show();
+  const previewing = now < m.preview;
+  if (!previewing) {
+    head(c, w, 'Settings', fg);
+    // Tabs. Only the device in hand is not obvious, so every tab is always there.
+    const tw = Math.min(150, w / 3);
+    TABS.forEach((name, i) => {
+      const x = i * tw;
+      if (sel === -1 && i === m.tab) rect(c, x, 64, tw - 6, 36, '#fff5dc1c');
+      label(c, name, x + 10, 83, i === m.tab ? fg : dim, 'left', tw - 20, 13);
+      if (i === m.tab) rect(c, x, 99, tw - 6, 3, RED);
+      zone(c, x, 62, tw, 42, { key: 'tab' + i, tap() { m.tab = i; m.sel = limit(m.sel, -1, settingsRows(i).length - 1); m.armed = 0; click(); } });
+    });
+    if (!onTouch()) label(c, '{NAV}  CHOOSE      ← →  CHANGE', w, 83, dim, 'right', w - 3 * tw - 10, 11);
+  }
+  const top = 108, step = Math.min(56, (h - top - 8) / Math.max(4, rows.length));
+  rows.forEach((r, i) => {
+    const y = top + i * step, mid = y + step / 2, v = value(r);
+    if (previewing && r.key !== m.changed) return;          // only the control being changed stays, over the real buttons
+    if (!previewing) marker(c, y, step - 2, w, i === sel, false);
+    text(c, r.name, 8, r.note && !previewing ? mid - 9 : mid, 17, fg, 500, 'left', w * .42);
+    if (r.note && !previewing) text(c, r.kind === 'action' && now < m.armed ? pick('Press again to wipe it', 'Press again to wipe it', 'Tap again to wipe it') : r.note, 8, mid + 11, 13, r.kind === 'action' && now < m.armed ? RED : dim, 400, 'left', w * .46);
+    const x0 = w * .48, x1 = w - 8;
+    if (r.kind === 'slider' || r.kind === 'look') {
+      const g = range(r.key), look = r.kind === 'look', tw = x1 - x0 - (look ? 196 : 70);
+      track(c, x0, mid, tw, (v - g.min) / (g.max - g.min), fg, r.key, r);
+      text(c, r.show(v), x0 + tw + 58, mid, 15, fg, 500, 'right', 52);
+      if (look) {
+        const on = getSetting(r.flip);
+        box(c, x1 - 112, mid, on, fg); text(c, 'Invert Y', x1 - 84, mid, 14, on ? fg : dim, 500, 'left', 84);
+        zone(c, x1 - 122, y, 130, step, { key: 'flip' + r.flip, tap() { setSetting(r.flip, !getSetting(r.flip)); click(); } });
+      }
+    } else if (r.kind === 'switch') {
+      box(c, x1 - 20, mid, v, fg); text(c, v ? 'On' : 'Off', x1 - 30, mid, 15, v ? fg : dim, 500, 'right');
+      zone(c, -12, y, w + 24, step, { key: 'sw' + i, tap() { change(r, !value(r)); click(); } });
+    } else if (r.kind === 'choice') {
+      const n = r.options.length, cw = Math.min(92, (x1 - x0) / n), left = x1 - cw * n;
+      r.options.forEach((o, j) => {
+        const on = o === v, x = left + j * cw;
+        if (on) rect(c, x + 2, mid - 15, cw - 4, 30, fg); else { c.strokeStyle = '#fff5dc55'; c.lineWidth = 1; c.strokeRect(x + 2.5, mid - 14.5, cw - 5, 29); }
+        label(c, o.toUpperCase(), x + cw / 2, mid + 1, on ? DARK : dim, 'center', cw - 10, 12);
+        zone(c, x, y, cw, step, { key: 'opt' + j, tap() { r.set(o); click(); } });
+      });
+    } else if (r.kind === 'action') {
+      label(c, now < m.armed ? 'SURE?' : 'WIPE', x1, mid + 1, now < m.armed ? RED : fg, 'right', 120, 13);
+      zone(c, -12, y, w + 24, step, { key: 'act' + i, tap() { act(r, m); click(); } });
+    }
+    if (!previewing) line(c, 0, y + step - 1, w, y + step - 1, '#fff5dc22');
+  });
+}
+
+// The whole screen: a dark sheet over the frozen street, then the list. While a control setting is being changed
+// the sheet thins and the real buttons show through, so the size and the side are judged where they will be.
+export function drawMenu(c, w, h, unit) {
+  const m = G.menu, real = G.realm === 'real', fg = real ? ICE : BONE, dim = real ? MUTED : '#d8ceb8';
+  const previewing = m.screen === 'settings' && performance.now() < m.preview;
+  rect(c, -safe.l, 0, w + safe.l + safe.r, h + safe.b, previewing ? '#080b0c8c' : '#080b0ce6');
+  if (previewing) {
+    c.save(); c.setTransform(G.dpr || 1, 0, 0, G.dpr || 1, 0, 0);
+    layout(G.realm === 'real' ? 'hall' : 'play', true); drawTouch(c, true);
+    c.restore();
+  }
+  const width = Math.min(640, w - 24), x = (w - width) / 2;
+  c.save(); c.translate(x, 0);
+  if (m.screen === 'pause') drawPause(c, width, h, fg, dim); else drawSettings(c, width, h, fg, dim);
+  c.restore();
+}

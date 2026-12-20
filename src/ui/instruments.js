@@ -341,14 +341,53 @@ function feed(c, w, top, floor) {
   c.globalAlpha = 1;
 }
 
+// A phone. Her state sits in the corner over the stick, the map in the other (src/ui/field.js), and nothing runs
+// along the bottom, which belongs to the thumbs. What a button already shows (the pistol's count, Stop's wait,
+// Tick's offer) is not said twice. Nothing here is lettered smaller than 13.
+function pocket(c, w) {
+  const d = dial, p = G.player, fg = d.fg, col = 150, wide = col + 36, x = d.lefty ? w - 14 - wide : 16;
+  slab(c, d.lefty ? w - 270 : 0, 0, 270, 210, d.lefty);
+  let y = 24;
+  label(c, d.real && G.control === 'tick' ? 'TICK' : 'WREN', x, y, fg, 'left', 80, 13);
+  text(c, Math.max(0, Math.ceil(p.hp)), x + col, y, 20, fg, 600, 'right');
+  meter(c, x + 1, y + 24, col - 2, 14, 30, p.hp / p.maxHp, d.accent, true);
+  breath(c, x, y + 28, col);
+  y += 47;
+  if (G.rank >= 1 && !d.real) {
+    label(c, p.focusOn ? 'FOCUS  /  ON' : 'FOCUS', x, y, BLUE, 'left', 104, 13);
+    text(c, Math.floor(p.focus), x + col, y, 15, BLUE, 600, 'right');
+    meter(c, x + 1, y + 19, col - 2, 10, 30, p.focus / 100, BLUE);
+    y += 39;
+  }
+  const row = (str, weight = 600) => { text(c, str, x, y, 14, fg, weight, 'left', wide); y += 21; };
+  if (G.stage >= 2 && !G.bodyOff) {
+    if (!d.combat || p.body < 25) { row('Body   ' + Math.ceil(p.body) + '%'); if (p.body < 25) rect(c, x, y - 11, 94, 3, d.accent); }
+    if (G.stage >= 3) { label(c, "TALLY'S HOLD", x, y, fg, 'left', 108, 13); tally(c, x + 124, y, G.strikes, 3, fg, 8, 13); y += 22; }
+  }
+  if (d.heat >= 30) { label(c, 'GUARDS COMING', x, y, fg, 'left', wide, 13); y += 22; }
+  if (G.raid) row('Raid   ' + Math.ceil(G.raid.t) + 's' + (G.raid.t <= 22 ? '  ·  douse the lamp' : ''));
+  if (G.hold > 0) row('Guards held   ' + Math.ceil(G.hold) + 's');
+  if (G.scramble > 0) row('Blinded   ' + Math.ceil(G.scramble) + 's');
+  if (G.tempExit > 0) row('Door open   ' + Math.ceil(G.tempExit) + 's');
+  if (!d.combat || d.detail) {
+    if (G.stage >= 2) row(G.woken + ' / ' + G.goal + ' freed', 500);
+    if (p.coins || G.stage >= 2) row(p.coins + ' coins', 500);
+    if (G.op.unlocked) row('Tick   ' + (G.op.down > 0 ? 'down ' + Math.ceil(G.op.down) + 's' : !G.op.auto ? 'paused' : Math.floor(G.op.slack) + ' slack'), 500);
+  }
+  // The latest thing the game said, for a few seconds.
+  const f = G.feed.find(f => f.tone !== 'think' && G.t - f.t < 6);
+  if (f) { y += 4; for (const str of wrap(c, marks(f.text), wide + 20, 14).slice(0, 4)) { text(c, str, x, y, 14, fg, 500, 'left', wide + 20); y += 19; } }
+}
+
 // In a fight leave the middle of the picture to the two bodies.
 // Small windows use the same short scales even on a quiet street.
 function condensed(c, w, h, flow, floor, boss) {
   const d = dial, p = G.player, fg = d.fg, x = 20, edgeX = w-x;
-  const span = Math.min(w-348,540), mid = w/2;
+  const span = d.touch ? Math.min(w-388,520) : Math.min(w-348,540), mid = w/2;
   const active = d.cue;
   let y = 66;
-  if (d.compact) {
+  if (d.touch) pocket(c,w);
+  else if (d.compact) {
     slab(c,0,0,260,190);
     label(c,d.real && G.control === 'tick' ? 'TICK' : 'WREN',x,24,fg);
     text(c,Math.max(0,Math.ceil(p.hp)),x+124,24,20,fg,600,'right');

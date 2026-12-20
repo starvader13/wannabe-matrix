@@ -1,7 +1,10 @@
 import { G, feed } from './state.js';
 import { gen, places, moveEntity } from './world.js';
-import { initInput, hit, endFrame, anyPressed } from './input.js';
+import { initInput, hit, endFrame, anyPressed, pressed } from './input.js';
 import { initPad, pollPad } from './pad.js';
+import { initTouch, pollTouch } from './touch.js';
+import { updateMenu, openSettings, toggleCalm, menuKeys } from './ui/menu.js';
+import './quality.js';
 import { initAudio, sfx, updateAudio } from './audio.js';
 import { makePlayer, updatePlayer } from './player.js';
 import { spawnResidents, spawnOda, updateResident, updateGuard, updateKeeper, updateTally, updateAlly } from './agents.js';
@@ -29,6 +32,7 @@ if (!view) { view = await import('./render.js'); view.initRender(cv); }
 const render = view.render;
 initInput(cv, initAudio);
 initPad(initAudio);
+initTouch(cv, initAudio);
 
 const home = places.home[0];
 G.player = makePlayer(home.door.x, home.door.y + 6, home);
@@ -168,14 +172,14 @@ function frame(now) {
   catch (err) { const m = String(err && err.stack || err); if (m !== lastErr) { lastErr = m; console.error(err); } last = now; endFrame(); requestAnimationFrame(frame); }
 }
 // V: a calmer camera (no shake, no knock, no impact frames or shockwave, no rumble), remembered between visits.
-function calm() {
-  G.calm = !G.calm; try { localStorage.setItem('calmCamera', G.calm ? '1' : ''); } catch (e) {}
-  feed(G.calm ? 'Calm camera: shake and impact flashes are off. {calmhow} turns them back on.' : 'Camera shake and impact flashes are back on.');
-}
+const calm = toggleCalm;                         // (it lives with the Settings screen now, which has the same switch)
+let inMenu = false;
 function step(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   pollPad(now);                                // the gamepad presses its keys before anything reads them
+  pollTouch(now);                              // and so do fingers
+  for (const code of menuKeys()) pressed.add(code);   // what a menu row asked for, now that the menu has closed
   // The pad was pulled out mid-game: everything waits until it is back, or a key says to carry on without it.
   if (G.padLost) {
     if (anyPressed() || !G.started || G.over) G.padLost = false;
@@ -195,8 +199,12 @@ function step(now) {
     return;
   }
   if (G.started && !G.over && !G.dialog && !G.code) {
-    if (hit('KeyH')) { G.help = !G.help; G.notesPage = 0; }
-    if (G.help) {
+    if (hit('KeyH')) { G.help = !G.help; G.notesPage = 0; G.menu = null; }
+    inMenu = !!(G.help && G.menu);
+    // The pause menu and the settings sit on the same pause as the notes, and take the keys while they are up.
+    if (inMenu) updateMenu();
+    else if (G.help) {
+      if (hit('KeyS', 'PadSettings')) openSettings('notes');
       if (hit('ArrowRight','KeyD','PageDown')) G.notesPage++;
       if (hit('ArrowLeft','KeyA','PageUp')) G.notesPage--;
       // X twice: forget what Tally has learned about how she fights (the save too).
@@ -217,7 +225,7 @@ function step(now) {
   }
   if (G.over) { if (hit('KeyR')) location.reload(); }
   else if (!G.started) { if (hit('Enter', 'Space', 'Mouse0')) { G.started = true; sfx('ui'); } }
-  else if (G.help) { if (hit('Escape', 'Enter')) G.help = false; ageEffects(dt); }
+  else if (G.help) { if (!inMenu && !G.menu && hit('Escape', 'Enter')) G.help = false; ageEffects(dt); }
   else if (G.code) { if (hit('PadBack')) closeConsole(); ageEffects(dt); }             // the loom editor is open: the world waits, its sparks do not
   else if (G.dialog) { updateDialog(); ageEffects(dt); }
   else update(dt);

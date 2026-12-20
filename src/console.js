@@ -130,15 +130,34 @@ function build() {
   return e;
 }
 
+// On a phone or tablet, putting the caret in a field brings the keyboard up over half the screen. So the loom never
+// does it by itself there: the keyboard comes when the player touches the editor or the shell, and stays theirs.
+const soft = () => !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+function focus(node) {
+  if (soft() && document.activeElement !== el.ta && document.activeElement !== el.cmd) return;
+  node.focus();
+}
+// With the on-screen keyboard up, what is left of the screen goes to the field being typed in.
+function fit() {
+  const vv = globalThis.visualViewport, root = el && el.root;
+  if (!vv || !root) return;
+  const typing = soft() && vv.height < innerHeight * .78, at = document.activeElement;
+  root.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+  root.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px');
+  root.classList.toggle('typing', typing);
+  root.classList.toggle('in-cmd', typing && at === el.cmd);
+}
+
 export function initConsole() {
   if (el || typeof document === 'undefined') return;
   el = build();
   const { root, ta } = el;
+  if (globalThis.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); root.addEventListener('focusin', fit); root.addEventListener('focusout', () => setTimeout(fit, 60)); }
 
   // Keep the caret in the editor: buttons act without taking focus.
   root.addEventListener('mousedown', e => {
     if (e.target === ta || (e.target.closest && e.target.closest('.lm-prompt, .lm-out, .lm-pane'))) return;      // text out there can be selected and copied
-    e.preventDefault(); if (open && readable) (document.activeElement === el.cmd ? el.cmd : ta).focus();
+    e.preventDefault(); if (open && readable) focus(document.activeElement === el.cmd ? el.cmd : ta);
   });
   root.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('button');
@@ -146,7 +165,7 @@ export function initConsole() {
     if (b.dataset.do) act(b.dataset.do);
     else if (b.dataset.tab) setTab(b.dataset.tab);
     else if (b.dataset.slot) switchSlot(+b.dataset.slot);
-    else if (b.dataset.run) { shellLine(b.dataset.run); el.cmd.focus(); }
+    else if (b.dataset.run) { shellLine(b.dataset.run); focus(el.cmd); }
   });
   ta.addEventListener('input', () => {
     if (!readable) return;
@@ -193,7 +212,7 @@ export function openConsole(opts = {}) {
   ta.scrollTop = 0;
   ta.setSelectionRange(0, 0);
   drawAll();
-  (readable ? el.cmd : ta).focus();
+  focus(readable ? el.cmd : ta);
   el.out.scrollTop = el.out.scrollHeight;
   clearInterval(timer);
   timer = setInterval(() => { if (open) { drawFoot(); if ((tab === 'log' || tab === 'start') && readable) drawPane(); } }, 300);
@@ -323,7 +342,7 @@ function switchSlot(i) {
   el.ta.setSelectionRange(0, 0);
   setStatus('');
   drawAll();
-  el.ta.focus();
+  focus(el.ta);
 }
 
 function setTab(t) { tab = t; drawTabs(); drawPane(); }
@@ -657,7 +676,7 @@ function putBack(what) {
   const text = what === 'woven' ? wovenText(cur) : (B.STARTERS || [])[cur];
   if (text == null || !readable) return;
   const { ta } = el;
-  ta.focus();
+  focus(ta);
   ta.select();
   insert(text);
   ta.setSelectionRange(0, 0);
@@ -670,7 +689,7 @@ function loadStarter() {
   try { lesson = H.lessonNow ? H.lessonNow() : null; } catch (e) { lesson = null; }
   if (!lesson || !lesson.starter || !readable) return;
   const { ta } = el;
-  ta.focus();
+  focus(ta);
   ta.select();
   insert(lesson.starter);
   ta.setSelectionRange(0, 0);

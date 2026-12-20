@@ -1,5 +1,5 @@
 import { G } from './state.js';
-import { hit } from './input.js';
+import { hit, device } from './input.js';
 import { sfx } from './audio.js';
 import { flow } from './persuade.js';
 import { advance, instruments, sectors } from './ui/instruments.js';
@@ -7,7 +7,11 @@ import { field, map } from './ui/field.js';
 import { title, dialog, ending, padLost } from './ui/screens.js';
 import { reference } from './ui/reference.js';
 import { messages, controls, announce, subtitleShade } from './ui/notices.js';
-import { initPaint, rect } from './ui/paint.js';
+import { initPaint, rect, safe } from './ui/paint.js';
+import { clearZones } from './ui/zones.js';
+import { pad as thumbs } from './touch.js';
+import { drawTouch } from './ui/touchpad.js';
+import { drawMenu } from './ui/menu.js';
 
 /* ---------- dialogue ---------- */
 
@@ -57,6 +61,7 @@ function currentStep() {
 
 let motion, makeCanvas;
 export function drawHUD(ctx, w, h, mini) {
+  clearZones();                                  // whatever could be touched last frame is drawn again, or is gone
   if (G.code) return;
   if (!motion) {
     motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') || { matches: false };
@@ -73,21 +78,27 @@ export function drawHUD(ctx, w, h, mini) {
   const now = performance.now() / 1000, still = G.calm || motion.matches;
   // The street has a compact layout. Dialogues and the ending have
   // their own minimum canvas so all numbered choices stay reachable.
-  const unit = Math.min(w / (G.over ? 1024 : G.dialog ? 780 : 640),
-    h / (G.over ? 600 : G.dialog ? 456 : 380), Math.max(1, Math.min(w/1280,h/720)));
+  // On a phone a short conversation is set larger: its choices are for a thumb, and there is room.
+  const touch = device.kind === 'touch', few = touch && G.dialog && !(G.dialog.options?.length > 4);
+  const unit = Math.min(w / (G.over ? 1024 : G.dialog ? few ? 690 : 780 : 640),
+    h / (G.over ? 600 : G.dialog ? few ? 390 : 456 : 380), Math.max(1, Math.min(w/1280,h/720)));
   const scale = G.dpr * unit;
   w /= unit; h /= unit;
+  // A notch or a home bar: everything is drawn inside them. Full-screen sheets reach back out (see safe in paint.js).
+  const sl = safe.l = thumbs.safe.l / unit, sr = safe.r = thumbs.safe.r / unit, sb = safe.b = thumbs.safe.b / unit;
   ctx.save();
   try {
     ctx.scale(unit, unit);
     ctx.textBaseline = 'middle'; ctx.lineCap = 'butt'; ctx.globalAlpha = 1;
     if (!G.started) return title(ctx, w, h, now, still, scale, makeCanvas);
+    ctx.translate(sl, 0); w -= sl + sr; h -= sb;
     if (G.over) return ending(ctx, w, h);
-    if (G.help) return reference(ctx, w, h, scale, makeCanvas, currentStep().step);
+    if (G.help) return G.menu ? drawMenu(ctx, w, h) : reference(ctx, w, h, scale, makeCanvas, currentStep().step);
 
     const d = advance(now, still), fl = currentStep();
-    d.compact = w < 1100 || h < 605;
-    if (!d.real && G.act >= 2) rect(ctx, 0, 0, w, h, G.act >= 3 ? '#543a8c21' : '#ffc44617');
+    d.touch = touch; d.lefty = touch && thumbs.lefty; d.corner = thumbs.corner / unit;
+    d.compact = touch || w < 1100 || h < 605;
+    if (!d.real && G.act >= 2) rect(ctx, -sl, 0, w + sl + sr, h + sb, G.act >= 3 ? '#543a8c21' : '#ffc44617');
     if (G.dialog) return dialog(ctx, w, h, d.real);      // someone is talking: nothing else on screen
     sectors(ctx, w, h);
     field(ctx, w, h, unit, d, fl);
@@ -95,10 +106,12 @@ export function drawHUD(ctx, w, h, mini) {
     const floor = map(ctx, w, h, mini, d, scale, makeCanvas);
     const top = instruments(ctx, w, h, fl, floor);
     const footer = controls(ctx, w, h, d);
-    messages(ctx, w, h, d, unit, footer);
+    messages(ctx, w, h, d, unit, footer, top);
     announce(ctx, w, h, top, d);
   } finally {
     if (G.padLost && G.started && !G.over) padLost(ctx, w, h);
     ctx.restore();
+    // The thumbs' own layer, in screen pixels, over everything but a menu.
+    if (G.started && !G.over && !G.help && !G.dialog) drawTouch(ctx);
   }
 }

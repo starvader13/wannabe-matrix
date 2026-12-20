@@ -1,13 +1,13 @@
 import { look, locked } from '../input.js';
 import { onPad } from '../prompts.js';
 import { G } from '../state.js';
-import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow, measure } from './paint.js';
+import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow, measure, safe } from './paint.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
 export function controls(c, w, h, d) {
   const p = G.player, tick = G.control === 'tick';
-  if (p.auto || p.ko > 0 || G.fade) return 0;
+  if (p.auto || p.ko > 0 || G.fade || d.touch) return 0;     // on a phone the buttons are their own labels
   const where = d.real ? tick ? 'THE HALL   /   You are Tick, at the loom' : G.stage < 2 ? '' : 'THE HALL   /   The real world'
     : G.stage < 2 ? 'EVERGREEN   /   A lovely afternoon' : 'EVERGREEN   /   Inside the game';
   let keys;
@@ -47,7 +47,7 @@ export function subtitleShade(c, w, h) {
   if (G.dialog || G.realm === 'real' || !(tally || tick)) return;
   c.save();
   // Deep enough for both voices when Tick is talking over Tally.
-  c.translate(0, h); c.scale(w, tally && tick ? 212 : 146);
+  c.translate(-safe.l, h + safe.b); c.scale(w + safe.l + safe.r, (tally && tick ? 212 : 146) + safe.b);
   if (!subtitleFade) {
     subtitleFade = c.createLinearGradient(0, 0, 0, -1);
     subtitleFade.addColorStop(0, '#080b0cef');
@@ -58,20 +58,23 @@ export function subtitleShade(c, w, h) {
   c.restore();
 }
 
-export function messages(c, w, h, d, unit, footer) {
+export function messages(c, w, h, d, unit, footer, head = 0) {
   const th = G.thought, tl = G.tallyLine;
   const speaking = tl && G.t < tl.until && !d.real;
-  const max = d.compact ? w-252 : Math.min(600,w-680);
+  // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons.
+  const max = d.touch ? Math.min(560,w-440) : d.compact ? w-252 : Math.min(600,w-680);
   const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
-  const bottom = h-footer-(unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
+  const bottom = h-footer-(d.touch ? 16 : unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
   // Tick's line sits where Tally's does, or stacked above it when both are talking. He is only heard inside the game.
   const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away;
   const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];
   const tickTop = (speaking ? top-34 : bottom)-(said.length-1)*20;
   if (th && G.t < th.until) {
-    const max = Math.min(600, w - (d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
+    const max = Math.min(600, w - (d.touch ? 440 : d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
     const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31 : speaking ? top-31 : h-footer-20);
-    const y = base - (rows.length - 1) * 12;
+    // On a phone the foot of the picture is thumbs and buttons: her thoughts go up under the objective instead.
+    const banner = G.banner && G.t - G.banner.t0 < 6 || G.won && G.t - G.wonT < 9;
+    const y = d.touch ? Math.max(head + 40, h * .27) + (banner ? 112 : 0) + (rows.length - 1) * 12 : base - (rows.length - 1) * 12;
     c.globalAlpha = d.still ? 1 : limit((th.until - G.t) / 1.2);
     shadow(c, w / 2, y, max, rows.length * 24 + 21);
     for (let i = 0; i < rows.length; i++) {
@@ -79,7 +82,7 @@ export function messages(c, w, h, d, unit, footer) {
     }
     c.globalAlpha = 1;
   }
-  const x = d.compact ? 96 : w/2 + 110 - max/2;
+  const x = d.touch ? (w-max)/2 + 26 : d.compact ? 96 : w/2 + 110 - max/2;
   if (calling) {
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - tk.t0) / .15, (tk.until - G.t) / .6));
     label(c, 'TICK', x - 23, tickTop + 1, BLUE, 'right');
@@ -99,7 +102,7 @@ export function announce(c, w, h, top, d) {
   const p = G.player, bn = G.banner, x = w / 2;
   if (p.ko > 0) {
     c.globalAlpha = d.still ? .85 : limit((2.4 - p.ko) / 1.2, .62, .93);
-    rect(c, 0, 0, w, h, DARK); c.globalAlpha = 1;
+    rect(c, -safe.l, 0, w + safe.l + safe.r, h + safe.b, DARK); c.globalAlpha = 1;
     tally(c, x - 12, h / 2 - 36, G.strikes, 3, d.fg, 12, 32);
     text(c, 'Tally is tidying up.', x, h / 2 + 20, 38, d.fg, 400, 'center', w - 60, SERIF);
     return;
@@ -109,7 +112,7 @@ export function announce(c, w, h, top, d) {
   const age = G.t - (win ? G.wonT : bn.t0);
   c.globalAlpha = d.still ? 1 : limit(Math.min(age / .32, ((win ? 9 : 6) - age) / .8));
   const y = Math.max(top + 56, h * (win ? .36 : .235));
-  const max = Math.min(w - (d.compact || d.combat ? 330 : 570), 670);
+  const max = Math.min(w - (d.touch ? 400 : d.compact || d.combat ? 330 : 570), 670);
   const title = win ? 'DISTRICT 01 IS AWAKE' : bn.title || '';
   const kicker = win ? 'EVERGREEN' : bn.kicker || 'YOU ARE STRONGER  /  ' + G.rank + ' OF 6';
   const body = win ? 'The city is still running. What they do with it is up to them.' : bn.text || '';

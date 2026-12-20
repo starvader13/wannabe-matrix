@@ -1,6 +1,6 @@
 import { G } from '../state.js';
 import { PW, PH, T, buildings, parks, plaza } from '../world.js';
-import { BONE, INK, RED, ICE, DARK, TAU, limit, text, rect, dot, line, label, tally, marks, font, shadow, plate } from './paint.js';
+import { BONE, INK, RED, ICE, DARK, TAU, limit, text, rect, dot, line, label, tally, marks, font, shadow, plate, safe } from './paint.js';
 import { known } from '../mind/tally.js';
 
 const EXIT = '#a4ebbe', XY = new Float64Array(82);
@@ -35,8 +35,9 @@ function survey(c, w, h) {
 
 export function map(c, w, h, mini, d, scale, create) {
   if (d.real || G.dialog) return h - 42;
-  const p = G.player, mw = d.compact ? 108 : d.combat ? 128 : mini?.width || 178, mh = mw * PH / PW, s = mw / PW;
-  const left = w - mw - 30, top = h - mh - 30;
+  const p = G.player, mw = d.touch ? 92 : d.compact ? 108 : d.combat ? 128 : mini?.width || 178, mh = mw * PH / PW, s = mw / PW;
+  // On a phone the bottom corners belong to the thumbs: the map goes up beside the menu button, smaller.
+  const left = d.touch ? (d.lefty ? d.corner + 2 : w - mw - d.corner - 2) : w - mw - 30, top = d.touch ? 18 : h - mh - 30;
   c.save(); c.translate(left, top);
   shadow(c, mw * .58, mh * .55, mw * 1.26, mh * 1.24);
   mapPlate(c, mw, mh, scale, buildings.length, survey, create);
@@ -45,8 +46,7 @@ export function map(c, w, h, mini, d, scale, create) {
     rect(c, X, mh + 2, 1, i % 5 ? 3 : 7, BONE);
     rect(c, X, -2, 1, i % 5 ? -3 : -7, BONE);
   }
-  label(c, 'N ↑', 0, -20, BONE);
-  label(c, '04:10 PM', mw, -20, BONE, 'right');
+  if (!d.touch) { label(c, 'N ↑', 0, -20, BONE); label(c, '04:10 PM', mw, -20, BONE, 'right'); }
   let steady = false;
   for (const r of G.residents) {
     if (r.dying || r.away) continue;
@@ -89,7 +89,7 @@ export function map(c, w, h, mini, d, scale, create) {
   }
   dot(c, 0, 0, 5, BONE); dot(c, 0, 0, 4, INK); dot(c, 0, 0, 3, RED);
   c.restore();
-  return top - 34;
+  return d.touch ? h : top - 34;
 }
 
 // Projection is always in viewport pixels, even in the flat view.
@@ -98,7 +98,7 @@ let unit, width, height;
 function over(e, meters, pixels) {
   const q = G.toScreen(e.x, e.y, G.is3d ? meters + (G.floorOf?.(e) ?? 0) : 0);
   if (!G.is3d) q.y -= pixels * G.Z;
-  q.x /= unit; q.y /= unit;
+  q.x = q.x / unit - safe.l; q.y /= unit;
   return q;
 }
 function visible(q) {
@@ -110,12 +110,12 @@ function ground(c, x, y, r, color, dashed = false) {
     const a = XY[i * 2], b = XY[i * 2 + 1];
     const q = G.toScreen(x + a * r, y + b * r, .05);
     if (q.behind) return;
-    const X = q.x / unit, Y = q.y / unit;
+    const X = q.x / unit - safe.l, Y = q.y / unit;
     if (!i || dashed && i % 2) c.moveTo(X, Y); else c.lineTo(X, Y);
     if (i % 5 === 0) {
       const t = G.toScreen(x + a * (r + 7), y + b * (r + 7), .05);
       if (t.behind) return;
-      c.lineTo(t.x / unit, t.y / unit); c.moveTo(X, Y);
+      c.lineTo(t.x / unit - safe.l, t.y / unit); c.moveTo(X, Y);
     }
   }
   c.lineWidth = 4; c.strokeStyle = '#101310a6'; c.stroke();
@@ -140,7 +140,7 @@ function arrow(c, target, color, title) {
   const p = G.player, len = distance(target, p);
   if (len < 1) return false;
   const a = over(p, .5, 0), b = G.toScreen(p.x + (target.x - p.x) * 60 / len, p.y + (target.y - p.y) * 60 / len, .5);
-  const angle = Math.atan2(b.y / unit - a.y, b.x / unit - a.x);
+  const angle = Math.atan2(b.y / unit - a.y, b.x / unit - safe.l - a.x);
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const k = Math.min((width / 2 - 40) / Math.abs(dx), (height / 2 - 140) / Math.abs(dy));
   const x = width / 2 + dx * k, y = height / 2 + dy * k;

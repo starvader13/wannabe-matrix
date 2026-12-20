@@ -1,7 +1,9 @@
 import { G } from '../state.js';
-import { device } from '../input.js';
-import { keyed, onPad, pick } from '../prompts.js';
-import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure } from './paint.js';
+import { device, pressed } from '../input.js';
+import { keyed, onPad, onTouch, pick } from '../prompts.js';
+import { zone } from './zones.js';
+import { drawIcon } from './glyphs.js';
+import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe } from './paint.js';
 
 // Two lines cut to the same measure. The I shares the proportions of the sweep hand.
 function wordmark(c, x, y) {
@@ -54,7 +56,8 @@ function prompt(c, x, y, key, action, fg, bg, accent) {
   rect(c, x, y - 17, width, 34, fg);
   label(c, key, x + width / 2 + 1, y + 1, bg, 'center', width - 8, 13);
   label(c, action, x + width + 18, y + 1, fg, 'left', 220, 15);
-  const end = x + width + (key.length > 1 ? 140 : 194);
+  // The arrow starts clear of the words, however long the key's name is.
+  const end = Math.max(x + width + (key.length > 1 ? 140 : 194), x + width + 18 + Math.min(220, c.measureText(action).width + action.length * 1.6) + 52);
   line(c, end - 36, y, end, y, accent, 2);
   line(c, end, y, end - 8, y - 7, accent, 2); line(c, end, y, end - 8, y + 7, accent, 2);
 }
@@ -89,7 +92,7 @@ function chapter(c) {
   label(c, '04:10  PM', 1, 95, BONE, 'center');
 }
 function titleBase(c, w, h) {
-  const x = Math.round(w * .067);
+  const touch = onTouch(), x = Math.max(Math.round(w * .067), Math.round(safe.l * w / (titleW || w)) + 18);
   const g = c.createLinearGradient(0, 0, w, 0);
   g.addColorStop(0, '#0e100ef2'); g.addColorStop(.36, '#10100fd9');
   g.addColorStop(.514, '#10100fb0'); g.addColorStop(.66, '#12120f66'); g.addColorStop(1, '#10121038');
@@ -97,10 +100,14 @@ function titleBase(c, w, h) {
   const foot = c.createLinearGradient(0, h, 0, h - 134);
   foot.addColorStop(0, '#080b0cf5'); foot.addColorStop(.42, '#080b0caa'); foot.addColorStop(1, '#080b0c00');
   rect(c, 0, h - 134, w, 134, foot);
-  tally(c, x + 3, 58, 5, 5, RED, 5, 23);
-  label(c, 'EVERGREEN', x + 40, 59, BONE, 'left', 120, 13);
-  line(c, x + 157, 52, x + 157, 65, BONE);
-  label(c, 'DISTRICT 01', x + 178, 59, BONE, 'left', 140, 13);
+  // On a phone the whole sheet is drawn smaller, so the small lettering is drawn larger to stay readable.
+  const up = touch ? 1.4 : 1;
+  c.save(); c.translate(x, touch ? 40 : 58); c.scale(up, up);
+  tally(c, 3, 0, 5, 5, RED, 5, 23);
+  label(c, 'EVERGREEN', 40, 1, BONE, 'left', 120, 13);
+  line(c, 157, -6, 157, 7, BONE);
+  label(c, 'DISTRICT 01', 178, 1, BONE, 'left', 140, 13);
+  c.restore();
   c.save(); c.translate(x, h / 2 - 208);
   c.scale(Math.min(1.12, w / 1220), 1);
   c.beginPath(); c.rect(-2, 0, 550, 92); c.rect(-2, 108, 550, 134);
@@ -110,6 +117,14 @@ function titleBase(c, w, h) {
   c.restore();
   text(c, 'Everyone here logged in years ago.', x, h / 2 + 98, 23, BONE, 400, 'left', 480, SERIF);
   text(c, 'Nobody logged out.', x, h / 2 + 128, 23, BONE, 'italic 400', 'left', 400, SERIF);
+  if (touch) {
+    // No strip of keys: there are none. The one instruction, at a size a thumb can read.
+    c.save(); c.translate(x, h / 2 + 206); c.scale(1.5, 1.5);
+    prompt(c, 0, 0, '{CONFIRM}', 'LOG IN', BONE, INK, RED);
+    c.restore();
+    c.translate(w * .765, h * .49); chapter(c);
+    return;
+  }
   prompt(c, x, h / 2 + 212, '{CONFIRM}', 'LOG IN', BONE, INK, RED);
 
   line(c, x, h - 76, w - x, h - 76, '#fff5dc66');
@@ -125,8 +140,11 @@ function titleBase(c, w, h) {
 }
 
 const titlePlate = plate();
+let titleW = 0;
 export function title(c, w, h, time, still, scale, create) {
-  const z = Math.min(w / 1152, h / 720);
+  // A phone's short screen gets a larger share of the sheet (there is no strip of keys along its foot to fit).
+  const z = Math.min(w / 1152, h / (onTouch() ? 560 : 720));
+  titleW = w;
   // Keep both axes proportionate on wide and narrow streets.
   c.save(); c.scale(z, z); w /= z; h /= z;
   // Centre the composition on shorter screens.
@@ -153,7 +171,7 @@ export function dialog(c, w, h, real) {
   // persuasion menu get the full measure, including room for a reason.
   // Reasons for locked choices need their own room. On a narrow
   // window use the width below the speaker, even for short labels.
-  const compact = w < 960 || h < 540;
+  const touch = onTouch(), compact = touch || w < 960 || h < 540;
   const split = !compact && n >= 4 && n <= 6 && options.every(shortChoice);
   const width = Math.min(split ? 1180 : 990, w - 106), x = (w - width) / 2, right = x + width;
   const size = compact ? 18 : split || n > 6 ? 20 : 23;
@@ -161,13 +179,14 @@ export function dialog(c, w, h, real) {
   const lines = wrap(c, d.pages[d.idx], measure, size, 400, SERIF, true);
   const sub = marks(d.sub);
   const sublines = split && sub ? wrap(c, sub, measure, 14) : null;
-  const step = n > 6 ? 27 : compact ? 30 : n > 4 ? 32 : 36, lh = size + 6;
+  // Under a finger a choice needs more room than under a number key.
+  const step = touch ? (n > 6 ? 33 : n > 4 ? 38 : 44) : n > 6 ? 27 : compact ? 30 : n > 4 ? 32 : 36, lh = size + 6;
   const height = split ? Math.max(58 + n * step, 108 + lines.length * lh + (sublines?.length || 0) * 18)
     : 96 + lines.length * lh + (n ? n * step : 32);
   let y = h - height;
-  rect(c, 0, 0, w, y, '#080b0c46');
-  rect(c, 0, y, w, height, real ? '#080e14fa' : '#151714f7');
-  line(c, 0, y, w, y, '#fff5dc44');
+  rect(c, -safe.l, 0, w + safe.l + safe.r, y, '#080b0c46');
+  rect(c, -safe.l, y, w + safe.l + safe.r, height + safe.b, real ? '#080e14fa' : '#151714f7');
+  line(c, -safe.l, y, w + safe.r, y, '#fff5dc44');
   rect(c, x, y - 2, 64, 4, accent);
   for (let i = 0; i < 21; i++) rect(c, right - i * 6, y, 1, i % 5 ? 5 : 12, dim);
   const start = y;
@@ -186,9 +205,15 @@ export function dialog(c, w, h, real) {
   }
   y += 39;
   for (const row of lines) { text(c, row, x, y, size, color, 400, 'left', measure, SERIF); y += lh; }
-  if (!n) { label(c, '{NEXT}   CONTINUE', right, h - 34, color, 'right', 200, 13); return; }
+  if (!n) { label(c, pick('{NEXT}   CONTINUE', '{NEXT}   CONTINUE', 'TAP TO CONTINUE'), right, h - 34, color, 'right', 200, 13); return; }
   // Without number keys, a marker is moved down the list and the choice confirmed.
-  const chosen = onPad() ? d.sel ?? -1 : -1;
+  const chosen = onPad() ? d.sel ?? -1 : touch && d.touching ? d.sel ?? -1 : -1;
+  if (touch) {
+    // A finger takes a choice directly; this is the way out without choosing.
+    const lx = right - (d.pages.length > 1 ? 150 : 44);
+    drawIcon(c, 'TX', lx + 30, start + 35, 9, dim); label(c, 'LEAVE', lx + 14, start + 36, dim, 'right', 80, 12);
+    zone(c, lx - 60, start + 8, 104, 50, { key: 'leave', tap() { pressed.add('Escape'); } });
+  }
   if (onPad()) label(c, '{NAV}  CHOOSE     {CONFIRM}  SELECT', right - (d.pages.length > 1 && !split ? 104 : 0), start + (split ? 27 : 35), dim, 'right', 320, 10);
   const left = split ? x + measure + 42 : x;
   y = split ? start + (height - step * (n - 1)) / 2 : y + step / 2 - 2;
@@ -207,17 +232,21 @@ export function dialog(c, w, h, real) {
       space = Math.min(noteWidth, c.measureText(note).width) + 20;
     }
     text(c, o.label, left + 38, y, 16, disabled ? '#b0afa6' : color, disabled ? 400 : 600, 'left', right - left - space - 38);
+    const row = i;
+    zone(c, left - 12, y - step / 2, right - left + 24, step, { key: 'choice' + i,
+      over() { if (!disabled) { d.sel = row; d.touching = true; } },
+      tap() { if (!disabled) { d.sel = row; pressed.add('NavOk'); } } });
   }
 }
 const shortChoice = option => option.label.length < 45;
 
 export function ending(c, w, h) {
   const o = G.over, fg = o.win ? INK : ICE, bg = o.win ? BONE : DARK, accent = o.win ? RUST : MUTED;
-  rect(c, 0, 0, w, h, bg);
-  const x = w * .09, width = Math.min(w * .7, 880);
+  rect(c, -safe.l, 0, w + safe.l + safe.r, h + safe.b, bg);
+  const x = w * .09, width = Math.min(w * .7, 880), touch = onTouch();
   let y = h / 2 - 208;
   tally(c, x + 2, y, G.woken, Math.max(G.goal, G.woken), accent, 8, 27);
-  label(c, 'EVERGREEN   /   DISTRICT 01', x + 30 + Math.max(G.goal, G.woken) * 8, y, fg);
+  label(c, 'EVERGREEN   /   DISTRICT 01', x + 30 + Math.max(G.goal, G.woken) * 8, y, fg, 'left', 4096, onTouch() ? 16 : 11);
   text(c, o.title, x - 3, y + 78, 56, fg, 300, 'left', width);
   line(c, x, y + 129, w - x, y + 129, fg);
   for (let i = 0; i <= 60; i++) {
@@ -230,16 +259,21 @@ export function ending(c, w, h) {
     }
     y += 12;
   }
-  text(c, G.woken + ' of ' + G.pop + ' people walked out with you  ·  ' + Math.floor(G.t / 60) + ' minutes', x, y + 10, 15, fg);
-  prompt(c, x, y + 76, '{RESTART}', 'START AGAIN', fg, bg, accent);
+  text(c, G.woken + ' of ' + G.pop + ' people walked out with you  ·  ' + Math.floor(G.t / 60) + ' minutes', x, y + 10, touch ? 20 : 15, fg);
+  if (!touch) return prompt(c, x, y + 76, '{RESTART}', 'START AGAIN', fg, bg, accent);
+  // Only the button itself starts again: a stray thumb on the page does not throw the ending away.
+  c.save(); c.translate(x, Math.min(y + 84, h - 44)); c.scale(1.5, 1.5);
+  prompt(c, 0, 0, '{RESTART}', 'START AGAIN', fg, bg, accent);
+  zone(c, -8, -24, 330, 48, { key: 'restart', tap() { pressed.add('KeyR'); } });
+  c.restore();
 }
 
 // The pad went away in the middle of play. The world waits underneath.
 export function padLost(c, w, h) {
-  rect(c, 0, 0, w, h, '#080b0cc4');
+  rect(c, -safe.l, 0, w + safe.l + safe.r, h + safe.b, '#080b0cc4');
   const x = w / 2, y = h / 2;
   tally(c, x - 12, y - 62, 0, 5, BONE, 6, 22);
   text(c, 'Controller disconnected', x, y - 14, 34, BONE, 300, 'center', w - 60, FACE);
   text(c, 'Everything is waiting for you.', x, y + 26, 17, BONE, 'italic 400', 'center', w - 60, SERIF);
-  label(c, 'RECONNECT IT AND PRESS A BUTTON   /   OR ANY KEY TO CARRY ON AT THE KEYBOARD', x, y + 66, BONE, 'center', w - 60, 11);
+  label(c, 'RECONNECT IT AND PRESS A BUTTON   /   ' + (globalThis.navigator?.maxTouchPoints > 0 ? 'OR TOUCH THE SCREEN TO CARRY ON WITHOUT IT' : 'OR ANY KEY TO CARRY ON AT THE KEYBOARD'), x, y + 66, BONE, 'center', w - 60, 11);
 }

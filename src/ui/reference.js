@@ -2,9 +2,12 @@ import { G, ROLE_DOES } from '../state.js';
 import { CLUES } from '../story.js';
 import { MODEL } from '../mind/model.js';
 import { HALL, learnedNotes } from '../mind/learn.js';
-import { device } from '../input.js';
-import { pick } from '../prompts.js';
-import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate, measure } from './paint.js';
+import { device, pressed } from '../input.js';
+import { pick, onTouch } from '../prompts.js';
+import { zone } from './zones.js';
+import { drawIcon } from './glyphs.js';
+import { openSettings } from './menu.js';
+import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate, measure, safe } from './paint.js';
 
 const sheet = plate();
 const roles = ['forager', 'lookout', 'fighter', 'fixer'];
@@ -12,14 +15,15 @@ const roles = ['forager', 'lookout', 'fighter', 'fixer'];
 function contents(step) {
   const later = G.stage >= 4, tick = G.op.unlocked;
   const basics = [
-    ['Move', pick(null, 'The left stick moves: a light push walks, a full push jogs. Hold {run} to run, or click the stick in once: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she jogs until some comes back. {look} turns the camera.') ||
+    ['Move', pick(null, null, 'Put a thumb down on the stick side and drag: {move} appears under it. A short pull walks, a longer one jogs. Push past the ring ({run}) to run: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she jogs until some comes back. Drag anywhere on the other side to turn the camera.') || pick(null, 'The left stick moves: a light push walks, a full push jogs. Hold {run} to run, or click the stick in once: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she jogs until some comes back. {look} turns the camera.') ||
       (G.is3d ? 'WASD moves. Hold Shift to run: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she jogs until some comes back. C walks. Click to steer, Esc to release. Wheel zooms. ← → turn.' :
       'WASD or arrows move. Hold Shift to run. Sprinting spends her breath, the thin line under health. C walks.')],
-    ['Interact', '{use} to talk, eat, work or use. {tally} lets Tally play for you.'],
+    ['Interact', '{use} to talk, eat, work or use. ' + pick('{tally} lets Tally play for you.', '{tally} lets Tally play for you.', 'It appears when there is something to use, and says what it will do. Tally can play for you: {tally}.')],
     ['Strike', pick('J or left click', '{strike}') + '. Three for a combo, five for a flurry ending in a kick. ' + pick('K or right click', '{kick}') + ' for a sweeping kick.'],
     ['Dodge', '{dodge}. When a Guard flashes, dodge late to slow time and get your breath back. {strike} counters for double damage.'],
-    ...(G.is3d ? [['Street', 'Running with {run} takes her over a bench or planter. Cars too, from rank 2. {dodge} does the same on the spot. Cars stop bolts. {kick} beside a bin kicks it at a Guard.']] : []),
-    ['Camera', '{calm} turns shake and impact flashes ' + pick('', 'and the rumble ') + (G.calm ? 'on again.' : 'off.')],
+    ...(G.is3d ? [['Street', pick('Running with {run}', 'Running with {run}', 'A run ({run})') + ' takes her over a bench or planter. Cars too, from rank 2. {dodge} does the same on the spot. Cars stop bolts. {kick} beside a bin kicks it at a Guard.']] : []),
+    ['Camera', pick('{calm} turns', '{calm} turns', 'Calm camera, in Settings, turns') + ' shake and impact flashes ' + pick('', 'and the rumble ', 'and the buzz ') + (G.calm ? 'on again.' : 'off.')],
+    ...(onTouch() ? [['Menu', '{help} pauses: these notes, the settings (button size, left-handed, camera, graphics), and letting Tally play.']] : [['Settings', '{settings} on this page: camera sensitivity, invert, vibration, graphics.']]),
     ...(MODEL.ready && device.kind === 'keys' ? [['Minds', 'M ' + (MODEL.on ? 'stops a language model helping people talk and react. They think for themselves either way.' : 'lets a language model help people talk and react again.')]] : []),
   ];
   if (G.stage < 2) return [
@@ -63,18 +67,18 @@ function contents(step) {
     if (who.length) camp.push([who.length + ' ' + role + (who.length > 1 ? 's' : ''),
       (role === 'fixer' && later ? "Tick's slack refills faster" : ROLE_DOES[role]) + ' · ' + who.map(r => r.name).join(', ')]);
   }
-  const powers = [['YOUR POWERS'], ...basics, ['Roofs', 'Stand at a wall, then hold {run} and move into it to climb. Keep {run} held and she leaps at the edge when there is a roof to land on. {dodge} leaps from anywhere.']];
-  const ranks = [pick('Q toggles Focus.', 'Hold {focus} for Focus, let go to end it.') + ' You need more than 15 to start.', 'Strike mid-dodge for a flying kick. Dodge into a wall for a wall kick. {run} carries you over cars.',
+  const powers = [['YOUR POWERS'], ...basics, ['Roofs', pick('Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then push the stick past its ring ({run}) into it to climb. Keep it there') + ' and she leaps at the edge when there is a roof to land on. {dodge} leaps from anywhere.']];
+  const ranks = [pick('Q toggles Focus.', 'Hold {focus} for Focus, let go to end it.', '{focus} opens Focus, and again closes it.') + ' You need more than 15 to start.', 'Strike mid-dodge for a flying kick. Dodge into a wall for a wall kick. ' + pick('{run} carries', '{run} carries', 'A run carries') + ' you over cars.',
     'Hold {strike} until the ticks fill, then release for a palm strike.', 'Stop ({stop}) freezes every Guard for four seconds.', 'A touch wakes people instantly.'];
   ranks.forEach((t, i) => powers.push([G.rank > i ? 'Yours' : 'Rank ' + (i + 1), t]));
   if (tick) {
     const loom = [
       ['TICK & THE LOOM'],
       ['Tick', 'Your operator, at the console in the Hall, watching your street. He calls out what you cannot see. Everything he does costs slack, shown under his name, and slack comes back slowly.'],
-      ['{ask}', 'Ask him. As his threads stand: {ask1} holds every Guard still, {ask2} fills Tally\'s eyes with static so nobody can report you, {ask3} opens your front door as a way out. The price of each is on the screen.'],
+      ['{ask}', pick('', '', 'His calls unfold beside the button. ') + 'Ask him. As his threads stand: {ask1} holds every Guard still, {ask2} fills Tally\'s eyes with static so nobody can report you, {ask3} opens your front door as a way out. The price of each is on the screen.'],
       ['{offer}', 'Take his offer. When he sees a chance he says so and it appears under his name with its price: ring the next street to send the hunt there, patch you up, hold a seam open, trip the Keeper. It lasts nine seconds.'],
       ['Playing him', '{tick} to be Tick, {wren} to return. Carry tins to Wren\'s cot. Mind the Drone: caught, he is silent for 45 seconds.'],
-      ['The console', 'By the lamp. {use} to read and write short threads of Weft that act on Evergreen while you fight. Slack refills as you spend it. As Tick, {loom} pauses the loom.' + pick('', ' Writing a thread takes a keyboard.')],
+      ['The console', 'By the lamp. {use} to read and write short threads of Weft that act on Evergreen while you fight. Slack refills as you spend it. As Tick, {loom} pauses the loom.' + pick('', ' Writing a thread takes a keyboard.', ' Writing a thread brings up the on-screen keyboard; a tablet or a real keyboard is kinder.')],
       ['The walls', 'Tally built five walls round itself. Knock on one from the console shell, work out its rule, write a key, and break it. Too much noise and Tally traces you.'],
       ['Deep calls', 'Behind the walls, three-digit numbers change what people are. Find the pattern and you can build your own powers, for Wren, the crew, Tick, or against the Guards.'],
     ];
@@ -95,8 +99,8 @@ function draw(c, w, h) {
   const real = G.realm === 'real', paper = real ? DARK : '#f7eed9', ink = real ? ICE : INK;
   const red = real ? MUTED : RUST, rule = real ? '#445159' : '#bcb49f';
   const margin = Math.round(w*.039), gap = 42, usable = w - 2*margin;
-  const small = h < 540, count = w >= 970 ? 2 : 1, cw = (usable-gap*(count-1))/count;
-  const size = small ? 14 : 16, lh = size+5, top = small ? 82 : 111, floor = h-56;
+  const touch = onTouch(), small = h < 540, count = w >= (touch ? 700 : 970) ? 2 : 1, cw = (usable-gap*(count-1))/count;
+  const size = small ? 14 : 16, lh = size+5, top = small ? 82 : 111, floor = h-(touch ? 44 : 56);
   const columns = [[]];
   let y = top;
   for (const group of contents(activeStep)) {
@@ -125,7 +129,7 @@ function draw(c, w, h) {
   const head = small ? 30 : 43;
   tally(c,margin+3,head,5,5,red,6,28);
   text(c,'Field notes',margin+46,head,small ? 28 : 36,ink,300);
-  label(c,real ? 'THE HALL' : 'EVERGREEN   /   DISTRICT 01',w-margin,head,ink,'right',300,12);
+  if (!touch) label(c,real ? 'THE HALL' : 'EVERGREEN   /   DISTRICT 01',w-margin,head,ink,'right',300,12);
   const edge = top-27;
   line(c,margin,edge,w-margin,edge,ink);
   for (let i=0;i<=120;i++) rect(c,margin+usable*i/120,edge,1,i%5 ? -4 : -10,i%30 ? rule : red);
@@ -143,13 +147,24 @@ function draw(c, w, h) {
     }
   }
   line(c,margin,floor+6,w-margin,floor+6,rule);
+  if (touch) { label(c,pages > 1 ? pad(page+1)+'  /  '+pad(pages)+'     SWIPE TO TURN THE PAGE' : '01  /  01',margin,h-20,red,'left',w-2*margin,13); return; }
   label(c,pages > 1 ? pick('←   '+pad(page+1)+'  /  '+pad(pages)+'   →', '{page}   '+pad(page+1)+'  /  '+pad(pages))+'     TURN PAGE' : '01  /  01',margin,h-25,red);
-  label(c,'{CLOSE}   TO CLOSE',w-margin,h-25,ink,'right');
+  label(c,'{SETTINGS}   SETTINGS          {CLOSE}   TO CLOSE',w-margin,h-25,ink,'right');
 }
 
 export function reference(c, w, h, scale, create, step) {
   activeStep = step;
   const key = (G.notesPage || 0) + '/' + step + '/' + G.stage + '/' + G.act + '/' + G.rank + '/' + G.realm + '/' + G.woken + '/' +
     G.clues.length + '/' + G.dreamed + '/' + G.op.unlocked + '/' + G.calm + '/' + G.is3d + '/' + device.epoch + '/' + !!G.raids + '/' + MODEL.ready + MODEL.on + '/' + HALL.version;
+  // The page reaches the glass even where a notch keeps the writing in.
+  rect(c, -safe.l, 0, w + safe.l + safe.r, h + safe.b, G.realm === 'real' ? DARK : '#f7eed9');
   sheet(c, w, h, scale, key, draw, create);
+  if (!onTouch()) return;
+  // For a finger: two buttons in the corner, and the edges of the page turn it.
+  const real = G.realm === 'real', ink = real ? ICE : INK, margin = Math.round(w * .039), y = h < 540 ? 30 : 43, R = w - margin;
+  const by = y - 4;                                // clear of the ruled line under the heading
+  c.strokeStyle = ink; c.lineWidth = 1.5; c.strokeRect(R - 38, by - 17, 38, 34); drawIcon(c, 'TX', R - 19, by, 12, ink);
+  zone(c, R - 46, 0, 58, by + 30, { key: 'close', tap() { pressed.add('Escape'); } });
+  c.strokeRect(R - 160, by - 17, 110, 34); label(c, 'SETTINGS', R - 105, by + 1, ink, 'center', 100, 13);
+  zone(c, R - 168, 0, 122, by + 30, { key: 'settings', tap() { openSettings('notes'); } });
 }
