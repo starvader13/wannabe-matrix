@@ -3,7 +3,7 @@
 // src/touch.js decides what there is and where; this only paints it.
 import { G } from '../state.js';
 import { getSetting } from '../settings.js';
-import { pad } from '../touch.js';
+import { pad, nameAt } from '../touch.js';
 import { BONE, RED, BLUE, DARK, TAU, limit, text, label, rect } from './paint.js';
 import { drawIcon, rr } from './glyphs.js';
 
@@ -43,6 +43,25 @@ function disc(c, b, k) {
   }
 }
 
+// The button's name on a small dark plate under it, legible over any street.
+function nameplate(c, b, k) {
+  const a = Math.max(b.show || 0, b.fresh > 0 ? 1 : 0);
+  if (!b.name || a <= .01) return;
+  const n = nameAt(b), hot = b.fresh > 0;
+  c.globalAlpha = Math.min(1, k + .2) * a * (b.dim ? .6 : 1);
+  c.beginPath(); rr(c, n.x, n.y, n.w, n.h, 3); c.fillStyle = hot ? BONE : 'rgba(8,14,20,0.72)'; c.fill();
+  label(c, b.name, b.x + .5, n.y + n.h / 2 + .5, hot ? DARK : BONE, 'center', n.w - 4, n.size);
+}
+// A button the player has just been given: a ring that opens out from it, twice a second and a half.
+function herald(c, b, k) {
+  if (!(b.fresh > 0)) return;
+  const t = ((1 - b.fresh) * 3) % 1;
+  c.globalAlpha = k * (1 - t) * .9;
+  c.beginPath(); c.arc(b.x, b.y, b.r + 4 + t * 16, 0, TAU); c.lineWidth = 2.4; c.strokeStyle = BONE; c.stroke();
+  c.globalAlpha = k;
+  c.beginPath(); c.arc(b.x, b.y, b.r + 3, 0, TAU); c.lineWidth = 2; c.strokeStyle = BONE; c.stroke();
+}
+
 // A wide button that says what it does: one of Tick's calls, or his offer.
 function pill(c, b, k) {
   const x = b.x - b.w / 2, y = b.y - b.h / 2, s = b.h / 44;
@@ -77,25 +96,32 @@ function caption(c, b, k) {
 function stick(c, k) {
   const st = pad.stick, p = G.player, R = st.r;
   const x = st.on ? st.bx : st.restX, y = st.on ? st.by : st.restY;
-  const winded = !!(p && p.winded), run = st.on && st.run && !winded;
+  const winded = !!(p && p.winded), run = st.on && st.run && !winded, lock = st.lock;
   // The ring. At rest it only says where a thumb may land.
   c.globalAlpha = k * (st.on ? 1 : .5);
   c.beginPath(); c.arc(x, y, R, 0, TAU); c.fillStyle = 'rgba(8,14,20,0.30)'; c.fill();
   c.lineWidth = 3.6; c.strokeStyle = EDGE; c.stroke(); c.lineWidth = 1.6; c.strokeStyle = BONE; c.stroke();
   // Past the ring is a run: an outer scale that lights when she is on it.
-  if (st.on) {
+  if (st.on || lock) {
     const out = R * 1.34;
     c.beginPath();
     for (let i = 0; i < 48; i++) { const a = i * TAU / 48, dx = Math.cos(a), dy = Math.sin(a), len = run ? (i % 4 ? 5 : 9) : 3; c.moveTo(x + dx * out, y + dy * out); c.lineTo(x + dx * (out + len), y + dy * (out + len)); }
     c.globalAlpha = k * (run ? 1 : .55);
-    c.lineWidth = 3.4; c.strokeStyle = EDGE; c.stroke(); c.lineWidth = 1.6; c.strokeStyle = run ? RED : BONE; c.stroke();
+    c.lineWidth = 3.4; c.strokeStyle = EDGE; c.stroke(); c.lineWidth = 1.6; c.strokeStyle = run || lock ? RED : BONE; c.stroke();
+  }
+  // The run locked on: said in so many words over the ring, for as long as it holds.
+  if (lock) {
+    const size = Math.max(11, 11 * pad.size), w = size * 6.9, h = size + 7, y0 = y - R * 1.34 - 14 - h;
+    c.globalAlpha = Math.min(1, k + .2);
+    c.beginPath(); rr(c, x - w / 2, y0, w, h, 3); c.fillStyle = RED; c.fill();
+    label(c, 'RUN LOCKED', x + .5, y0 + h / 2 + .5, DARK, 'center', w - 6, size);
   }
   // The cap follows the thumb, but never leaves the run scale.
   let dx = st.x, dy = st.y; const d = Math.hypot(dx, dy), max = R * 1.34;
   if (d > max) { dx *= max / d; dy *= max / d; }
   c.globalAlpha = k * (st.on ? .95 : .5);
   c.beginPath(); c.arc(x + dx, y + dy, R * .42, 0, TAU);
-  c.fillStyle = st.on ? (run ? RED : BONE) : 'rgba(255,245,220,0.55)'; c.fill();
+  c.fillStyle = st.on ? (run ? RED : BONE) : lock ? 'rgba(255,80,52,0.7)' : 'rgba(255,245,220,0.55)'; c.fill();
   c.lineWidth = 2; c.strokeStyle = EDGE; c.stroke();
 }
 
@@ -112,6 +138,7 @@ export function drawTouch(c, force = false) {
     // With Tick's calls unfolded, the buttons they cover stand back.
     disc(c, b, open && b.id !== 'tick' && b.id !== 'menu' ? k * .35 : b.id === 'menu' ? Math.max(k, .6) : k);
   }
+  for (const b of pad.buttons) if (!b.pill && !open) { herald(c, b, k); nameplate(c, b, k); }
   for (const b of pad.buttons) if (b.label && !b.pill) caption(c, b, k);
   for (const b of pad.buttons) if (b.pill) pill(c, b, k);
   c.globalAlpha = 1;

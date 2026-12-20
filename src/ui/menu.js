@@ -12,7 +12,7 @@ import { layout, fingers, canFullscreen, isFullscreen, goFullscreen, leaveFullsc
 import { drawTouch } from './touchpad.js';
 import { zone } from './zones.js';
 import { BONE, RED, ICE, MUTED, DARK, FACE, limit, text, rect, line, label, tally, safe } from './paint.js';
-import { drawIcon } from './glyphs.js';
+import { drawIcon, rr } from './glyphs.js';
 
 const queue = [];                                   // keys to press once the menu has closed (T, Tab, O)
 export const menuKeys = () => queue.splice(0);
@@ -71,6 +71,7 @@ function settingsRows(tab) {
     slider('Button size', 'touchSize', percent, true),
     slider('Button opacity', 'touchOpacity', percent, true),
     toggle('Left-handed', 'lefty', 'stick on the right, buttons on the left', true),
+    toggle('Keep button names', 'touchLabels', 'otherwise they fade once you know a button'),
     slider('Camera drag', 'touchSens', times),
   ];
   if (tab === 1) return [
@@ -194,6 +195,7 @@ function drawSettings(c, w, h, fg, dim) {
     const y = top + i * step, mid = y + step / 2, v = value(r);
     if (previewing && r.key !== m.changed) return;          // only the control being changed stays, over the real buttons
     if (!previewing) marker(c, y, step - 2, w, i === sel, false);
+    else { c.beginPath(); rr(c, -14, y + 3, w + 28, step - 6, 6); c.fillStyle = '#080b0cf2'; c.fill(); }      // its own plate, so it reads over the buttons it is changing
     text(c, r.name, 8, r.note && !previewing ? mid - 9 : mid, 17, fg, 500, 'left', w * .42);
     if (r.note && !previewing) text(c, r.kind === 'action' && now < m.armed ? pick('Press again to wipe it', 'Press again to wipe it', 'Tap again to wipe it') : r.note, 8, mid + 11, 13, r.kind === 'action' && now < m.armed ? RED : dim, 400, 'left', w * .46);
     const x0 = w * .48, x1 = w - 8;

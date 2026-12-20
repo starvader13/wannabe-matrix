@@ -7,7 +7,7 @@
 import { G, roleCount } from './state.js';
 import { addSource, device, useDevice, look, onForget } from './input.js';
 import { context } from './pad.js';
-import { getSetting, lookScale, lookFlip } from './settings.js';
+import { getSetting, lookScale, lookFlip, recall, keep } from './settings.js';
 import { zoneAt } from './ui/zones.js';
 import { callNames } from './tick.js';
 import { openPause } from './ui/menu.js';
@@ -21,15 +21,17 @@ export const TOUCH = {
   tap: 14, tapFor: .4, swipe: 54,             // a tap moves less than this and is shorter than this; a swipe travels this far
   grow: 10,                                   // a thumb is not a point: a near miss still presses
   fanFor: 5,                                  // Tick's calls fold away again after this long untouched
+  again: .32, near: 70,                       // a second tap on the stick side this soon, this close, locks the run on (or lets it go)
+  learn: 4, intro: 3,                       // a button's name fades once it has been used this often; a new button is shown off this long
 };
 
 // Offsets from the corner under the acting thumb: [from the side, from the bottom, radius].
 // The strike is under the thumb, three more a short reach from it, and the rest in an outer arc. Nothing sits
-// low and far in: that strip is where Tally and Tick are read.
+// low and far in: that strip is where Tally and Tick are read. Under each there is a band for its name.
 const SPOT = {
-  strike: [50, 54, 36], dodge: [130, 42, 29], kick: [118, 116, 29], focus: [42, 138, 29],
-  use: [196, 128, 29], stop: [150, 186, 25], shoot: [84, 208, 25], tick: [26, 216, 25],
-  swap: [50, 54, 30],
+  strike: [50, 58, 36], dodge: [132, 50, 29], kick: [120, 132, 29], focus: [42, 146, 29],
+  use: [198, 132, 29], stop: [152, 208, 25], shoot: [86, 226, 25], tick: [26, 232, 25],
+  swap: [50, 58, 30],
 };
 const PILL = [150, 44];                       // Tick's calls and his offer: wide enough to read what they do
 
@@ -39,10 +41,49 @@ const points = new Map();                     // finger id -> what that finger i
 export const pad = {
   on: false, w: 0, h: 0, size: 1, place: 1, lefty: false, ctx: 'title', fan: false, fanT: 0, corner: 0,
   safe: { l: 0, r: 0, t: 0, b: 0 },
-  stick: { on: false, bx: 0, by: 0, x: 0, y: 0, len: 0, run: false, r: TOUCH.stick, restX: 0, restY: 0 },
+  stick: { on: false, bx: 0, by: 0, x: 0, y: 0, len: 0, run: false, lock: false, r: TOUCH.stick, restX: 0, restY: 0 },
   buttons: [],
 };
 let onFirst = null, lastT = 0, lastCtx = '', seen = null, wired = false;
+let clock = 0, lastTap = null;                // seconds of play the pad has seen; the last quick tap on the stick side
+
+/* ---------- names under the buttons ---------- */
+
+// Every button wears its name until the player has used it a few times; a button that has just been unlocked is
+// shown off for a few seconds first. Both are remembered between visits. 'Keep button names' in Settings holds them.
+const NAMES = { dodge: 'DODGE', strike: 'STRIKE', kick: 'KICK', focus: 'FOCUS', shoot: 'SHOOT', stop: 'STOP', tick: 'TICK', swap: 'WREN' };
+let met = null, used = null;
+const intro = new Map(), fade = new Map();
+let introT = 0;
+function memory() {
+  if (met) return;
+  met = new Set((recall('touchMet') || '').split(',').filter(Boolean));
+  used = {};
+  try { Object.assign(used, JSON.parse(recall('touchUsed') || '{}')); } catch (e) { /* nothing kept */ }
+}
+function count(id) {
+  memory();
+  if (!NAMES[id] || (used[id] || 0) >= TOUCH.learn) return;
+  used[id] = (used[id] || 0) + 1; keep('touchUsed', JSON.stringify(used));
+}
+// name: what is written under it. show: how visible that is, 0 to 1. fresh: 1 fading to 0 while it is being shown off.
+function wear(b) {
+  const name = NAMES[b.id];
+  if (!name) return;
+  memory();
+  // (Given several at once, they are shown off one after another, not in a chorus.)
+  if (!met.has(b.id)) { met.add(b.id); keep('touchMet', [...met].join(',')); introT = Math.max(clock, introT); intro.set(b.id, introT); introT += TOUCH.intro; }
+  const t0 = intro.get(b.id), age = t0 == null ? Infinity : clock - t0;
+  b.name = b.id === 'dodge' && b.icon === 'TLEAP' ? 'LEAP' : name;
+  b.fresh = age >= 0 && age < TOUCH.intro ? 1 - age / TOUCH.intro : 0;
+  b.want = getSetting('touchLabels') || b.fresh > 0 || (used[b.id] || 0) < TOUCH.learn ? 1 : 0;
+  b.show = fade.get(b.id) ?? b.want;
+}
+// Where a button's name is written: a small plate just under it.
+export function nameAt(b) {
+  const size = Math.max(10, Math.min(12, 10.5 * pad.place)), w = b.name.length * size * .74 + 10, h = size + 4;
+  return { x: b.x - w / 2, y: b.y + b.r + 3, w, h, size };
+}
 export const touchState = () => ({ source: src, points, pad });
 
 /* ---------- what is on screen ---------- */
@@ -53,11 +94,12 @@ export const touchState = () => ({ source: src, points, pad });
 function spot(name) {
   const [ox, oy, r] = SPOT[name], s = pad.place, sf = pad.safe;
   const x = pad.lefty ? sf.l + 8 + ox * s : pad.w - sf.r - 8 - ox * s;
-  return { x, y: pad.h - sf.b - 8 - oy * s, r: Math.max(22, r * (r >= 29 ? Math.min(pad.size, s * 1.12) : s)) };       // never under 44 across
+  return { x, y: pad.h - sf.b - 8 - oy * s, r: Math.max(22, r * (r >= 29 ? Math.min(pad.size, s * 1.05) : s)) };       // never under 44 across
 }
 function button(id, icon, at, more) {
   const b = Object.assign({ id, icon, x: at.x, y: at.y, r: at.r, w: at.w, h: at.h, mode: 'hold', down: false, t: 0 }, more);
   for (const pt of points.values()) if (pt.role === 'button' && pt.id === id) { b.down = true; b.t = pt.t; }
+  if (!b.pill) wear(b);
   pad.buttons.push(b);
   return b;
 }
@@ -75,7 +117,7 @@ export function layout(ctx = context(), force = false) {
   pad.lefty = getSetting('lefty'); pad.ctx = ctx;
   pad.buttons.length = 0;
   const st = pad.stick, sf = pad.safe, ms = Math.max(1, Math.min(s, 1.15));
-  pad.place = Math.min(s, Math.max(.7, (pad.h - sf.b - sf.t - 120) / 233));
+  pad.place = Math.min(s, Math.max(.7, (pad.h - sf.b - sf.t - 120) / 257));
   pad.corner = 44 * ms + 16;
   st.r = TOUCH.stick * s;
   st.restX = pad.lefty ? pad.w - sf.r - 112 * s : sf.l + 112 * s; st.restY = pad.h - sf.b - 104 * s;
@@ -147,6 +189,7 @@ export function buzz(ms) {
 function pressButton(b, pt) {
   pt.role = 'button'; pt.id = b.id; pt.code = b.code; pt.mode = b.mode; pt.t = 0; pt.fired = false;
   b.down = true;
+  count(b.id);
   if (b.id === 'menu') return;                               // opens on the way up, so the same finger cannot also pick a row
   if (b.id === 'tick') { pad.fan = !pad.fan; pad.fanT = 0; buzz(8); return; }
   if (b.mode === 'hold') src.press(b.code);
@@ -162,7 +205,8 @@ function stickTo(pt) {
   st.len = len;
   src.move.x = len && d ? dx / d * len : 0; src.move.y = len && d ? dy / d * len : 0;
   const was = st.run;
-  st.run = t > (st.run ? TOUCH.runOff : TOUCH.run);
+  // Locked on, any push is a run; otherwise it takes a push out past the ring.
+  st.run = st.lock ? len > 0 : t > (st.run ? TOUCH.runOff : TOUCH.run);
   if (st.run && !was) buzz(6);
 }
 function dropStick() {
@@ -189,6 +233,8 @@ export function touchDown(id, x, y, now = performance.now()) {
       // The ring appears under the thumb, kept whole on the screen.
       const m = st.r + 6;
       st.on = true; pt.role = 'stick';
+      // A second tap straight after a first, in the same place: the run locks on, or lets go.
+      if (lastTap && now - lastTap.t < TOUCH.again * 1000 && Math.hypot(x - lastTap.x, y - lastTap.y) < TOUCH.near * pad.size) { st.lock = !st.lock; lastTap = null; buzz(st.lock ? 16 : 8); }
       st.bx = Math.min(pad.w - sf.r - m, Math.max(sf.l + m, x)); st.by = Math.min(pad.h - sf.b - m, Math.max(sf.t + m, y));
       stickTo(pt);
     } else pt.role = 'look';
@@ -223,7 +269,7 @@ export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
   look.touchT = now;
   if (onFirst && !cancelled) onFirst();                       // a finger lifting is what a phone accepts as leave to play sound
   const ctx = context(), quick = (now - pt.t0) / 1000 < TOUCH.tapFor && pt.far < TOUCH.tap;
-  if (pt.role === 'stick') return dropStick();
+  if (pt.role === 'stick') { lastTap = quick && !cancelled && (now - pt.t0) < 260 ? { t: now, x: pt.x0, y: pt.y0 } : null; return dropStick(); }
   if (pt.role === 'button') {
     if (pt.mode === 'hold') src.release(pt.code);
     if (pt.id === 'menu' && !cancelled && ctx === pt.ctx) { openPause(); buzz(8); }
@@ -263,9 +309,13 @@ export function pollTouch(now = performance.now()) {
   if (ctx !== lastCtx) {
     lastCtx = ctx;
     for (const pt of points.values()) { if (pt.role === 'button' && pt.mode === 'hold') src.release(pt.code); if (pt.role !== 'ui' || pt.ctx !== ctx) pt.role = 'none'; }
-    dropStick(); pad.fan = false;
+    dropStick(); pad.fan = false; pad.stick.lock = false; lastTap = null;
   }
+  clock += dt;
   layout(ctx);
+  // Names come and go gently.
+  for (const b of pad.buttons) if (b.name) { const v = b.show + Math.sign(b.want - b.show) * Math.min(Math.abs(b.want - b.show), dt / .5); fade.set(b.id, v); b.show = v; }
+  if (G.player && G.player.ko > 0) pad.stick.lock = false;
   for (const pt of points.values()) {
     pt.t += dt;
     if (pt.role !== 'button') continue;
@@ -387,4 +437,4 @@ function uiUp(id, x, y) {
 }
 
 // For tests: forget every finger and start clean.
-export function resetTouch() { touchClear(); pad.fan = false; pad.on = false; seen = null; lastT = 0; lastCtx = ''; Object.assign(pad.safe, { l: 0, r: 0, t: 0, b: 0 }); }
+export function resetTouch() { touchClear(); met = used = null; intro.clear(); fade.clear(); clock = 0; introT = 0; lastTap = null; pad.stick.lock = false; pad.fan = false; pad.on = false; seen = null; lastT = 0; lastCtx = ''; Object.assign(pad.safe, { l: 0, r: 0, t: 0, b: 0 }); }

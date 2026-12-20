@@ -7,7 +7,7 @@ const TABLE = {
   touchSens: ['lookTouch', 1, .3, 2.5], touchInvert: ['touchInvertY', false],
   vibrate: ['padRumble', true],                       // the pad's rumble and the phone's buzz are one switch
   touchSize: ['touchSize', 1, .9, 1.3], touchOpacity: ['touchOpacity', .8, .3, 1],
-  lefty: ['touchLefty', false],
+  lefty: ['touchLefty', false], touchLabels: ['touchLabels', false],      // labels: keep the names under the buttons for good
 };
 const spare = new Map();                              // where there is no local storage (a private window, a test)
 // (Node has a local storage of its own that only warns when touched; a test that wants one defines a plain one.)
@@ -16,6 +16,9 @@ const disk = () => { try { if (bare && !Object.getOwnPropertyDescriptor(globalTh
 const read = key => { try { const d = disk(); return d ? d.getItem(key) : spare.get(key) ?? null; } catch (e) { return spare.get(key) ?? null; } };
 const write = (key, v) => { spare.set(key, v); try { disk()?.setItem(key, v); } catch (e) { /* full, or not allowed */ } };
 
+// Small things remembered beside the settings (which buttons the player has met, and how often used).
+export const recall = key => read(key);
+export const keep = (key, v) => write(key, String(v));
 export const range = name => ({ min: TABLE[name][2], max: TABLE[name][3], def: TABLE[name][1] });
 export function getSetting(name) {
   const [key, def, min, max] = TABLE[name], raw = read(key);
