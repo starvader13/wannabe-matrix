@@ -1,4 +1,5 @@
 import { G } from './state.js';
+import { view, onView } from './view.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, PLAZA, buildings, trees, plaza } from './world.js';
 import { clamp, mulberry, TAU } from './util.js';
 import { ATK, blowLook } from './combat.js';
@@ -111,17 +112,17 @@ export function miniMap() { map = map || makeMap(); return makeMini(); }
 
 function resize() {
   // Cap the number of pixels drawn each frame: a full Retina canvas is four times the work for little gain here.
-  const dpr = Math.min(2, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(2.0e6 / (innerWidth * innerHeight))));
-  cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
-  G.dpr = dpr; G.Z = clamp(innerHeight / 600, 1.1, 2.2);
-  G.view.w = innerWidth / G.Z; G.view.h = innerHeight / G.Z;
+  const dpr = Math.min(2, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(2.0e6 / (view.w * view.h))));
+  cv.width = Math.round(view.w * dpr); cv.height = Math.round(view.h * dpr);
+  G.dpr = dpr; G.Z = clamp(view.h / 600, 1.1, 2.2);
+  G.view.w = view.w / G.Z; G.view.h = view.h / G.Z;
 }
 
 export function initRender(canvasEl) {
   cv = canvasEl; ctx = cv.getContext('2d');
   map = map || makeMap(); blue = makeBlueprint(); mini = makeMini();
   resize();
-  addEventListener('resize', resize);
+  onView(resize);
 }
 
 const inSeam = e => G.seams.some(s => e.x > s.x && e.x < s.x + s.w && e.y > s.y && e.y < s.y + s.h);
@@ -225,7 +226,7 @@ function drawClock() {
 }
 
 export function render() {
-  const { dpr, Z } = G, p = G.player, vw = G.view.w, vh = G.view.h, sw = innerWidth, sh = innerHeight;
+  const { dpr, Z } = G, p = G.player, vw = G.view.w, vh = G.view.h, sw = view.w, sh = view.h;
   const fadeOver = () => {
     if (!G.fade) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

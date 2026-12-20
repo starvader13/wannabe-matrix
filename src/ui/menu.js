@@ -6,7 +6,7 @@ import { hit, device } from '../input.js';
 import { sfx } from '../audio.js';
 import { onTouch, pick } from '../prompts.js';
 import { getSetting, setSetting, range } from '../settings.js';
-import { getQuality, setQuality, QUALITY_LEVELS, reloadAdvised, getFpsCap, setFpsCap } from '../quality.js';
+import { getQuality, setQuality, QUALITY_LEVELS, reloadReason, getFpsCap, setFpsCap } from '../quality.js';
 import { resetLearning } from '../mind/learn.js';
 import { layout, fingers, canFullscreen, isFullscreen, goFullscreen, leaveFullscreen } from '../touch.js';
 import { drawTouch } from './touchpad.js';
@@ -82,7 +82,7 @@ function settingsRows(tab) {
   const rows = [
     // Raising the level sharpens shadows at once; textures keep their loaded size until the page is reloaded.
     { name: 'Graphics', kind: 'choice', options: QUALITY_LEVELS, get: getQuality, set: setQuality,
-      get note() { return reloadAdvised() ? 'reload the page for sharper textures' : 'Auto steps down by itself if frames run slow'; } },
+      get note() { const why = reloadReason(); return why === 'textures' ? 'reload the page for sharper textures' : why === 'edges' ? 'reload the page for smoother edges' : 'Auto steps down by itself if frames run slow'; } },
     toggle('Vibration', 'vibrate', 'the phone buzzes and the controller rumbles on a hit'),
     { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
     { name: 'Battery saver', kind: 'switch', get: () => getFpsCap() === 30, set: v => setFpsCap(v ? 30 : 0), note: 'holds the game at 30 frames a second' },
@@ -235,7 +235,7 @@ function drawSettings(c, w, h, fg, dim) {
 export function drawMenu(c, w, h, unit) {
   const m = G.menu, real = G.realm === 'real', fg = real ? ICE : BONE, dim = real ? MUTED : '#d8ceb8';
   const previewing = m.screen === 'settings' && performance.now() < m.preview;
-  rect(c, -safe.l, 0, w + safe.l + safe.r, h + safe.b, previewing ? '#080b0c8c' : '#080b0ce6');
+  rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, previewing ? '#080b0c8c' : '#080b0ce6');
   if (previewing) {
     c.save(); c.setTransform(G.dpr || 1, 0, 0, G.dpr || 1, 0, 0);
     layout(G.realm === 'real' ? 'hall' : 'play', true); drawTouch(c, true);

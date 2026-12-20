@@ -184,7 +184,7 @@ export function dialog(c, w, h, real) {
   const height = split ? Math.max(58 + n * step, 108 + lines.length * lh + (sublines?.length || 0) * 18)
     : 96 + lines.length * lh + (n ? n * step : 32);
   let y = h - height;
-  rect(c, -safe.l, 0, w + safe.l + safe.r, y, '#080b0c46');
+  rect(c, -safe.l, -safe.t, w + safe.l + safe.r, y + safe.t, '#080b0c46');
   rect(c, -safe.l, y, w + safe.l + safe.r, height + safe.b, real ? '#080e14fa' : '#151714f7');
   line(c, -safe.l, y, w + safe.r, y, '#fff5dc44');
   rect(c, x, y - 2, 64, 4, accent);
@@ -242,7 +242,7 @@ const shortChoice = option => option.label.length < 45;
 
 export function ending(c, w, h) {
   const o = G.over, fg = o.win ? INK : ICE, bg = o.win ? BONE : DARK, accent = o.win ? RUST : MUTED;
-  rect(c, -safe.l, 0, w + safe.l + safe.r, h + safe.b, bg);
+  rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, bg);
   const x = w * .09, width = Math.min(w * .7, 880), touch = onTouch();
   let y = h / 2 - 208;
   tally(c, x + 2, y, G.woken, Math.max(G.goal, G.woken), accent, 8, 27);
@@ -270,7 +270,7 @@ export function ending(c, w, h) {
 
 // The pad went away in the middle of play. The world waits underneath.
 export function padLost(c, w, h) {
-  rect(c, -safe.l, 0, w + safe.l + safe.r, h + safe.b, '#080b0cc4');
+  rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, '#080b0cc4');
   const x = w / 2, y = h / 2;
   tally(c, x - 12, y - 62, 0, 5, BONE, 6, 22);
   text(c, 'Controller disconnected', x, y - 14, 34, BONE, 300, 'center', w - 60, FACE);

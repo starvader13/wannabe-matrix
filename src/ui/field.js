@@ -99,7 +99,7 @@ let unit, width, height, keepL = 0, keepR = 0;
 function over(e, meters, pixels) {
   const q = G.toScreen(e.x, e.y, G.is3d ? meters + (G.floorOf?.(e) ?? 0) : 0);
   if (!G.is3d) q.y -= pixels * G.Z;
-  q.x = q.x / unit - safe.l; q.y /= unit;
+  q.x = q.x / unit - safe.l; q.y = q.y / unit - safe.t;
   return q;
 }
 function visible(q) {
@@ -111,12 +111,12 @@ function ground(c, x, y, r, color, dashed = false) {
     const a = XY[i * 2], b = XY[i * 2 + 1];
     const q = G.toScreen(x + a * r, y + b * r, .05);
     if (q.behind) return;
-    const X = q.x / unit - safe.l, Y = q.y / unit;
+    const X = q.x / unit - safe.l, Y = q.y / unit - safe.t;
     if (!i || dashed && i % 2) c.moveTo(X, Y); else c.lineTo(X, Y);
     if (i % 5 === 0) {
       const t = G.toScreen(x + a * (r + 7), y + b * (r + 7), .05);
       if (t.behind) return;
-      c.lineTo(t.x / unit - safe.l, t.y / unit); c.moveTo(X, Y);
+      c.lineTo(t.x / unit - safe.l, t.y / unit - safe.t); c.moveTo(X, Y);
     }
   }
   c.lineWidth = 4; c.strokeStyle = '#101310a6'; c.stroke();
@@ -141,7 +141,7 @@ function arrow(c, target, color, title) {
   const p = G.player, len = distance(target, p);
   if (len < 1) return false;
   const a = over(p, .5, 0), b = G.toScreen(p.x + (target.x - p.x) * 60 / len, p.y + (target.y - p.y) * 60 / len, .5);
-  const angle = Math.atan2(b.y / unit - a.y, b.x / unit - safe.l - a.x);
+  const angle = Math.atan2(b.y / unit - safe.t - a.y, b.x / unit - safe.l - a.x);
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const k = Math.min((width / 2 - 40) / Math.abs(dx), (height / 2 - 140) / Math.abs(dy));
   const x = width / 2 + dx * k, y = height / 2 + dy * k;

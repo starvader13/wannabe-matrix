@@ -133,7 +133,7 @@ export function announce(c, w, h, top, d) {
   const p = G.player, bn = G.banner, x = w / 2;
   if (p.ko > 0) {
     c.globalAlpha = d.still ? .85 : limit((2.4 - p.ko) / 1.2, .62, .93);
-    rect(c, -safe.l, 0, w + safe.l + safe.r, h + safe.b, DARK); c.globalAlpha = 1;
+    rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, DARK); c.globalAlpha = 1;
     tally(c, x - 12, h / 2 - 36, G.strikes, 3, d.fg, 12, 32);
     text(c, 'Tally is tidying up.', x, h / 2 + 20, 38, d.fg, 400, 'center', w - 60, SERIF);
     return;

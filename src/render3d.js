@@ -5,13 +5,14 @@ import * as THREE from 'three';
 import { mod } from './deep.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { G } from './state.js';
+import { view, onView } from './view.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid } from './world.js';
 import { look, locked, down, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHeight, leapDistance } from './traversal.js';
 import { DROP, canSprint } from './player.js';
 import { dressStreet, aimLens, watchProps, seeProps, detail as streetDetail } from './street3d.js';
 import { plantTrees, wind, setLeaves } from './foliage.js';
-import { settings, onQuality, frameTime, noteGPU, contextLost, noteLoaded } from './quality.js';
+import { settings, onQuality, frameTime, noteGPU, contextLost, lostTooLong, noteLoaded, noteMSAA } from './quality.js';
 import { setRooms } from './facade3d.js';
 import { loading } from './loading.js';
 import { buildBuildings, buildKerbs, buildSkyline, buildSky, buildStreet, buildCars, KERB } from './city3d.js';
@@ -79,17 +80,17 @@ function watchSpeed() {
 }
 
 function resize() {
-  const fit = Math.min(Q.dprMax, window.devicePixelRatio || 1, Math.sqrt(Q.pixels / (innerWidth * innerHeight)));
+  const fit = Math.min(Q.dprMax, window.devicePixelRatio || 1, Math.sqrt(Q.pixels / (view.w * view.h)));
   const dpr = Math.max(0.5, fit * Q.scale);
   // Keep lettering crisp when the 3D buffer steps down. Do not
   // invalidate the cached text plates on every quality change.
-  const ink = Math.min(2,window.devicePixelRatio || 1,Math.max(1,Math.sqrt(PIX/(innerWidth*innerHeight))));
-  const w = Math.round(innerWidth*ink), h = Math.round(innerHeight*ink);
+  const ink = Math.min(2,window.devicePixelRatio || 1,Math.max(1,Math.sqrt(PIX/(view.w*view.h))));
+  const w = Math.round(view.w*ink), h = Math.round(view.h*ink);
   if (hud.width !== w || hud.height !== h) { hud.width = w; hud.height = h; }
-  G.dpr = ink; G.Z = clamp(innerHeight / 600, 1.1, 2.2);
-  const size = dpr + ':' + innerWidth + 'x' + innerHeight;
-  if (size !== lastDpr) { lastDpr = size; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); }
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  G.dpr = ink; G.Z = clamp(view.h / 600, 1.1, 2.2);
+  const size = dpr + ':' + view.w + 'x' + view.h;
+  if (size !== lastDpr) { lastDpr = size; renderer.setPixelRatio(dpr); renderer.setSize(view.w, view.h, false); }
+  camera.aspect = view.w / view.h; camera.updateProjectionMatrix();
 }
 
 // The largest texture a mesh may keep at this level: people have their own limit, and a phone's is tighter still.
@@ -147,6 +148,7 @@ export async function initRender(hudCanvas) {
   hud = hudCanvas; ctx = hud.getContext('2d');
   glc = document.getElementById('gl');
   renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: Q.msaa, powerPreference: 'high-performance' });
+  noteMSAA(Q.msaa);
   // Now the graphics chip has a name, Auto can settle its level before anything is loaded or built for the wrong one.
   const gl = renderer.getContext?.(), dbg = gl?.getExtension('WEBGL_debug_renderer_info');
   if (gl) { noteGPU(String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '')); Q = settings(); }
@@ -160,7 +162,7 @@ export async function initRender(hudCanvas) {
   renderer.localClippingEnabled = true;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
-  camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 900);
+  camera = new THREE.PerspectiveCamera(58, view.w / view.h, 0.1, 900);
 
   // Photographed surfaces and the sky's light. The city still builds, flatter, if either is missing.
   const loader = new GLTFLoader(), ticking = { loadAsync: path => tk(loader.loadAsync(path)) };
@@ -186,7 +188,7 @@ export async function initRender(hudCanvas) {
   mini = miniMap();
   resize();
   loading.progress(0.95, 'Almost there'); await loading.breath();
-  addEventListener('resize', resize);
+  onView(resize);                                // the window, and on a phone the browser's bars coming and going
   glc.style.display = 'block';
   loading.done();
   G.is3d = true;
@@ -201,7 +203,13 @@ export async function initRender(hudCanvas) {
 // one thing made on the card itself, so that is made again here; Auto also steps down a level so it does not recur.
 function watchContext() {
   if (!glc.addEventListener) return;
-  glc.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = G.gfxLost = true; console.warn('[graphics] context lost'); });
+  glc.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = G.gfxLost = true; lostAt = performance.now(); console.warn('[graphics] context lost'); });
+  // Some phones never give it back after a long spell in the background. The wait is counted from when the page
+  // is next looked at; past it the notice offers a reload, and any tap or key takes it.
+  const back = () => { if (lost) lostAt = performance.now(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) back(); }); addEventListener('pageshow', back);
+  const again = () => { if (lost && G.gfxStuck) { G.gfxStuck = false; try { location.reload(); } catch (e) { /* stays on the notice */ } } };
+  addEventListener('pointerup', again, true); addEventListener('keydown', again, true);
   glc.addEventListener('webglcontextrestored', async () => {
     const old = envMap;
     contextLost();
@@ -210,22 +218,33 @@ function watchContext() {
     old?.dispose();
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     renderer.shadowMap.needsUpdate = true; shadowDue = 0; warmed = false; lastDpr = 0; resize();
-    lost = G.gfxLost = false; lastF = 0; console.info('[graphics] context restored');
+    lost = G.gfxLost = G.gfxStuck = false; lastF = 0; console.info('[graphics] context restored');
   });
 }
 function lostNotice() {
-  const sw = innerWidth, sh = innerHeight;
+  const sw = view.w, sh = view.h;
   ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); ctx.clearRect(0, 0, sw, sh);
   ctx.fillStyle = 'rgba(10,14,16,0.82)'; ctx.fillRect(0, 0, sw, sh);
   ctx.fillStyle = '#d9e8ee'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${Math.round(15 * G.Z / 1.4)}px ${SIGN}`;
-  ctx.fillText('RESTORING THE PICTURE', sw / 2, sh / 2); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  const stuck = G.gfxStuck = lostTooLong(performance.now() - lostAt, typeof document !== 'undefined' && document.hidden);
+  if (!stuck) ctx.fillText('RESTORING THE PICTURE', sw / 2, sh / 2);
+  else {
+    const z = G.Z / 1.4;
+    ctx.fillText('THE PICTURE DID NOT COME BACK', sw / 2, sh / 2 - 26 * z);
+    ctx.font = `400 ${Math.round(15 * z)}px ${SIGN}`; ctx.fillText('The game has to be loaded again.', sw / 2, sh / 2 + 2 * z);
+    const label = (matchMedia?.('(pointer: coarse)').matches ? 'TAP' : 'PRESS ANY KEY') + ' TO RELOAD';
+    ctx.font = `700 ${Math.round(14 * z)}px ${SIGN}`; const tw = ctx.measureText(label).width + 36 * z;
+    ctx.fillRect(sw / 2 - tw / 2, sh / 2 + 22 * z, tw, 40 * z); ctx.fillStyle = '#0a0e10'; ctx.fillText(label, sw / 2, sh / 2 + 43 * z);
+  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
 }
+let lostAt = 0;
 
 // World position -> CSS pixels on screen.
 function project(x, y, h = 0) {
   v3.set(x * S, h, y * S).project(camera);
   if (v3.z > 1) return { x: -9999, y: -9999, behind: true };          // behind the camera: keep it off the screen
-  return { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight, behind: false };
+  return { x: (v3.x + 1) / 2 * view.w, y: (1 - v3.y) / 2 * view.h, behind: false };
 }
 // In front of the camera, and so worth drawing things over. The view yaw includes the bullet-time swing.
 function ahead(x, y) {
@@ -239,7 +258,7 @@ const NEAR = 0.12, cA = new THREE.Vector3(), cB = new THREE.Vector3(), cC = new 
 const inView = (x, y, h, out) => out.set(x * S, h, y * S).applyMatrix4(camera.matrixWorldInverse);
 function onScreen(v) {
   cC.copy(v).applyMatrix4(camera.projectionMatrix);
-  return { x: (cC.x + 1) / 2 * innerWidth, y: (1 - cC.y) / 2 * innerHeight };
+  return { x: (cC.x + 1) / 2 * view.w, y: (1 - cC.y) / 2 * view.h };
 }
 // Add one segment to the current path. False if none of it is in front of the camera.
 function seg(x0, y0, h0, x1, y1, h1) {
@@ -282,7 +301,7 @@ function seen(x, y, h) {
 
 // Screen pixel -> the spot on the ground under it (at about chest height, so aiming at a body feels right).
 function unproject(sx, sy) {
-  v3.set(sx / innerWidth * 2 - 1, 1 - sy / innerHeight * 2, 0.5).unproject(camera).sub(camera.position);
+  v3.set(sx / view.w * 2 - 1, 1 - sy / view.h * 2, 0.5).unproject(camera).sub(camera.position);
   const k = (0.5 - camera.position.y) / (v3.y || -1e-6);
   return { x: (camera.position.x + v3.x * k) / S, y: (camera.position.z + v3.z * k) / S };
 }
@@ -1375,8 +1394,8 @@ function overlayCity(list, heights) {
 
   // slow motion: clock ticks radiate from Wren
   const amt = bt;
-  bulletTime(innerWidth, innerHeight, amt);
-  if (paused) { impFrames = 0; G.wave = null; } else impactFrame(innerWidth, innerHeight);
+  bulletTime(view.w, view.h, amt);
+  if (paused) { impFrames = 0; G.wave = null; } else impactFrame(view.w, view.h);
   if (amt > 0.02) {
     const ph0 = heights.get(p) || 0;
     for (let ring = 0; ring < 3; ring++) {
@@ -2137,14 +2156,14 @@ export function render() {
     lastF = 0;
     look.dx = look.dy = look.wheel = 0;
     ctx.setTransform(G.dpr,0,0,G.dpr,0,0);
-    ctx.clearRect(0,0,innerWidth,innerHeight);
-    drawHUD(ctx,innerWidth,innerHeight,mini);
+    ctx.clearRect(0,0,view.w,view.h);
+    drawHUD(ctx,view.w,view.h,mini);
     return;
   }
   if (lost) { lastF = 0; lostNotice(); return; }
   frameNo++; Body.tick = frameNo; watchSpeed();
   if (G.started && !G.code && !G.help && !G.over && look.tryAgain) look.tryAgain();   // a click that came too soon after Esc
-  const sw = innerWidth, sh = innerHeight;
+  const sw = view.w, sh = view.h;
   // A new realm, or a new body to follow: drop the old fight framing and cut straight to whoever is in control.
   const where = G.realm + ':' + G.control;
   if (where !== cam.where) {

@@ -11,8 +11,9 @@ const TIERS = ['low', 'medium', 'high'], KEY = 'quality', CAP_KEY = 'fpsCap';
 
 // Every lever, by level. High is the look the game was made with.
 //   pixels, dprMax   the most pixels the 3D picture may have, and the most device pixels per CSS pixel
-//   msaa             smooth edges from the canvas itself (decided when the page loads). On at every level: at a phone's
-//                    reduced resolution, stair-stepped edges are the first thing that looks cheap
+//   msaa             smooth edges from the canvas itself (decided when the page loads). Off on low, and off for Auto
+//                    on iOS or any device short of memory (see settings()): a multisampled canvas costs several
+//                    times its size in memory, and running out is how a phone loses the graphics context
 //   shadow           the sun's shadow map: its size, how soft, how far from Wren it reaches (tiles), drawn every n frames
 //   smallShadows     do roof clutter and car wheels throw shadows
 //   fog              [near, far] in tiles; draw: how far away people are still drawn
@@ -29,7 +30,7 @@ export const PRESETS = {
   medium: { pixels: 1.5e6, dprMax: 2, floor: 0.65, msaa: true, shadow: { size: 2048, soft: false, reach: 30, every: 1 }, smallShadows: false,
     fog: [42, 240], draw: 30, aniso: 8, tex: { people: 1024, surface: 1024, skyline: 128, maps: 'all' }, env: 1024, leaves: 0.8, rooms: true, clearcoat: true,
     people: { shadow: 16, far: 12, skip: 2, lod: 0.8 }, carDetail: 12 },
-  low: { pixels: 1.0e6, dprMax: 1.5, floor: 0.6, msaa: true, shadow: { size: 1024, soft: false, reach: 22, every: 2 }, smallShadows: false,
+  low: { pixels: 1.0e6, dprMax: 1.5, floor: 0.6, msaa: false, shadow: { size: 1024, soft: false, reach: 22, every: 2 }, smallShadows: false,
     fog: [30, 170], draw: 24, aniso: 4, tex: { people: 512, surface: 512, skyline: 64, maps: 'normal' }, env: 512, leaves: 0.6, rooms: false, clearcoat: false,
     people: { shadow: 10, far: 9, skip: 3, lod: 0.6 }, carDetail: 8 },
 };
@@ -180,7 +181,12 @@ export function setQuality(level) {
 export const activeQuality = () => tier;
 export const renderScale = () => scale;
 // The settings in force right now: the level's preset, the dynamic scale, and the device's texture budget.
-export function settings() { return { ...PRESETS[tier], tier, scale, budget: textureBudget(hints, tier), target: gov.state().target, cap }; }
+export function settings() {
+  const budget = textureBudget(hints, tier);
+  // Auto does not risk smooth edges where memory is short. A player who picks Medium or High by hand gets them.
+  const msaa = PRESETS[tier].msaa && !(choice === 'auto' && (hints.ios || budget.tight));
+  return { ...PRESETS[tier], msaa, tier, scale, budget, target: gov.state().target, cap };
+}
 // f(settings, what) is called when the level changes ('tier', or 'memory' when it changed because the graphics
 // context was lost) or only the resolution or frame target ('scale').
 export function onQuality(f) { listeners.add(f); return () => listeners.delete(f); }
@@ -197,9 +203,14 @@ export const deviceHints = () => ({ ...hints });
 // Textures and the sky light are fetched and sized for the level in force when the game loads (and cut down again
 // later only where memory is short). A higher level chosen after that gets its shadows, haze and detail at once, but
 // keeps the smaller pictures until the page is loaded again. The settings screen can ask here whether to say so.
-let loadedFor = null;
+let loadedFor = null, loadedMsaa = null;
 export const noteLoaded = () => { loadedFor = tier; };
-export const reloadAdvised = () => loadedFor !== null && TIERS.indexOf(tier) > TIERS.indexOf(loadedFor);
+// Smooth edges are a property of the canvas, fixed when the renderer is made: it says here whether it has them.
+export const noteMSAA = on => { loadedMsaa = !!on; };
+// Why a reload would help, or '' if it would not: 'textures' (a higher level than the one loaded), 'edges' (this
+// level wants smooth edges and the canvas was made without).
+export const reloadReason = () => loadedFor !== null && TIERS.indexOf(tier) > TIERS.indexOf(loadedFor) ? 'textures' : loadedMsaa === false && settings().msaa ? 'edges' : '';
+export const reloadAdvised = () => reloadReason() !== '';
 
 // A frame cap for the battery: 30, or 0 for none. Remembered between visits.
 export function getFpsCap() { return cap; }
@@ -230,7 +241,11 @@ export function contextLost() {
   tier = TIERS[TIERS.indexOf(tier) - 1]; gov = makeGovernor({ tier, top: tier, cap }); scale = 1; tell('memory');
 }
 
+// Has the wait for a lost context gone on too long to keep saying it is coming back? ms is counted from the loss, or
+// from when the page was next looked at: a phone gives nothing back to a page nobody is looking at.
+export const lostTooLong = (ms, hidden) => !hidden && ms > 4000;
+
 // For the benchmark and the tests: hold everything still, or look inside.
 export const _freeze = on => { frozen = on; if (on && scale !== 1) { scale = 1; tell('scale'); } };
 export const _state = () => ({ choice, tier, scale, cap, ...gov.state(), window: gov.peek() });
-export const _reset = (h = {}, storage) => { if (storage) box = storage; loadedFor = null; Object.assign(hints, h); choice = QUALITY_LEVELS.includes(store.get(KEY)) ? store.get(KEY) : 'auto'; cap = store.get(CAP_KEY) === '30' ? 30 : 0; tier = choice === 'auto' ? pickTier(hints) : choice; govern(); };
+export const _reset = (h = {}, storage) => { if (storage) box = storage; loadedFor = null; loadedMsaa = null; Object.assign(hints, h); choice = QUALITY_LEVELS.includes(store.get(KEY)) ? store.get(KEY) : 'auto'; cap = store.get(CAP_KEY) === '30' ? 30 : 0; tier = choice === 'auto' ? pickTier(hints) : choice; govern(); };

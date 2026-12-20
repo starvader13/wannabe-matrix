@@ -1,9 +1,10 @@
 /* The page is the game and nothing else: it does not scroll, bounce, zoom, select or call up a menu under a finger. */
-html, body { margin: 0; width: 100%; height: 100%; background: #131614; overflow: hidden; position: fixed; inset: 0;
+html, body { margin: 0; width: 100%; height: 100%; height: 100dvh; background: #131614; overflow: hidden; position: fixed; inset: 0;
   overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* Sized to the window as it is now (a phone's address bar comes and goes), not to the tallest it could be. */
-canvas { position: fixed; left: 0; top: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+/* src/view.js keeps --view-* at the rectangle that can really be seen (the browser's bars and a keyboard taken off). */
+canvas { position: fixed; left: var(--view-x, 0px); top: var(--view-y, 0px); display: block; width: var(--view-w, 100%); height: var(--view-h, 100%); touch-action: none; }
 /* Never seen: its padding is where the notch and the home bar are, for src/touch.js to read. */
 #safe { position: fixed; left: 0; top: 0; visibility: hidden; pointer-events: none;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
@@ -200,7 +201,7 @@ canvas { position: fixed; left: 0; top: 0; display: block; width: 100%; height: 
 
 /* Keep the editor, keys and reference reachable on a short laptop screen. */
 @media (max-width: 920px), (max-height: 540px) {
-  #loom .lm-frame { width: 100vw; height: 100vh; border: 0; }
+  #loom .lm-frame { width: 100vw; height: 100vh; height: 100dvh; border: 0; }
   #loom .lm-head, #loom .lm-acts, #loom .lm-tabs { padding: 4px 7px; gap: 4px; }
   #loom .lm-tabs, #loom .lm-acts { overflow-x: auto; }
   #loom .lm-tabs button, #loom .lm-acts button { white-space: nowrap; padding-inline: 5px; }

@@ -11,7 +11,7 @@ const PALE = new Set([BONE, ICE, BLUE, MUTED, '#fff']);
 export const TAU = 2 * Math.PI;
 // How far in from the left, right and bottom edges a phone's notch and home bar reach, in instrument units.
 // The HUD is drawn shifted inside them; anything that must still reach the glass (a scrim, a page) adds them back.
-export const safe = { l: 0, r: 0, b: 0 };
+export const safe = { l: 0, r: 0, b: 0, t: 0 };
 export const limit = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const pad = n => n < 10 ? '0' + n : String(n);
 export const clock = s => Math.floor(s / 60) + ':' + pad(Math.floor(s % 60));

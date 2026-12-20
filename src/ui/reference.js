@@ -158,7 +158,7 @@ export function reference(c, w, h, scale, create, step) {
   const key = (G.notesPage || 0) + '/' + step + '/' + G.stage + '/' + G.act + '/' + G.rank + '/' + G.realm + '/' + G.woken + '/' +
     G.clues.length + '/' + G.dreamed + '/' + G.op.unlocked + '/' + G.calm + '/' + G.is3d + '/' + device.epoch + '/' + !!G.raids + '/' + MODEL.ready + MODEL.on + '/' + HALL.version;
   // The page reaches the glass even where a notch keeps the writing in.
-  rect(c, -safe.l, 0, w + safe.l + safe.r, h + safe.b, G.realm === 'real' ? DARK : '#f7eed9');
+  rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, G.realm === 'real' ? DARK : '#f7eed9');
   sheet(c, w, h, scale, key, draw, create);
   if (!onTouch()) return;
   // For a finger: two buttons in the corner, and the edges of the page turn it.

@@ -85,20 +85,20 @@ export function drawHUD(ctx, w, h, mini) {
   const scale = G.dpr * unit;
   w /= unit; h /= unit;
   // A notch or a home bar: everything is drawn inside them. Full-screen sheets reach back out (see safe in paint.js).
-  const sl = safe.l = thumbs.safe.l / unit, sr = safe.r = thumbs.safe.r / unit, sb = safe.b = thumbs.safe.b / unit;
+  const sl = safe.l = thumbs.safe.l / unit, sr = safe.r = thumbs.safe.r / unit, sb = safe.b = thumbs.safe.b / unit, st = safe.t = thumbs.safe.t / unit;
   ctx.save();
   try {
     ctx.scale(unit, unit);
     ctx.textBaseline = 'middle'; ctx.lineCap = 'butt'; ctx.globalAlpha = 1;
     if (!G.started) return title(ctx, w, h, now, still, scale, makeCanvas);
-    ctx.translate(sl, 0); w -= sl + sr; h -= sb;
+    ctx.translate(sl, st); w -= sl + sr; h -= sb + st;
     if (G.over) return ending(ctx, w, h);
     if (G.help) return G.menu ? drawMenu(ctx, w, h) : reference(ctx, w, h, scale, makeCanvas, currentStep().step);
 
     const d = advance(now, still), fl = currentStep();
     d.touch = touch; d.lefty = touch && thumbs.lefty; d.corner = thumbs.corner / unit;
     d.compact = touch || w < 1100 || h < 605;
-    d.stickTop = touch ? (thumbs.stick.restY - thumbs.stick.r) / unit : 0;
+    d.stickTop = touch ? (thumbs.stick.restY - thumbs.stick.r - thumbs.safe.t) / unit : 0;
     // Tick's unfolded calls and his offer cover part of the foot of the screen: what is left of it, for the subtitles.
     d.clear = null;
     if (touch) {
@@ -109,7 +109,7 @@ export function drawHUD(ctx, w, h, mini) {
       }
     }
     takeTurns(d);
-    if (!d.real && G.act >= 2) rect(ctx, -sl, 0, w + sl + sr, h + sb, G.act >= 3 ? '#543a8c21' : '#ffc44617');
+    if (!d.real && G.act >= 2) rect(ctx, -sl, -st, w + sl + sr, h + sb + st, G.act >= 3 ? '#543a8c21' : '#ffc44617');
     if (G.dialog) return dialog(ctx, w, h, d.real);      // someone is talking: nothing else on screen
     sectors(ctx, w, h);
     field(ctx, w, h, unit, d, fl);
