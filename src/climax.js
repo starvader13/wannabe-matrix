@@ -19,8 +19,8 @@ import { sfx } from './audio.js';
 import { hit } from './input.js';
 import { say } from './ui.js';
 import { tickSay } from './tick.js';
-import { places, plaza, walkPx, tileAt, T, PAVE, PLAZA } from './world.js';
-import { order, wake, wardenApart, restoreFreed } from './agents.js';
+import { plaza, walkPx } from './world.js';
+import { order, wake, wardenApart, restoreFreed, cafeSeat } from './agents.js';
 import { resetAction } from './player.js';
 import { checkpoint } from './checkpoint.js';
 import * as L from './script/climax.js';
@@ -163,22 +163,9 @@ function wardenDown(K) {
 
 const adrian = () => G.residents.find(r => r.kin && live(r) && !r.out);
 const isOut = () => G.freed.some(r => r.kin) || !G.residents.some(r => r.kin && r.alive && !r.out);
-// The window table: a seat another build gave him (a.seat), or the pavement in front of the café.
-export function seatOf(a) {
-  if (a && a.seat && Number.isFinite(a.seat.x) && Number.isFinite(a.seat.y)) return a.seat;
-  if (a && a.seat411) return a.seat411;
-  const c = places.cafe[0], d = c ? c.door : plaza;
-  let pt = null;
-  // A step out from the door, on whichever side is pavement.
-  for (let r = 16; r <= 64 && !pt; r += 8) for (let k = 0; k < 8 && !pt; k++) {
-    const x = d.x + Math.cos(Math.PI / 2 + k * Math.PI / 4) * r, y = d.y + Math.sin(Math.PI / 2 + k * Math.PI / 4) * r;
-    const t = tileAt(Math.floor(x / T), Math.floor(y / T));
-    if ((t === PAVE || t === PLAZA) && walkPx(x, y)) pt = { x, y };
-  }
-  pt = pt || { x: d.x, y: d.y };
-  if (a) a.seat411 = pt;
-  return pt;
-}
+// The window table: his own chair at the café (agents.js cafeSeat, where he starts every afternoon). One seat for
+// the whole story: the stay at the tower walks Iris to the chair across from it, and four eleven happens there.
+export const seatOf = a => (a && a.seat) || G.cafeSeat || cafeSeat();
 
 let scene = null, steerT = 0;
 function step6(dt) {

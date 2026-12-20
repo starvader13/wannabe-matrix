@@ -178,7 +178,9 @@ export const BEFORE_WARDEN = [
 // moves it: the push at the tower, and 4:11 at the end). From the second act on it trembles, more with each act.
 const TREMBLE = [0, 0, 0.018, 0.045];
 export function minuteHand(G, now) {
-  const m = G.clockMin ?? 10, amp = G.stage >= 4 && G.stage < 6 && m === 10 ? TREMBLE[G.act] || 0 : 0;
+  // One clock for every build: four eleven once she has sat with her father, half past the minute in the gap between
+  // ticks (src/climax.js), otherwise G.clockMin.
+  const m = G.story?.met411 ? 11 : G.gapStop > 0 ? 10.5 : G.clockMin ?? 10, amp = G.stage >= 4 && G.stage < 6 && m === 10 ? TREMBLE[G.act] || 0 : 0;
   const shake = amp * (Math.sin(now * 37) * 0.6 + Math.sin(now * 23.3) * 0.4) * (Math.sin(now * 1.3) > -0.2 ? 1 : 0.2);
   return m / 60 * Math.PI * 2 + shake;
 }

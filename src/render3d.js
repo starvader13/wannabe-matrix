@@ -1918,8 +1918,7 @@ function drawCity(sw, sh) {
   for (const h of hands) {
     h.hour.rotation.z = -0.9; h.min.rotation.z = minute; h.sec.rotation.z = -(sec - 1.57);
     h.ghost.visible = G.glitchLv > 0.05 || G.stage >= 1; h.ghost.rotation.z = -(sec * 1.7 + 1 + G.glitchLv * 3);
-    const pin = G.story?.met411 ? 11 : G.gapStop > 0 ? 10.5 : null;       // minutes past four (src/climax.js)
-    if (pin != null) { h.sec.rotation.z = Math.PI / 2 - pin / 60 * TAU; h.ghost.visible = false; }
+    if (G.story?.met411 || G.gapStop > 0) h.ghost.visible = false;        // the minute hand is pinned by minuteHand (src/climax.js)
   }
   const ck = (G.t % 45) / 45;
   cloud.position.x = (-500 + ck * (PW + 1000)) * S; cloud.position.z = PH * 0.42 * S;
