@@ -6,7 +6,7 @@ import { hit, device } from '../input.js';
 import { sfx } from '../audio.js';
 import { onTouch, pick } from '../prompts.js';
 import { getSetting, setSetting, range } from '../settings.js';
-import { getQuality, setQuality, QUALITY_LEVELS } from '../quality.js';
+import { getQuality, setQuality, QUALITY_LEVELS, reloadAdvised, getFpsCap, setFpsCap } from '../quality.js';
 import { resetLearning } from '../mind/learn.js';
 import { layout, fingers, canFullscreen, isFullscreen, goFullscreen, leaveFullscreen } from '../touch.js';
 import { drawTouch } from './touchpad.js';
@@ -80,9 +80,12 @@ function settingsRows(tab) {
     { name: 'Controller', kind: 'look', key: 'padSens', flip: 'padInvert', show: times },
   ];
   const rows = [
-    { name: 'Graphics', kind: 'choice', options: QUALITY_LEVELS, get: getQuality, set: setQuality, note: 'Auto steps down by itself if frames run slow' },
+    // Raising the level sharpens shadows at once; textures keep their loaded size until the page is reloaded.
+    { name: 'Graphics', kind: 'choice', options: QUALITY_LEVELS, get: getQuality, set: setQuality,
+      get note() { return reloadAdvised() ? 'reload the page for sharper textures' : 'Auto steps down by itself if frames run slow'; } },
     toggle('Vibration', 'vibrate', 'the phone buzzes and the controller rumbles on a hit'),
     { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
+    { name: 'Battery saver', kind: 'switch', get: () => getFpsCap() === 30, set: v => setFpsCap(v ? 30 : 0), note: 'holds the game at 30 frames a second' },
   ];
   if (G.stage >= 3) rows.push({ name: 'Wipe what Tally has learned', kind: 'action', note: 'the Guards forget how you fight', confirm: true, go() { resetLearning(); feed('Tally has forgotten how you fight. The Guards start from nothing.', 'good'); } });
   return rows;

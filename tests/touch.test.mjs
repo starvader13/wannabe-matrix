@@ -580,9 +580,11 @@ test('settings are kept, each within its range, and older visits are honoured', 
 test('graphics quality goes through the agreed API and is kept', () => {
   mem.clear();
   assert.deepEqual(QUALITY_LEVELS, ['auto', 'low', 'medium', 'high']);
-  const heard = []; onQuality(q => heard.push(q));
+  // The real quality.js tells listeners f(settings, what): the preset now in force and why it changed.
   setQuality('auto');
-  assert.equal(setQuality('low'), 'low'); assert.equal(getQuality(), 'low'); assert.equal(mem.get('quality'), 'low'); assert.deepEqual(heard, ['low']);
+  const heard = []; onQuality((s, what) => heard.push([s.tier, what]));
+  assert.equal(setQuality('low'), 'low'); assert.equal(getQuality(), 'low'); assert.equal(mem.get('quality'), 'low');
+  assert.ok(heard.length >= 1 && heard.at(-1)[0] === 'low', 'listeners hear the low preset');
   assert.equal(setQuality('ultra'), 'low', 'an unknown level changes nothing');
   setQuality('auto'); assert.equal(getQuality(), 'auto');
 });
