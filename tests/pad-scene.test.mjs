@@ -27,6 +27,7 @@ test('a whole session on the pad: log in, walk, notes, a conversation, and the p
 
   // Walk: the stick moves her, the world's clock runs.
   const p = G.player, x0 = p.x, y0 = p.y, t0 = G.t;
+  for (const r of G.residents) if (Math.hypot(r.x - p.x, r.y - p.y) < 90) { r.x = r.home.door.x; r.y = r.home.door.y; r.path = null; }   // nobody in her way
   gp.axes[1] = -1; for (let i = 0; i < 40; i++) step(); gp.axes[1] = 0; for (let i = 0; i < 20; i++) step();
   assert.ok(Math.hypot(p.x - x0, p.y - y0) > 20, 'she walked ' + errors.join('\n').slice(0, 1500));
   assert.ok(G.t > t0);

@@ -43,7 +43,7 @@ function keep(name) {
   const s = capture(), text = JSON.stringify(s), back = clean(JSON.parse(text));
   assert(back, 'a checkpoint reads back at ' + name);
   assert(text.length < 3000, `a checkpoint is small (${text.length} bytes at ${name})`);
-  for (const k of ['stage', 'goal', 'dreamed', 'rank', 'act', 'strikes', 'kills', 't', 'clues', 'freed', 'wren', 'arc', 'tips', 'visits', 'sol'])
+  for (const k of ['stage', 'goal', 'dreamed', 'rank', 'act', 'strikes', 'kills', 't', 'clues', 'freed', 'wren', 'arc', 'tips', 'visits', 'sol', 'story'])
     assert.deepEqual(back[k], s[k], `${k} survives the round trip at ${name}`);
   assert.equal(back.stage, G.stage); assert.equal(back.freed.length, G.freed.length);
   snaps[name] = back;
@@ -255,7 +255,27 @@ run(34);
 assert.equal(G.realm, 'sim'); assert(G.dreamed); assert.equal(G.strikes, 0); assert(!G.oda.hidden);
 keep('1b');
 put(p, { x: G.oda.x + 20, y: G.oda.y }); shoo(p); frame();
-assert.equal(G.hint.kind, 'oda'); press('KeyE'); frame(); adv(); run(1.5);
+assert.equal(G.hint.kind, 'oda'); press('KeyE'); frame();
+assert(G.dialog.locked && G.dialog.speaker === 'Charon', 'the choice at the tower is a locked scene');
+press('Escape'); frame(); assert(G.dialog, 'Escape does not close it');
+adv(); assert.deepEqual(G.dialog.options.map(o => o.label), ['Push the hand to eleven past', 'Let Lethe take your hands']);
+press('Escape'); frame(); assert(G.dialog && G.dialog.options, 'nor the choice');
+// On some seeds she lets Lethe take her hands first: twenty seconds at her father's table, then Charon asks again.
+if (SEED % 4 === 3) {
+  choose(/Let Lethe take/); assert.equal(G.story.stayed, 1); assert(p.auto && G.oda.hidden);
+  run(2, () => press('KeyW')); assert(p.auto, 'her keys do nothing while Lethe has her');
+  assert(until(() => !p.auto, 25), 'her hands come back');
+  assert(dist(p, G.cafeSeat.hers) < 30, 'she was walked to the chair across from her father');
+  assert(until(() => !G.oda.hidden, 70), 'Charon is back at the tower');
+  keep('1c');
+  put(p, { x: G.oda.x + 20, y: G.oda.y }); shoo(p); frame();
+  assert.equal(G.hint.kind, 'oda'); press('KeyE'); frame();
+  assert.match(G.dialog.pages[0], /Ask me again/); adv();
+  say('1. stayed once, asked again');
+}
+choose(/Push the hand/); assert(G.story.pushed && G.clockMin === 11, 'the minute moves');
+for (let i = 0; i < 4 && G.dialog; i++) { press('KeyE'); frame(); }
+run(1.5);
 say('1. after the stranger: realm', G.realm, 'stage', G.stage);
 assert.equal(G.realm, 'real'); assert.equal(G.stage, 2);
 keep('2');
@@ -268,6 +288,12 @@ p.body = 40; put(hall.me, { x: L.x, y: L.y + 30 }); frame(); assert.match(G.hint
 p.body = 40; const b0 = p.body; press('KeyE'); frame(); assert(p.body > b0 + 40 && L.tins === 0, 'a tin fills the body');
 put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 30 }); frame();
 assert(!(G.hint && G.hint.kind === 'console'), 'no console for Iris before Argus is introduced');
+put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame(); assert.equal(G.hint.kind, 'dark', 'the cot waits for Charon');
+press('KeyE'); frame(); run(0.5); assert.equal(G.realm, 'real');
+put(hall.me, { x: hall.camp.x + 20, y: hall.camp.y - 20 }); frame(); press('KeyE'); frame();
+assert(G.dialog && G.dialog.locked && G.dialog.speaker === 'Charon', 'Charon at the lamp');
+for (let i = 0; i < 12 && G.dialog; i++) { press('KeyE'); frame(); }
+assert(G.story.toldHall && hall.ateOnce, 'she has heard it, and eaten');
 put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame(); assert.equal(G.hint.kind, 'cot');
 press('KeyE'); frame(); run(2);
 assert.equal(G.realm, 'sim'); assert.equal(G.stage, 3);
@@ -497,6 +523,21 @@ function free(d, k) {
 }
 free(2, 0);
 keep('4b');
+// After the first rescue, nobody else is woken until Iris has met Argus at his console.
+{
+  assert(/Someone at the console wants to meet you/.test(G.objective), G.objective);
+  quiet(); put(p, exit); shoo(p); G.oda.hidden = true; frame();
+  assert.equal(G.hint.kind, 'exit'); press('KeyE'); frame(); assert(until(() => G.realm === 'real' && !G.fade, 5, calm), 'logged out to meet him');
+  hall.grace = 99; put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 30 }); frame();
+  assert.equal(G.hint.kind, 'argus'); press('KeyE'); frame();
+  assert(G.dialog && G.dialog.locked && G.dialog.speaker === 'Argus');
+  for (let i = 0; i < 10 && G.dialog; i++) { press('KeyE'); frame(); }
+  assert(G.story.metArgus, 'met');
+  put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame(); assert.equal(G.hint && G.hint.kind, 'cot', JSON.stringify(G.hint)); press('KeyE'); frame();
+  assert(until(() => G.realm === 'sim' && !G.fade, 5, calm), 'and back in'); G.oda.hidden = false;
+  say('B. met Argus at his console');
+  quiet(); run(1, calm);
+}
 assert.equal(G.rank, 1); assert(!G.raid, 'Drone raids are switched off');
 assert(seen.out === 1 && seen.steady === 1);
 

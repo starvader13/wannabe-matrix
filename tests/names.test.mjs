@@ -9,9 +9,9 @@ import { join } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const OLD = /\b(Wren|WREN|Tally|TALLY|Tick|TICK|Oda|ODA|Sol|SOL|Guards?|GUARDS?|Keeper|KEEPER|Evergreen|EVERGREEN)\b/g;
-// Whole words that may stay: the game's title, key tokens resolved by src/prompts.js, and the fight cue for a
-// raised guard (the combat stance, not the enemy).
-const ALLOW = ['Between Ticks', '{WREN}', '{TALLY}', "'GUARD UP'", "'GUARD BROKEN'"];
+// Whole words that may stay: the game's title, key tokens resolved by src/prompts.js, the fight cue for a
+// raised guard (the combat stance, not the enemy), and the clock's own sound in Charon's line at the tower.
+const ALLOW = ['Between Ticks', '{WREN}', '{TALLY}', "'GUARD UP'", "'GUARD BROKEN'", 'Tick, then tick.'];
 // Weft words the player types: the old ones still run as aliases (src/weft_host.js ALIAS, src/weft.js
 // EVENT_ALIAS) but nothing shown should teach them.
 const OLD_WEFT = /@wren\b|@keeper\b|\?guards\b|(?<!\w)\.onwren\b|\bon guard [a-z]/g;     // d.onwren is scenario data, not Weft

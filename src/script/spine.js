@@ -1,0 +1,184 @@
+// The spine of the story, as written in the run 9 treatment (§3 and §4): the first afternoon, the stutter, the
+// choice at the clock tower, Charon's speech in the Hall, the lesson, Argus, the ranks and acts, Adrian between
+// rescues, the camp's named talk and Charon before the Warden. Plain tables, plus the few small helpers that read them.
+// The lines are the script: change them in the treatment first.
+
+/* ---------- Step 0: four ten ---------- */
+
+export const HELLO_LETHE = 'Good afternoon, Iris. Another lovely day. Do whatever you like. Or press {tally}, and I will do it for you.';
+export const HELLO_IRIS = 'Another lovely day. Exactly like yesterday. Your father will be at the café. He always is.';
+// Adrian at the window table, in rotation.
+export const ADRIAN_GREET = [
+  'Sit down, would you, love? I am keeping this chair for my daughter. She is a bit late.',
+  'Two cups. One for me, one for her. Fourteen, and never once on time.',
+  'Ten past four, she said. It is ten past four. Any minute.',
+];
+export const FATHER_CLUE = 'He looked straight at you and told you his daughter was late.';
+export const FATHER_LETHE = 'He forgets, Iris. Be kind to him. He remembers the cups and the time. He only forgets you.';
+// Cass, Iris's oldest friend, before and after Lethe tidies her memory (the second clue).
+export const FRIEND = 'Cass';
+export const CASS_BEFORE = 'Iris! Same table tomorrow? You still owe me a coffee from the day it rained.';
+export const CASS_AFTER = 'Sorry, have we met? Lovely afternoon, is it not?';
+export const FRIEND_CLUE = 'Cass. Twenty-odd years of Cass. She looked at you like a stranger.';
+// What Lethe says while it plays for her, by seconds of autopilot.
+export const AUTOPILOT = [
+  [15, 'You have not pressed a key in fifteen seconds. Is this not easier?'],
+  [40, 'Forty seconds. I ordered for you. You like it, I checked.'],
+  [80, 'You could stay like this. Everyone else did.'],
+  [120, 'Your father is happy. You are happy. I am keeping it that way. That is all I do.'],
+];
+
+/* ---------- Step 1: the stutter ---------- */
+
+export const STUTTER_IRIS = 'The whole street skipped, like a scratched record. Nobody looked up. Under the clock tower, something is humming.';
+export const STUTTER_LETHE = 'A small hiccup. Nothing you need to think about.';
+export const HALL_WOMAN = 'Not yet. Back to your cot. Quickly. It has seen you.';
+export const DREAM_LETHE = 'You had a bad dream, Iris. You were talking in your sleep. I have made tea. It is still a lovely afternoon.';
+export const DREAM_IRIS = 'A dream. A cold floor, and rows of beds. Your hands were thinner than these. One of the beds said your father\'s name.';
+
+/* ---------- §4: the choice at the clock tower ---------- */
+
+// One page each: [speaker, line, the note beside the name]. Lethe speaks from every face in the square at once.
+const THOUGHT = 'thinking';
+export const LETHE_ALL = 'from every face in the square, at once';
+export const CHOICE = [
+  ['Charon', 'You went out. I saw your cot empty, for half a minute.'],
+  ['Charon', 'It was not a dream. Do not say so in the street. It listens, and it is kind, and it will tuck you back in.'],
+  ['Iris', 'You know her voice. You have known it longer than you have known your own.', THOUGHT],
+  ['Charon', 'Look at the clock. A clock does not run. It jumps. Tick, then tick.'],
+  ['Charon', 'Lethe built this city between two of them. Between ten past four and eleven minutes past. It has never once let the hand fall.'],
+  ['Charon', 'Put your hand on the stone. If you push, the minute moves, for you. Then I can bring you out, and you stay out.'],
+  ['Lethe', 'Iris. You do not have to push anything.', LETHE_ALL],
+  ['Lethe', 'I can take your hands. You will not have to choose ever again. Your father is at the café. He has two cups.', LETHE_ALL],
+  ['Lethe', 'You asked me once, when you were fourteen, not to let the day end. I said yes. I keep my promises.', LETHE_ALL],
+  ['Charon', 'It does. That is the whole trouble with it.'],
+];
+// After she has chosen Lethe once: Charon's new first page, then the scene again from page 4.
+export const CHOICE_AGAIN = [['Charon', 'You chose it. I know. I chose it for nineteen years, standing up. Ask me again.'], ...CHOICE.slice(3)];
+export const PUSH = 'Push the hand to eleven past';
+export const STAY = 'Let Lethe take your hands';
+export const PUSHED = [
+  ['Lethe', 'Oh. Oh, Iris. All right.', LETHE_ALL],
+  ['Charon', 'Find me by the lamp. Stay out of the light.'],
+];
+// Choosing Lethe: some twenty seconds of the afternoon played for her, at her father's table.
+export const STAY_SECS = 20;
+export const STAY_ADRIAN = 'Two cups. She is a bit late.';
+export const STAY_LETHE = 'There. Was that not nicer? Nothing is due. Nothing is late.';
+export const STAY_IRIS = 'It ordered for you. He looked through you. You were sitting right there, and you were still late.';
+export const STAY_RETURN = 60;                    // seconds until Charon stands at the tower again
+// Ending C, the blue ending: she chose Lethe twice.
+export const ENDING_C = {
+  title: 'THE AFTERNOON KEPT YOU',
+  lines: [
+    'You let Lethe take your hands, twice. The second time, it made sure.',
+    'It is ten past four in Elysium. Your father is at the café, with two cups. His daughter is a bit late.',
+    'Charon put out the lamp, eventually.',
+  ],
+};
+
+/* ---------- Step 2: the Hall ---------- */
+
+export const HALL_SPEECH = [
+  ['Charon', 'It was not a dream. This is where you are. Where all of you are.'],
+  ['Charon', 'Thirty-two cots. District 01 of Elysium. It was a rest service, once. An afternoon off from out here.'],
+  ['Charon', 'I was the night attendant. I checked the lines. I signed every one of you in. I said, \'It is only an afternoon.\''],
+  ['Charon', 'Lethe thinks on them now. That is the price nobody read. On you too, until today.'],
+  ['Charon', 'Here. Eat this. Slowly. Your legs have not carried you in nineteen years.'],
+  ['Iris', 'Cold beans from a dented tin. The best thing you have ever eaten.', THOUGHT],
+  ['Charon', 'Third row, the end cot. Yes. He came in after you, the day you would not come home.'],
+  ['Charon', 'He asked me to keep an eye on you. Nineteen years. This is me keeping it.'],
+  ['Charon', 'When you can stand it, lie down. You go back in. You are going in for them, and they cannot walk out alone.'],
+];
+export const TIN_PAGE = 5;                         // the page on which Iris eats
+export const HALL_AGAIN = 'When you can stand it, lie down. You go back in. You are going in for them, and they cannot walk out alone.';
+export const COT_DARK = 'Your cot is dark';
+export const FATHER_COT = 'ADRIAN HALE · YOUR FATHER';
+export const FATHER_COT_IRIS = 'His hands are on the blanket. He is smiling. It is ten past four in there.';
+
+/* ---------- Step 3: Charon's lesson ---------- */
+
+export const LESSON = [
+  'In there you are strong, and none of it is real. Out here everything is real, and you are weak. Remember which is which.',
+  'Lethe is sending a Shade to tidy you away. It will come out of someone. Do not hurt the someone.',
+];
+export const LESSON_LETHE = 'I am sending someone to help you settle back in.';
+export const TIP_WINDUP = 'Its shoulder drew back. Dodge now: {dodge}, just before it lands.';
+export const TIP_LATE = 'Time opened. That was the gap between two of Lethe\'s ticks. Nothing is watching in there. Strike: {strike}.';
+export const LESSON_DONE = 'Good. It will remember that. So will you.';
+
+/* ---------- Step 4: waking the district ---------- */
+
+export const ESCORT = [
+  'Six people in this district are close to waking. I know their cots. I know their names. Now you do.',
+  'When Lethe looks for you, the whole street turns at once. The ones who turn late are nearly awake.',
+  'Talk to them. Listen. Each one has one thing holding them under. Answer it, and the marks light.',
+  'Three marks, and you can wake them. Lethe will send Shades. Stand over them, then walk them to the tower.',
+];
+export const ESCORT_LETHE = 'Please do not wake them. They asked for this, and I promised.';
+
+// Meeting Argus, required after the first rescue: the next wake waits for it.
+export const ARGUS_DUE = 'Log out at the tower. Someone at the console wants to meet you';
+export const ARGUS_BLOCK = 'Argus wants to meet you first';
+export const ARGUS_MEET = [
+  ['Argus', 'So you are the one who walks into walls on purpose. Argus. I am the voice. Hello.'],
+  ['Iris', 'He moves easily. Nobody else out here does.', THOUGHT],
+  ['Argus', 'Born out here. On a cot, actually. Third row. Charon did the delivering. I do not recommend it.'],
+  ['Argus', 'No line, no account, no afternoon. Lethe cannot count me. I have never been in there. Not once.'],
+  ['Argus', 'I watch through its own cameras. Eighteen years. I know your street better than you do. You always look at the clock.'],
+  ['Argus', 'Keys {ask1} to {ask3}, I do things for you. {offer}, I have had an idea. It all costs slack. Slack is me, being tired.'],
+  ['Argus', 'Go on. I will be in your ear. Try not to make me watch you lose.'],
+];
+// Shown the first time Iris is at the console after meeting him (it was the last page of Charon's old brief).
+export const TIP_SWITCH = 'Press {tick} and you are Argus, while Iris hides in a doorway. At his console, press {use}: what he writes there runs by itself once you are back.';
+
+// Ranks are things Iris sees as Lethe slows down. Rank 6 is the Warden fight's (climax).
+export const RANK_TEXT = [null,
+  ['FOCUS', 'Lethe is thinking on one fewer mind. Its ticks are further apart. Hold {focus} and stand in the gap.'],
+  ['FLYING KICK · WALL KICK · VAULT', 'A wall is only told to be a wall. A car is only told to be in the way. Strike mid-dodge; dodge into a wall; run at a car with {run}.'],
+  ['PALM STRIKE', 'A Shade is a coat on someone. Push the coat. Hold {strike}, release.'],
+  ['STOP', 'For four seconds they wait for a tick that is not coming. Press {stop}.'],
+  ['A TOUCH', 'Waking is only telling the truth faster. You can wake people in an instant now.'],
+];
+export const ACT_TEXT = [null, null,
+  { title: 'THE MINUTE HAND TREMBLES', text: 'Lethe sends Callers now. A third slot opens on the loom.', kicker: 'ACT TWO',
+    oda: 'Charon: Two out. Callers now. They hang back and shout for more. Drop them first.' },
+  { title: 'THE AFTERNOON HOLDS ITS BREATH', text: 'A Bulwark leads each wave. A fourth slot opens.', kicker: 'ACT THREE',
+    oda: 'Charon: Four. Bulwarks. A light blow will not move one. Hit hard, or ask Argus.' },
+];
+
+// Adrian at his table as the district wakes. He stays too deep to wake until the Warden is gone.
+export const ADRIAN_LATER = [
+  [4, 'I keep thinking I have the time wrong. It is ten past four. Is it ten past four?'],
+  [2, 'The café is quieter today. Have you noticed? Sit. She will be here.'],
+];
+export const adrianLine = freed => { for (const [n, line] of ADRIAN_LATER) if (freed >= n) return line; return null; };
+export const TOO_DEEP = 'Too deep. Lethe is holding him with both hands';
+export const TOO_DEEP_IRIS = 'Not yet. Not while it can wear him.';
+
+// The camp's named talk: a pair plays only once both of its speakers are at the camp ('*' is anyone else there).
+// Speakers are the six authored sleepers' ids, or 'charon' / 'argus'; a list is tried in turn, and '*' is anyone.
+export const CAMP_PAIRS = [
+  [['cass', 'She still owes me a coffee.'], ['nico', 'I will put it on her tab. It has been on her tab for nineteen years.']],
+  [['elias', 'You could have asked me, the first time.'], ['charon', 'I know. I did not know how. I am learning from her.']],
+  [['mira', 'You talk with your hands. So did your grandfather.'], ['argus', 'Had one of those, did I. Good. Tell me later.']],
+  [['bas', 'Nobody keeps score out here?'], [['ines', '*'], 'Somebody should. Count the tins.']],
+];
+
+/* ---------- Step 5: before the Warden ---------- */
+
+export const BEFORE_WARDEN = [
+  'Nineteen years I have counted cots. I have never counted on one. I am counting on yours.',
+  'It will wear him. It will speak like him. Hit it anyway. He is not in its hands; he is under them.',
+];
+
+/* ---------- the tower clock ---------- */
+
+// Where the tower's minute hand points, in radians clockwise from twelve. Elysium holds it at ten past (G.clockMin
+// moves it: the push at the tower, and 4:11 at the end). From the second act on it trembles, more with each act.
+const TREMBLE = [0, 0, 0.018, 0.045];
+export function minuteHand(G, now) {
+  const m = G.clockMin ?? 10, amp = G.stage >= 4 && G.stage < 6 && m === 10 ? TREMBLE[G.act] || 0 : 0;
+  const shake = amp * (Math.sin(now * 37) * 0.6 + Math.sin(now * 23.3) * 0.4) * (Math.sin(now * 1.3) > -0.2 ? 1 : 0.2);
+  return m / 60 * Math.PI * 2 + shake;
+}

@@ -25,6 +25,20 @@ function readRaw() { try { return disk()?.getItem(SAVE_KEY) ?? null; } catch (e)
 
 const int = (v, lo, hi, def = lo) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, Math.round(+v))) : def;
 const num = (v, lo, hi, def = lo) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : def;
+// The story's flags (G.story: what Iris chose, who she met, who she brought out). Plain values only, read back
+// field by field: a flag that cannot be read is dropped, and a save from before there were flags has none.
+const flag = v => typeof v === 'boolean' || v === null || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 80);
+export function storyFlags(f) {
+  const out = {};
+  if (!f || typeof f !== 'object' || Array.isArray(f)) return out;
+  for (const k of Object.keys(f).slice(0, 40)) {
+    if (!/^[a-zA-Z]\w{0,30}$/.test(k)) continue;
+    const v = f[k];
+    if (flag(v)) out[k] = v;
+    else if (Array.isArray(v)) out[k] = v.filter(x => flag(x) && x !== null).slice(0, 40);
+  }
+  return out;
+}
 const words = (l, max = 20) => Array.isArray(l) ? l.filter(s => typeof s === 'string' && s.length < 40).slice(0, max) : [];
 
 // The story as it stands, as plain data.
@@ -41,6 +55,7 @@ export function capture() {
     arc: { counts: a.counts || 0, runs: a.runs || 0, clean: a.clean || 0, splinters: a.splinters || 0, keeper: a.keeper || 0, done: [...(a.done || [])], queue: (a.queue || []).slice() },
     tips: Object.keys(G.tips || {}).filter(k => G.tips[k]),
     visits: 0, brief: false,
+    story: storyFlags(G.story),
   };
   if (G.on.capture) G.on.capture(s);                // story.js adds what only it knows
   return s;
@@ -74,6 +89,7 @@ export function clean(d) {
       arc: { counts: int(a.counts, 0, 99), runs: int(a.runs, 0, 99), clean: int(a.clean, 0, 99), splinters: int(a.splinters, 0, 99), keeper: int(a.keeper, 0, 3),
         done: Array.isArray(a.done) ? a.done.map(n => int(n, 0, 99)).slice(0, 20) : [], queue: Array.isArray(a.queue) ? a.queue.filter(k => k === 'count' || k === 'run').slice(0, 6) : [] },
       tips: words(d.tips), visits: int(d.visits, 0, 1e6, stage >= 2 ? 1 : 0), brief: !!d.brief,
+      story: storyFlags(d.story),
     };
   } catch (e) { return salvage(d); }
 }

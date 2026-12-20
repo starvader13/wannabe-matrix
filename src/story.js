@@ -3,12 +3,13 @@ import { T, PW, PH, buildings, plaza, lineClear } from './world.js';
 import { dist, rand } from './util.js';
 import { live } from './combat.js';
 import { spawnGuard, spawnKeeper, describe, resettleDazed, takeBackOne, updateStandIns, spawnAlly, addHeat, sawShoot } from './agents.js';
-import { say } from './ui.js';
+import { say, scene } from './ui.js';
+import * as SP from './script/spine.js';
 import { initPersuade, residentMenu, updateStand, tryExtract, flow, pips } from './persuade.js';
 import { initOperator, startLoom, updateOperator } from './weft_host.js';
 import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
-import { hall, enterHall } from './hall.js';
+import { hall, enterHall, argusDue } from './hall.js';
 import { sfx } from './audio.js';
 import { resetAction } from './player.js';
 import { initGrip, updateGrip, look } from './grip.js';
@@ -21,20 +22,15 @@ import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked 
 
 /* Story stages
    0  A perfect day: Lethe offers to play for you.
-   1  The stutter: find the stranger by the clock tower.
-   2  Waking up: the Hall, the real world. Find food, come back in.
+   1  The stutter: find the stranger by the clock tower, and choose: push the minute hand, or let Lethe keep her.
+   2  Waking up: the Hall, the real world. Charon tells her where she is (the cot waits for it), then back in.
    3  Charon's lesson: beat the Shade Lethe sends.
    4  Convince people, wake them, defend them and walk them out, in three acts. Between rescues Lethe hits back
       with set pieces (arc.js): it counts the street, and Argus finds seams to run for.
    5  The Warden: the whole street turns, and Lethe spends people on her.
    6  Lethe's cabinet, in the real world: the ending.
-   Losing: knocked out, starved or caught three times and Lethe keeps you for good. */
+   Losing: choosing Lethe twice at the clock tower (the blue ending). Knockouts only send her back to her doorstep. */
 
-const ODA_INTRO = [
-  'You went out. I saw your cot empty, for half a minute.',
-  'It was not a dream. Do not say so out loud. It listens, and it is kind, and it will tuck you back in.',
-  'I can open the way again. This time I will be there when you wake. Find me by the lamp. Stay out of the light.',
-];
 // Nobody explains anything at first. These are the things Iris can notice for herself.
 export const CLUES = {
   hungry: 'You ate. You are exactly as hungry as you were before.',
@@ -42,7 +38,8 @@ export const CLUES = {
   edge: 'You were walking out of town. Now you are walking back in. You do not remember turning round.',
   clock: 'Ten past four. It was ten past four when you got up.',
   cloud: 'That cloud again. Same shape, same path. You have started counting: forty-five seconds.',
-  friend: 'You have known each other for years. They looked at you like a stranger.',
+  friend: SP.FRIEND_CLUE,
+  father: SP.FATHER_CLUE,
   work: 'Three shifts today. You could not say what the workshop makes.',
   score: 'A new high score. It is always a new high score.',
   hands: 'You took your hands back from Lethe. They kept moving for a moment on their own.',
@@ -51,6 +48,7 @@ const NEED = 4;
 // Where to look, in the order the screen suggests them. Any four will do.
 const LEADS = [
   ['clock', 'the clock tower'],
+  ['father', 'your father, at the café'],
   ['hungry', 'eat at the café'],
   ['echo', 'talk to someone twice'],
   ['edge', 'the edge of town'],
@@ -62,25 +60,10 @@ function notice(id) {
   if (G.stage !== 0 || G.clues.includes(id)) return;
   G.clues.push(id);
   think(CLUES[id]); sfx('tick'); checkpoint();
+  if (id === 'father') tally(SP.FATHER_LETHE, 10);                          // Lethe answers that one, once
   if (G.clues.length === 2) { const f = G.residents.find(r => r.friend); if (f) f.forgot = true; }    // Lethe tidies up your friend
   if (G.clues.length === NEED) G.crackIn = 7;
 }
-const ODA_LESSON = [
-  'You have seen it now. In here you are strong and nothing is real. Out there everything is real, and you are weak.',
-  'Lethe is sending a Shade to tidy you away. Do not let it. I will tell you what to do as it comes.',
-];
-const ODA_ESCORT = [
-  'Good. Now the others. Six people in this district are close to waking. Free them, and Lethe cannot hold it.',
-  'Everyone you pass is asleep, and Lethe is behind every one of them. Mostly it lets them live their day. When it looks for you, they will all turn at once. The ones who do not turn are nearly awake.',
-  'Talk to someone and listen. Each one has one thing keeping them asleep. Answer that, and the marks over their head light up.',
-  'Three marks, and you can wake them. Lethe will send Shades. Stand over them until it is done, then walk them to the tower.',
-];
-// Said once, when the first person walks out: Argus, and what he can do.
-const ODA_TICK = [
-  'You are not alone in this. Argus sits at the console out in the Hall, watching the street you are standing in. You will hear him. He talks a great deal.',
-  'Ask him with {ask1}, {ask2} and {ask3}: hold the Shades still, fill Lethe\'s eyes with static, open your front door as a way out. When he sees a chance he will offer it, and {offer} takes it. All of it costs him slack, and slack comes back slowly. So choose.',
-  'Press {tick} and you are him, while Iris hides in a doorway. At his console, press {use}: what he writes there runs by itself once you are back. And Lethe built walls around itself in there. If he can work them out, he can change what people are.',
-];
 // Adrian, when he is finally out.
 const SOL_OUT = [
   'Iris? You are taller. How long was I in there?',
@@ -97,28 +80,18 @@ const OUT_LINES = {
 };
 // Tips that appear the moment they are needed, instead of a list up front.
 const TIPS = {
-  windup: 'Its shoulder drew back. Dodge now: {dodge}, just before the blow lands.',
-  late: 'Time opened up. Your next blow lands double. Strike with {strike}.',
+  windup: SP.TIP_WINDUP,
+  late: SP.TIP_LATE,
   hit: 'Keep going. {strike} three times is a combo. {kick} is a heavy sweeping kick.',
   walls: 'The walls in here are only told to be walls. Face a building squarely. Hold {run} and keep pushing straight into the wall to climb. Up there, {run} carries you across to the next roof.',
 };
 
 // What Iris gains as people walk out, and how many it takes.
-const RANKS = [null,
-  ['FOCUS', 'Press {focus} to hold time open. It drains the blue meter.'],
-  ['FLYING KICK · WALL KICK · VAULT', 'Strike in the middle of a dodge. Dodge straight into a wall to kick off it. Run at a car with {run} and you go over it.'],
-  ['PALM STRIKE', 'Hold {strike} until the ticks fill. Release to throw a Shade into a wall or another Shade.'],
-  ['STOP', 'Press {stop}. Every Shade freezes for four seconds.'],
-  ['A TOUCH', 'You can wake people in an instant now.'],
+const RANKS = [...SP.RANK_TEXT,
   ['LETHE IS LOSING THE DISTRICT', 'It has sent for the Warden.'],
 ];
 const RANK_AT = [0, 1, 2, 3, 4, 5, 6];
-const ACTS = [null, null,
-  { title: 'THE AFTERNOON TURNS GOLD', text: 'Lethe sends Callers now. A third slot opens on the loom.', kicker: 'ACT TWO',
-    oda: 'Charon: Two out. Lethe has started sending Callers. They hang back and shout for more Shades. Drop them first.' },
-  { title: 'DUSK IN ELYSIUM', text: 'A Bulwark leads each wave. A fourth slot opens on the loom.', kicker: 'ACT THREE',
-    oda: 'Charon: Four. It is sending Bulwarks now. A light blow will not move one. Hit hard, or have Argus deal with it.' },
-];
+const ACTS = SP.ACT_TEXT;
 const exitPoint = () => ({ x: plaza.tower.x - 80, y: plaza.tower.y });
 
 function setStage(s) {
@@ -126,25 +99,25 @@ function setStage(s) {
   const p = G.player;
   checkpoint();                                   // every step of the story is a checkpoint
   if (s === 0) {
-    tally('Good afternoon, Iris. Another lovely day. Do whatever you like. Or press {tally}, and I will do it for you.', 14);
-    think('Another lovely day. Exactly like yesterday. Exactly like every day you can remember.', 9);
+    tally(SP.HELLO_LETHE, 14);
+    think(SP.HELLO_IRIS, 9);
   } else if (s === 1) {
     G.stutter = 2.2; sfx('glitch');
     G.objective = '';
-    think('The whole street skipped, like a scratched record. Nobody else looked up. And now something under the clock tower is humming.', 12);
-    tally('A small hiccup. Nothing you need to think about.', 8);
+    think(SP.STUTTER_IRIS, 12);
+    tally(SP.STUTTER_LETHE, 8);
   } else if (s === 2) {
     G.objective = '';                 // out here, nobody tells you what to do
     feed('...', 'info');
   } else if (s === 3) {
     G.unlocked = true; p.focus = 100;
     G.objective = 'Beat the Shade. Dodge with {dodge} just before it strikes, then hit back with {strike}';
-    say('Charon', ODA_LESSON, () => { tally('I am sending someone to help you settle back in.', 8); look({ speak: false }); spawnGuard(p); });
+    say('Charon', SP.LESSON, () => { tally(SP.LESSON_LETHE, 8); look({ speak: false }); spawnGuard(p); });
   } else if (s === 4) {
     G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.op.unlocked = true;
     startLoom();
-    say('Charon', ODA_ESCORT, () => tally('Please do not wake them. They asked for this, and I promised.', 8));
+    say('Charon', [SP.LESSON_DONE, ...SP.ESCORT], () => tally(SP.ESCORT_LETHE, 8));
   } else if (s === 5) {
     G.objective = 'The Warden has come to reconcile you';
     tally('I have asked the Warden to reconcile you. It will use someone you know. I am sorry, Iris.', 10);
@@ -192,8 +165,8 @@ function dreamEnd() {
   G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
   G.oda.hidden = false;
   G.stutter = 1.2;
-  tally('You had a bad dream, Iris. You were talking in your sleep. I have made tea. It is still a lovely afternoon.', 12);
-  think('A dream. A cold floor, and rows of beds. Your hands were thinner than these.', 11);
+  tally(SP.DREAM_LETHE, 12);
+  think(SP.DREAM_IRIS, 11);
 }
 
 function end(win, title, lines) { G.over = { win, title, lines }; G.dialog = null; sfx(win ? 'perfect' : 'ko'); }
@@ -420,10 +393,69 @@ function cabinet() {
   };
 }
 
+/* ---------- the choice at the clock tower (treatment §4) ---------- */
+
+// While Lethe speaks, it speaks through everyone near enough: they all turn to Iris, and let go when it is done.
+function choir(on) {
+  const p = G.player;
+  for (const r of G.residents) {
+    if (on && live(r) && !r.awake && !r.dazed && dist(r, p) < 330) { r.lookAt = { x: p.x, y: p.y }; r.lookUntil = G.t + 600; r.facing = Math.atan2(p.y - r.y, p.x - r.x); r.choir = true; }
+    else if (!on && r.choir) { r.lookUntil = G.t; r.choir = false; }
+  }
+}
+// Charon at the foot of the tower. Read to the end, it cannot be closed: the only ways out are the two choices.
+function choice() {
+  const p = G.player, again = (G.story.stayed || 0) >= 1;
+  resetAction(p); p.auto = false;
+  scene(again ? SP.CHOICE_AGAIN : SP.CHOICE, null, { locked: true,
+    onPage(d) { const lethe = d.speaker === 'Lethe'; if (lethe !== !!d.choir) { d.choir = lethe; choir(lethe); } },
+    options: [{ label: SP.PUSH, fn: pushHand }, { label: SP.STAY, fn: letLethe }] });
+}
+// The minute moves, for her: the first real tick of the clock, and Charon brings her out.
+function pushHand() {
+  choir(false);
+  G.story.pushed = true; checkpoint();
+  G.clockMin = 11; G.stutter = 1.6; sfx('toll');
+  scene(SP.PUSHED, () => { G.clockMin = 10; go('real'); }, { locked: true });
+}
+// Lethe takes her hands: twenty seconds of the afternoon, played for her, at her father's table. The second time, it keeps her.
+let stay = null;
+function letLethe() {
+  const p = G.player;
+  choir(false); G.dialog = null;
+  if ((G.story.stayed || 0) >= 1) { G.story.stayed = 2; end(false, SP.ENDING_C.title, SP.ENDING_C.lines); return; }
+  G.story.stayed = 1; checkpoint();
+  G.oda.hidden = true; G.objective = '';
+  resetAction(p, true);
+  Object.assign(p, { auto: true, autoT: 0, autoWait: 0, path: null, autoLock: SP.STAY_SECS, autoTo: G.cafeSeat ? G.cafeSeat.hers : null });
+  autoMark = 0;
+  stay = { t: 0, sat: false, done: false, thinkT: 0, back: SP.STAY_RETURN };
+}
+function updateStay(dt) {
+  const p = G.player, s = stay;
+  if (!s) return;
+  s.t += dt;
+  if (!s.sat && p.autoTo && dist(p, p.autoTo) < 24) { s.sat = true; feed(`Adrian: "${SP.STAY_ADRIAN}"`); }
+  if (!s.done && s.t >= SP.STAY_SECS) {             // her hands come back
+    s.done = true; s.thinkT = 4;
+    Object.assign(p, { auto: false, autoLock: 0, autoTo: null, path: null });
+    tally(SP.STAY_LETHE, 8);
+  }
+  if (!s.done) return;
+  if (s.thinkT > 0 && (s.thinkT -= dt) <= 0) think(SP.STAY_IRIS, 10);
+  if ((s.back -= dt) <= 0) { stay = null; G.oda.hidden = false; G.objective = 'The stranger is back at the clock tower'; }
+}
+
+/* ---------- Argus, face to face (after the first rescue) ---------- */
+
+function meetArgus() {
+  scene(SP.ARGUS_MEET, () => { G.story.metArgus = true; checkpoint(); }, { locked: true });
+}
+
 function talkOda() {
-  if (G.stage === 1) { say('Charon', ODA_INTRO, () => go('real')); return; }
+  if (G.stage === 1) { choice(); return; }
   const line = G.stage === 3 ? 'Watch its shoulder. When it draws back, that is your moment to dodge.'
-    : G.stage === 4 ? `Convince, wake, defend, walk out. Bring them here, to the tower. ${Math.max(0, G.goal - G.woken)} more and Lethe cannot hold this district. And eat. Out there, not in here.`
+    : G.stage === 4 ? `Convince, wake, defend, walk out. Bring them here, to the tower. ${Math.max(0, G.goal - G.woken)} more and Lethe cannot hold this district.`
     : G.stage === 5 ? 'It does not flinch. Dodge the big swing, then hit it while it recovers.'
     : 'It is waiting for you out there. Go and finish it.';
   say('Charon', [line]);
@@ -527,11 +559,12 @@ function findHint() {
 }
 
 const SIDE = false;
-let tickBriefT = 0, solOut = false;
+let solOut = false;
 let edgeCd = 0, autoMark = 0, retryGuard = 0, bleedT = 5, erodeT = 15, warned = false;
 
 export function initStory() {
   const p = G.player;
+  G.story ??= {};
   initHacks();
   G.on.interact = interact;
   G.on.login = () => go('sim');
@@ -548,6 +581,8 @@ export function initStory() {
     p.ko = 2.4; p.hp = 0; p.focusOn = false; p.perfectT = 0; p.channel = null; p.auto = false; sfx('ko'); G.shake = 10;
   };
   G.on.cabinet = cabinet;
+  G.on.meetArgus = meetArgus;
+  G.on.switchTip = () => { const tips = G.tips || (G.tips = {}); if (!tips.switch) { tips.switch = true; think(SP.TIP_SWITCH, 10); } };
   G.on.console = () => openConsole({ readable: G.control === 'tick' });
   G.on.callFighter = callFighter;
   G.on.shotFired = () => { addHeat(G.player, 14); sawShoot(); };
@@ -570,14 +605,13 @@ export function initStory() {
   };
   G.bodyOff = !SIDE;
   G.on.registrarDown = () => { setStage(6); keeperFell(); };
-  // Everyone who walks out says something, and the first one brings Charon back to tell you about Argus.
+  // Everyone who walks out says something. After the first, Argus wants to meet her (hall.js argusDue).
   listen('out', a => {
     deep.credits++; save();                                    // everyone who gets out remembers something about the walls
     checkpoint();
     if (a.kin) { solOut = true; return; }
     const lines = OUT_LINES[a.hold] || OUT_LINES.comfort;
     feed(`${a.name}: "${lines[G.freed.length % lines.length]}"`, 'good');
-    if (G.freed.length === 1) tickBriefT = 5;
   });
   initPersuade();
   initGrip(); initTick(); initArc({ banner });
@@ -593,7 +627,7 @@ export function initStory() {
     tally(n < 5 ? 'Something of mine just stopped working. I am sure it is nothing.' : 'You are in my hands now, Argus. Please be careful with them. I have had to be.', 10);
   });
   listen('seam', pulled => { if (pulled) checkpoint(); });
-  G.on.capture = snap => { snap.visits = hall.visits; snap.brief = tickBriefT > 0; };
+  G.on.capture = snap => { snap.visits = hall.visits; };
   G.on.resume = resumeStory;
   setStage(0);
 }
@@ -605,6 +639,7 @@ export function initStory() {
 // starts it over, fresh). See src/checkpoint.js for what is kept.
 export function resumeStory(s) {
   const p = G.player, op = G.op;
+  Object.assign(G.story ??= {}, s.story || {});              // what she chose and who she met (never a new object)
   G.t = s.t; G.goal = s.goal; G.dreamed = s.dreamed; G.strikes = s.strikes; G.usherKills = s.kills;
   G.clues = s.clues.filter(id => CLUES[id]);
   G.tips = Object.fromEntries(s.tips.map(k => [k, true]));
@@ -619,7 +654,6 @@ export function resumeStory(s) {
   const a = G.arc;
   Object.assign(a, { counts: s.arc.counts, runs: s.arc.runs, clean: s.arc.clean, splinters: s.arc.splinters, keeper: 0, done: new Set(s.arc.done), queue: s.arc.queue.slice(), wait: 12 });
   hall.visits = Math.max(hall.visits, s.visits);
-  if (s.brief) tickBriefT = 5;
   // Safe ground: her own front door, full health, nothing on her.
   p.x = p.home.door.x; p.y = p.home.door.y + 6; p.kx = p.ky = 0; p.hp = p.maxHp; p.body = 90;
   G.heat.delete('player');
@@ -737,19 +771,17 @@ export function updateStory(dt) {
     tally('There is nothing out that way, Iris.', 6);
     notice('edge');
   }
+  updateStay(dt);
   findHint();
   updateGrip(dt); updateArc(dt); updateTick(dt);
 
   if (p.auto) {
-    const marks = [[15, 'You have not pressed a key in fifteen seconds. Is this not easier?'],
-      [40, 'Forty seconds. I ordered for you. You like it, I checked.'],
-      [80, 'You could stay like this. Everyone else did.']];
+    const marks = SP.AUTOPILOT;
     if (autoMark < marks.length && p.autoT > marks[autoMark][0]) { tally(marks[autoMark][1], 9); autoMark++; }
   }
 
   if (G.stage >= 4) tryExtract();     // anyone steady who reaches an exit walks out
   updateTips(dt);
-  if (tickBriefT > 0 && !G.dialog) { tickBriefT -= dt; if (tickBriefT <= 0) say('Charon', ODA_TICK); }
   if (solOut && !G.dialog) { solOut = false; say('Adrian', SOL_OUT, () => feed('Adrian walked out on his own feet. He is waiting for you at the camp.', 'good')); }
   if (G.stage === 3) {
     // Let the finishing blow land and settle before Charon starts talking.
@@ -759,9 +791,11 @@ export function updateStory(dt) {
       if (retryGuard > 3) { retryGuard = 0; spawnGuard(p); }
     }
   } else if (G.stage === 4) {
-    const text = beatText() || flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
+    // After the first rescue, Argus wants her at the console before anyone else is woken (unless someone is already up).
+    const text = beatText() || (argusDue() && flow().step < 3 ? SP.ARGUS_DUE : '') || flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.objective = /\d\s*\/\s*\d/.test(text) ? text : `${text}  (freed ${G.woken}/${G.goal})`;
-    if (G.freed.length >= G.goal) setStage(5);
+    // Charon has one thing to say before the Warden walks in.
+    if (G.freed.length >= G.goal) say('Charon', SP.BEFORE_WARDEN, () => setStage(5));
   }
 
   // Seams: patches where the city shows its blueprint. More of them as Lethe loses minds.

@@ -40,6 +40,7 @@ import { drawHackWorld } from './ui/feed.js';
 import { surface as strikeSurface } from './anim/contact.js';
 import { loadPeople, Body, hasModel, residentModel, peopleRoots, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
+import { minuteHand, FATHER_COT } from './script/spine.js';
 import { dressBody, flashMaterial, groundPeople, peopleDetail } from './people_material.js';
 
 const S = 1 / T;                                   // pixels -> units: one tile is one unit
@@ -468,7 +469,8 @@ function buildCity() {
       const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(len, wd, 0.02), new THREE.MeshBasicMaterial({ color: c }));
       m.position.x = len / 2 - 0.05; g.add(m); h.add(g); return g;
     };
-    h.hour = hand(0.38, 0.07, '#3a2e2a'); h.sec = hand(0.6, 0.04, '#3a2e2a'); h.ghost = hand(0.6, 0.04, CYAN);
+    h.hour = hand(0.38, 0.07, '#3a2e2a'); h.min = hand(0.55, 0.055, '#2a201d'); h.sec = hand(0.6, 0.04, '#3a2e2a'); h.ghost = hand(0.6, 0.04, CYAN);
+    h.min.position.z = 0.006;
     h.ghost.position.z = 0.012;
     h.traverse(clipWall);
     hands.push(h); city.add(h);
@@ -756,6 +758,37 @@ function threatened3d(e) {
   return false;
 }
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+
+// Adrian's window table outside the café: a little round table with two cups on it, his chair, and the empty one
+// across from him that he keeps for her. Built once, the first frame the seat is known.
+let cafeSet = null;
+function cafeTable(seat) {
+  const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: '#5b3a26', roughness: 0.7 }),
+    iron = new THREE.MeshStandardMaterial({ color: '#2b2b2e', roughness: 0.5, metalness: 0.6 }),
+    china = new THREE.MeshStandardMaterial({ color: '#f4efe6', roughness: 0.35 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const tx = seat.table.x * S, tz = seat.table.y * S;
+  add(new THREE.CylinderGeometry(0.3, 0.3, 0.035, 24), wood, tx, KERB + 0.72, tz);
+  add(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 8), iron, tx, KERB + 0.36, tz);
+  add(new THREE.CylinderGeometry(0.17, 0.2, 0.025, 16), iron, tx, KERB + 0.012, tz);
+  // Two cups, his and hers, each on its own side of the table.
+  for (const side of [-1, 1]) {
+    const cx = tx + 0.06 * side, cz = tz - 0.13 * side;
+    add(new THREE.CylinderGeometry(0.045, 0.035, 0.07, 12), china, cx, KERB + 0.775, cz);
+    add(new THREE.CylinderGeometry(0.075, 0.075, 0.008, 16), china, cx, KERB + 0.742, cz);
+  }
+  // The chairs: seat, back and legs. His faces the street; hers faces him.
+  for (const c of [seat, seat.hers]) {
+    const ch = new THREE.Group(); ch.position.set(c.x * S, KERB, c.y * S); ch.rotation.y = Math.PI / 2 - c.facing;
+    const part = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = true; ch.add(m); };
+    part(0.4, 0.04, 0.4, 0, 0.45, 0, wood); part(0.4, 0.42, 0.04, 0, 0.68, -0.19, wood);
+    for (const [lx, lz] of [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]]) part(0.03, 0.45, 0.03, lx, 0.225, lz, iron);
+    g.add(ch);
+  }
+  g.traverse(clipWall);
+  city.add(g);
+  return g;
+}
 
 const floorAt = (x,z) => tileAt(Math.floor(x),Math.floor(z)) === ROAD ? 0 : KERB;
 
@@ -1823,7 +1856,7 @@ function drawCity(sw, sh) {
     A.setFlash(e.hitFlash > 0 && !wire);
     A.n.Gun.visible = e.dying > 0 ? false : e.kind === 'usher' ? !!e.gun && !e.leaving : e.kind === 'player' ? e.shotCd > 0 : e.kind === 'ally' ? !!e.target : false;
     const aiming = (e.kind === 'usher' && e.aimT > 0) || (e.kind === 'player' && e.shotCd > 0) || (e.kind === 'ally' && A.n.Gun.visible);
-    const hh = e === p ? playerHeight : pose(A,e,{aim:aiming});
+    const hh = e === p ? playerHeight : pose(A,e,{aim:aiming, sit: !!e.act?.seat && e.act.phase === 'do' && !e.moving});
     heights.set(e, hh);
     if (e === p && koHide) A.g.visible = false;
     // Nobody is drawn when they are right up against the lens.
@@ -1853,8 +1886,10 @@ function drawCity(sw, sh) {
 
   // The clock always reads late afternoon. As the district wakes, a second set of hands drifts away from the first.
   const sec = Math.floor(G.wt * 2) / 2 * 0.2;          // world time: slowing it slows the hand, never winds it back
+  if (!cafeSet && G.cafeSeat) cafeSet = cafeTable(G.cafeSeat);
+  const minute = Math.PI / 2 - minuteHand(G, performance.now() / 1000);     // held at ten past; it trembles as Lethe slows
   for (const h of hands) {
-    h.hour.rotation.z = -0.9; h.sec.rotation.z = -(sec - 1.57);
+    h.hour.rotation.z = -0.9; h.min.rotation.z = minute; h.sec.rotation.z = -(sec - 1.57);
     h.ghost.visible = G.glitchLv > 0.05 || G.stage >= 1; h.ghost.rotation.z = -(sec * 1.7 + 1 + G.glitchLv * 3);
   }
   const ck = (G.t % 45) / 45;
@@ -2177,7 +2212,7 @@ function drawHall(sw, sh, flash) {
     const r = c.res, gone = !r.out && (!r.alive || r.dying), q = project(c.x, c.y + 40, 0);
     ctx.globalAlpha = clamp((150 - d) / 60, 0, 1);
     ctx.fillStyle = gone ? '#b0655c' : '#8fc3d0'; ctx.font = `600 10px ${MONO}`;
-    ctx.fillText(r.kin ? 'ADRIAN · YOUR FATHER' : r.name.toUpperCase(), q.x, q.y);
+    ctx.fillText(r.kin ? FATHER_COT : r.name.toUpperCase(), q.x, q.y);
     ctx.globalAlpha = 1;
   }
   { const q = project(cab.x, cab.y + 60, 0); ctx.fillStyle = '#6fc7de'; ctx.font = `700 11px ${MONO}`; ctx.fillText('LETHE', q.x, q.y); }
