@@ -38,6 +38,7 @@ const { capture, clean } = await import(S + 'checkpoint.js');
 const { seatOf } = await import(S + 'climax.js');
 const { SLEEPERS, IDS, THINK } = await import(S + 'script/rescues.js');
 const { CAMS } = await import(S + 'hacks.js');
+const SP = await import(S + 'script/spine.js');
 
 // Checkpoints: at every step of the story what would be saved is written out as text and read back, and must be the
 // same story. SNAPS=file keeps them all, for tests/resume.smoke.mjs to carry on from.
@@ -116,7 +117,7 @@ function update(dt) {
   G.ents = G.ents.filter(e => e.alive);
 }
 
-const fed = [], heard = new WeakSet(), floated = [];
+const fed = [], heard = new WeakSet(), floated = [], banners = new Set();
 function frame(dt = 1 / 30) {
   G.t += dt;
   if (!G.over) tickFade(dt);
@@ -132,6 +133,7 @@ function frame(dt = 1 / 30) {
     else update(dt);
   }
   for (const f of G.feed) if (!heard.has(f)) { heard.add(f); fed.push(f.text); }
+  if (G.banner) banners.add(G.banner.title);
   for (const e of G.ents) if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) throw new Error('NaN position on ' + e.id);
   if (!Number.isFinite(hall.me.x) || !Number.isFinite(hall.me.y)) throw new Error('NaN in the Hall');
   for (const k of ['hold', 'scramble', 'tempExit']) if (!Number.isFinite(G[k])) throw new Error('NaN in G.' + k);
@@ -378,6 +380,7 @@ if (!G.bodyOff) {
   G.hold = 0; G.op.slack = 100; press('Digit1'); frame(); assert.equal(G.hold, 0, 'no thread answers while Argus is down');
   press('Tab'); frame(); assert.equal(G.control, 'wren', 'and Tab does not reach him');
   assert(until(() => G.op.down <= 0, 46, calm)); assert(said(/Argus is back at the console/, mark));
+  until(() => !(p.ko > 0), 5, calm);           // a Shade may have stepped out of Tobiah meanwhile (src/rescues.js)
   press('Digit1'); frame(); assert(G.hold > 5.9, 'he answers again'); G.hold = 0;
   say('   a Drone caught Argus: threads stopped for 45s, then came back');
   quiet();
@@ -683,7 +686,6 @@ function free(d, k) {
 }
 miraBeforeArgus();
 freeOne(nextNamed(), 0);
-G.story.metArgus = true;           // the Argus meeting after rescue 1 belongs to the spine build: here the flag stands in for it
 keep('4b');
 // After the first rescue, nobody else is woken until Iris has met Argus at his console.
 {
@@ -756,6 +758,8 @@ assert.deepEqual(operator.machine.status().slice(0, 2).map(s => s.state), ['runn
 /* ---------- 5: the Warden ---------- */
 
 assert.equal(G.stage, 5);
+// The district turned when the last of the six was out: her words on the way out first, then Charon, then the Warden.
+assert(SP.BEFORE_WARDEN.every(l => scenesRead.includes(l)), 'Charon spoke before the Warden came');
 keep('5');
 const K = G.registrar, sol = G.byId.get('r0'), worn = K && K.host === sol;
 assert(K && sol.kin); assert.equal(worn, !!sol.away, 'the Warden wears Adrian if he is there to be worn');
@@ -779,6 +783,7 @@ assert(until(() => G.stage === 6, 120, i => {
 assert(caught.held && caught.early && caught.gap && caught.stopped, 'caught, waited for, and let go between ticks: ' + JSON.stringify(caught));
 assert.equal(G.rank, 6, 'rank 6, earned'); assert(G.story.filed);
 if (worn) assert(caught.knelt, 'it knelt, and she held his hand');
+assert(banners.has('LETHE IS LOSING THE DISTRICT'), 'the district turned (banner): ' + [...banners].slice(-4).join(' / '));
 say('F. stage', G.stage, '| Adrian back', !sol.away, 'cracked', !!sol.cracked, 'doubt', sol.doubt, '|', G.objective);
 keep('6');
 if (worn) { assert(!sol.away && sol.cracked); assert.equal(sol.doubt, 3, 'Adrian is convinced once the Warden is gone'); }
@@ -799,6 +804,7 @@ if (worn && live(sol)) {
   assert.equal(G.hint && G.hint.kind, 'sit', 'the prompt at his table: ' + (G.hint && G.hint.text));
   press('KeyE'); frame(); run(2.4);
   assert(G.story.met411, 'she sat down across from him, and the clock moved');
+  assert(Math.abs(SP.minuteHand(G, 0) - 11 / 60 * 2 * Math.PI) < 1e-9, 'every clock reads four eleven');
   assert(until(() => sol.dazed, 15, calm), 'he talks, and wakes on his own');
   assert(!G.stand, 'no wave comes for him');
   put(sol, beside({ x: exit.x + 20, y: exit.y }, 30)); put(p, beside(exit, 40));

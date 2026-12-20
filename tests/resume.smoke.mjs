@@ -103,6 +103,7 @@ assert.deepEqual(G.freed.map(r => r.role), snap.freed.map(f => f.role), 'and the
 assert(G.freed.every(r => !G.residents.includes(r)), 'nobody who is out is still on the street');
 assert.equal(G.rank, snap.rank); assert.equal(G.act, snap.act); assert.equal(p.coins, snap.wren.coins);
 assert.deepEqual(G.clues, snap.clues); assert.equal(G.dreamed, snap.dreamed);
+assert.deepEqual(G.story, snap.story || {}, 'the story flags (choices, Argus, the six, the climax) come back as saved');
 assert.equal(p.hp, p.maxHp, 'full health'); assert(!G.ushers.length, 'nothing is after her');
 assert.equal(G.realm, snap.stage === 2 ? 'real' : 'sim', 'the Hall for step 2, the street otherwise');
 if (G.realm === 'sim') assert(world.walkPx(p.x, p.y), 'she stands somewhere she can stand');
@@ -142,6 +143,8 @@ if (G.stage === 0) {
   assert(G.op.unlocked, "Argus's console is open");
   if (G.freed.length) assert(until(() => G.freed.every(r => r.standIn), 3), 'stand-ins walk the street for everyone out');
   assert(!/stand-in where/.test(fed()), 'quietly');
+  // Until she has met Argus at his console, nobody after the first is woken (src/hall.js argusDue).
+  if (G.freed.length && !G.story.metArgus) { frame(); assert(/Someone at the console wants to meet you/.test(G.objective), G.objective); }
   until(() => false, 10, () => { readScenes(); p.hp = p.maxHp; });
   assert.equal(G.stage, 4); assert.equal(G.freed.length, snap.freed.length);
   note = `freed ${G.freed.length}/${G.goal}, loom running`;
