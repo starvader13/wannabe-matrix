@@ -1,0 +1,178 @@
+// Story checkpoints: how far the story had got, kept between visits so that a reload (a closed tab, a phone that lost
+// the picture) carries on from there instead of from the first afternoon.
+//
+// Only what the story needs is kept: the step, what Wren has noticed and earned, who has walked out, how far Tally's
+// set pieces have gone, and Tick's console. The city, its people and every fight are made fresh on each load, and
+// Wren starts at a safe place for the step (her front door, or her cot in the Hall), so a checkpoint can never
+// resume into a fight she was losing. Tick's threads and the walls under the loom keep their own saves
+// (weft_host.js, deep.js) and are not touched here.
+//
+// This module only reads and writes. story.js applies a checkpoint (G.on.resume) and says when one is due.
+import { G } from './state.js';
+
+export const SAVE_KEY = 'bt.story';
+export const VERSION = 1;
+export const BUILD = 'run9';                       // which build wrote a save: for reading bug reports, never for refusing one
+export const STEPS = ['A perfect afternoon', 'The stutter', 'The Hall', "Oda's lesson", 'Waking the district', 'The Keeper', "Tally's cabinet"];
+
+// localStorage, guarded: a private window may refuse it, a full disk may throw. Node has a storage of its own that
+// only warns when touched, so outside a browser one is used only when a test has put a plain one in place.
+const bare = typeof process !== 'undefined' && !!process.versions?.node;
+const disk = () => { try { if (bare && !Object.getOwnPropertyDescriptor(globalThis, 'localStorage')?.value) return null; return globalThis.localStorage || null; } catch (e) { return null; } };
+function readRaw() { try { return disk()?.getItem(SAVE_KEY) ?? null; } catch (e) { return null; } }
+
+/* ---------- what is kept ---------- */
+
+const int = (v, lo, hi, def = lo) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, Math.round(+v))) : def;
+const num = (v, lo, hi, def = lo) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : def;
+const words = (l, max = 20) => Array.isArray(l) ? l.filter(s => typeof s === 'string' && s.length < 40).slice(0, max) : [];
+
+// The story as it stands, as plain data.
+export function capture() {
+  const p = G.player, a = G.arc || {}, op = G.op, sol = G.residents.find(r => r.kin) || G.freed.find(r => r.kin);
+  const s = {
+    v: VERSION, build: BUILD, at: Date.now(), t: Math.round(G.t * 10) / 10,
+    stage: G.stage, goal: G.goal, dreamed: !!G.dreamed, rank: G.rank, act: G.act, strikes: G.strikes, kills: G.usherKills,
+    clues: G.clues.slice(), forgot: !!G.residents.find(r => r.friend)?.forgot,
+    wren: { coins: p.coins, shifts: p.shifts || 0, plays: p.plays || 0 },
+    freed: G.freed.map(r => ({ id: r.id, role: r.role })),
+    sol: sol ? { cracked: !!sol.cracked, loosened: !!sol.loosened } : null,
+    op: { auto: op.auto !== false, slack: Math.round(op.slack) },
+    arc: { counts: a.counts || 0, runs: a.runs || 0, clean: a.clean || 0, splinters: a.splinters || 0, keeper: a.keeper || 0, done: [...(a.done || [])], queue: (a.queue || []).slice() },
+    tips: Object.keys(G.tips || {}).filter(k => G.tips[k]),
+    visits: 0, brief: false,
+  };
+  if (G.on.capture) G.on.capture(s);                // story.js adds what only it knows
+  return s;
+}
+
+// Old saves are brought up to date one version at a time. A step can throw: the save is then salvaged (see below).
+export const MIGRATE = {};                         // e.g. 1: d => ({ ...d, v: 2, newThing: 0 })
+
+// Anything read back from storage is checked field by field. A save that cannot be read whole is not thrown away:
+// if its step can be read, the player goes back to the start of that step with nothing else carried over.
+export function clean(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+  let v = Number.isInteger(d.v) ? d.v : 0;
+  try {
+    while (v < VERSION) { const up = MIGRATE[v]; if (!up) break; d = up(d); v = d.v; }
+  } catch (e) { return salvage(d); }
+  if (v !== VERSION) return salvage(d);
+  try {
+    const stage = int(d.stage, 0, 6, NaN);
+    if (!Number.isInteger(stage)) return null;
+    const w = d.wren || {}, op = d.op || {}, a = d.arc || {};
+    const freed = Array.isArray(d.freed) ? d.freed.filter(f => f && typeof f.id === 'string' && /^r\d{1,3}$/.test(f.id) && typeof f.role === 'string').slice(0, 40)
+      .map(f => ({ id: f.id, role: f.role })) : [];
+    return {
+      v: VERSION, build: typeof d.build === 'string' ? d.build.slice(0, 40) : '', at: num(d.at, 0, 1e15, 0), t: num(d.t, 0, 1e7, 0),
+      stage, goal: int(d.goal, 1, 30, 6), dreamed: !!d.dreamed || stage >= 2, rank: int(d.rank, 0, 6, 0), act: int(d.act, 1, 3, 1),
+      strikes: int(d.strikes, 0, 3, 0), kills: int(d.kills, 0, 1e6, 0), clues: words(d.clues), forgot: !!d.forgot,
+      wren: { coins: int(w.coins, 0, 1e6, 10), shifts: int(w.shifts, 0, 1e6, 0), plays: int(w.plays, 0, 1e6, 0) },
+      freed, sol: d.sol && typeof d.sol === 'object' ? { cracked: !!d.sol.cracked, loosened: !!d.sol.loosened } : null,
+      op: { auto: op.auto !== false, slack: num(op.slack, 0, 200, 60) },
+      arc: { counts: int(a.counts, 0, 99), runs: int(a.runs, 0, 99), clean: int(a.clean, 0, 99), splinters: int(a.splinters, 0, 99), keeper: int(a.keeper, 0, 3),
+        done: Array.isArray(a.done) ? a.done.map(n => int(n, 0, 99)).slice(0, 20) : [], queue: Array.isArray(a.queue) ? a.queue.filter(k => k === 'count' || k === 'run').slice(0, 6) : [] },
+      tips: words(d.tips), visits: int(d.visits, 0, 1e6, stage >= 2 ? 1 : 0), brief: !!d.brief,
+    };
+  } catch (e) { return salvage(d); }
+}
+// The start of the step it was on, and nothing else: better than starting the whole story again.
+function salvage(d) {
+  const stage = d && Number.isFinite(+d.stage) ? Math.round(+d.stage) : NaN;
+  if (!(stage >= 0 && stage <= 6)) return null;
+  return clean({ v: VERSION, stage, t: d.t, goal: d.goal, rank: stage >= 5 ? 6 : 0, act: stage >= 5 ? 3 : 1, salvaged: true });
+}
+
+/* ---------- reading and writing ---------- */
+
+// What is on disk: { save } when it can be continued, { bad: true } when something was there and could not be read.
+export function peek() {
+  const raw = readRaw();
+  if (raw == null || raw === '') return { save: null, bad: false };
+  let d;
+  try { d = JSON.parse(raw); } catch (e) { return { save: null, bad: true }; }
+  const save = clean(d);
+  return { save, bad: !save };
+}
+
+let lastWrite = 0;
+// Write the story now. Returns whether it was kept (a private window or a full disk say no, and the game goes on).
+export function writeNow(show = true) {
+  if (held || !G.started || !G.player || (G.over && !G.over.win)) return false;
+  let ok = false;
+  try {
+    const d = disk();
+    if (d) { d.setItem(SAVE_KEY, JSON.stringify(capture())); ok = true; }
+  } catch (e) { ok = false; }
+  due = -1; lastWrite = G.t;
+  if (ok && show) G.savedAt = G.t;                 // the HUD shows SAVED for a moment
+  return ok;
+}
+// hold: nothing more is written in this visit (the page is about to go back to the title).
+let held = false;
+export function forget(hold = false) { held = held || hold; try { disk()?.removeItem(SAVE_KEY); } catch (e) { /* nothing to forget */ } title.save = null; title.bad = false; }
+
+// A checkpoint is asked for when something in the story happens, and written a moment later, so that several things
+// happening together (someone out, a rank, an act) make one write. Never while she is down or between worlds.
+let due = -1;
+export function checkpoint() { if (G.started && !G.over) due = 1.2; }
+export function updateCheckpoint(dt) {
+  if (!G.started || G.over) return;
+  if (due >= 0) {
+    if (G.fade || G.player?.ko > 0) return;
+    due -= dt;
+    if (due < 0) writeNow(true);
+  } else if (G.t - lastWrite > 60) writeNow(false);  // once a minute anyway, quietly, so the play time stays honest
+}
+
+// Leaving the page (another tab, the phone locked, the tab closed): write at once, whatever is going on.
+let wired = false;
+export function initCheckpoint() {
+  if (wired || typeof addEventListener !== 'function') return;
+  wired = true;
+  const flush = () => { if (G.started && !G.over) writeNow(false); };
+  addEventListener('pagehide', flush);
+  try { document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); }); } catch (e) { /* no document */ }
+  // Ask once, quietly, for the save not to be cleared when the browser tidies up (Safari forgets sites after a week).
+  try { const r = navigator.storage?.persist?.(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* not offered */ }
+}
+
+/* ---------- the title screen's choice ---------- */
+
+// sel: 0 the first row, 1 the second. confirm: New game was chosen and is being asked about.
+export const title = { save: null, bad: false, sel: 0, confirm: false, read: false };
+export function readTitle() {
+  const { save, bad } = peek();
+  Object.assign(title, { save, bad, sel: 0, confirm: false, read: true });
+  return title;
+}
+export const hasChoice = () => !!title.save;
+// Where the save is, in words: the step, and how long has been played.
+export function whereText(s = title.save) {
+  if (!s) return '';
+  const m = Math.floor(s.t / 60), time = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.max(1, m)} min`;
+  const step = STEPS[s.stage] + (s.stage === 4 ? ` · ${s.freed.length} of ${s.goal} freed` : '');
+  return `${step}  ·  ${time} played`;
+}
+// The rows as they stand: what each says, and what it does ('continue', 'new', 'ask', 'back').
+export function titleRows() {
+  if (!title.save) return [{ name: 'LOG IN', go: 'new' }];
+  if (title.confirm) return [
+    { name: 'START OVER', note: 'Start a new story? Your saved progress will be lost', go: 'new', danger: true },
+    { name: 'KEEP MY SAVE', go: 'back' },
+  ];
+  return [{ name: 'CONTINUE', note: whereText(), go: 'continue' }, { name: 'NEW GAME', go: 'ask' }];
+}
+// A row was chosen (by key, pad, mouse or finger). Returns 'continue' or 'new' when the game should start.
+export function chooseRow(i) {
+  const r = titleRows()[i];
+  if (!r) return null;
+  if (r.go === 'ask') { title.confirm = true; title.sel = 1; return null; }        // the marker starts on the safe answer
+  if (r.go === 'back') { title.confirm = false; title.sel = 1; return null; }
+  return r.go;
+}
+// A tap or click on a row is kept here until the game loop next looks.
+let picked = null;
+export const pickRow = i => { picked = i; };
+export function takePicked() { const i = picked; picked = null; return i; }

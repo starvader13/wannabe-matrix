@@ -27,7 +27,7 @@ const FLICKS = ['SU', 'SD', 'SL', 'SR'];
 
 // Where the player is -> what each button presses. Codes are the keyboard's own wherever the keyboard has one.
 const MAP = {
-  title: { A: 'Enter', START: 'Enter' },
+  title: { A: 'Enter', START: 'Enter', B: 'Escape', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },     // up and down: Continue or New game
   over: { START: 'KeyR' },
   lost: Object.fromEntries(NAMES.map(n => [n, 'PadResume'])),
   code: { B: 'PadBack', START: 'PadBack' },

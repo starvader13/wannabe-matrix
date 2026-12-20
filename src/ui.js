@@ -1,4 +1,5 @@
 import { G } from './state.js';
+import { PW, PH } from './world.js';
 import { hit, device } from './input.js';
 import { sfx } from './audio.js';
 import { flow } from './persuade.js';
@@ -7,7 +8,7 @@ import { field, map } from './ui/field.js';
 import { title, dialog, ending, padLost } from './ui/screens.js';
 import { reference } from './ui/reference.js';
 import { messages, controls, announce, subtitleShade, takeTurns } from './ui/notices.js';
-import { initPaint, rect, safe } from './ui/paint.js';
+import { initPaint, rect, safe, label, BONE, RED } from './ui/paint.js';
 import { clearZones } from './ui/zones.js';
 import { pad as thumbs } from './touch.js';
 import { drawTouch } from './ui/touchpad.js';
@@ -57,6 +58,18 @@ function currentStep() {
     catch { step = NONE; }
   }
   return step;
+}
+
+// A checkpoint was just written: a small word in the top corner, held a moment, then gone.
+function savedMark(c, w, d) {
+  const age = G.t - (G.savedAt ?? -99);
+  if (!(age >= 0 && age < 2.4)) return;
+  c.save(); c.globalAlpha = age < 1.6 ? Math.min(1, age * 5) : (2.4 - age) / 0.8;
+  // On glass the little map sits in the top corner (src/ui/field.js): the word goes under it. Otherwise, the corner itself.
+  const x = !d.touch ? w - 30 : d.lefty ? d.corner + 94 : w - d.corner - 2, y = d.touch ? 18 + 92 * PH / PW + 24 : 12;
+  label(c, 'SAVED', x, y, BONE, 'right', 120, 10);
+  rect(c, x - 52, y - 4, 3, 9, RED);
+  c.restore();
 }
 
 let motion, makeCanvas;
@@ -119,6 +132,7 @@ export function drawHUD(ctx, w, h, mini) {
     const footer = controls(ctx, w, h, d);
     messages(ctx, w, h, d, unit, footer, top);
     announce(ctx, w, h, top, d);
+    savedMark(ctx, w, d);
   } finally {
     if (G.padLost && G.started && !G.over) padLost(ctx, w, h);
     ctx.restore();

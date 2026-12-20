@@ -539,9 +539,19 @@ export function extract(a) {
   emit('out', a);
 }
 
+// From a checkpoint: someone who walked out in an earlier visit is out again, quietly. Nothing is announced, nobody
+// is chased, and their stand-in is already on the street a moment later.
+export function restoreFreed(a, role) {
+  a.dazed = false; a.follow = false; a.steady = false; a.stay = false; a.out = true; a.alive = false; a.awake = true;
+  a.role = Object.values(ROLE).includes(role) ? role : ROLE[traitName(a)];
+  G.freed.push(a); G.heat.delete(a.id);
+  G.residents = G.residents.filter(r => r !== a); G.ents = G.ents.filter(e => e !== a);
+  G.pending.push({ t: 0.5, res: a, quiet: true });
+}
+
 // Tally protects the game: every person who leaves is replaced with a stand-in that looks like them,
 // cannot be woken, and reports Wren whenever it sees her.
-function spawnStandIn(a) {
+function spawnStandIn(a, quiet = false) {
   if (!a.out) return;
   const b = newFighter('resident', a.home.door.x, a.home.door.y, {
     id: a.id + 'b' + (uid++), name: a.name, hp: 70, maxHp: 70, r: a.r, speed: a.speed,
@@ -553,7 +563,7 @@ function spawnStandIn(a) {
   b.act = { type: 'idle', t: 1 };
   a.standIn = b;
   G.residents.push(b); G.ents.push(b); G.byId.set(b.id, b);
-  feed(`Tally has put a stand-in where ${a.name} used to be.`, 'bad');
+  if (!quiet) feed(`Tally has put a stand-in where ${a.name} used to be.`, 'bad');
 }
 
 export function updateStandIns(dt) {
@@ -561,7 +571,7 @@ export function updateStandIns(dt) {
   const ready = G.pending.filter(s => s.t <= 0);
   if (!ready.length) return;
   G.pending = G.pending.filter(s => s.t > 0);
-  ready.forEach(s => spawnStandIn(s.res));
+  ready.forEach(s => spawnStandIn(s.res, s.quiet));
 }
 
 function watch(a, dt) {

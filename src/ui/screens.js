@@ -2,6 +2,7 @@ import { G } from '../state.js';
 import { device, pressed } from '../input.js';
 import { keyed, onPad, onTouch, pick } from '../prompts.js';
 import { zone } from './zones.js';
+import { title as saved, titleRows, hasChoice, pickRow } from '../checkpoint.js';
 import { drawIcon } from './glyphs.js';
 import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe } from './paint.js';
 
@@ -117,15 +118,18 @@ function titleBase(c, w, h) {
   c.restore();
   text(c, 'Everyone here logged in years ago.', x, h / 2 + 98, 23, BONE, 400, 'left', 480, SERIF);
   text(c, 'Nobody logged out.', x, h / 2 + 128, 23, BONE, 'italic 400', 'left', 400, SERIF);
+  const choice = hasChoice();                        // Continue and New game are drawn live, over the sheet
   if (touch) {
     // No strip of keys: there are none. The one instruction, at a size a thumb can read.
-    c.save(); c.translate(x, h / 2 + 206); c.scale(1.5, 1.5);
-    prompt(c, 0, 0, '{CONFIRM}', 'LOG IN', BONE, INK, RED);
-    c.restore();
+    if (!choice) {
+      c.save(); c.translate(x, h / 2 + 206); c.scale(1.5, 1.5);
+      prompt(c, 0, 0, '{CONFIRM}', 'LOG IN', BONE, INK, RED);
+      c.restore();
+    }
     c.translate(w * .765, h * .49); chapter(c);
     return;
   }
-  prompt(c, x, h / 2 + 212, '{CONFIRM}', 'LOG IN', BONE, INK, RED);
+  if (!choice) prompt(c, x, h / 2 + 212, '{CONFIRM}', 'LOG IN', BONE, INK, RED);
 
   line(c, x, h - 76, w - x, h - 76, '#fff5dc66');
   const strip = G.is3d || onPad() ? ['{MOVE}  Move', '{RUN}  Run', '{LOOK}  Look', '{USE}  Interact'] :
@@ -139,6 +143,31 @@ function titleBase(c, w, h) {
   c.translate(w * .765, h * .49); chapter(c);
 }
 
+// A row that is not the one Enter would take: an empty key, the same words, quieter.
+function quiet(c, x, y, action, fg) {
+  c.strokeStyle = fg; c.lineWidth = 1.5; c.strokeRect(x + .75, y - 16.25, 36.5, 32.5);
+  label(c, action, x + 56, y + 1, fg, 'left', 220, 15);
+}
+// Continue / New game (and, once New game is chosen, the question). Keys and the pad move the filled key between
+// the rows; on glass both rows are buttons, the first filled. Each row can be clicked or tapped (src/touch.js).
+function titleChoice(c, w, h) {
+  const touch = onTouch(), x = Math.max(Math.round(w * .067), Math.round(safe.l * w / (titleW || w)) + 18);
+  if (!hasChoice()) {
+    if (saved.bad) text(c, 'A saved story could not be read, so this one starts from the beginning.', x, h / 2 + 166, 14, MUTED, 500, 'left', 520);
+    return;
+  }
+  const rows = titleRows(), k = touch ? 1.3 : 1;
+  c.save(); c.translate(x, h / 2 + (touch ? 168 : 182)); c.scale(k, k);
+  rows.forEach((r, i) => {
+    // On glass the first row is filled, except in the question, where the safe answer is.
+    const y = i ? (touch ? 54 : 68) : 0, on = touch && !saved.confirm ? i === 0 : i === saved.sel, fg = r.danger ? RED : BONE;
+    if (on) prompt(c, 0, y, '{CONFIRM}', r.name, fg, INK, RED); else quiet(c, 0, y, r.name, r.danger ? RED : '#fff5dcb8');
+    if (r.note) text(c, r.note, 0, y + (touch ? 26 : 30), 13, r.danger ? '#ffb4a6' : '#e1d6bf', 500, 'left', 420);
+    zone(c, -10, y - 24, 400, r.note ? 62 : 48, { key: 'title' + (saved.confirm ? 'q' : '') + i, tap() { pickRow(i); } });
+  });
+  c.restore();
+}
+
 const titlePlate = plate();
 let titleW = 0;
 export function title(c, w, h, time, still, scale, create) {
@@ -148,7 +177,8 @@ export function title(c, w, h, time, still, scale, create) {
   // Keep both axes proportionate on wide and narrow streets.
   c.save(); c.scale(z, z); w /= z; h /= z;
   // Centre the composition on shorter screens.
-  titlePlate(c, w, h, scale * z, 2 * G.is3d + +!!G.calm + 4 * device.epoch, titleBase, create);
+  titlePlate(c, w, h, scale * z, 2 * G.is3d + +!!G.calm + 4 * device.epoch + 8 * hasChoice(), titleBase, create);
+  titleChoice(c, w, h);
   c.translate(w * .765, h * .49);
   const t = still ? 0 : time % 6;
   // The hand approaches twelve, hesitates on the last second and slips back.

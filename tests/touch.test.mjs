@@ -32,7 +32,8 @@ const { setQuality, getQuality, QUALITY_LEVELS, onQuality } = await import('../s
 const { openPause, openSettings, updateMenu, drawMenu, menuKeys } = await import('../src/ui/menu.js');
 const { zones, zoneAt, clearZones } = await import('../src/ui/zones.js');
 const { takeTurns, turn, latest } = await import('../src/ui/notices.js');
-const { dialog, ending } = await import('../src/ui/screens.js');
+const { dialog, ending, title: drawTitle } = await import('../src/ui/screens.js');
+const checkpoint = await import('../src/checkpoint.js');
 const { drawTouch } = await import('../src/ui/touchpad.js');
 const { drawGlyph, hasIcon } = await import('../src/ui/glyphs.js');
 const { measure, text } = await import('../src/ui/paint.js');
@@ -398,6 +399,27 @@ test('a press belongs to the screen it was made on', () => {
 
 /* ---------- every other screen ---------- */
 
+test('with a checkpoint the title has two rows: only a row takes a tap or a click, and a drag between them takes neither', () => {
+  street({ started: false });
+  const T = checkpoint.title;
+  Object.assign(T, { save: { stage: 4, t: 600, freed: [], goal: 6 }, sel: 0, confirm: false });
+  try {
+    clearZones(); drawTitle(ctx, 1152, 720, 0, true, 1, null);
+    const at = key => { const z = zones().find(z => z.key === key); assert.ok(z, key); return [z.x + z.w / 2, z.y + z.h / 2]; };
+    const [cx, cy] = at('title0'), [nx, ny] = at('title1');
+    touchDown(1, 1100, 700, clock); touchUp(1, 1100, 700, clock + 60);
+    assert.ok(!hit('Enter'), 'a tap off the rows does not log in'); assert.equal(checkpoint.takePicked(), null);
+    touchDown(1, nx, ny, clock); touchUp(1, nx, ny, clock + 60); assert.equal(checkpoint.takePicked(), 1, 'New game, tapped');
+    touchDown(1, cx, cy, clock); touchMove(1, nx, ny, clock + 30); touchUp(1, nx, ny, clock + 200); assert.equal(checkpoint.takePicked(), null, 'a drag from one row to the other');
+    touchDown(1, cx, cy, clock); touchUp(1, cx, cy, clock + 60); assert.equal(checkpoint.takePicked(), 0, 'Continue, tapped');
+    // The mouse clicks the same rows, without the page turning into a touch screen.
+    look.touchT = -1e9; useDevice('keys');
+    const mouse = (type, x, y) => (type === 'mousedown' ? onCanvas : listeners)[type].forEach(f => f({ button: 0, clientX: x, clientY: y }));
+    mouse('mousedown', nx, ny); mouse('mouseup', nx, ny); assert.equal(checkpoint.takePicked(), 1, 'New game, clicked');
+    assert.equal(device.kind, 'keys');
+  } finally { Object.assign(T, { save: null, sel: 0, confirm: false }); }
+});
+
 test('the title, a conversation, the notes, the ending and a lost pad are all worked by touch', () => {
   street({ started: false });
   assert.equal(context(), 'title');
@@ -630,6 +652,10 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   // Wiping what Tally has learned is asked for twice.
   G.stage = 4; openSettings('notes'); G.menu.tab = 2; G.menu.sel = 4; G.feed.length = 0;   // the wipe row, after Graphics, Vibration, Calm camera and Battery saver
   key('Enter'); assert.equal(G.feed.length, 0, 'once: armed, nothing wiped'); key('Enter'); assert.ok(/forgotten/.test(G.feed[0].text));
+  // The row after it deletes the story checkpoint, also asked twice.
+  mem.set('bt.story', '{"v":1,"stage":4}');
+  key('Enter'); key('ArrowDown'); assert.equal(G.menu.sel, 5); key('Enter'); assert.ok(mem.has('bt.story'), 'once: armed, nothing deleted');
+  key('Enter'); assert.ok(!mem.has('bt.story'), 'deleted');
   key('Escape'); assert.ok(G.help && !G.menu, 'opened from the notes, it goes back to them');
   G.help = false;
   assert.ok(p);
