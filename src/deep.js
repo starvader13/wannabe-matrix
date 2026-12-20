@@ -180,9 +180,9 @@ export function knock(x, g = G) {
   const wantsList = deep.down === 2 || deep.down === 4;
   if (wantsList ? !(Array.isArray(x) && x.length <= 12 && x.every(whole)) : !whole(x)) return { no: `${WALLS[deep.down].name} wants ${w.shape}` };
   if (deep.down === 2 && !x.length) return { no: 'an empty page. It wants at least one number' };
-  const y = w.answer(x, city(g));
+  const at = city(g), y = w.answer(x, at);
   deep.knocks = deep.knocks.filter(k => w.live || show(k.x) !== show(x));
-  deep.knocks.push({ x, y });
+  deep.knocks.push(w.live ? { x, y, city: at } : { x, y });
   if (deep.knocks.length > 60) deep.knocks.shift();
   const traced = noise(1.5);
   save();

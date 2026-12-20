@@ -6,6 +6,7 @@ import * as B from './weft_book.js';
 import * as A from './audio.js';
 import * as D from './deep.js';
 import { callNames } from './tick.js';
+import { tapLoom } from './ui/loom.js';
 
 const LINE_H = 20, PAD = 10, MAX_LINES = 60;
 const TABS = ['start', 'wall', 'calls', 'book', 'words', 'log'];
@@ -85,6 +86,10 @@ function build() {
   <div class="lm-head">
     <span class="lm-title">THE LOOM</span>
     <span class="lm-sub" data-k="sub"></span>
+    <nav class="lp-nav" aria-label="Loom">
+      <button data-page="threads">THREADS</button><button data-page="book">BOOK</button>
+      <button data-page="wall">WALL</button><button data-page="calls">CALLS</button>
+    </nav>
     <button data-do="close">Leave<kbd>Esc</kbd></button>
   </div>
   <div class="lm-body">
@@ -148,7 +153,8 @@ export function shortLoom() {
 }
 let armed = '';          // the ready thread that was tapped once over a thread the player wrote: a second tap replaces it
 const same = (a, b) => String(a || '').trim() === String(b || '').trim();
-const readyOn = i => { const text = wovenText(i) ?? slotSrc(i); return (B.READY || []).find(r => same(r.src, text)) || null; };
+const readyThreads = () => B.phoneThreads(op().unlocked);
+const readyOn = i => { const text = wovenText(i) ?? slotSrc(i); return readyThreads().find(r => same(r.src, text)) || null; };
 // What keys 1 2 3 would do under this thread, and what each costs in slack.
 const KEYNAME = { hold: 'Hold', blind: 'Static', door: 'Door' };
 function keysOf(src) {
@@ -162,7 +168,7 @@ function keysOf(src) {
 function phoneHtml() {
   const n = slotCount(), on = readyOn(cur), st = slotState(cur), mine = !on && slotSrc(cur).trim();
   let html = '<div class="lp-threads"><h4>THREADS</h4>';
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < Math.max(3, n); i++) {
     if (i >= n) { html += `<button disabled class="lp-thread"><b>${i + 1}</b><span>opens in act ${i}</span></button>`; continue; }
     const r = readyOn(i), s = slotState(i), text = slotSrc(i).trim();
     html += `<button data-slot="${i}" class="lp-thread${i === cur ? ' on' : ''}"><b>${i + 1}</b><span>${esc(r ? r.title : text ? 'Your own thread' : 'Empty')}</span><i class="${s}">${s === 'running' ? 'running' : s === 'cut' ? 'cut' : s === 'empty' ? '' : 'not woven'}</i></button>`;
@@ -171,11 +177,15 @@ function phoneHtml() {
   html += '</div>';
   html += `<div class="lp-ready"><h4>PUT ON THREAD ${cur + 1}</h4>`;
   if (mine) html += `<p class="lp-own">Thread ${cur + 1} holds a thread you wrote${st === 'running' ? ', and it is running' : ''}. Picking a ready one replaces it.</p>`;
-  for (const kind of ['calls', 'watch']) {
-    html += `<h5>${kind === 'calls' ? 'ANSWERS HER CALLS · what she can ask for, and its cost in slack' : 'WATCHES OVER HER · acts by itself'}</h5>`;
-    for (const r of (B.READY || []).filter(r => r.kind === kind)) {
+  const sections = { calls: 'ANSWERS HER CALLS · what she can ask for, and its cost in slack',
+    earned: 'FROM THE BOOK · acts by itself', watch: 'WATCHES OVER HER · acts by itself' };
+  for (const [kind, title] of Object.entries(sections)) {
+    const cards = readyThreads().filter(r => r.kind === kind);
+    if (!cards.length) continue;
+    html += `<h5>${title}</h5>`;
+    for (const r of cards) {
       const live = on === r && st === 'running', keys = keysOf(r.src);
-      html += `<div class="lp-card${live ? ' live' : ''}"><div><b>${esc(r.title)}</b>`
+      html += `<div class="lp-card${live ? ' live' : ''}"><div><b>${esc(r.title)}${kind === 'earned' ? ' · !' + r.id : ''}</b>`
         + (keys.length ? `<div class="lp-keys">${keys.map(k => `<span><i>${k.n}</i>${esc(k.name)}<s>${k.cost}</s></span>`).join('')}</div>` : '')
         + `<p>${esc(r.does)}</p></div>`
         + (live ? '<em>ON THE LOOM</em>' : `<button data-ready="${r.id}" class="${armed === r.id ? 'lp-sure' : 'lm-main'}">${armed === r.id ? 'Replace mine' : 'Weave'}</button>`) + '</div>';
@@ -183,16 +193,24 @@ function phoneHtml() {
   }
   return html + '<p class="lp-note">Threads run by themselves while you are Wren. Writing your own takes a keyboard: open the loom on a tablet or a computer.</p></div>';
 }
+const phone = tapLoom({ esc, bars: () => bars(), plot, callsHtml, play, fall });
 let phoneKey = '';
-function drawPhone() {
-  const html = phoneHtml();
+function drawPhone(data = {}) {
+  const puzzles = phone.page !== 'threads';
+  const html = puzzles ? phone.html() : phoneHtml();
   if (html === phoneKey) return;
+  for (const b of el.root.querySelectorAll('[data-page]')) b.setAttribute('aria-pressed', b.dataset.page === phone.page);
+  el.phone.classList.toggle('puzzles', puzzles);
   const keep = el.phone.querySelector('.lp-ready')?.scrollTop || 0;
+  const scroll = el.phone.querySelector('.lt-paper')?.scrollTop || 0;
   phoneKey = html; el.phone.innerHTML = html;
   const list = el.phone.querySelector('.lp-ready'); if (list) list.scrollTop = keep;
+  if (data.gap != null || data.choice != null || data.digit != null || ['erase', 'comma'].includes(data.tap))
+    el.phone.querySelector('.lt-paper').scrollTop = scroll;
+  for (const node of el.phone.querySelectorAll('.puzzles [aria-pressed=true]')) node.scrollIntoView({ block: 'nearest' });
 }
 function weaveReady(id) {
-  const r = (B.READY || []).find(r => r.id === id);
+  const r = readyThreads().find(r => r.id === id);
   if (!r || !open || !readable) return;
   // Something the player wrote is never thrown away by one stray tap.
   if (!readyOn(cur) && slotSrc(cur).trim() && armed !== id) { armed = id; drawPhone(); return; }
@@ -223,6 +241,7 @@ export function initConsole() {
 
   // Keep the caret in the editor: buttons act without taking focus.
   root.addEventListener('mousedown', e => {
+    if (root.classList.contains('short')) return;
     if (e.target === ta || (e.target.closest && e.target.closest('.lm-prompt, .lm-out, .lm-pane'))) return;      // text out there can be selected and copied
     e.preventDefault(); if (open && readable) focus(document.activeElement === el.cmd ? el.cmd : ta);
   });
@@ -230,6 +249,9 @@ export function initConsole() {
     const b = e.target.closest && e.target.closest('button');
     if (!b || b.disabled) return;
     if (b.dataset.do) act(b.dataset.do);
+    else if (open && readable && root.classList.contains('short') && (b.dataset.page || phone.page !== 'threads')) {
+      armed = ''; phone.tap(b.dataset); drawPhone(b.dataset); drawFoot();
+    }
     else if (b.dataset.tab) setTab(b.dataset.tab);
     else if (b.dataset.ready) weaveReady(b.dataset.ready);
     else if (b.dataset.slot) switchSlot(+b.dataset.slot);
@@ -267,6 +289,7 @@ export function openConsole(opts = {}) {
   root.classList.add('open');
   root.classList.toggle('unread', !readable);
   root.classList.toggle('short', readable && shortLoom());
+  phone.reset(); phoneKey = '';
   armed = '';
   ta.readOnly = !readable;
   if (readable) {
@@ -283,10 +306,15 @@ export function openConsole(opts = {}) {
   ta.scrollTop = 0;
   ta.setSelectionRange(0, 0);
   drawAll();
-  focus(readable ? el.cmd : ta);
+  if (!root.classList.contains('short')) focus(readable ? el.cmd : ta);
   el.out.scrollTop = el.out.scrollHeight;
   clearInterval(timer);
-  timer = setInterval(() => { if (open) { drawFoot(); if ((tab === 'log' || tab === 'start') && readable) drawPane(); if (readable && el.root.classList.contains('short')) drawPhone(); } }, 300);
+  timer = setInterval(() => {
+    if (!open) return;
+    drawFoot();
+    if (root.classList.contains('short')) { if (phone.page === 'threads') drawPhone(); }
+    else if ((tab === 'log' || tab === 'start') && readable) drawPane();
+  }, 300);
 }
 
 export function closeConsole() {
@@ -312,6 +340,7 @@ function onKey(e) {
   const { ta } = el;
   const mod = e.ctrlKey || e.metaKey;
   if (e.code === 'Escape') { e.preventDefault(); closeConsole(); return; }
+  if (el.root.classList.contains('short')) return;
   if (swallow && e.repeat) { e.preventDefault(); return; }
   swallow = false;
   if (e.code === 'F1' || (mod && e.code === 'Slash')) { e.preventDefault(); if (readable) setTab(TABS[(TABS.indexOf(tab) + 1) % TABS.length]); return; }
@@ -646,6 +675,9 @@ function shellKey(e) {
 
 /* ---------- the wall, and the key to it ---------- */
 
+function fall() {
+  el.root.classList.remove('fell'); void el.root.offsetWidth; el.root.classList.add('fell');
+}
 function breakIt() {
   if (cur !== KEYFILE) switchSlot(KEYFILE);
   const before = D.deep.down, r = H.breakWall(el.ta.value);
@@ -656,7 +688,7 @@ function breakIt() {
     el.ta.value = D.deep.keySrc;
     setStatus(`${r.wall.name} is down`, 'good');
     play('clear');
-    el.root.classList.remove('fell'); void el.root.offsetWidth; el.root.classList.add('fell');
+    fall();
     tab = 'calls';
   } else if (r.no) {
     err = { line: r.line | 0, msg: r.no };

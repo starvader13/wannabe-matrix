@@ -66,6 +66,30 @@ end
 ` },
 ];
 
+// A phone can't type the new verb into a thread. Offer one use of each
+// earned word, at exactly the point the editor lets Tick use it.
+const earned = [
+  ['mark', 'Ring each Guard', 'Marks each arriving Guard for eight seconds. Costs 2 slack.', 'on guard g: !mark g end'],
+  ['stun', 'Stop the pistols', 'Stuns each armed Guard on arrival. Costs 10 slack.', 'on guard g: if g.armed: !stun g end end'],
+  ['bait', 'Draw them off', 'Turns new Guards on Wren if they were after someone else. Costs 8 slack.', 'on guard g: if not g.onwren: !bait g end end'],
+  ['mend', 'Patch her up', 'Gives Wren 20 health when a hit leaves her below 50. Costs 15 slack.', 'on hurt: if @wren.hp < 50: !mend @wren end end'],
+  ['shed', 'Thin the crowd', 'When Wren is hurt, sends away a wounded Guard with 25 health or less. Costs 30 slack.', `on hurt:
+  let g = ?guards | where hp <= 25 | first
+  if g: !shed g end
+end`],
+  ['calm', 'Lose the trail', 'Every ten seconds, takes 30 attention off Wren if she has at least 30. Costs 12 slack.', 'every 10: if @wren.heat >= 30: !calm end end'],
+  ['stir', 'Plant a doubt', 'Every ten seconds, reaches a nearby sleeper who has no doubts yet. Costs 25 slack.', `every 10:
+  let s = ?sleepers | where doubt = 0 | near @wren 100 | nearest @wren | first
+  if s: !stir s end
+end`],
+  ['stall', 'Buy time', 'Delays each raid by ten seconds. Costs 15 slack.', 'on raid: !stall 10 end'],
+  ['drag', 'Slow the patrol', 'When a raid starts, slows the first Drone in the Hall for 20 seconds. Costs 10 slack.', `on raid:
+  let d = ?drones | first
+  if d: !drag d, 20 end
+end`],
+].map(([id, title, does, src]) => ({ id, title, does, src, kind: 'earned' }));
+export const phoneThreads = unlocked => READY.concat(earned.filter(r => unlocked?.has(r.id)));
+
 const of = (calls, verb) => calls.filter(c => c.verb === verb);
 const bare = src => String(src || '').replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/~.*$/gm, '');
 // the lesson is about a feature: a thread that gets the result some other way has not learned it yet
