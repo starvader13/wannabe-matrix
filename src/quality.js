@@ -68,7 +68,8 @@ export function pickTier(h) {
   const g = gpuClass(h.gpu), mobile = !!h.touch && Math.min(h.width, h.height) < 1000;
   if (g === 0 || (h.memory && h.memory <= 2) || (h.cores && h.cores <= 2)) return 'low';
   if (mobile) return h.saveData || (h.memory && h.memory <= 4 && g < 2) || (h.cores && h.cores <= 4) ? 'low' : 'medium';
-  if (g === 1 || (h.memory && h.memory <= 4) || (h.cores && h.cores <= 4)) return 'medium';
+  // Anything held in the hand (a tablet too) starts no higher than medium: it has no fan, and it runs on a battery.
+  if (g === 1 || h.touch || (h.memory && h.memory <= 4) || (h.cores && h.cores <= 4)) return 'medium';
   return 'high';
 }
 
@@ -180,7 +181,8 @@ export const activeQuality = () => tier;
 export const renderScale = () => scale;
 // The settings in force right now: the level's preset, the dynamic scale, and the device's texture budget.
 export function settings() { return { ...PRESETS[tier], tier, scale, budget: textureBudget(hints, tier), target: gov.state().target, cap }; }
-// f(settings, what) is called when the level changes ('tier') or only the resolution or frame target ('scale').
+// f(settings, what) is called when the level changes ('tier', or 'memory' when it changed because the graphics
+// context was lost) or only the resolution or frame target ('scale').
 export function onQuality(f) { listeners.add(f); return () => listeners.delete(f); }
 // The renderer knows the graphics chip's name only after it starts. Auto may want a different level once it is known;
 // that is settled here, before the city is built, so nothing is built twice.
@@ -192,6 +194,12 @@ export function noteGPU(name) {
   return tier;
 }
 export const deviceHints = () => ({ ...hints });
+// Textures and the sky light are fetched and sized for the level in force when the game loads (and cut down again
+// later only where memory is short). A higher level chosen after that gets its shadows, haze and detail at once, but
+// keeps the smaller pictures until the page is loaded again. The settings screen can ask here whether to say so.
+let loadedFor = null;
+export const noteLoaded = () => { loadedFor = tier; };
+export const reloadAdvised = () => loadedFor !== null && TIERS.indexOf(tier) > TIERS.indexOf(loadedFor);
 
 // A frame cap for the battery: 30, or 0 for none. Remembered between visits.
 export function getFpsCap() { return cap; }
@@ -219,10 +227,10 @@ export function frameTime(ms) {
 // The graphics context was lost and came back: memory was short, so step down a level (Auto only) and stay there.
 export function contextLost() {
   if (choice !== 'auto' || tier === 'low') return;
-  tier = TIERS[TIERS.indexOf(tier) - 1]; gov = makeGovernor({ tier, top: tier, cap }); scale = 1; tell('tier');
+  tier = TIERS[TIERS.indexOf(tier) - 1]; gov = makeGovernor({ tier, top: tier, cap }); scale = 1; tell('memory');
 }
 
 // For the benchmark and the tests: hold everything still, or look inside.
 export const _freeze = on => { frozen = on; if (on && scale !== 1) { scale = 1; tell('scale'); } };
 export const _state = () => ({ choice, tier, scale, cap, ...gov.state(), window: gov.peek() });
-export const _reset = (h = {}, storage) => { if (storage) box = storage; Object.assign(hints, h); choice = QUALITY_LEVELS.includes(store.get(KEY)) ? store.get(KEY) : 'auto'; cap = store.get(CAP_KEY) === '30' ? 30 : 0; tier = choice === 'auto' ? pickTier(hints) : choice; govern(); };
+export const _reset = (h = {}, storage) => { if (storage) box = storage; loadedFor = null; Object.assign(hints, h); choice = QUALITY_LEVELS.includes(store.get(KEY)) ? store.get(KEY) : 'auto'; cap = store.get(CAP_KEY) === '30' ? 30 : 0; tier = choice === 'auto' ? pickTier(hints) : choice; govern(); };

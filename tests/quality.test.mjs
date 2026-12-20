@@ -36,7 +36,7 @@ test('Auto picks a starting level from what the device says', () => {
   assert.equal(Q.pickTier({ ...phone, memory: 2 }), 'low');
   assert.equal(Q.pickTier({ ...phone, cores: 4 }), 'low');
   assert.equal(Q.pickTier({ ...phone, saveData: true }), 'low', 'the player asked the browser to save data');
-  assert.equal(Q.pickTier({ ...desk, touch: true, width: 1366, height: 1024, gpu: 'Apple GPU' }), 'high', 'a large tablet is not a phone');
+  assert.equal(Q.pickTier({ ...desk, touch: true, width: 1366, height: 1024, gpu: 'Apple GPU' }), 'medium', 'a large tablet: medium, like anything held in the hand');
   assert.equal(Q.pickTier({ touch: false, width: 1440, height: 900 }), 'medium', 'nothing known: the middle');
 });
 
@@ -172,5 +172,14 @@ test('losing the graphics context steps Auto down a level and keeps it there; a 
   for (let t = 0; t < 600000; t += 16.7) Q.frameTime(16.7);
   assert.equal(Q.activeQuality(), 'medium', 'it does not climb back to the level that ran out of memory');
   Q.setQuality('high'); Q.contextLost(); assert.equal(Q.activeQuality(), 'high');
+  Q._reset(desk, shelf());
+});
+
+test('a higher level chosen after loading says its textures wait for a reload; a lower one does not', () => {
+  Q._reset(desk, shelf()); Q.setQuality('medium'); Q.noteLoaded();
+  assert.equal(Q.reloadAdvised(), false);
+  Q.setQuality('low'); assert.equal(Q.reloadAdvised(), false);
+  Q.setQuality('high'); assert.equal(Q.reloadAdvised(), true);
+  Q.setQuality('medium'); assert.equal(Q.reloadAdvised(), false);
   Q._reset(desk, shelf());
 });

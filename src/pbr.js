@@ -88,6 +88,18 @@ export function capTextures(roots, max) {
   return n;
 }
 
+// Megabytes of texture the graphics card holds for everything under `roots`, counting each picture once, with its
+// smaller copies (mipmaps). An estimate from sizes: the browser does not say.
+export function textureMB(roots) {
+  const seen = new Map();
+  for (const root of [].concat(roots)) root.traverse(o => {
+    if (!o.isMesh && !o.isSprite) return;
+    for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (t && t.isTexture && t.image && !t.isRenderTargetTexture) seen.set(t.source, (t.image.width || 0) * (t.image.height || 0) * 4 * (t.generateMipmaps === false ? 1 : 4 / 3)); }
+  });
+  let sum = 0; for (const b of seen.values()) sum += b;
+  return sum / 1048576;
+}
+
 // Load the .hdr and turn it into light every standard material can use (reflections and soft fill).
 export async function loadEnvironment(renderer, url) {
   const res = await fetch(url);

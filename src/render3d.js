@@ -11,7 +11,7 @@ import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHei
 import { DROP, canSprint } from './player.js';
 import { dressStreet, aimLens, watchProps, seeProps, detail as streetDetail } from './street3d.js';
 import { plantTrees, wind, setLeaves } from './foliage.js';
-import { settings, onQuality, frameTime, noteGPU, contextLost } from './quality.js';
+import { settings, onQuality, frameTime, noteGPU, contextLost, noteLoaded } from './quality.js';
 import { setRooms } from './facade3d.js';
 import { loading } from './loading.js';
 import { buildBuildings, buildKerbs, buildSkyline, buildSky, buildStreet, buildCars, KERB } from './city3d.js';
@@ -23,7 +23,7 @@ import { drawHUD } from './ui.js';
 import { hall, HW, HH, ROWS, CONE, droneRange } from './hall.js';
 import { miniMap } from './render.js';
 import { step } from './audio.js';
-import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, SURF } from './pbr.js';
+import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, textureMB, SURF } from './pbr.js';
 import { strikes, mix, smooth } from './anim/motion.js';
 import { clearance, cutWalls, frameFight, followRun } from './camera.js';
 import { makeFeel, feel, sprintBoom } from './feel.js';
@@ -99,7 +99,9 @@ function textureLimit(t, o) {
 }
 const everyTexture = (root, f) => root.traverse(o => { if (o.isMesh || o.isSprite) for (const m of [].concat(o.material)) for (const k in m) if (m[k] && m[k].isTexture) f(m[k]); });
 // Put the level's look on the city. Runs once it is built, and again whenever the level changes.
-function setLook() {
+// shrink: also cut textures down to the level's size. Always at load; later only where memory is the worry (a phone,
+// or after the context was lost), so that on a desktop trying Low and going back to High loses nothing.
+function setLook(shrink) {
   if (!city || !renderer.capabilities) return;
   const sh = Q.shadow, type = sh.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap, sc = sun.shadow.camera;
   SH_R = sh.reach; sc.left = -SH_R; sc.right = SH_R; sc.top = SH_R; sc.bottom = -SH_R; sc.updateProjectionMatrix();
@@ -122,7 +124,14 @@ function setLook() {
   });
   // (thin road lines seen at a slant need sharpness most: they keep it at every level)
   for (const root of [city, ...peopleRoots()]) everyTexture(root, t => { const a = Math.min(t.userData.keen ? 8 : aniso, t.userData.aniso ??= t.anisotropy); if (t.anisotropy !== a) { t.anisotropy = a; if (t.version > 0) t.needsUpdate = true; } });
-  capTextures([city, ...peopleRoots()], textureLimit);
+  // Size the textures for the level, then hold the whole set to the device's budget: people's skins are the largest
+  // and the least missed, so they are halved (at most twice) until it fits.
+  if (shrink) {
+    const roots = [city, ...peopleRoots()]; let skin = Math.min(Q.tex.people, 2048);
+    capTextures(roots, textureLimit);
+    for (let i = 0; i < 2 && textureMB(roots) > Q.budget.mb; i++) { skin /= 2; capTextures(roots, (t, o) => o.isSkinnedMesh ? skin : textureLimit(t, o)); }
+    noteLoaded();
+  }
   setLeaves(Q.leaves); setRooms(Q.rooms);
   Object.assign(streetDetail, { clearcoat: Q.clearcoat, smallShadows: Q.smallShadows, fine: Q.carDetail, rims: Q.tier === 'high' ? Infinity : Q.carDetail * 1.8 });
   Object.assign(peopleDetail, { shadow: Q.people.shadow, lod: Q.people.lod });
@@ -131,7 +140,7 @@ function setLook() {
 function applyQuality(q, what) {
   Q = q; if (!renderer) return;
   resize();
-  if (what === 'tier') { setLook(); console.info('[quality]', Q.tier); }
+  if (what === 'tier' || what === 'memory') { setLook(what === 'memory' || Q.budget.tight); console.info('[quality]', Q.tier); }
 }
 
 export async function initRender(hudCanvas) {
@@ -173,7 +182,7 @@ export async function initRender(hudCanvas) {
 
   loading.progress(0.86, 'Building the city'); await loading.breath();       // let the bar be seen before the long step
   buildCity();                                   // the Hall is built the first time it is shown: its cots are not laid out yet
-  setLook();
+  setLook(true);
   mini = miniMap();
   resize();
   loading.progress(0.95, 'Almost there'); await loading.breath();

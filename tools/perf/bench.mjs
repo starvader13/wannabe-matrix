@@ -23,7 +23,7 @@ export const PROFILES = {
 const profiles = String(arg('profiles', 'desktop,phone-land')).split(',');
 mkdirSync(out, { recursive: true });
 
-const server = spawn('python3', [join(root, '../../serve3.py'), root, String(port), out], { stdio: 'inherit' });
+const server = spawn('python3', [process.env.SERVE || join(root, '../../serve3.py'), root, String(port), out], { stdio: 'inherit' });
 const chrome = await launch({ port: port + 4000, uncapped: !capped });
 const rows = [], meta = {};
 try {

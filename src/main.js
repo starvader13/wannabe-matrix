@@ -17,6 +17,7 @@ import { initModel, toggleModel, MODEL } from './mind/model.js';
 import { tickFight } from './mind/fight.js';
 import { initLearning, resetLearning } from './mind/learn.js';
 import { frameDue } from './quality.js';
+import { loading } from './loading.js';
 
 const cv = document.getElementById('c');
 gen();
@@ -28,6 +29,7 @@ if (!location.search.includes('2d')) {
 }
 if (!view) { view = await import('./render.js'); view.initRender(cv); }
 const render = view.render;
+loading.done();                                 // whichever view started, the wait is over
 initInput(cv, initAudio);
 initPad(initAudio);
 
