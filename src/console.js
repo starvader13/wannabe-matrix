@@ -208,6 +208,12 @@ function drawPhone(data = {}) {
   if (data.gap != null || data.choice != null || data.digit != null || ['erase', 'comma'].includes(data.tap))
     el.phone.querySelector('.lt-paper').scrollTop = scroll;
   for (const node of el.phone.querySelectorAll('.puzzles [aria-pressed=true]')) node.scrollIntoView({ block: 'nearest' });
+  // A pane with more to read fades at that edge, so a cut line reads as "scroll", not as a glitch.
+  for (const n of el.phone.querySelectorAll('.lt-paper, .lt-source')) { edges(n); n.onscroll = () => edges(n); }
+}
+function edges(n) {
+  n.classList.toggle('more-up', n.scrollTop > 2);
+  n.classList.toggle('more-down', n.scrollTop + n.clientHeight < n.scrollHeight - 2);
 }
 function weaveReady(id) {
   const r = readyThreads().find(r => r.id === id);

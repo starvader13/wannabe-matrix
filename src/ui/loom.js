@@ -14,6 +14,8 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
   const action = (id, text, off = false, main = false) =>
     `<button data-tap="${id}"${main ? ' class="lm-main"' : ''}${disabled(off)}>${text}</button>`;
   const message = (text, bad = false) => `<div role="status" class="lt-reply${bad ? ' bad' : ''}">${esc(text)}</div>`;
+  // Story text that names Weft words: never break a line between a sigil and its word ("?guards").
+  const prose = text => esc(String(text).replace(/([?!#@&])(?=\w)/g, '$1\u2060'));
   const current = () => page === 'book' ? book : key;
   const list = () => d.down === 2 || d.down === 4;
   const input = () => list() ? '[' + knock + ']' : knock;
@@ -57,7 +59,7 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
     const error = parse(l.starter).error;
     return paper(`<h4>LESSON ${l.id} / ${LESSONS.length} · ACT ${l.act}</h4><h3>${esc(l.title)}</h3>
       <strong>Earn ${esc(l.reward)}</strong>${error ? message('Starter · line ' + error.line + ' · ' + error.msg, true) : ''}
-      <p>${esc(l.ask)}</p><p class="lt-note">Tap a gap to revise it. Practice leaves your live threads alone.</p>`,
+      <p>${prose(l.ask)}</p><p class="lt-note">Tap a gap to revise it. Practice leaves your live threads alone.</p>`,
     action('practice', 'Practice', !book.complete, true)) + program(book);
   }
 
@@ -87,12 +89,12 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
       const c = D.city(G);
       body += `<p>Slack ${c.slack} · door ${c.door}s</p><div class="lt-actions"><button data-run="blind 10">Blind · 5</button><button data-run="door 60">Door · 30</button></div>`;
     }
-    body += `<p>${esc(w.says)} It wants ${esc(D.shapeNow())}.</p><p>Knock to learn its rule. Match every reply with your key. Tally hears each knock and every wrong key.</p>`;
+    body += `<p>${prose(w.says)} It wants ${esc(D.shapeNow())}.</p><p>Knock to learn its rule. Match every reply with your key. Tally hears each knock and every wrong key.</p>`;
     if (building) body += i === 2 ? '<p class="lt-note">#x counts the numbers on the list.</p>'
       : i === 3 ? '<p class="lt-note">?door counts the seconds the door stays open.</p>'
       : '<p class="lt-note">% gives the remainder after division.</p>';
     const canAsk = n < w.hints.length && d.credits > 0;
-    body += '<h4>WHAT PEOPLE REMEMBER</h4>' + w.hints.slice(0, n).map(h => `<p>${esc(h)}</p>`).join('');
+    body += '<h4>WHAT PEOPLE REMEMBER</h4>' + w.hints.slice(0, n).map(h => `<p>${prose(h)}</p>`).join('');
     if (n < w.hints.length && !canAsk) body += '<p class="lt-note">Free someone or miss four times to earn a hint.</p>';
     const buttons = building ? action('listen', 'Knocks') + action('break', 'Break', !key.complete || d.shut > 0, true)
       : (canAsk ? action('ask', `Ask · ${d.credits}`) : '') + action('key', 'Build key →');

@@ -266,12 +266,18 @@ canvas { position: fixed; left: var(--view-x, 0px); top: var(--view-y, 0px); dis
 #loom .puzzles .lm-call { gap: 6px; align-items: center; }
 #loom .puzzles .lm-call span { min-width: 0; }
 #loom .lt-paper pre { white-space: pre-wrap; font: inherit; }
+#loom .lt-paper.more-down, #loom .lt-source.more-down { --up: #000; --down: transparent; }
+#loom .lt-paper.more-up, #loom .lt-source.more-up { --up: transparent; --down: #000; }
+#loom .lt-paper.more-up.more-down, #loom .lt-source.more-up.more-down { --up: transparent; --down: transparent; }
+#loom :is(.lt-paper, .lt-source):is(.more-up, .more-down) {
+  -webkit-mask-image: linear-gradient(var(--up), #000 32px, #000 calc(100% - 32px), var(--down));
+  mask-image: linear-gradient(var(--up), #000 32px, #000 calc(100% - 32px), var(--down)); }
 #loom .lt-reply { padding: 6px 9px; margin-bottom: 9px; color: #92edb2; background: #10231f; border-left: 2px solid currentColor; white-space: pre-line; }
 #loom .lt-reply.bad { background: #2b1f1e; color: var(--coral); }
 #loom .lt-game { background: var(--slate-2); }
 #loom .lt-source { font: inherit; line-height: 22px; white-space: pre-wrap; margin: 0; color: var(--amber-hi); }
 #loom .puzzles button { padding-inline: 9px; font-weight: 600; }
-#loom .lt-source button { vertical-align: middle; margin: 2px 0; background: #142b2a; border-color: #579b83; color: #99edc4; }
+#loom .lt-source button { vertical-align: middle; margin: 2px 0; scroll-margin-block: 34px; background: #142b2a; border-color: #579b83; color: #99edc4; }
 #loom .lt-source button[aria-pressed=true] { color: #bbf4ff; background: #133343; border: 2px solid #78daef; }
 #loom .lt-actions, #loom .lt-choices { display: flex; flex-wrap: wrap; gap: 6px; }
 #loom .lt-actions button, #loom .lt-choices button { flex: 1 0 auto; }
