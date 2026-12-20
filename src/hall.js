@@ -4,6 +4,7 @@ import { down, hit, moveAxes } from './input.js';
 import { clamp, TAU, angDiff } from './util.js';
 import { sfx } from './audio.js';
 import { say, scene } from './ui.js';
+import { checkpoint } from './checkpoint.js';
 import { HALL_WOMAN, HALL_SPEECH, HALL_AGAIN, TIN_PAGE, COT_DARK, FATHER_COT, FATHER_COT_IRIS, CAMP_PAIRS } from './script/spine.js';
 
 // The Hall: the real room where everyone in Elysium is actually lying.
@@ -111,7 +112,7 @@ const cotDark = () => G.stage === 2 && !G.story?.toldHall;
 // It is read through to the end before the cot will take her back.
 function hallSpeech() {
   const p = G.player;
-  scene(HALL_SPEECH, () => { (G.story ??= {}).toldHall = true; G.on.told?.(); }, { locked: true, onPage(d) {
+  scene(HALL_SPEECH, () => { (G.story ??= {}).toldHall = true; checkpoint(); }, { locked: true, onPage(d) {
     if (d.idx !== TIN_PAGE || d.ate) return;
     d.ate = true; hall.ateOnce = true; p.body = Math.min(100, p.body + 45); sfx('coin');
   } });
