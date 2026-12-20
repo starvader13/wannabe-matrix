@@ -6,7 +6,7 @@ import {sampleGait} from '../tools/anim/plant.mjs';
 await init([]);
 
 test('captured sprint and run carry stable toe plants across refresh rates', () => {
-  const b = new people.Body('wren','Wren','player');
+  const b = new people.Body('wren','Iris','player');
   assert.notEqual(b.clips.drive,b.clips.sprint);
   assert.equal(b.clips.drive.duration,b.clips.sprint.duration);
   for (const fps of [30,60,120]) for (const v of [86.8/32,140/32]) {

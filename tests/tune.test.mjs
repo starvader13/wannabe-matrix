@@ -90,7 +90,7 @@ test('tuned sprints keep their feet', {skip:missing}, async () => {
   for (const t of tunes) {
     const tune = real({ ...DEFAULTS, ...t });
     for (const speed of [140/32, 165.2/32]) {
-      const b = new people.Body('wren','Wren','player',tune), dt = tune.stride/speed/80;
+      const b = new people.Body('wren','Iris','player',tune), dt = tune.stride/speed/80;
       const previous = b.stack.joints.map(()=>new THREE.Quaternion());
       let plants = 0, air = 0, peak = 0;
       for (let i=0; i<320; i++) {

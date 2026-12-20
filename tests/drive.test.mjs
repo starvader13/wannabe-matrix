@@ -17,7 +17,7 @@ async function rig() {
 
 test('both halves of the sprint read across the default 693 by 417 chase view', {skip}, async () => {
   const {people,THREE} = await rig();
-  const b = new people.Body('wren','Wren','player',AUTHORED);
+  const b = new people.Body('wren','Iris','player',AUTHORED);
   const f = makeFeel(), dt = AUTHORED.stride/speed/64;
   const input = {shift:true,go:true,vx:0,vy:140,yaw:Math.PI/2,want:5.4,clear:5.4,tune:AUTHORED};
   for (let i=0;i<240;i++) feel(f,input,1/60);
@@ -52,7 +52,7 @@ test('both halves of the sprint read across the default 693 by 417 chase view', 
 
 test('the first six frames commit to sprint, and only releasing the keys starts the catch', {skip}, async () => {
   const {people} = await rig();
-  const b = new people.Body('wren','Wren','player',AUTHORED);
+  const b = new people.Body('wren','Iris','player',AUTHORED);
   const dt=1/42;
   let v=0, actual=0;
   function frame(target,go) {
@@ -79,7 +79,7 @@ test('the shoe stays on the street through load at game and focus speeds', {skip
   const {people,THREE} = await rig();
   for (const [v,clock,stride] of [[speed,1,AUTHORED.stride],[roof,1,AUTHORED.stride],
     [speed*.62,.62,AUTHORED.stride],[speed*.62,1,JOG_STRIDE]]) {
-    const b = new people.Body('wren','Wren','player',AUTHORED);
+    const b = new people.Body('wren','Iris','player',AUTHORED);
     const mesh = b.meshes[0], a = mesh.geometry.attributes, shoes = [[],[]];
     for (let j=0;j<a.position.count;j++) if (a._zone.getX(j)===5)
       shoes[+(a.position.getX(j)<0)].push(j);
@@ -115,7 +115,7 @@ test('all 32 limits of the five body controls keep two alternating roof plants',
   for(let bits=0;bits<32;bits++) {
     const o={...DEFAULTS};
     ['lean','knees','arms','stride','spring'].forEach((key,j)=>o[key]=LIMITS[key][(bits>>j)&1]);
-    const tune=real(o), b=new people.Body('wren','Wren','player',tune);
+    const tune=real(o), b=new people.Body('wren','Iris','player',tune);
     const dt=tune.stride/roof/96, plants=[];
     const joints=b.stack.joints.filter(j=>!j.finger), prev=joints.map(j=>j.b.quaternion.clone());
     let peak=0;
@@ -140,7 +140,7 @@ test('all 32 limits of the five body controls keep two alternating roof plants',
 test('launch, Shift, corners, sharp cuts and catches keep a stable plant across frame rates', {skip}, async () => {
   const {people} = await rig();
   for(const fps of [30,60,120]) for (const action of ['start','shift','corner','cut','stop']) for(let i=0;i<8;i++) {
-    const b=new people.Body('wren','Wren','player',AUTHORED), dt=1/fps;
+    const b=new people.Body('wren','Iris','player',AUTHORED), dt=1/fps;
     const start=action==='start'?0:action==='shift'?speed*.62:speed;
     let vx=0,vz=start,v=start, pins=0, max=0, surge=0;
     b.motion.phase=i/8;
@@ -181,7 +181,7 @@ test('leap carries one leading knee over the gap and lands on it from either sid
   const {people,THREE}=await rig();
   const sides=new Set();
   for(let i=0;i<16;i++) {
-    const b=new people.Body('wren','Wren','player',AUTHORED);
+    const b=new people.Body('wren','Iris','player',AUTHORED);
     b.update(.016,{v:roof,yaw:0});
     b.motion.phase=i/16;
     for(let frame=1;frame<=35;frame++) {
@@ -204,7 +204,7 @@ test('leap carries one leading knee over the gap and lands on it from either sid
 test('a missed roof settles on both soles with the knees bending forward', {skip}, async () => {
   const {people,THREE}=await rig();
   for (let i=0;i<16;i++) {
-    const b=new people.Body('wren','Wren','player',AUTHORED), yaw=i*Math.PI/8;
+    const b=new people.Body('wren','Iris','player',AUTHORED), yaw=i*Math.PI/8;
     b.g.position.set(86,0,113);
     const forward=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
     const depth=bone=>bone.getWorldPosition(new THREE.Vector3()).sub(b.g.position).dot(forward);

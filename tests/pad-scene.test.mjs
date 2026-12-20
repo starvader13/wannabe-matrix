@@ -46,7 +46,7 @@ test('a whole session on the pad: log in, walk, notes, a conversation, and the p
 
   // A conversation with a choice at the end.
   let chose = null, ended = false;
-  say('Oda', ['First.', 'Second.'], () => { ended = true; });
+  say('Charon', ['First.', 'Second.'], () => { ended = true; });
   step(); tap('A'); assert.equal(G.dialog.idx, 1);
   tap('A'); assert.ok(ended && !G.dialog);
   G.dialog = { speaker: 'Remy', sub: '', idx: 0, onEnd: null, pages: ['Well?'], options: [{ label: 'Yes', fn: () => { chose = 'yes'; G.dialog = null; } }, { label: 'No', fn: () => { chose = 'no'; G.dialog = null; } }] };

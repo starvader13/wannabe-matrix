@@ -164,7 +164,7 @@ test('breath returns faster standing than jogging, and only a real street sprint
   assert.ok(Math.abs(speed(r)-140*1.18)<.01 && r.stamina===0);
 });
 
-test('focus halves the cost, a late dodge gives breath back, and Tally still drives', () => {
+test('focus halves the cost, a late dodge gives breath back, and Lethe still drives', () => {
   const run = slow => { const p=street(); G.slow=slow; keys.add('KeyW'); keys.add('ShiftLeft'); for (let i=0;i<120;i++) frame(); return 100-p.stamina; };
   const normal=run(false), slow=run(true);
   assert.ok(Math.abs(normal-2*STAMINA.drain)<1 && Math.abs(slow-STAMINA.drain)<1);

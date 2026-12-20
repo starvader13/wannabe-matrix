@@ -10,7 +10,7 @@ function world(over = {}) {
   const g1 = { label: 'g1', hp: 50, dist: 300, armed: false, is: 'guard', alive: true };
   const g2 = { label: 'g2', hp: 20, dist: 90, armed: true, is: 'guard', alive: true };
   const g3 = { label: 'g3', hp: 40, dist: 150, armed: false, is: 'guard', alive: true };
-  const wren = { label: 'Wren', hp: 30, body: 80, heat: 0, hunted: 0, is: 'wren', alive: true };
+  const wren = { label: 'Iris', hp: 30, body: 80, heat: 0, hunted: 0, is: 'wren', alive: true };
   const verbs = ['say', 'hold', 'mark', 'stun'];
   const locked = ['shed'];
   const queries = { guards: () => [g1, g2, g3], slack: () => 60, raid: () => null, stand: () => null };
@@ -94,6 +94,15 @@ test('07 on guard g', () => {
   assert.equal(w.calls.length, 1);
   assert.equal(w.calls[0][0], 'stun');
   assert.equal(w.calls[0][1], w.g2);
+});
+
+test('07b on shade g: the new name for the event, and either name hears either emit', () => {
+  for (const [src, ev] of [['on shade g: !stun g end', 'guard'], ['on shade g: !stun g end', 'shade'], ['on guard g: !stun g end', 'shade']]) {
+    const w = world();
+    w.ok(src);
+    w.M.emit(ev, w.g2);
+    assert.deepEqual(w.calls, [['stun', w.g2]], `${src} / emit ${ev}`);
+  }
 });
 
 test('08 wait suspends the activation', () => {
@@ -333,8 +342,8 @@ test('closest-name hints for queries, things, filters and events; locked verbs',
   assert.match(r.error.msg, /no thing @wern \(closest: @wren\)/);
   r = world().run('!say ?guards | frist');
   assert.match(r.error.msg, /no filter 'frist' \(closest: first\)/);
-  r = world().run('on gaurd g: !say 1 end');
-  assert.match(r.error.msg, /no event 'gaurd' \(closest: guard\)/);
+  r = world().run('on shaed g: !say 1 end');
+  assert.match(r.error.msg, /no event 'shaed' \(closest: shade\)/);
   r = world().run('if yes:\n  !shed ?guards | first\nend');
   assert.deepEqual(r.error, { line: 2, msg: '!shed is not yours yet' });
   r = world().run('!zzzzzzzzzz');
@@ -371,7 +380,7 @@ test('lists, #, identity and false values', () => {
 test('text escapes, joins and number printing', () => {
   const w = world();
   w.ok('!say "a \\"b\\"\\nc"\n!say "n=" + 10 / 4\n!say 1 / 3 + ""\n!say "at " + @wren + " " + yes + " " + nil\n!say "~ not a comment" ~ but this is');
-  assert.deepEqual(w.said(), ['a "b"\nc', 'n=2.5', '0.3', 'at Wren yes nil', '~ not a comment']);
+  assert.deepEqual(w.said(), ['a "b"\nc', 'n=2.5', '0.3', 'at Iris yes nil', '~ not a comment']);
   const r = world().run('!say "open');
   assert.equal(r.ok, false);
   assert.match(r.error.msg, /loose text/);
@@ -431,7 +440,7 @@ test('faults: types, division, unknown property', () => {
     ['!say 4 % 0', /divide by nothing/],
     ['!say nothing_here', /nothing called nothing_here/],
     ['!say ?guards.hp', /that is a list: use each or first/],
-    ['!say @wren.wings', /Wren has no \.wings/],
+    ['!say @wren.wings', /Iris has no \.wings/],
     ['!say @keeper.hp', /nil has no \.hp/],
     ['!say ?raid < 10', /cannot do nil < number/],
     ['wait "long"', /wait wants a number, got text/],

@@ -9,7 +9,7 @@ const { newFighter } = await import('../src/combat.js');
 const key = body => `rite key x:\n  ${body}\nend\n`;
 function start(seed) {
   mem.clear();
-  Object.assign(G, { player: newFighter('player', 0, 0, { id: 'player', name: 'Wren' }), ushers: [], residents: [], ents: [], fx: [], floaters: [], freed: [], raid: null, registrar: null, tempExit: 0, t: 0 });
+  Object.assign(G, { player: newFighter('player', 0, 0, { id: 'player', name: 'Iris' }), ushers: [], residents: [], ents: [], fx: [], floaters: [], freed: [], raid: null, registrar: null, tempExit: 0, t: 0 });
   G.ents.push(G.player); G.op.slack = 100; G.op.unlocked = true;
   H.initOperator({ hall: {}, sfx() {} });
   D.initDeep({ seed });
@@ -67,7 +67,7 @@ test('a call changes a person, wears off, and can be kept; walls gate what is op
   assert.equal(host.verb('drop', [pace]), true); assert.equal(D.mod(p, 'pace'), 1);
   assert.equal(host.verb('spill', [p]), true); assert.equal(D.active().length, 1);
 });
-test('too much noise: the line is cut, loose calls are swept away, and Tally acts once', () => {
+test('too much noise: the line is cut, loose calls are swept away, and Lethe acts once', () => {
   start(4); let n = 0; D.initDeep({ seed: 4, traced: () => n++ });
   for (let i = 0; i < 70; i++) D.knock(i);
   assert.equal(n, 1); assert.ok(D.deep.shut > 0); assert.match(D.knock(1).no, /cut/);
@@ -76,7 +76,7 @@ test('too much noise: the line is cut, loose calls are swept away, and Tally act
 });
 test('the shell: expressions, bare verbs, loops, and the key above it', () => {
   start(5); const run = (l, above) => { const o = []; H.shellRun(l, above, t => o.push(t)); return o.join('\n'); };
-  assert.equal(run('2 + 3'), '5'); assert.match(run('@wren'), /Wren {2}\.hp/); assert.match(run('knock 5'), /^5 -> \d+$/);
+  assert.equal(run('2 + 3'), '5'); assert.match(run('@wren'), /Iris {2}\.hp/); assert.match(run('knock 5'), /^5 -> \d+$/);
   assert.equal(run('let n = 0 while n < 20: !knock n let n = n + 1 end').split('\n').length, 20);
   assert.equal(run('(&key 4)', key('give x * 2')), '8'); assert.equal(run('1 + 1', 'rite key x: give'), '2');
   assert.equal(run('?reply'), String(D.deep.knocks.at(-1).y)); assert.match(run('zap 5'), /./); assert.match(run('knock "a"'), /wants a number/);

@@ -1,4 +1,4 @@
-// The minds of Evergreen: seeing, hearing, remembering, gossip, telling Tally, the hunt, the director,
+// The minds of Elysium: seeing, hearing, remembering, gossip, telling Lethe, the hunt, the director,
 // and the optional model (which must never be needed, and never be trusted). No test touches the network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -111,7 +111,7 @@ test('memory: episodes fade, are forgotten, and never pile up', () => {
   assert.deepEqual(back.eps, m.eps, 'a memory survives being written down and read back');
 });
 
-test('gossip: one resident tells another what they saw Wren do', () => {
+test('gossip: one resident tells another what they saw Iris do', () => {
   reset();
   const a = sleeper(1), b = sleeper(2); clearStreet([a, b]);
   a.traits.temper = b.traits.temper = 0;                 // a friendly chat, not a row
@@ -128,11 +128,11 @@ test('gossip: one resident tells another what they saw Wren do', () => {
   for (let i = 0; i < 30 * 8 && !b.mind.mem.eps.some(e => e.what === 'climb'); i++) { ag.updateResident(a, 1 / 30); ag.updateResident(b, 1 / 30); ag.updateTally(1 / 30); }
   const heard = b.mind.mem.eps.find(e => e.what === 'climb' && e.who === 'player');
   assert.ok(heard, 'b heard about it in the chat'); assert.equal(heard.src, 'told'); assert.equal(heard.by, a.id);
-  assert.ok(M.belief(b.mind.mem, 'player'), 'and now b has an idea where Wren was');
+  assert.ok(M.belief(b.mind.mem, 'player'), 'and now b has an idea where Iris was');
   p.away = false;
 });
 
-test('a sleeper\'s report sends the Guards to where she was seen, not to where she is', () => {
+test('a sleeper\'s report sends the Shades to where she was seen, not to where she is', () => {
   reset();
   const s = sleeper(3); clearStreet([s]);
   s.traits = { kind: 0.1, greedy: 0.2, temper: 0.1, timid: 0.2 };
@@ -140,19 +140,19 @@ test('a sleeper\'s report sends the Guards to where she was seen, not to where s
   M.think(s);
   M.stir('wallrun', p.x, p.y, { who: p });
   M.think(s);
-  assert.equal(s.act.type, 'report', 'she ran up a wall in front of a sleeper: they tell Tally');
+  assert.equal(s.act.type, 'report', 'she ran up a wall in front of a sleeper: they tell Lethe');
   const seenAt = { x: p.x, y: p.y };
   for (let i = 0; i < 45 && s.act.type === 'report'; i++) { ag.updateResident(s, 1 / 30); ag.updateTally(1 / 30); }
   const k = M.known('player');
-  assert.ok(k && Math.hypot(k.x - seenAt.x, k.y - seenAt.y) < 1, 'Tally knows where she was');
-  // Wren is long gone by the time Tally acts on it.
+  assert.ok(k && Math.hypot(k.x - seenAt.x, k.y - seenAt.y) < 1, 'Lethe knows where she was');
+  // Iris is long gone by the time Lethe acts on it.
   const away = world.places.home.map(h => h.door).sort((x, y) => Math.hypot(y.x - seenAt.x, y.y - seenAt.y) - Math.hypot(x.x - seenAt.x, x.y - seenAt.y))[0];
   put(p, { x: away.x, y: away.y + 8 });
   assert.ok(Math.hypot(p.x - seenAt.x, p.y - seenAt.y) > 500);
   G.heat.set('player', 40);
   tick(1.2);
   const u = G.ushers.find(g => g.target === p && !g.leaving);
-  assert.ok(u, 'a Guard was sent');
+  assert.ok(u, 'a Shade was sent');
   assert.ok(Math.hypot(u.hunt.kx - seenAt.x, u.hunt.ky - seenAt.y) < 1, 'it was told the reported spot');
   assert.ok(Math.hypot(u.x - seenAt.x, u.y - seenAt.y) < 500, 'and it arrived near there, not near her');
   u.spawnT = 0; const d0 = Math.hypot(u.x - seenAt.x, u.y - seenAt.y);
@@ -161,7 +161,7 @@ test('a sleeper\'s report sends the Guards to where she was seen, not to where s
   G.heat.clear();
 });
 
-test('Guards lose her once she breaks line of sight long enough, after searching', () => {
+test('Shades lose her once she breaks line of sight long enough, after searching', () => {
   reset();
   clearStreet([]);
   put(p, across.s);
@@ -200,7 +200,7 @@ test('a story script can take a person over, and hand them back cleanly', () => 
   assert.notEqual(r.act.type, 'idle', 'handed back, it gets on with its day');
 });
 
-test('one vocabulary: any person can be sent anywhere, and a Guard can be sent where Tally wants', () => {
+test('one vocabulary: any person can be sent anywhere, and a Shade can be sent where Lethe wants', () => {
   reset();
   const r = sleeper(7); clearStreet([r]);
   put(r, inView.a);
@@ -243,17 +243,17 @@ test('a malformed, secret-spilling or late model answer is ignored', async () =>
   assert.equal(await M.ask('talk', { situation: 'small talk' }, { wait: 20 }), null);
   // In a conversation: the written line stays unless a good answer comes in time.
   reset(); G.stage = 2;
-  const r = sleeper(5), written = 'I was going somewhere. Tally knows where. It is fine.';
-  M.configureModel({ transport: async () => ({ ok: true, result: { line: 'You should wake up from this game, Wren.' } }) });
+  const r = sleeper(5), written = 'I was going somewhere. Lethe knows where. It is fine.';
+  M.configureModel({ transport: async () => ({ ok: true, result: { line: 'You should wake up from this game, Iris.' } }) });
   say(r.name, [written], null, 'timid');
   assert.ok(M.voice(r, 'small talk', written)); assert.match(G.dialog.sub, /…/, 'a short thinking beat');
   await new Promise(res => setTimeout(res, 10));
   assert.equal(G.dialog.pages[0], written, 'a secret-spilling answer never reaches the page');
   assert.doesNotMatch(G.dialog.sub, /…/);
-  M.configureModel({ transport: async () => ({ ok: true, result: { line: 'Lovely afternoon. Tally sorted my lunch again.' } }) });
+  M.configureModel({ transport: async () => ({ ok: true, result: { line: 'Lovely afternoon. Lethe sorted my lunch again.' } }) });
   say(r.name, [written], null, 'timid'); M.voice(r, 'small talk', written);
   await new Promise(res => setTimeout(res, 10));
-  assert.equal(G.dialog.pages[0], 'Lovely afternoon. Tally sorted my lunch again.', 'a good answer in time is used');
+  assert.equal(G.dialog.pages[0], 'Lovely afternoon. Lethe sorted my lunch again.', 'a good answer in time is used');
   // The model reacting for someone can only pick what was offered, and only while that moment lasts.
   reset();
   const s = sleeper(6); clearStreet([s]);
@@ -306,7 +306,7 @@ test('serve.py sends only game files to its own pages: never .env under any name
 test('serve.py /mind: no free text reaches the prompt; names and memories are fixed tokens the server words', () => {
   const out = mindServer();
   for (const [k, v] of Object.entries(out.inject)) assert.equal(v, 400, 'refused: ' + k);
-  assert.match(out.prompt, /Recently they saw someone running up a wall \(it was Wren\), just now\./, 'the server words the memory');
+  assert.match(out.prompt, /Recently they saw someone running up a wall \(it was Iris\), just now\./, 'the server words the memory');
   assert.doesNotMatch(out.prompt, /usual line|said/i, 'no line of the page is quoted to the model');
 });
 
@@ -347,9 +347,9 @@ test('fix 1: the model gets a plain name and memory tokens, never free text', as
   assert.ok(f.memories.length, 'it remembers something');
   for (const m of f.memories) {
     assert.deepEqual(Object.keys(m).sort(), ['ago', 'how', 'what', 'who']);
-    assert.ok(M.KINDS[m.what] || m.what === 'seen'); assert.match(m.who, /^(Wren|someone|a Guard|[A-Z][a-z]{1,15})$/); assert.match(m.ago, /^(just now|a while ago)$/);
+    assert.ok(M.KINDS[m.what] || m.what === 'seen'); assert.match(m.who, /^(Iris|someone|a Shade|[A-Z][a-z]{1,15})$/); assert.match(m.ago, /^(just now|a while ago)$/);
   }
-  assert.deepEqual(f.memories.find(m => m.what === 'wallrun'), { what: 'wallrun', who: 'Wren', how: 'saw', ago: 'just now' });
+  assert.deepEqual(f.memories.find(m => m.what === 'wallrun'), { what: 'wallrun', who: 'Iris', how: 'saw', ago: 'just now' });
   // The page's own line is not sent along with a conversation.
   const sent = [];
   M.configureModel({ transport: async body => { sent.push(body); return { ok: false, reason: 'error' }; } });
@@ -364,7 +364,7 @@ test('fix 1: the model gets a plain name and memory tokens, never free text', as
   r.name = name; G.dialog = null; M.configureModel({ ready: false });
 });
 
-test('fix 5: a Guard is briefed to ground it can stand on, and gives up a point it cannot reach', () => {
+test('fix 5: a Shade is briefed to ground it can stand on, and gives up a point it cannot reach', () => {
   reset(); clearStreet([]);
   const b = across.b, mid = { x: b.x + b.pw / 2, y: b.y + b.ph / 2, t: M.MIND.now };
   assert.equal(world.walkPx(mid.x, mid.y), false, 'the middle of a building');
@@ -380,7 +380,7 @@ test('fix 5: a Guard is briefed to ground it can stand on, and gives up a point 
   assert.ok(modes.has('search'), 'it searched: ' + [...modes]); assert.ok(u.leaving, 'and gave up, after ' + (t / 30).toFixed(1) + ' s');
 });
 
-test('fix 6: heat is not eyes; only witnesses tell Tally where she is', () => {
+test('fix 6: heat is not eyes; only witnesses tell Lethe where she is', () => {
   reset(); clearStreet([]);
   put(p, inView.b);
   ag.addHeat(p, 50);
@@ -390,8 +390,8 @@ test('fix 6: heat is not eyes; only witnesses tell Tally where she is', () => {
   put(v, inView.a); v.facing = Math.atan2(v.y - p.y, v.x - p.x) + 0.2; put(p, { x: inView.a.x + 70, y: inView.a.y });
   if (!M.sees(v, p)) { hooks.onHit(p, v); assert.equal(M.known('player'), null, 'not seen, not told'); }
   face(v, p); hooks.onHit(p, v);
-  assert.ok(M.known('player'), 'facing her, they tell Tally'); v.act = { type: 'idle', t: 99 }; v.hp = v.maxHp;
-  // A stand-in watching her tells Tally, about once a second, not every frame.
+  assert.ok(M.known('player'), 'facing her, they tell Lethe'); v.act = { type: 'idle', t: 99 }; v.hp = v.maxHp;
+  // A stand-in watching her tells Lethe, about once a second, not every frame.
   reset(); clearStreet([]);
   const s = sleeper(10); s.bot = true; s.sawT = 99; put(s, inView.a); put(p, { x: inView.a.x + 90, y: inView.a.y }); face(s, p);
   const seen = new Set();
@@ -399,7 +399,7 @@ test('fix 6: heat is not eyes; only witnesses tell Tally where she is', () => {
   seen.delete(undefined);
   assert.ok(seen.size >= 2 && seen.size <= 4, 'three seconds, about three sightings: ' + seen.size);
   s.bot = false;
-  // A hunting Guard does not chase news that is too old to mean anything.
+  // A hunting Shade does not chase news that is too old to mean anything.
   reset(); clearStreet([]);
   put(p, across.s);
   const u = ag.spawnGuard(p, { at: { x: across.n.x, y: across.n.y, t: M.MIND.now - 200 } }); u.spawnT = 0;
@@ -410,7 +410,7 @@ test('fix 6: heat is not eyes; only witnesses tell Tally where she is', () => {
   G.heat.clear();
 });
 
-test('fix 7: with no fresh sighting, Tally guesses; it never sends a Guard to where she really is', () => {
+test('fix 7: with no fresh sighting, Lethe guesses; it never sends a Shade to where she really is', () => {
   reset(); clearStreet([]); G.heatAt = null;
   const far = world.places.home.map(h => h.door).sort((x, y) => Math.hypot(y.x - world.plaza.x, y.y - world.plaza.y) - Math.hypot(x.x - world.plaza.x, x.y - world.plaza.y))[0];
   put(p, { x: far.x, y: far.y + 8 });
@@ -418,7 +418,7 @@ test('fix 7: with no fresh sighting, Tally guesses; it never sends a Guard to wh
   G.heat.set('player', 40);
   tick(1.2);
   const u = G.ushers.find(g => g.target === p && !g.leaving);
-  assert.ok(u, 'a Guard was sent');
+  assert.ok(u, 'a Shade was sent');
   assert.ok(Math.hypot(u.hunt.kx - world.plaza.x, u.hunt.ky - world.plaza.y) < 330, 'never seen: it patrols round the plaza');
   assert.ok(Math.hypot(u.hunt.kx - p.x, u.hunt.ky - p.y) > 300, 'not where she is');
   // Seen once, a minute ago: somewhere round there.
@@ -431,10 +431,10 @@ test('fix 7: with no fresh sighting, Tally guesses; it never sends a Guard to wh
   G.heat.clear();
 });
 
-test('fix 8: story Guards never lose her; a Caller finishes its call out of sight', () => {
+test('fix 8: story Shades never lose her; a Caller finishes its call out of sight', () => {
   reset(); clearStreet([]);
   put(p, across.s);
-  const g = ag.spawnGuard(p);                               // what Tick's owed Guards, the lesson and the retry send
+  const g = ag.spawnGuard(p);                               // what Argus's owed Shades, the lesson and the retry send
   g.spawnT = 0; put(g, { x: across.n.x - 60, y: across.n.y }); g.facing = Math.PI;
   for (let t = 0; t < 25 * 30 && !g.leaving; t++) { ag.updateGuard(g, 1 / 30); ag.updateTally(1 / 30); put(p, across.s); p.hp = 100; p.ko = 0; G.heat.clear(); }
   assert.equal(g.leaving, false, 'relentless'); assert.equal(g.relentless, true);
@@ -451,12 +451,12 @@ test('fix 8: story Guards never lose her; a Caller finishes its call out of sigh
   assert.equal(c.calls, 1, 'the call landed'); assert.ok(G.ushers.length > n);
 });
 
-test('fix 9: Sol only ever watches or looks away, and is never improvised', () => {
+test('fix 9: Adrian only ever watches or looks away, and is never improvised', () => {
   reset();
   const sol = G.residents.find(r => r.kin); sol.awake = false; M.mindOf(sol);
   const ev = { seq: 999, kind: 'leap', x: sol.x + 100, y: sol.y, t: M.MIND.now, who: p, fear: 1, odd: 1, sal: 1 };
   assert.deepEqual(M.reactions(sol, ev, true).map(o => o[0]).sort(), ['ignore', 'watch']);
-  assert.equal(M.facts(sol), null, 'no model talk for Sol');
+  assert.equal(M.facts(sol), null, 'no model talk for Adrian');
 });
 
 test('fix 10: a late reaction lands only on the same reaction to the same moment', async () => {

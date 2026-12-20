@@ -20,7 +20,7 @@ ag.spawnResidents(30); ag.spawnOda(); initHall(); initStory(); initConsole();
 G.started = true;
 const p = G.player;
 
-test('doubt stays a stage 4 idea: a Guard beaten at stage 3 moves nobody', () => {
+test('doubt stays a stage 4 idea: a Shade beaten at stage 3 moves nobody', () => {
   const u = { kind: 'usher', id: 'u-test', x: p.x, y: p.y, alive: true, host: null };
   const near = G.residents.filter(r => !r.bot && !r.kin).slice(0, 3);
   near.forEach((r, k) => { r.x = p.x + 20 + k * 10; r.y = p.y; r.away = false; r.doubt = 0; });
@@ -34,7 +34,7 @@ test('doubt stays a stage 4 idea: a Guard beaten at stage 3 moves nobody', () =>
   if (near.some(r => lineClear(r, u))) assert.ok(near.some(r => r.doubt === 1));
 });
 
-test('Sol can be woken again after his stand is lost', () => {
+test('Adrian can be woken again after his stand is lost', () => {
   G.stage = 5; G.stand = null;
   const sol = G.residents.find(r => r.kin);
   assert.ok(sol);

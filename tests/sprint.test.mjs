@@ -6,7 +6,7 @@ import { character, cycle, Motion, SPRINT_STRIDE, strikes } from '../src/anim/mo
 import { response } from '../src/anim/velocity.js';
 
 const speed = 140/32;
-const runner = () => new Motion(character('Wren','player'));
+const runner = () => new Motion(character('Iris','player'));
 
 test('focus preserves the gait and takes the same number of steps over the same distance', () => {
   for (const fps of [20,60,144]) {
@@ -72,7 +72,7 @@ const missing = !['wren','anims'].every(n=>existsSync('assets/people/'+n+'.glb')
 test('the shared sprint plants twice, has flight and loops without a knee snap', {skip:missing}, async () => {
   const {init,people,THREE} = await import('../tools/anim/headless.mjs');
   await init([]);
-  const b = new people.Body('wren','Wren','player');
+  const b = new people.Body('wren','Iris','player');
   const dt = SPRINT_STRIDE/speed/80;
   const vec = () => new THREE.Vector3();
   const previous = b.stack.joints.map(()=>new THREE.Quaternion());
@@ -100,7 +100,7 @@ test('sprint into a strike still reaches the target on the first recovery sample
   const {init,people,THREE} = await import('../tools/anim/headless.mjs');
   if (!people.peopleReady()) await init([]);
   for (const kind of ['jab','cross','uppercut','hook','round','sweep','flykick','wallkick','palm']) {
-    const b = new people.Body('wren','Wren','player'), clip = strikes[kind];
+    const b = new people.Body('wren','Iris','player'), clip = strikes[kind];
     for (let i=0; i<40; i++) {
       b.g.position.z += speed/60;
       b.update(1/60,{v:speed,yaw:0,travel:0,guard:true});

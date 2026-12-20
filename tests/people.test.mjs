@@ -19,7 +19,7 @@ test('every blow in the game has a clip and is at full reach on the frame it lan
 });
 test('no two townspeople share both a body and an outfit, and each always looks the same', () => {
   const src = readFileSync(new URL('../src/agents.js', import.meta.url), 'utf8');
-  const names = [...src.match(/const NAMES = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]).filter(n => n !== 'Sol');
+  const names = [...src.match(/const NAMES = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]).filter(n => n !== 'Adrian');
   const seen = new Map();
   for (const name of names) {
     const a = appearance({ kind: 'resident', name }), key = a.model + a.top;

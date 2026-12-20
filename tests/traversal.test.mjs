@@ -54,7 +54,7 @@ test('Space gates cars at rank two, including the full blocked dodge at lower ra
   }
 });
 
-test('all low props still vault at rank zero and Guards still vault a sedan', () => {
+test('all low props still vault at rank zero and Shades still vault a sedan', () => {
   for (const kind of ['bench','bin','planter','hydrant']) {
     const p = scene(); G.rank = 0;
     const prop = addThing(kind,x,wall+8,9,8,0);
@@ -261,7 +261,7 @@ const skip = !['wren','anims'].every(k=>existsSync('assets/people/'+k+'.glb'));
 test('both shoes clear the near and far lips, and a hand takes weight on the car', {skip}, async () => {
   const {init,people,THREE}=await import('../tools/anim/headless.mjs');
   await init([]);
-  const b=new people.Body('wren','Wren','player'), point=new THREE.Vector3(), dt=1/120;
+  const b=new people.Body('wren','Iris','player'), point=new THREE.Vector3(), dt=1/120;
   for (const kind of ['bench','car_sedan','car_van']) for (const gap of [7,24]) {
     const p=scene(), vehicle=kind!=='bench', width=vehicle ? 46.4 : 13.44;
     if (vehicle) car(p.y+gap+width/2).kind=kind;
@@ -302,7 +302,7 @@ test('both shoes clear the near and far lips, and a hand takes weight on the car
 test('flight blends from either support, catches on one shoe and absorbs without a knee snap', {skip}, async () => {
   const {init,people,THREE}=await import('../tools/anim/headless.mjs');
   await init([]);
-  const body = new people.Body('wren','Wren','player');
+  const body = new people.Body('wren','Iris','player');
   const v = new THREE.Vector3(), q = body.feet.map(()=>new THREE.Quaternion());
   for (const fps of hz) for (const move of ['leap','car','bench','bin']) {
     const dt=1/fps, p=scene(), roof=move==='leap', pace=roof ? 165.2 : 140;

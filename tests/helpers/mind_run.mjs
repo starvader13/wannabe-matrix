@@ -1,4 +1,4 @@
-// A seeded minute of Evergreen with Wren doing strange things in the street, printed as one fingerprint.
+// A seeded minute of Elysium with Iris doing strange things in the street, printed as one fingerprint.
 // MODE=off: no model. MODE=unreachable: the model is "on" but never answers. MODE=junk: it answers with rubbish.
 // The fingerprint must be the same in all three: the model can only ever add to the game, never be needed by it.
 const mem = new Map();

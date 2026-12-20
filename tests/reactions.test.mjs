@@ -29,7 +29,7 @@ function hit(p,t,kind,hold=0) {
   updateAttack(p,p.atk.t);
 }
 
-test('a heavy, either counter and a flurry ending drop an unbraced Guard', () => {
+test('a heavy, either counter and a flurry ending drop an unbraced Shade', () => {
   for (const move of ['round','sweep','wallkick','flykick','palm','late','tell','last']) {
     const {p,t} = pair();
     if (move==='late') p.counterT=.3;
@@ -86,7 +86,7 @@ test('step-in selects a standing opponent over a fallen one', () => {
   assert.equal(p.aimT,other);
 });
 
-test('pistol shots and kicked bins pass a grounded Guard, and can target them again after recovery', () => {
+test('pistol shots and kicked bins pass a grounded Shade, and can target them again after recovery', () => {
   const {p,t}=pair();
   hit(p,t,'round');
   const hp=t.hp;
@@ -101,7 +101,7 @@ test('pistol shots and kicked bins pass a grounded Guard, and can target them ag
     t.x=p.x+80;
     assert.equal(kickable(p),null);
     bin.hurt=1; bin.fly={vx:400,vy:0,hot:true}; bin.lean=bin.leanTo=0; bin.hurtT=G.wt;
-    updateThings(.16,()=>assert.fail('bin hit a downed Guard'));
+    updateThings(.16,()=>assert.fail('bin hit a downed Shade'));
     for(let j=0;j<135;j++) physics(t,1/60);
     t.x=p.x+80; bin.hurt=0; bin.x=p.x+16; bin.fly=null;
     assert.equal(kickable(p)?.t,bin);
@@ -127,7 +127,7 @@ test('BRACED takes priority over heavy and counter reactions, lethal hits still 
   assert.equal(G.usherKills,1);
 });
 
-test('Bulwarks give ground only on heavy strikes and the Keeper keeps swinging', () => {
+test('Bulwarks give ground only on heavy strikes and the Warden keeps swinging', () => {
   for(const kind of ['usher','registrar']) {
     const {p,t} = pair(kind,{variant:'bulwark'});
     startAttack(t,kind==='usher'?'usher':'reg');
@@ -157,14 +157,14 @@ test('deliberately pulled strikes move sleeping residents without damage or kill
 });
 
 const skip = !['guard','wren','anims'].every(n=>existsSync('assets/people/'+n+'.glb'));
-test('the rendered Guard falls along the hit, lies still and rises on the simulation clock', {skip}, async () => {
+test('the rendered Shade falls along the hit, lies still and rises on the simulation clock', {skip}, async () => {
   const { init,people,THREE }=await import('../tools/anim/headless.mjs');
   await init(['guard']);
   for(const yaw of [0,.8,Math.PI/2,Math.PI,-1.1]) {
     const {p,t}=pair();
     t.x=p.x+32*Math.sin(yaw); t.y=p.y+32*Math.cos(yaw);
     hit(p,t,'sweep');
-    const b=new people.Body('guard','Guard','usher');
+    const b=new people.Body('guard','Shade','usher');
     const vec=k=>b.bones[k].getWorldPosition(new THREE.Vector3());
     b.update(1/60,{yaw:0,guard:true});
     const state={yaw:Math.PI/2-t.facing,guard:true,down:true,reaction:t.reaction};
@@ -198,7 +198,7 @@ test('jab stagger transfers weight onto the back foot before gathering the other
   const { init,people,THREE }=await import('../tools/anim/headless.mjs');
   await init(['guard']);
   const {p,t}=pair();
-  const b=new people.Body('guard','Guard','usher');
+  const b=new people.Body('guard','Shade','usher');
   const yaw=-Math.PI/2;
   b.update(1/60,{yaw,guard:true});
   hit(p,t,'jab');

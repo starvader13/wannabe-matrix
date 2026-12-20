@@ -17,7 +17,7 @@ for (const event of ['lesson', 'wallDown']) listen(event, id => events.push([eve
 const noop = () => '';
 function start(seed = 1) {
   mem.clear(); events.length = 0;
-  Object.assign(G, { act: 1, player: { kind: 'player', name: 'Wren', hp: 80, alive: true }, tempExit: 0, scramble: 0 });
+  Object.assign(G, { act: 1, player: { kind: 'player', name: 'Iris', hp: 80, alive: true }, tempExit: 0, scramble: 0 });
   Object.assign(G.op, { unlocked: true, slack: 100, slackMax: 100 });
   H.initOperator(); D.initDeep({ seed });
   const ui = tapLoom({ esc: String, plot: noop, bars: noop, play: noop, fall: noop, callsHtml: noop });
@@ -53,8 +53,8 @@ test('BOOK grades the actual programs, teaches the loose end and keeps live thre
   assert.match(ui.html(), /data-tap="practice"[^>]*disabled/);
   ui.pick(1); ui.act('practice');
   assert.match(ui.html(), /held for 1/); assert.equal(H.operator.done.size, 0);
-  const answers = [[3], ['<', 'end'], ['g.armed'], ['onwren = yes', '>= 3', '<'],
-    ['nearest @wren | first', 's.hold'], ['> 8', '?raid'], ['>=', '&cover 4', '&cover 6']];
+  const answers = [[3], ['<', 'end'], ['g.armed'], ['oniris = yes', '>= 3', '<'],
+    ['nearest @iris | first', 's.hold'], ['> 8', '?raid'], ['>=', '&cover 4', '&cover 6']];
   for (const l of LESSONS) {
     if (G.act < l.act) {
       assert.match(ui.html(), /next lesson opens/); assert.doesNotMatch(ui.html(), /data-choice/);

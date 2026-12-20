@@ -10,7 +10,7 @@ const sprint = (f, clear, frames = 120) => {
   return f;
 };
 
-test('the sprint boom never goes through Wren when a wall closes in behind the camera', () => {
+test('the sprint boom never goes through Iris when a wall closes in behind the camera', () => {
   const f = sprint(makeFeel(), 5.4);
   assert.ok(f.extra < 0, 'a full sprint pulls the camera in');
   // The wall arrives: last frame's pull-in must not outrun this frame's clearance.

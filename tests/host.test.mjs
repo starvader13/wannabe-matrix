@@ -16,8 +16,8 @@ const H = await import('../src/weft_host.js');
 const { makeHost, practice, VERBS, QUERIES, ATS, operator } = H;
 
 function fake(over = {}) {
-  const wren = { kind: 'player', id: 'player', name: 'Wren', x: 0, y: 0, hp: 50, maxHp: 100, body: 20, alive: true };
-  const guard = (id, x, y, o = {}) => ({ kind: 'usher', id, name: 'a Guard', x, y, hp: 55, maxHp: 55, alive: true, stun: 0, leaving: false, target: null, atk: { phase: 'windup', t: 0.2 }, ...o });
+  const wren = { kind: 'player', id: 'player', name: 'Iris', x: 0, y: 0, hp: 50, maxHp: 100, body: 20, alive: true };
+  const guard = (id, x, y, o = {}) => ({ kind: 'usher', id, name: 'a Shade', x, y, hp: 55, maxHp: 55, alive: true, stun: 0, leaving: false, target: null, atk: { phase: 'windup', t: 0.2 }, ...o });
   const res = (id, name, x, y, o = {}) => ({ kind: 'resident', id, name, x, y, hp: 60, maxHp: 60, alive: true, awake: false, doubt: 0, hold: 'fear', traits: { kind: 0, greedy: 0, temper: 0, timid: 1 }, ...o });
   const g = {
     t: 0, player: wren, registrar: null, stand: null, act: 1, heat: new Map([['player', 50]]),
@@ -64,7 +64,7 @@ test('book: shapes, and every word documented', () => {
   for (const a of ATS) assert.ok(WORDS['@' + a.name], `@${a.name} in WORDS`);
   for (const k of ['let', 'if', 'elif', 'else', 'end', 'each', 'in', 'while', 'on', 'every', 'rite', 'give', 'wait', 'stop', 'cut', 'and', 'or', 'not', 'yes', 'no', 'nil', 'where', 'near', 'nearest', 'take', 'first', 'count', '~', '#', '|'])
     assert.ok(WORDS[k], `${k} in WORDS`);
-  for (const p of ['hp', 'body', 'heat', 'hunted', 'dist', 'dir', 'armed', 'kind', 'held', 'onwren', 'name', 'doubt', 'hold', 'steady', 'is', 'alive'])
+  for (const p of ['hp', 'body', 'heat', 'hunted', 'dist', 'dir', 'armed', 'kind', 'held', 'oniris', 'name', 'doubt', 'hold', 'steady', 'is', 'alive'])
     assert.ok(WORDS['.' + p], `.${p} in WORDS`);
   for (const w in WORDS) assert.ok(!WORDS[w].includes('\n'));
   const lessonVerbs = LESSONS.flatMap(l => l.unlock).sort();
@@ -76,11 +76,18 @@ test('host: known, names, queries, properties', () => {
   const w = fake(), h = w.host;
   assert.equal(h.known('verb', 'hold'), 'ok');
   assert.equal(h.known('verb', 'hodl'), 'none');
-  assert.equal(h.known('query', 'guards'), 'ok');
+  assert.equal(h.known('query', 'shades'), 'ok');
   assert.equal(h.known('query', 'gards'), 'none');
-  assert.equal(h.known('at', 'wren'), 'ok');
+  assert.equal(h.known('at', 'iris'), 'ok');
   assert.equal(h.known('at', 'oda'), 'none');
-  assert.ok(h.names('verb').includes('shed') && h.names('query').includes('exit') && h.names('at').includes('keeper'));
+  assert.ok(h.names('verb').includes('shed') && h.names('query').includes('exit') && h.names('at').includes('warden'));
+  // The cast's old names still work, so threads saved before the rename keep running, but are never offered.
+  assert.equal(h.known('query', 'guards'), 'ok');
+  assert.equal(h.known('at', 'wren'), 'ok');
+  assert.equal(h.known('at', 'keeper'), 'ok');
+  assert.ok(!h.names('query').includes('guards') && !h.names('at').includes('wren') && !h.names('at').includes('keeper'));
+  assert.equal(h.at('wren'), h.at('iris'));
+  assert.deepEqual(h.query('guards'), h.query('shades'));
   const locked = makeHost({ ...w.world, unlocked: new Set(['say']) });
   assert.equal(locked.known('verb', 'shed'), 'locked');
   assert.match(locked.verb('shed', [w.g.ushers[1]], {}), /not yours yet/);
@@ -92,22 +99,23 @@ test('host: known, names, queries, properties', () => {
   assert.equal(h.prop(gs[0], 'dir'), 'east');
   assert.equal(h.prop(gs[1], 'dir'), 'south');
   assert.equal(h.prop(gs[2], 'dir'), 'west');
-  assert.equal(h.prop(gs[0], 'onwren'), true);
+  assert.equal(h.prop(gs[0], 'oniris'), true);
+  assert.equal(h.prop(gs[0], 'onwren'), true, 'the old name for .oniris still reads');
   assert.equal(h.prop(gs[1], 'armed'), true);
   assert.equal(h.prop(gs[0], 'armed'), false);
   assert.equal(h.prop(gs[2], 'kind'), 'caller');
-  assert.equal(h.prop(gs[0], 'kind'), 'guard');
-  assert.equal(h.prop(gs[0], 'is'), 'guard');
+  assert.equal(h.prop(gs[0], 'kind'), 'shade');
+  assert.equal(h.prop(gs[0], 'is'), 'shade');
   assert.equal(h.prop(gs[0], 'alive'), true);
   assert.equal(h.prop(gs[0], 'nonsense'), undefined);
   assert.equal(h.prop(gs[0], 'held'), false);
-  const wr = h.at('wren');
+  const wr = h.at('iris');
   assert.equal(wr, w.wren);
   assert.equal(h.prop(wr, 'hp'), 50);
   assert.equal(h.prop(wr, 'body'), 20);
   assert.equal(h.prop(wr, 'heat'), 50);
   assert.equal(h.prop(wr, 'hunted'), 1);
-  assert.equal(h.at('keeper'), null);
+  assert.equal(h.at('warden'), null);
   const sl = h.query('sleepers');
   assert.deepEqual(sl.map(s => h.prop(s, 'name')), ['Mara', 'Ines']);
   assert.equal(h.prop(sl[0], 'hold'), 'fear');
@@ -130,9 +138,9 @@ test('host: known, names, queries, properties', () => {
   assert.equal(h.query('exit'), ex);
   assert.equal(h.prop(ex, 'dist'), 500);
   assert.equal(h.dist(wr, gs[1]), 200);
-  assert.equal(h.label(wr), 'Wren');
+  assert.equal(h.label(wr), 'Iris');
   assert.equal(h.label(sl[0]), 'Mara');
-  // the wave: unspawned plus living Guards of that wave
+  // the wave: unspawned plus living Shades of that wave
   w.g.stand = { id: 'r9', who: sl[0], n: 3, spawned: 2 };
   gs[0].wave = 'r9'; gs[1].wave = 'r9'; gs[1].leaving = true;
   assert.equal(h.query('wave'), 2);
@@ -144,7 +152,7 @@ test('host: known, names, queries, properties', () => {
 test('verbs: say, hold, blind, door, feed, lamp', () => {
   const w = fake();
   spends(w, 'say', ['hello'], 0);
-  assert.equal(w.fed.at(-1), 'Tick: hello');
+  assert.equal(w.fed.at(-1), 'Argus: hello');
   spends(w, 'say', [3], 0);
   const n = w.fed.length;
   assert.equal(w.host.verb('say', ['third in one second'], { slot: 0 }), true);
@@ -204,10 +212,10 @@ test('verbs: mark, stun, bait, mend, shed, calm, stir, stall, drag', () => {
   assert.equal(g1.stun, 1.5);
   assert.equal(g1.atk.phase, 'idle');
   assert.equal(w.host.prop(g1, 'held'), true);
-  refuses(w, 'stun', [3], /!stun wants a guard, got number/);
-  refuses(w, 'stun', [s1], /!stun wants a guard, got sleeper/);
+  refuses(w, 'stun', [3], /!stun wants a shade, got number/);
+  refuses(w, 'stun', [s1], /!stun wants a shade, got sleeper/);
   const keeper = { kind: 'registrar', alive: true, hp: 300, x: 0, y: 0 };
-  refuses(w, 'stun', [keeper], /Keeper/);
+  refuses(w, 'stun', [keeper], /Warden/);
 
   spends(w, 'bait', [g2], 8);
   assert.equal(g2.target, w.wren);
@@ -221,7 +229,7 @@ test('verbs: mark, stun, bait, mend, shed, calm, stir, stall, drag', () => {
   w.g.op.slack = 100;
 
   refuses(w, 'shed', [g1], /half/);
-  refuses(w, 'shed', [keeper], /Keeper/);
+  refuses(w, 'shed', [keeper], /Warden/);
   spends(w, 'shed', [g2], 30);
   assert.equal(g2.leaving, true);
   assert.equal(w.host.query('guards').length, 2);
@@ -238,7 +246,7 @@ test('verbs: mark, stun, bait, mend, shed, calm, stir, stall, drag', () => {
   assert.equal(s1.stirred, true);
   refuses(w, 'stir', [s1], /already/);
   refuses(w, 'stir', [s2], /past 2/);
-  refuses(w, 'stir', [g3], /!stir wants a sleeper, got guard/);
+  refuses(w, 'stir', [g3], /!stir wants a sleeper, got shade/);
 
   refuses(w, 'stall', [10], /no raid/);
   w.g.raid = { t: 12, who: {} };
@@ -251,7 +259,7 @@ test('verbs: mark, stun, bait, mend, shed, calm, stir, stall, drag', () => {
   const d = w.hall.wardens[0];
   spends(w, 'drag', [d, 15], 10);
   assert.equal(d.slowT, 15);
-  refuses(w, 'drag', [g1, 5], /!drag wants a drone, got guard/);
+  refuses(w, 'drag', [g1, 5], /!drag wants a drone, got shade/);
   refuses(w, 'drag', [d, 21]);
 });
 
@@ -263,7 +271,7 @@ test('starters and lesson starters parse (lesson 2 excepted)', () => {
 
 test('real loom: init, starters, saving, slack refill, events, practice', async t => {
   const fakeHall = { crate: 2, lockers: [], wardens: [], console: { x: 0, y: 0 }, lampOff: 0 };
-  const wren = { kind: 'player', id: 'player', name: 'Wren', x: 0, y: 0, hp: 80, maxHp: 100, body: 60, alive: true };
+  const wren = { kind: 'player', id: 'player', name: 'Iris', x: 0, y: 0, hp: 80, maxHp: 100, body: 60, alive: true };
   const reset = () => {
     Object.assign(G, { player: wren, registrar: null, stand: null, act: 1, ushers: [], residents: [], freed: [], raid: null, hold: 0, scramble: 0, tempExit: 0, marks: [], code: false, t: 0, feed: [] });
     G.heat = new Map();
@@ -300,7 +308,7 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
     G.freed = [];
   });
 
-  await t.test('timers: hold, blind, door, marks, tin, Tick down', () => {
+  await t.test('timers: hold, blind, door, marks, tin, Argus down', () => {
     G.hold = 2; G.scramble = 1; G.tempExit = 0.5; G.marks = [{ ref: wren, t: 1 }, { ref: wren, t: 8 }];
     G.op.fetchT = 0.5; wren.body = 20;
     H.updateOperator(1);
@@ -323,14 +331,14 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
     run(3);
     assert.equal(G.hold > 5, true, 'hold 6 from slot 2');
     assert.ok(G.op.slack < 100 - 36 + 2);
-    // slot 1 feeds her every 5s when her body is low: not while the loom is paused or Tick is down
+    // slot 1 feeds her every 5s when her body is low: not while the loom is paused or Argus is down
     G.hold = 0; G.op.slack = 100; wren.body = 20;
     G.op.auto = false;
     run(70);
     assert.equal(G.op.fetchT, 0, 'loom paused with O');
     G.op.auto = true; G.op.down = 3;
     run(20);
-    assert.equal(G.op.fetchT, 0, 'Tick is down');
+    assert.equal(G.op.fetchT, 0, 'Argus is down');
     run(70);
     assert.equal(G.op.fetchT > 0, true, 'resumes');
     assert.equal(fakeHall.crate, 1);
@@ -339,7 +347,7 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
   });
 
   await t.test('bus events reach threads under their Weft names', { skip: typeof state.listen !== 'function' || typeof state.emit !== 'function' }, () => {
-    const g1 = { kind: 'usher', id: 'u1', name: 'a Guard', x: 0, y: -90, hp: 55, maxHp: 55, alive: true, target: wren };
+    const g1 = { kind: 'usher', id: 'u1', name: 'a Shade', x: 0, y: -90, hp: 55, maxHp: 55, alive: true, target: wren };
     G.ushers = [g1];
     assert.equal(H.installSlot(0, 'on down g: !say "down " + g.dir end\non lost r: !say "lost " + r.name end\non hurt: !say "ow" end\n').ok, true);
     state.emit('guardDown', g1, wren);
@@ -348,9 +356,9 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
     state.emit('hurt', g1); state.emit('hurt', g1);
     for (let i = 0; i < 3; i++) H.updateOperator(0.1);
     const said = G.feed.map(f => f.text);
-    assert.ok(said.includes('Tick: down north'), said.join(' | '));
-    assert.ok(said.includes('Tick: lost Mara'));
-    assert.equal(said.filter(s => s === 'Tick: ow').length, 1, 'hurt at most once a second');
+    assert.ok(said.includes('Argus: down north'), said.join(' | '));
+    assert.ok(said.includes('Argus: lost Mara'));
+    assert.equal(said.filter(s => s === 'Argus: ow').length, 1, 'hurt at most once a second');
     G.ushers = [];
   });
 
@@ -475,7 +483,7 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
     assert.equal(operator.slots[1].woven, STARTERS[1]);
     assert.equal(operator.machine.status().find(s => s.slot === 1).state, 'running');
     H.updateOperator(0.1);
-    assert.ok(!G.feed.some(f => f.text === 'Tick: kept'));
+    assert.ok(!G.feed.some(f => f.text === 'Argus: kept'));
     G.op.slack = 100;
     state.emit('call', 1);
     assert.ok(G.hold > 5, 'the woven starter still answers key 1');
@@ -514,7 +522,7 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
     G.hold = 0;
   });
 
-  await t.test('a refused call reaches Wren; a notes-only thread is not shown running', () => {
+  await t.test('a refused call reaches Iris; a notes-only thread is not shown running', () => {
     assert.equal(H.installSlot(1, STARTERS[1]).ok, true);
     G.op.slack = 12; G.tempExit = 0; G.feed.length = 0;
     state.emit('call', 3);

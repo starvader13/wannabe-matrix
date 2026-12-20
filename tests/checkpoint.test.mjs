@@ -71,7 +71,7 @@ test('an old save is brought forward a version at a time; one that cannot be goe
     // A migration that throws: the step is salvaged, nothing else.
     MIGRATE[0] = () => { throw new Error('bad'); };
     const s = clean({ stage: 5, t: 900, freed: [{ id: 'r1', role: 'fighter' }], clues: ['clock'] });
-    assert.equal(s.stage, 5); assert.deepEqual(s.freed, []); assert.equal(s.rank, 6, 'the Keeper is not fought without the powers');
+    assert.equal(s.stage, 5); assert.deepEqual(s.freed, []); assert.equal(s.rank, 6, 'the Warden is not fought without the powers');
     assert.equal(s.t, 900);
   } finally { delete MIGRATE[0]; }
   // A save from a newer game than this one: its step is still honoured.
@@ -149,8 +149,8 @@ test('the title: Continue first, saying where; New game asks first, and the safe
   assert.equal(chooseRow(0), 'continue');
   chooseRow(1); assert.equal(chooseRow(0), 'new');
   assert.equal(chooseRow(5), null);
-  assert.equal(whereText({ stage: 6, t: 3725, freed: [], goal: 6 }), "Tally's cabinet  ·  1 h 2 min played");
-  assert.equal(whereText({ stage: 0, t: 5, freed: [], goal: 6 }), 'A perfect afternoon  ·  1 min played');
+  assert.equal(whereText({ stage: 6, t: 3725, freed: [], goal: 6 }), "Lethe's cabinet  ·  1 h 2 min played");
+  assert.equal(whereText({ stage: 0, t: 5, freed: [], goal: 6 }), 'Four ten  ·  1 min played');
   forget(); assert.equal(hasChoice(), false); assert.equal(mem.size, 0);
   // Held: nothing more is written in this visit.
   forget(true); assert.equal(writeNow(), false);

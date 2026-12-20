@@ -199,7 +199,7 @@ test('a close fight picks one side and never swings back with a step-jab rhythm'
   }
 });
 
-test('two Guards trading turns are one encounter: the view never rocks between them', () => {
+test('two Shades trading turns are one encounter: the view never rocks between them', () => {
   for (const [a,b] of [[{x:40,y:10},{x:-30,y:35}],[{x:0,y:45},{x:45,y:0}],[{x:40,y:2},{x:-40,y:-3}]]) {
     const cam={yaw:0}, me={x:0,y:0};
     let last=0, dir=0, reversals=0;
@@ -230,7 +230,7 @@ test('manual look takes the fight camera over, and a new foe starts fresh', () =
   assert.notEqual(cam.fightYaw,owned);
 });
 
-test('a wall between the lens and Wren is cut away; it never needs an overhead view', () => {
+test('a wall between the lens and Iris is cut away; it never needs an overhead view', () => {
   const planes=[0,1,2,3].map(()=>new Plane());
   const root=new Vector3(0,0,0);
   for (const back of [.6,1,2,3]) {

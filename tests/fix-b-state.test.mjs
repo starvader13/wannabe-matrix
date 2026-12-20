@@ -101,7 +101,7 @@ test('with the side rules off, the hold count stops at three', () => {
   G.stage = stage; G.strikes = 0;
 });
 
-test('a Guard does not land a blow round the corner of a building', () => {
+test('a Shade does not land a blow round the corner of a building', () => {
   const b = world.buildings[0], saved = { x: p.x, y: p.y };
   p.x = b.x - 14; p.y = b.y + 20;                        // against the side wall
   const g = newFighter('usher', b.x + 20, b.y - 14);     // against the top wall, the corner between them

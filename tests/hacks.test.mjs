@@ -1,5 +1,5 @@
-// Tick's own hacks (src/hacks.js): the balance table, when the story hands each one over, what each one costs and
-// how long it cools, what trace does, each hack's effect on the street, how Tally's cameras and Guards react, and the
+// Argus's own hacks (src/hacks.js): the balance table, when the story hands each one over, what each one costs and
+// how long it cools, what trace does, each hack's effect on the street, how Lethe's cameras and Shades react, and the
 // street feed he fires them from (keys, pad and touch).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,7 +48,7 @@ function reset() {
 const run = (secs, each) => { for (let i = 0; i < secs * 30; i++) { G.t += 1 / 30; G.wt += 1 / 30; if (each) each(i); H.updateHacks(1 / 30); } };
 const press = code => { pressed.add(code); H.updateHacks(1 / 30); endFrame(); };
 const guard = (x, y) => { const u = ag.spawnGuard(p, { at: { x, y }, quiet: true }); u.x = x; u.y = y; u.spawnT = 0; return u; };
-// Wren on open ground near a target, a fair way off it.
+// Iris on open ground near a target, a fair way off it.
 function near(tg, d = 120) {
   for (let a = 0; a < 6.28; a += 0.2) { const x = tg.x + Math.cos(a) * d, y = tg.y + Math.sin(a) * d; if (open(x, y)) { p.x = x; p.y = y; return; } }
   throw new Error('nowhere to stand near ' + tg.id);
@@ -80,16 +80,16 @@ test('the street has cameras, doors and junctions to work', () => {
   for (const d of H.DOORS) assert(world.walkPx(d.front.x, d.front.y) && world.walkPx(d.far.x, d.far.y), 'both doors open onto the street');
 });
 
-test('gating: cameras when Tick comes on, doors in act two or after the first seam, traffic in act three and for the Keeper', () => {
+test('gating: cameras when Argus comes on, doors in act two or after the first seam, traffic in act three and for the Warden', () => {
   reset();
-  G.stage = 3; assert(!H.ORDER.some(H.unlocked), 'nothing before Tick');
+  G.stage = 3; assert(!H.ORDER.some(H.unlocked), 'nothing before Argus');
   G.stage = 4; G.act = 1;
   assert(H.unlocked('cam') && !H.unlocked('door') && !H.unlocked('traffic'));
   G.arc.runs = 1; assert(H.unlocked('door'), 'the first seam brings doors'); G.arc.runs = 0;
   G.act = 2; assert(H.unlocked('door') && !H.unlocked('traffic'));
   G.act = 3; assert(H.unlocked('traffic'));
-  G.act = 1; G.stage = 5; assert(H.ORDER.every(H.unlocked), 'all of them against the Keeper');
-  G.stage = 4; G.op.unlocked = false; assert(!H.unlocked('cam'), 'not before Tick is on the line');
+  G.act = 1; G.stage = 5; assert(H.ORDER.every(H.unlocked), 'all of them against the Warden');
+  G.stage = 4; G.op.unlocked = false; assert(!H.unlocked('cam'), 'not before Argus is on the line');
   // The street is told when a new one comes.
   reset(); G.act = 2; const n = G.feed.length; H.updateHacks(0.01);
   assert(G.feed.slice(0, G.feed.length - n + 2).some(f => /open a building/.test(f.text)));
@@ -117,7 +117,7 @@ test('a hack costs slack at once, takes after its upload, cools, and raises trac
   G.op.down = 5; assert(/down/.test(H.refusal('cam', c2)));
 });
 
-test('cameras report Wren to Tally; a looped one, or Tick\'s static, sees nothing', () => {
+test('cameras report Iris to Lethe; a looped one, or Argus\'s static, sees nothing', () => {
   reset();
   // A camera and a spot in front of it it can see.
   let c = null, at = null;
@@ -127,12 +127,12 @@ test('cameras report Wren to Tally; a looped one, or Tick\'s static, sees nothin
   }
   assert(c, 'some camera has a clear view');
   const hold = () => { c.look = c.aim; };
-  p.x = at.x; p.y = at.y; c.ph = 0; G.heat.set('player', 5);     // Tally is already a little interested
+  p.x = at.x; p.y = at.y; c.ph = 0; G.heat.set('player', 5);     // Lethe is already a little interested
   // Keep the sweep pointing at her: freeze the clock it sweeps by.
   const wt = G.wt;
   run(1.2, () => { G.wt = wt; hold(); });
   const k = M.known('player');
-  assert(k && k.by === c.id && k.exact, 'Tally knows where she is, from that camera');
+  assert(k && k.by === c.id && k.exact, 'Lethe knows where she is, from that camera');
   assert((G.heat.get('player') || 0) >= H.HK.camHeat, 'and its interest climbs');
   assert.equal(H.camEye(p), c, 'the count would see her too');
   // Looped. (reset builds the street's things afresh: find the same camera again.)
@@ -154,7 +154,7 @@ test('cameras report Wren to Tally; a looped one, or Tick\'s static, sees nothin
   if (Math.hypot(p.x - c.x, p.y - c.y) > 140) assert(!H.camSees(c, p));
 });
 
-test('the count counts with Tally\'s cameras', () => {
+test('the count counts with Lethe\'s cameras', () => {
   reset();
   const c = H.CAMS[0];
   c.look = Math.atan2(p.y - c.y, p.x - c.x);
@@ -164,7 +164,7 @@ test('the count counts with Tally\'s cameras', () => {
   if (can) { c.frozen = 5; assert(!H.CAMS.some(x => H.camSees(x, p)) || H.camEye(p) !== c); }
 });
 
-test('open door: Wren steps in one door and out of the far one; it shuts on its clock', () => {
+test('open door: Iris steps in one door and out of the far one; it shuts on its clock', () => {
   reset(); G.act = 2;
   const d = H.DOORS.find(x => open(x.front.x, x.front.y + 6) && open(x.far.x, x.far.y));
   p.x = d.front.x; p.y = d.front.y + 4;
@@ -176,14 +176,14 @@ test('open door: Wren steps in one door and out of the far one; it shuts on its 
   const u = guard(d.front.x + 60, d.front.y + 30); u.hunt.seenT = M.MIND.now;
   assert(H.slip(), 'she slips through');
   assert(Math.hypot(p.x - d.far.x, p.y - d.far.y) < 20, 'and comes out of the far door');
-  assert(!world.lineClear(u, p) || Math.hypot(u.x - p.x, u.y - p.y) > 120, 'the building is between her and the Guard');
+  assert(!world.lineClear(u, p) || Math.hypot(u.x - p.x, u.y - p.y) > 120, 'the building is between her and the Shade');
   assert.equal(H.slip(), false, 'not straight back through');
   run(H.HACKS.door.lasts + 1);
   assert.equal(d.open, 0, 'it shuts');
   p.slipT = 0; assert.equal(H.doorAt(p), null);
 });
 
-test('stop traffic: the cars stop dead, more are written into the crossing, and Guards wade', () => {
+test('stop traffic: the cars stop dead, more are written into the crossing, and Shades wade', () => {
   reset(); G.act = 3; G.is3d = true;
   TR.initTraffic();
   const j = H.JUNCS.find(x => x.x > 600 && x.y > 400 && x.x < world.PW - 600);
@@ -199,7 +199,7 @@ test('stop traffic: the cars stop dead, more are written into the crossing, and 
   const was = jam.cars.map(c => [c.x, c.y]);
   run(3, () => TR.updateTraffic(1 / 30));
   jam.cars.forEach((c, i) => assert(Math.hypot(c.x - was[i][0], c.y - was[i][1]) < 2, 'a jammed car does not move'));
-  // Guards in the box climb through it at a crawl; Wren and anyone outside are not slowed.
+  // Shades in the box climb through it at a crawl; Iris and anyone outside are not slowed.
   const u = guard(j.x, j.y), v = guard(j.x + 600, j.y);
   assert.equal(H.jamPace(u), H.HK.jamPace);
   assert.equal(H.jamPace(v), 1);
@@ -218,7 +218,7 @@ test('stop traffic: the cars stop dead, more are written into the crossing, and 
   G.is3d = false; TR.cars.length = 0;
 });
 
-test('a Guard watching the upload makes it louder and sends Tally to look; one standing on it bounces it', () => {
+test('a Shade watching the upload makes it louder and sends Lethe to look; one standing on it bounces it', () => {
   reset();
   let c = H.CAMS[0]; near(c, 200);
   // Watching from a clear line.
@@ -228,7 +228,7 @@ test('a Guard watching the upload makes it louder and sends Tally to look; one s
   H.fire('cam', c); run(H.HACKS.cam.up + 0.1);
   assert(Math.abs(D.deep.trace - (H.HACKS.cam.trace + H.HK.noticed)) < 1, 'noticed: more trace');
   const k = M.known('player');
-  assert(k && Math.hypot(k.x - c.x, k.y - c.y) < 1 && !k.exact, 'Tally is pointed at the camera, not at her');
+  assert(k && Math.hypot(k.x - c.x, k.y - c.y) < 1 && !k.exact, 'Lethe is pointed at the camera, not at her');
   // Standing on it.
   reset(); c = H.CAMS[0]; near(c, 200);
   const v = guard(c.x + 10, c.y);
@@ -239,7 +239,7 @@ test('a Guard watching the upload makes it louder and sends Tally to look; one s
   void u; void v;
 });
 
-test('hot trace turns Tally to the street and speeds the Keeper; full trace cuts the line and sends Guards', () => {
+test('hot trace turns Lethe to the street and speeds the Warden; full trace cuts the line and sends Shades', () => {
   reset();
   let c = H.CAMS[0]; near(c);
   D.deep.trace = H.HK.hot - 5;
@@ -248,18 +248,18 @@ test('hot trace turns Tally to the street and speeds the Keeper; full trace cuts
   assert(D.deep.trace >= H.HK.hot);
   assert((G.heat.get('player') || 0) >= H.HK.hotHeat, 'heat lands on her');
   assert(G.heatAt && Math.hypot(G.heatAt.x - c.x, G.heatAt.y - c.y) < 260, 'placed round the hack, not on her');
-  assert(K.surge > 0 && K.surgeK > 1, 'the Keeper comes on faster');
+  assert(K.surge > 0 && K.surgeK > 1, 'the Warden comes on faster');
   // Full.
   reset(); c = H.CAMS[0]; near(c);
   D.deep.trace = 97;
   H.fire('cam', c); run(H.HACKS.cam.up + 0.1);
   assert(D.deep.shut > 0, 'the line is cut');
-  assert.equal(G.op.owed, 2, 'and Guards are owed to Wren (the walls\' own consequence)');
+  assert.equal(G.op.owed, 2, 'and Shades are owed to Iris (the walls\' own consequence)');
   assert(/^line cut/.test(H.refusal('cam', H.CAMS[1])), 'no hacks while it is cut');
   G.registrar = null; K.alive = false;
 });
 
-test('the street feed: Tab at the desk opens it; keys pick and fire; F stands him up; Tab goes back to Wren', () => {
+test('the street feed: Tab at the desk opens it; keys pick and fire; F stands him up; Tab goes back to Iris', () => {
   reset(); G.act = 3; useDevice('keys');
   G.op.x = hall.console.x + 20; G.op.y = hall.console.y + 20; hall.grace = 99;
   for (const e of G.ents) if (e.kind === 'usher') e.alive = false;
@@ -281,15 +281,15 @@ test('the street feed: Tab at the desk opens it; keys pick and fire; F stands hi
   assert(t.open > 0);
   G.t += 0.1; press('KeyF'); assert.equal(G.watch, null, 'F stands him up');
   switchControl(); assert.equal(G.control, 'wren');
-  // Back as Tick: a Drone on him breaks the upload.
+  // Back as Argus: a Drone on him breaks the upload.
   switchControl(); assert(G.watch); G.hacks.cool.cam = 0;
   G.op.slack = 100; G.hacks.cool.traffic = 0;
   const c2 = H.nearest(p.x, p.y, 'traffic');
-  assert.equal(H.fire('traffic', c2), null); hall.seen = 0.8; H.updateHacks(0.05); assert.equal(G.hacks.up, null, 'a Drone on Tick breaks the upload'); hall.seen = 0;
-  switchControl(); assert.equal(G.watch, null, 'going back to Wren closes the feed');
+  assert.equal(H.fire('traffic', c2), null); hall.seen = 0.8; H.updateHacks(0.05); assert.equal(G.hacks.up, null, 'a Drone on Argus breaks the upload'); hall.seen = 0;
+  switchControl(); assert.equal(G.watch, null, 'going back to Iris closes the feed');
 });
 
-test('Tick can help in a set piece: the count and the seam go on while he plays, she stays seen, and he pulls her back when one is on her', () => {
+test('Argus can help in a set piece: the count and the seam go on while he plays, she stays seen, and he pulls her back when one is on her', () => {
   for (const kind of ['run', 'count']) {
     reset(); G.act = 3; hall.grace = 99; G.beat = null;
     for (const e of G.ents) if (e.kind === 'usher') e.alive = false;
@@ -297,22 +297,22 @@ test('Tick can help in a set piece: the count and the seam go on while he plays,
     assert.equal(arc.startBeat(kind).kind, kind);
     for (const u of G.ushers) u.alive = false; G.ushers = []; G.ents = G.ents.filter(e => e.alive);
     switchControl();
-    assert.equal(G.control, 'tick', kind + ': Tick takes over');
+    assert.equal(G.control, 'tick', kind + ': Argus takes over');
     assert.equal(p.hidden, false, kind + ': a doorway does not hide her from the set piece');
     const left = G.beat.left ?? (24 - G.beat.t);
     // Through the story's own frame (in the Hall it returns early: the set piece must still be run).
     for (let i = 0; i < 60; i++) { G.t += 1 / 30; updateStory(1 / 30); }
     assert.equal(G.control, 'tick');
-    assert(G.beat && G.beat.kind === kind, kind + ': it goes on while Tick plays');
+    assert(G.beat && G.beat.kind === kind, kind + ': it goes on while Argus plays');
     assert((G.beat.left ?? (24 - G.beat.t)) < left - 1.5, kind + ': and its clock keeps running');
-    // A Guard out on the street keeps after her: she is left standing there, not gone.
+    // A Shade out on the street keeps after her: she is left standing there, not gone.
     const far = guard(p.x + 400, p.y); far.target = p;
     for (let i = 0; i < 10; i++) ag.updateGuard(far, 1 / 30);
-    assert(!far.leaving, kind + ': a Guard does not give up on her because Tick is playing');
+    assert(!far.leaving, kind + ': a Shade does not give up on her because Argus is playing');
     far.alive = false;
-    // One of them reaches her body: Tick pulls you straight back.
+    // One of them reaches her body: Argus pulls you straight back.
     const u = guard(p.x + 60, p.y); updateStory(1 / 30);
-    assert.equal(G.control, 'wren', kind + ': pulled back to Wren'); assert.equal(p.away, false);
+    assert.equal(G.control, 'wren', kind + ': pulled back to Iris'); assert.equal(p.away, false);
     assert(G.feed.some(f => /pulls you back/.test(f.text)));
     u.alive = false;
   }
@@ -326,7 +326,7 @@ test('Tick can help in a set piece: the count and the seam go on while he plays,
     if (how === 'hurt') p.hp -= 9;
     if (how === 'ko') p.ko = 2.4;
     updateStory(1 / 30);
-    assert.equal(G.control, 'wren', how + ': pulled back to Wren');
+    assert.equal(G.control, 'wren', how + ': pulled back to Iris');
     if (g) g.alive = false; p.ko = 0; p.hp = p.maxHp;
   }
   // Outside a set piece, ducking into a doorway still hides her, as before.
@@ -354,6 +354,6 @@ test('every device has its words for the feed, and the pad and the touch screen 
 
 test('the field notes carry the hacks, with their real numbers', async () => {
   const src = await (await import('node:fs/promises')).readFile(new URL('../src/ui/reference.js', import.meta.url), 'utf8');
-  assert(/TICK'S HACKS/.test(src) && /Freeze camera/.test(src) && /Open door/.test(src) && /Stop traffic/.test(src));
+  assert(/ARGUS'S HACKS/.test(src) && /Freeze camera/.test(src) && /Open door/.test(src) && /Stop traffic/.test(src));
   assert(/H\.cam\.lasts/.test(src), 'the notes read the table, not copies of it');
 });

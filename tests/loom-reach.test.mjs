@@ -17,7 +17,7 @@ Object.defineProperty(globalThis, 'localStorage', { value: {
 const noop = () => '';
 function start(seed) {
   mem.clear();
-  Object.assign(G, { act: 3, player: { kind: 'player', name: 'Wren', hp: 80, alive: true }, tempExit: 0, scramble: 0 });
+  Object.assign(G, { act: 3, player: { kind: 'player', name: 'Iris', hp: 80, alive: true }, tempExit: 0, scramble: 0 });
   Object.assign(G.op, { unlocked: true, slack: 100, slackMax: 100 });
   H.initOperator(); D.initDeep({ seed });
   const ui = tapLoom({ esc: String, plot: noop, bars: noop, play: noop, fall: noop, callsHtml: noop });
@@ -54,8 +54,8 @@ test('every rolled wall key can be tapped in and breaks its wall, over 300 saves
 });
 
 test('every BOOK lesson has a tile answer the live grader passes, and it is the one the guide teaches', () => {
-  const taught = [[3], ['<', 'end'], ['g.armed'], ['onwren = yes', '>= 3', '<'],
-    ['nearest @wren | first', 's.hold'], ['> 8', '?raid'], ['>=', '&cover 4', '&cover 6']];
+  const taught = [[3], ['<', 'end'], ['g.armed'], ['oniris = yes', '>= 3', '<'],
+    ['nearest @iris | first', 's.hold'], ['> 8', '?raid'], ['>=', '&cover 4', '&cover 6']];
   for (const l of LESSONS) {
     const t = tiles('book', l.id), combos = t.options.reduce((all, opts) => all.flatMap(c => opts.map(v => [...c, v])), [[]]);
     const pass = combos.filter(c => {

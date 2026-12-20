@@ -1,5 +1,5 @@
 // The fight mind and its learning loop: the opponent model, the playbook, the tactics and their tells, the coach,
-// the save (/hall in serve.py) and the eval that proves the Guards learn. No test reads .env or touches the network.
+// the save (/hall in serve.py) and the eval that proves the Shades learn. No test reads .env or touches the network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -136,7 +136,7 @@ test('learning off reads nothing: a uniform guess, whatever she has done', () =>
   assert.equal(F.FIGHT.model.n, n, 'nor counts what she does');
 });
 
-test('against a striker a Guard steps in with its arms crossed: a jab is turned back on her, a kick breaks through', () => {
+test('against a striker a Shade steps in with its arms crossed: a jab is turned back on her, a kick breaks through', () => {
   const p = arena(); teach('strike');
   const u = guard(p, 44, 0); p.facing = 0;
   for (let i = 0; i < 4; i++) ag.updateGuard(u, 1 / 30);
@@ -144,7 +144,7 @@ test('against a striker a Guard steps in with its arms crossed: a jab is turned 
   assert.ok(u.parry > 0 && said('PARRY'), 'the crossed arms are its tell, and the word floats up');
   const hp = u.hp;
   pressed.add('KeyJ'); for (let i = 0; i < 6; i++) { updatePlayer(1 / 30); endFrame(); }
-  assert.equal(u.hp, hp, 'no harm to the Guard'); assert.ok(p.stun > 0.15, 'she is turned and staggered'); assert.ok(said('PARRIED'));
+  assert.equal(u.hp, hp, 'no harm to the Shade'); assert.ok(p.stun > 0.15, 'she is turned and staggered'); assert.ok(said('PARRIED'));
   assert.equal(u.fm.next.kind, 'usher2', 'and it comes straight back at her');
   // Fair: she is free well before the riposte lands, it says so, and its glint shows: a dodge still beats it.
   const ripost = ATK.usher2.wind + u.fm.next.extra;
@@ -211,7 +211,7 @@ test('a delayed blow holds its load-up past her reflex; the glint still comes la
   assert.ok(v.fm.dodged, 'and it tracks where she went');
 });
 
-test('Guards take turns: only so many blows load at her at once (outside a pincer), more when the playbook is aggressive', () => {
+test('Shades take turns: only so many blows load at her at once (outside a pincer), more when the playbook is aggressive', () => {
   for (const [agg, most] of [[1, 1], [1.6, 2]]) {
     const p = arena(); F.FIGHT.play.aggression = agg; F.FIGHT.want.aggression = agg; F.FIGHT.play.w_pincer = F.FIGHT.want.w_pincer = 0.2;
     const us = [guard(p, 60, 0), guard(p, -60, 0), guard(p, 0, 60), guard(p, 0, -60)];
@@ -241,10 +241,10 @@ test('one pair of crossed arms at a time, and it takes a turn like a blow', () =
     if (up && swing && us.some(u => u.atk.phase === 'windup' && u.atk.t > u.atk.total - 1 / 30 && u.fm?.tac !== 'pincer')) both++;   // a blow begun while arms are crossed
   }
   assert.ok(most <= 1, 'parrying at once: ' + most);
-  assert.equal(both, 0, 'no new blow starts while another Guard holds the parry');
+  assert.equal(both, 0, 'no new blow starts while another Shade holds the parry');
 });
 
-test('while one Guard holds the parry the rest do not idle: they go round behind her and are ready the moment it drops', () => {
+test('while one Shade holds the parry the rest do not idle: they go round behind her and are ready the moment it drops', () => {
   const p = arena(); teach('strike'); p.facing = 0;
   const holder = guard(p, 44, 0), a = guard(p, 0, 70), b = guard(p, 0, -70);
   holder.fm = { tac: 'parry', t: 0, next: { parry: 1.2 } };
@@ -325,7 +325,7 @@ test('no weight is pinned at its cap while the rest sit at their defaults: the s
   assert.ok(t.w_parry <= mid * PB.BALANCE + 1e-9);
 });
 
-test('her Focus: every Guard stands off and waits it out, and says so', () => {
+test('her Focus: every Shade stands off and waits it out, and says so', () => {
   const p = arena(); teach('strike');
   const us = [guard(p, 44, 0), guard(p, -60, 0)];
   for (let i = 0; i < 20; i++) { F.tickFight(1 / 30); for (const u of us) ag.updateGuard(u, 1 / 30); p.hp = 100; p.stun = 0; }
@@ -373,15 +373,15 @@ test('a restored model never claims more than the server would keep', () => {
   assert.equal(W.restore({ rows: {}, n: 1e20 }).n, 1e6); assert.equal(W.restore({ rows: {}, n: 7 }).n, 7); assert.equal(W.restore({ rows: {}, n: 1.5 }).n, 0);
 });
 
-test('residents telling Tally: the word shows only near Wren, one every few seconds, never the same sighting twice', async () => {
+test('residents telling Lethe: the word shows only near Iris, one every few seconds, never the same sighting twice', async () => {
   const B = await import(S + 'mind/brain.js');
   const p = arena(); B.resetLabels(); G.t = 100; G.floaters = [];
   const at = (id, dx) => ({ id, x: p.x + dx, y: p.y, act: {} });
   const a = at('r1', 40), b = at('r2', 300), far = at('r3', 900);
   const ep = { what: 'seen', who: 'player', x: p.x, y: p.y, t: 0, sal: 0.4 };
-  const words = () => G.floaters.filter(f => f.text === 'TELLING TALLY').length;
+  const words = () => G.floaters.filter(f => f.text === 'TELLING LETHE').length;
   B.startReport(far, ep);
-  assert.equal(words(), 0, 'too far from Wren to matter: no word'); assert.equal(far.act.type, 'report', 'though the report still happens');
+  assert.equal(words(), 0, 'too far from Iris to matter: no word'); assert.equal(far.act.type, 'report', 'though the report still happens');
   B.startReport(a, ep); B.startReport(b, ep);
   assert.equal(words(), 1, 'two near reports at once: one word');
   for (const f of G.floaters) f.t = 9;
@@ -393,7 +393,7 @@ test('residents telling Tally: the word shows only near Wren, one every few seco
   assert.equal(words(), 2, 'a different resident nearby, after the gap: the word shows');
 });
 
-test('a fight is kept as a book from the first Guard to four quiet seconds after the last, then handed to the coach', () => {
+test('a fight is kept as a book from the first Shade to four quiet seconds after the last, then handed to the coach', () => {
   const p = arena(); const got = [];
   F.FIGHT.onEnd = s => got.push(s);
   const u = guard(p, 50, 0);
@@ -407,13 +407,13 @@ test('a fight is kept as a book from the first Guard to four quiet seconds after
   assert.deepEqual(Object.keys(s.tactics), PB.TACTICS);
 });
 
-test('the fight mind is cheap: twelve Guards round her cost well under a millisecond a frame', () => {
+test('the fight mind is cheap: twelve Shades round her cost well under a millisecond a frame', () => {
   const p = arena(); teach('strike');
   const us = Array.from({ length: 12 }, (_, i) => guard(p, Math.cos(i) * 90, Math.sin(i) * 90));
   const t0 = performance.now(), n = 600;
   for (let i = 0; i < n; i++) { F.tickFight(1 / 60); for (const u of us) { ag.updateGuard(u, 1 / 60); physics(u, 1 / 60); } p.hp = 100; p.stun = 0; }
   const per = (performance.now() - t0) / n;
-  assert.ok(per < 1, per.toFixed(3) + ' ms a frame for twelve Guards, movement and blows included');
+  assert.ok(per < 1, per.toFixed(3) + ' ms a frame for twelve Shades, movement and blows included');
 });
 
 /* ---------- the slow loop: the coach, the server, the panel ---------- */
@@ -521,12 +521,12 @@ test('a fight that ends while a lesson is out is kept: learned at once, never re
   L.HALL.ready = false; L.HALL.transport = null;
 });
 
-test('the field notes say what Tally has learned, in plain words, and how to make it forget', async () => {
+test('the field notes say what Lethe has learned, in plain words, and how to make it forget', async () => {
   arena(); teach('dodgeL', 3); for (let i = 0; i < 30; i++) W.observe(F.FIGHT.model, 'c|w|strike|h', 'dodgeL');
   F.FIGHT.want.w_read = 2; L.HALL.fights = 4;
   const rows = L.learnedNotes(), text = (await import(S + 'prompts.js')).keyed(rows.map(r => r.join(' ')).join('\n'));   // hints name actions; keyed() spells the key
-  assert.match(text, /WHAT TALLY HAS LEARNED/); assert.match(text, /4 studied/);
-  assert.match(text, /You slip to your left\. A Guard drifts to your left as it loads/);
+  assert.match(text, /WHAT LETHE HAS LEARNED/); assert.match(text, /4 studied/);
+  assert.match(text, /You slip to your left\. A Shade drifts to your left as it loads/);
   assert.match(text, /Favours.*reading your dodge/); assert.match(text, /X twice/);
 });
 
@@ -590,7 +590,7 @@ test('serve.py /hall: the coach is Sonnet 5.5, asked in the server\'s own words,
   assert.equal(b.model, 'claude-sonnet-5-5'); assert.equal(b.output_config.effort, 'medium'); assert.equal(b.output_config.format.type, 'json_schema');
   assert.equal(b.fallbacks, 'default'); for (const k of ['thinking', 'temperature', 'top_p', 'top_k', 'tool_choice']) assert.equal(k in b, false, k);
   assert.equal(b.output_config.format.schema.properties.playbook.additionalProperties, false);
-  assert.match(r.coach_prompt, /^Fight 3: 21\.5 seconds against 3 Guards/); assert.match(r.coach_prompt, /- w_parry: /);
+  assert.match(r.coach_prompt, /^Fight 3: 21\.5 seconds against 3 Shades/); assert.match(r.coach_prompt, /- w_parry: /);
   for (const k of ['coach_out', 'coach_word', 'coach_refuse']) { assert.equal(r[k].coach, 'local', k + ': ignored, the game\'s own lesson stands'); assert.equal(r[k].focus, ''); }
   assert.ok(r.coach_out.playbook.w_press <= 3, 'an out-of-range number never reaches the save');
 });
@@ -650,7 +650,7 @@ test('eval: learning beats no learning against habits; a skilled reader still wi
   const E = await import('../tools/fight_eval.mjs');
   for (const x of E.sweep(16, [0.6, 0.7, 0.8], ['lefty', 'kicker', 'reader'])) {
     const at = `hold ${x.hold}: `, { lefty, kicker, reader, sw } = x;
-    assert.ok(lefty.on.rate <= lefty.off.rate - 0.04, at + `lefty lands less against Guards who learned her (${lefty.on.rate} vs ${lefty.off.rate})`);
+    assert.ok(lefty.on.rate <= lefty.off.rate - 0.04, at + `lefty lands less against Shades who learned her (${lefty.on.rate} vs ${lefty.off.rate})`);
     // Against this habit the learned edge is in her accuracy (asserted above); damage taken stays about level, never clearly lower.
     assert.ok(lefty.on.dmg >= lefty.off.dmg * 0.9, at + `and is not hurt clearly less (${lefty.on.dmg} vs ${lefty.off.dmg})`);
     assert.ok(kicker.on.dmg >= kicker.off.dmg * 1.8, at + `the kicker is punished (${kicker.on.dmg} vs ${kicker.off.dmg})`);
@@ -658,10 +658,10 @@ test('eval: learning beats no learning against habits; a skilled reader still wi
     for (const [b, v] of [['lefty', lefty], ['kicker', kicker]]) {
       assert.ok(v.on.share <= 0.55 && v.on.kinds >= 3, at + `${b}: top tactic ${v.on.top} ${v.on.share}, ${v.on.kinds} kinds`);
     }
-    // Playability after a change of style: she still wins every fight, the edge the Guards carry over is bounded,
-    // and they relearn the new style well beyond Guards who do not learn.
-    for (const k of ['learnedA', 'justSwitched', 'stayed', 'learnedB']) assert.ok(sw[k].won >= 0.95, at + `Wren wins (${k}: ${sw[k].won})`);
-    assert.ok(sw.justSwitched.dmg <= sw.freshFirst.dmg * 1.6, at + `the carried-over edge is bounded (${sw.justSwitched.dmg} vs ${sw.freshFirst.dmg} from new Guards)`);
+    // Playability after a change of style: she still wins every fight, the edge the Shades carry over is bounded,
+    // and they relearn the new style well beyond Shades who do not learn.
+    for (const k of ['learnedA', 'justSwitched', 'stayed', 'learnedB']) assert.ok(sw[k].won >= 0.95, at + `Iris wins (${k}: ${sw[k].won})`);
+    assert.ok(sw.justSwitched.dmg <= sw.freshFirst.dmg * 1.6, at + `the carried-over edge is bounded (${sw.justSwitched.dmg} vs ${sw.freshFirst.dmg} from new Shades)`);
     assert.ok(sw.justSwitched.dmg <= sw.stayed.dmg * 1.6, at + `switching costs her no more than half as much again as staying (${sw.justSwitched.dmg} vs ${sw.stayed.dmg})`);
     assert.ok(sw.learnedB.dmg > sw.offB.dmg * 1.8, at + `the new style is relearned (${sw.learnedB.dmg} vs ${sw.offB.dmg} unlearned)`);
   }

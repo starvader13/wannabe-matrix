@@ -1,4 +1,4 @@
-// What the camera hides when Wren jumps. Runs the real loop and reads the same numbers the shaders get (tools/cam/probe.mjs).
+// What the camera hides when Iris jumps. Runs the real loop and reads the same numbers the shaders get (tools/cam/probe.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Plane, Vector3 } from '../vendor/three/three.module.js';
@@ -9,7 +9,7 @@ import { trees, buildings, walkPx, tileAt, T } from '../src/world.js';
 const open = (x, y) => walkPx(x, y) && tileAt(Math.floor(x / T), Math.floor(y / T)) < 2;
 
 test('no prop blinks out and back through a hop, a vault, a roof leap, a drop or a climb', () => {
-  // Before: the lens punched its hole through anything the eye-to-Wren line touched, at once. A dodge sweeps that line
+  // Before: the lens punched its hole through anything the eye-to-Iris line touched, at once. A dodge sweeps that line
   // ten tiles a second, so traffic lights, posts, benches and trees along the way vanished and came back on landing.
   for (const kind of KINDS) {
     const rnd = dice(7); let flew = 0;

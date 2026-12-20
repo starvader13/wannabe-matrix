@@ -116,22 +116,22 @@ if (G.stage === 0) {
   if (snap.clues.length >= 4) { assert(until(() => G.stage === 1, 10), 'enough noticed: the street stutters'); note = 'stuttered'; }
 } else if (G.stage === 1) {
   if (G.dreamed) {
-    assert(!G.oda.hidden, 'Oda is by the lamp');
+    assert(!G.oda.hidden, 'Charon is by the lamp');
     put(p, { x: G.oda.x + 20, y: G.oda.y }); frame();
     assert.equal(G.hint && G.hint.kind, 'oda'); press('KeyE'); frame(); readScenes();
-    assert(until(() => G.stage === 2, 5), 'Oda takes her out'); note = 'Oda took her out';
+    assert(until(() => G.stage === 2, 5), 'Charon takes her out'); note = 'Charon took her out';
   } else note = 'the seam is waiting';
 } else if (G.stage === 2) {
   hall.grace = 99;
   put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame();
   assert.equal(G.hint && G.hint.kind, 'cot'); press('KeyE'); frame();
-  assert(until(() => G.stage === 3 && G.realm === 'sim', 5), 'back in, and Oda\'s lesson'); note = 'back in from the Hall';
+  assert(until(() => G.stage === 3 && G.realm === 'sim', 5), 'back in, and Charon\'s lesson'); note = 'back in from the Hall';
 } else if (G.stage === 3) {
-  assert(until(() => G.ushers.length > 0, 5), 'the Guard is sent again');
+  assert(until(() => G.ushers.length > 0, 5), 'the Shade is sent again');
   assert(until(() => G.stage === 4, 60, i => fight(G.ushers.find(u => live(u) && !u.leaving), i)), 'and beaten');
-  note = 'the Guard beaten';
+  note = 'the Shade beaten';
 } else if (G.stage === 4) {
-  assert(G.op.unlocked, "Tick's console is open");
+  assert(G.op.unlocked, "Argus's console is open");
   if (G.freed.length) assert(until(() => G.freed.every(r => r.standIn), 3), 'stand-ins walk the street for everyone out');
   assert(!/stand-in where/.test(fed()), 'quietly');
   until(() => false, 10, () => { readScenes(); p.hp = p.maxHp; });
@@ -139,9 +139,9 @@ if (G.stage === 0) {
   note = `freed ${G.freed.length}/${G.goal}, loom running`;
 } else if (G.stage === 5) {
   const K = G.registrar;
-  assert(K && K.alive, 'the Keeper walks in again');
+  assert(K && K.alive, 'the Warden walks in again');
   assert(until(() => G.stage === 6, 90, i => { K.hp = Math.min(K.hp, 40); fight(K, i); }), 'and comes apart');
-  note = 'the Keeper beaten';
+  note = 'the Warden beaten';
 }
 if (G.stage === 6) {
   G.ushers.forEach(u => { u.leaving = true; }); readScenes(); G.dialog = null;
