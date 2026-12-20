@@ -120,7 +120,7 @@ export function threatened(p) {
   for (const e of G.ents) {
     if (e === p || !live(e) || e.target !== p || e.atk.phase !== 'windup') continue;
     if (e.stun > 0 || (G.hold > 0 && (e.kind === 'usher' || e.kind === 'registrar'))) continue;   // frozen: that blow is not coming
-    if (e.atk.t < TELL && dist(e, p) < ATK[e.atk.kind].range + e.r + 34) return true;
+    if (e.atk.t < TELL * (G.between ? 1.6 : 1) && dist(e, p) < ATK[e.atk.kind].range + e.r + 34) return true;     // between ticks: a wider window
   }
   return false;
 }
@@ -303,6 +303,8 @@ function pushingWall(p, dx, dy) {
 export function updatePlayer(dt) {
   const p = G.player;
   p.moving = false;
+  // Held up in the Warden's hand (src/climax.js): nothing she presses moves her, until the one thing that does.
+  if (G.filing && G.filing.phase === 'held') { G.on.heldFrame(p, dt); return; }
   // Up on the roofs. Step off the edge (or finish a leap over the street) and you are back on the ground.
   const actionDt = dt*(G.slow ? .62 : 1);
   if (p.roof && !p.dodge) {
@@ -326,7 +328,7 @@ export function updatePlayer(dt) {
   if (p.raiseT > 0) p.raiseT -= dt;
   if (p.shotCd > 0) p.shotCd -= dt;
   // Focus drains whatever she is doing: a stun or a task in her hands does not stop the meter.
-  if (p.focusOn) { p.focus -= 24 / mod(p, 'clock') * dt; if (p.focus <= 0) { p.focus = 0; p.focusOn = false; } }
+  if (p.focusOn) { if (!G.between) p.focus -= 24 / mod(p, 'clock') * dt; if (p.focus <= 0) { p.focus = 0; p.focusOn = false; } }     // between ticks it does not drain
   else if (G.rank >= 1) p.focus = Math.min(100, p.focus + 2.5 * dt);
   p.atkSpeed = G.slow ? 0.55 : 1;
   // The last of the step in comes before the blow lands, not after it.
@@ -573,7 +575,7 @@ export function updatePlayer(dt) {
   if (hit('KeyF') && G.rank >= 4) {
     if (p.stopCd > 0) say(p, `STOP · ${Math.ceil(p.stopCd)}s`, 0.7, 'stop');
     else {
-      G.hold = Math.max(G.hold, 4); p.stopCd = 40; p.raiseT = 1.1;      // she lifts a hand, and it all stops
+      G.hold = Math.max(G.hold, 4); p.stopCd = G.between ? 2 : 40; p.raiseT = 1.1;      // she lifts a hand, and it all stops (between ticks, for nothing)
       G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 20, t: 0, life: 0.7, color: '#2aa7c9', owner: p });
       say(p, 'STOP', 1.1, 'stop');
       sfx('perfect');

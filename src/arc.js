@@ -5,9 +5,10 @@
 //   the seam    Argus finds a loose stitch somewhere across the district. Reach it before Lethe sews it shut, with
 //               Shades stepping out of the crowd along the way. Each one pulled makes the Warden arrive weaker.
 //   the Warden  the whole street turns when it arrives, and when it is half beaten Lethe spends people on her.
+//               (Its voice at three quarters, the Filing at a quarter and the finish are src/climax.js.)
 //   letting go  when the Warden falls, everyone Lethe still holds stops and faces the tower. Nobody is driving.
 // Nothing here blocks the rescues: a set piece that is ignored simply ends, on Lethe's terms.
-import { G, feed, tally, listen, emit } from './state.js';
+import { G, feed, tally, think, listen, emit } from './state.js';
 import { T, PW, PH, plaza, randomWalkPoint, findPath } from './world.js';
 import { dist } from './util.js';
 import { live } from './combat.js';
@@ -18,6 +19,7 @@ import { tell, BOARD, slipping } from './mind/tally.js';
 import { look } from './grip.js';
 import { tickSay, dirTo } from './tick.js';
 import { camEye } from './hacks.js';
+import { ARRIVAL, AT50, FINISH } from './script/climax.js';
 
 // Which set piece follows which rescue: the count of people out, and what Lethe does next.
 const PLAN = { 1: 'count', 2: 'run', 4: 'count', 5: 'run' };
@@ -184,7 +186,8 @@ export function keeperArrives(K) {
   G.beat = null; a.queue.length = 0; a.keeper = 1;
   if (K && cut) { K.maxHp = Math.round(K.maxHp * (1 - cut)); K.hp = K.maxHp; feed(`The Warden arrives ${Math.round(cut * 100)}% lighter: the threads you pulled were part of it.`, 'good'); }
   look({ r: 520, dur: 2.2 });
-  tickSay('That is the Warden. Shades tidy people away. That thing files them. My hold costs double on it. Use the clock, use the roofs, and do not trade blows.', { dur: 9, log: true });
+  if (K && K.host && K.host.kin) think(ARRIVAL.think, 9);           // it is wearing her father
+  tickSay(ARRIVAL.argus, { dur: 9, log: true });
 }
 
 function updateKeeper() {
@@ -192,10 +195,10 @@ function updateKeeper() {
   if (a.keeper !== 1 || !K || !live(K) || K.spawnT > 0 || K.hp > K.maxHp * 0.5) return;
   a.keeper = 2;
   look({ r: 520, dur: 1.6, speak: false });
-  tally('I did not want to use them like this. You have left me nothing else.', 8);
+  tally(AT50.lethe, 8);
   let n = 0;
   for (let i = 0; i < 2; i++) { const h = hostFor(p); if (h) { possess(h, p); n++; } }
-  tickSay(n ? 'It is spending people now. Two more, wearing faces. Finish the Warden and they drop.' : 'Half way. It is slowing. Finish it.', { dur: 6, log: true });
+  tickSay(n ? AT50.argus : 'Half way. It is slowing. Finish it.', { dur: 6, log: true });
 }
 
 // The Warden is down: Lethe lets go of the street.
@@ -204,7 +207,7 @@ export function keeperFell() {
   a.keeper = 3; G.beat = null;
   for (const u of G.ushers) if (u.target === G.player) u.leaving = true;
   look({ at: plaza.tower, r: 700, dur: 4, speak: false });
-  tickSay('It has let go of the street. Look at them: nobody is driving. Come out, Iris. It wants to say it to your face, and I want to be standing next to you when it does.', { dur: 10, log: true });
+  tickSay(FINISH.argus, { dur: 10, log: true });
 }
 
 // Start a set piece now (the story queues them; tests and the browser console call this).

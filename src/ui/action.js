@@ -9,6 +9,7 @@ import { BONE, BLUE, DARK, RED, label, text, rect, limit } from './paint.js';
 
 export function actionCue(p) {
   if (G.realm !== 'sim' || p.auto || p.ko > 0 || p.stun > 0 || p.channel || G.fade) return null;
+  if (G.filing && G.filing.phase === 'held') return null;     // held: the Filing draws its own one prompt (src/ui/notices.js)
   if (p.charging) return palmReady(p) ? ['RELEASE', 'Palm strike', 1] : ['HOLD', 'Gathering force', p.holdT/.6];
   if (p.wallRun) return ['', 'Wall kick', p.wallRun.t / p.wallRun.total];
   if (p.vault) {

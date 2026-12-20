@@ -4,6 +4,7 @@ import { keyed, onPad, onTouch, pick } from '../prompts.js';
 import { zone } from './zones.js';
 import { title as saved, titleRows, hasChoice, pickRow } from '../checkpoint.js';
 import { drawIcon } from './glyphs.js';
+import { footer } from '../script/climax.js';
 import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe } from './paint.js';
 
 // Two lines cut to the same measure. The I shares the proportions of the sweep hand.
@@ -87,10 +88,12 @@ function chapter(c) {
     } else dot(c, x, y, 2, BONE);
   }
   shadow(c, 0, 101, 86, 43);
-  hand(c, 20 + 5/6, 105, 19, 8, BONE);
-  hand(c, 10, 185, 24, 4, BONE);
+  // Ten past four, until a saved story has sat with Adrian: then the hand has fallen, once (src/climax.js).
+  const m = saved.save?.story?.met411 ? 11 : 10;
+  hand(c, 20 + m / 12, 105, 19, 8, BONE);
+  hand(c, m, 185, 24, 4, BONE);
   line(c, -9, 114, 9, 114, RED, 2);
-  label(c, '04:10  PM', 1, 95, BONE, 'center');
+  label(c, `04:${m}  PM`, 1, 95, BONE, 'center');
 }
 function titleBase(c, w, h) {
   const touch = onTouch(), x = Math.max(Math.round(w * .067), Math.round(safe.l * w / (titleW || w)) + 18);
@@ -284,6 +287,7 @@ export function ending(c, w, h) {
   let y = h / 2 - 208;
   tally(c, x + 2, y, G.woken, Math.max(G.goal, G.woken), accent, 8, 27);
   label(c, 'ELYSIUM   /   DISTRICT 01', x + 30 + Math.max(G.goal, G.woken) * 8, y, fg, 'left', 4096, onTouch() ? 16 : 11);
+  label(c, o.win ? '04:11 PM' : '04:10 PM', w - x, y, fg, 'right', 200, onTouch() ? 16 : 11);      // the clock moved, or it did not
   text(c, o.title, x - 3, y + 78, 56, fg, 300, 'left', width);
   line(c, x, y + 129, w - x, y + 129, fg);
   for (let i = 0; i <= 60; i++) {
@@ -296,7 +300,8 @@ export function ending(c, w, h) {
     }
     y += 12;
   }
-  text(c, G.woken + ' of ' + G.pop + ' people walked out with you  ·  ' + Math.floor(G.t / 60) + ' minutes', x, y + 10, touch ? 20 : 15, fg);
+  const silent = Array.isArray(G.story?.silent) ? G.story.silent.length : 0;
+  text(c, footer(G.woken, G.pop, silent, Math.floor(G.t / 60)), x, y + 10, touch ? 20 : 15, fg);
   if (!touch) return prompt(c, x, y + 76, '{RESTART}', 'START AGAIN', fg, bg, accent);
   // Only the button itself starts again: a stray thumb on the page does not throw the ending away.
   c.save(); c.translate(x, Math.min(y + 84, h - 44)); c.scale(1.5, 1.5);

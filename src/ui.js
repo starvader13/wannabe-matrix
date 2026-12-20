@@ -7,7 +7,7 @@ import { advance, instruments, sectors } from './ui/instruments.js';
 import { field, map } from './ui/field.js';
 import { title, dialog, ending, padLost } from './ui/screens.js';
 import { reference } from './ui/reference.js';
-import { messages, controls, announce, subtitleShade, takeTurns } from './ui/notices.js';
+import { messages, controls, announce, subtitleShade, takeTurns, filingVeil, filingCue } from './ui/notices.js';
 import { initPaint, rect, safe, label, BONE, RED } from './ui/paint.js';
 import { clearZones } from './ui/zones.js';
 import { pad as thumbs } from './touch.js';
@@ -132,7 +132,9 @@ export function drawHUD(ctx, w, h, mini) {
     const floor = map(ctx, w, h, mini, d, scale, makeCanvas);
     const top = instruments(ctx, w, h, fl, floor);
     const footer = controls(ctx, w, h, d);
+    filingVeil(ctx, w, h);                                // held in the Warden's hand: the HUD sinks into the gold
     messages(ctx, w, h, d, unit, footer, top);
+    filingCue(ctx, w, h, d);
     announce(ctx, w, h, top, d);
     savedMark(ctx, w, d);
   } finally {

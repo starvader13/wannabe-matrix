@@ -1,0 +1,321 @@
+// The climax (story treatment §6, §3 Step 6, §7): the Warden's last quarter, the Filing, the gap between ticks,
+// the finish, four eleven with Adrian, and Lethe's cabinet. The lines are in src/script/climax.js.
+//
+//   the Filing  at a quarter of its health the Warden's next grab cannot be dodged. It lifts Iris, the picture washes
+//               gold, the HUD goes, her stick does nothing. Lethe and Adrian's voice talk her down, then Charon says
+//               "It only ticks", and the game waits for {focus}. Nothing is lost by waiting: the hint comes after four
+//               quiet seconds, then Argus, and in the end Lethe files her (put back under, the Warden still waiting).
+//   the gap     focus pressed in the grip: the whole world stops (Shades, cars, the stutter, the tower's hand), the
+//               street shows its gold seams and every Shade's next blow as a ghost, the grip opens, and rank 6 is hers.
+//               While the Warden stands, focus does not drain, the late-dodge window is wider and Stop costs nothing.
+//   the finish  at no health the Warden kneels. "Hold his hand", and it comes apart.
+//   four eleven sit down across from Adrian at the café window table. The clock ticks. He walks out on his own.
+// G.story flags owned here: filed (the turning point happened), met411 (she sat with him). Read defensively: stayed,
+// inesLie, silent and eliasPromise are other builds' flags, and a missing one simply skips its page.
+import { G, feed, tally, think, emit } from './state.js';
+import { dist } from './util.js';
+import { live } from './combat.js';
+import { sfx } from './audio.js';
+import { hit } from './input.js';
+import { say } from './ui.js';
+import { tickSay } from './tick.js';
+import { places, plaza, walkPx, tileAt, T, PAVE, PLAZA } from './world.js';
+import { order, wake, wardenApart, restoreFreed } from './agents.js';
+import { resetAction } from './player.js';
+import { checkpoint } from './checkpoint.js';
+import * as L from './script/climax.js';
+
+export const story = () => (G.story ??= {});
+const FOCUS_AT = L.FILING[L.FILING.length - 1][0];      // the press is taken from Charon's line on
+const SOFT = 4, NUDGE = 14, FILE = 34;                     // seconds after that: the cue, Argus, Lethe gives up
+const STOP = 4.6;                                          // how long the world stands still, in real seconds
+
+// A voice from somewhere else, drawn with the subtitles (src/ui/notices.js): Adrian through the Warden, Charon from the Hall.
+export function voice(who, text, dur = 6) {
+  G.voice = { who, text, until: G.t + dur, t0: G.t };
+  feed(`${who}: "${text}"`);
+}
+
+export function initClimax() {
+  G.filing = null; G.gapStop = 0; G.seeing = 0; G.wash = 0; G.between = false; G.voice = null; scene = null;
+  G.on.wardenDown = wardenDown;
+  G.on.heldFrame = heldFrame;
+}
+
+/* ---------- the Warden's last quarter ---------- */
+
+const say1 = (who, text) => who === 'lethe' ? tally(text, 7) : voice(who === 'adrian' ? 'Adrian' : 'Charon', text, who === 'charon' ? 7 : 5.5);
+
+function wardenStep(dt, K, p) {
+  const f = G.filing;
+  if (!K || !K.alive || K.leaving) { if (f && f.phase !== 'gap') drop(K); return; }
+  if (f) filing(dt, f, K, p);
+  if (K.kneel) { K.atk.phase = 'idle'; K.aimT = 0; K.moving = false; return; }
+  if (K.spawnT > 0) return;
+  const a = G.arc, worn = !!(K.host && K.host.kin), frac = K.hp / K.maxHp;
+  if (!a.k75 && frac <= 0.75) {
+    a.k75 = true;
+    if (worn) { voice('Adrian', L.AT75.adrian, 6); tickSay(L.AT75.argus, { dur: 7, log: true }); }
+  }
+  if (!G.filing && frac <= 0.25 && armable()) G.filing = { phase: 'reach', t: 0 };
+}
+const armable = () => G.rank < 6 && !story().filed && G.stage === 5;
+
+function filing(dt, f, K, p) {
+  f.t += dt;
+  if (f.phase === 'reach') {
+    if (p.away || p.ko > 0 || G.realm !== 'sim' || p.roof || K.stun > 0) return;
+    const d = dist(K, p), swing = K.atk.phase === 'windup' && K.atk.t < 0.16;
+    // The next grab: it does not miss. (It also reaches for her if she keeps just out of a swing for long enough.)
+    if (d < 150 && (swing || f.now || (f.t > 6 && d < 110))) grab(f, K, p);
+    return;
+  }
+  if (f.phase === 'held') {
+    // Knocked off her (a camp fighter, Argus's trip), or she was put down some other way: let go cleanly, and it
+    // tries again on its next swing.
+    if (K.stun > 0 || p.ko > 0 || p.away || G.realm !== 'sim') { drop(K); G.filing = { phase: 'reach', t: 0 }; return; }
+    K.grip = true; K.atk.phase = 'idle'; K.moving = false; K.facing = Math.atan2(p.y - K.y, p.x - K.x);
+    // In its hand: drawn towards it, lifted, and her hands drifting on their own (the "hands" clue, called back).
+    const reach = K.r + p.r + 6, d = dist(K, p) || 1, k = Math.min(1, dt * 3);
+    const tx = K.x + (p.x - K.x) / d * reach, ty = K.y + (p.y - K.y) / d * reach;
+    if (walkPx(tx, ty)) { p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; }
+    p.raised = Math.min(1, (p.raised || 0) + dt * 1.6);
+    p.facing = Math.atan2(K.y - p.y, K.x - p.x) + Math.sin(G.t * 0.9) * 0.25;
+    p.iframes = Math.max(p.iframes || 0, 0.3); p.hp = Math.max(p.hp, 1);
+    G.wash = Math.min(1, G.wash + dt / 1.2);
+    while (f.said < L.FILING.length && f.t >= L.FILING[f.said][0]) { const [, who, text] = L.FILING[f.said++]; if (who !== 'adrian' || (K.host && K.host.kin)) say1(who, text); }
+    const w = f.t - FOCUS_AT;
+    f.open = w >= 0;
+    f.cue = w >= NUDGE ? 2 : w >= SOFT ? 1 : 0;
+    if (w >= NUDGE && !f.nudged) { f.nudged = true; tickSay(L.NUDGE.argus, { dur: 8, log: true }); }
+    if (w >= FILE) {
+      // Nothing came. Lethe files her: back under, on her doorstep. The Warden is still out there, and still a quarter.
+      drop(K); G.filing = null;
+      G.on.takenBack(L.NUDGE.filed);
+    }
+    return;
+  }
+  // The gap: the late voice, word by word, then Argus, then it is over.
+  const n = Math.min(L.GAP.lethe.length, 1 + Math.floor(f.t / 1.1));
+  if (n !== f.words) { f.words = n; G.tallyLine = { text: L.GAP.lethe.slice(0, n).join(' '), until: G.t + 5 }; }
+  p.raised = Math.max(0, (p.raised || 0) - dt * 4);
+  if (f.t >= STOP + 2 && !f.laughed) { f.laughed = true; tickSay(L.GAP.argus, { dur: 6, log: true }); G.filing = null; }
+}
+
+function grab(f, K, p) {
+  resetAction(p, true);
+  p.channel = null; p.auto = false; p.focusOn = false; p.perfectT = p.counterT = 0; p.charging = false; p.holdT = 0;
+  p.vx = p.vy = p.kx = p.ky = 0;
+  K.atk.phase = 'idle'; K.grip = true; K.chain = 0;
+  Object.assign(f, { phase: 'held', t: 0, said: 0, open: false, cue: 0, nudged: false });
+  G.slow = false; sfx('glitch');
+  G.floaters.push({ x: p.x, y: p.y, up: 34, owner: p, text: 'CAUGHT', t: 0, life: 1.2 });
+  emit('filing', K);
+}
+
+// Let go: the grip, the lift, the wash (it fades on its own).
+function drop(K) {
+  if (K) K.grip = false;
+  if (G.player) G.player.raised = 0;
+  if (G.filing && G.filing.phase === 'gap') G.gapStop = 0;
+}
+
+// Asked by src/player.js every frame she is held: nothing she does moves her. Only {focus}, once it is time.
+function heldFrame(p) {
+  p.vx = p.vy = 0; p.moving = false; p.focusOn = false;
+  const f = G.filing;
+  if (f && f.phase === 'held' && f.open && hit('KeyQ')) openGap(f);
+}
+
+function openGap(f) {
+  const p = G.player, K = G.registrar, S = story();
+  Object.assign(f, { phase: 'gap', t: 0, words: 0, laughed: false, cue: 0 });
+  S.filed = true; G.rank = 6; checkpoint();
+  if (K) { K.grip = false; K.atk.phase = 'idle'; K.stun = Math.max(K.stun, 0.8); }      // her hand moved between ticks: the grip opens
+  p.focusOn = true; p.focus = 100; p.iframes = Math.max(p.iframes || 0, 1.2);
+  G.gapStop = STOP; G.stutter = 0; G.wash = 0; G.slow = true;
+  // The two Lethe spent at half are hollow now: one sweep takes them.
+  for (const u of G.ushers) if (u.host && u.target === p && live(u) && !u.leaving) u.hp = Math.min(u.hp, 6);
+  think(L.GAP.think, 7);
+  G.banner = { ...L.GAP.banner, t0: G.t };
+  sfx('perfect');
+  emit('gap');
+}
+
+// Its health reached nothing (src/agents.js). Before the Filing has happened it does not go down: it grabs instead.
+function wardenDown(K) {
+  const p = G.player, f = G.filing;
+  if (K.kneel || K.leaving) return;
+  if (armable() || (f && f.phase === 'held')) {
+    K.hp = 1;
+    if (!G.filing) G.filing = { phase: 'reach', t: 0 };
+    if (G.filing.phase === 'reach' && dist(K, p) < 150) G.filing.now = true;
+    return;
+  }
+  if (!(K.host && K.host.kin)) { wardenApart(K); return; }
+  // Wearing Adrian: it kneels, and its hands are his.
+  K.kneel = true; K.hp = 0; K.atk.phase = 'idle'; K.aimT = 0; K.chain = 0; K.grip = false;
+  G.floaters.push({ x: K.x, y: K.y, up: 40, owner: K, text: 'IT KNEELS', t: 0, life: 1.6 });
+  sfx('clear');
+}
+
+/* ---------- four eleven ---------- */
+
+const adrian = () => G.residents.find(r => r.kin && live(r) && !r.out);
+const isOut = () => G.freed.some(r => r.kin) || !G.residents.some(r => r.kin && r.alive && !r.out);
+// The window table: a seat another build gave him (a.seat), or the pavement in front of the café.
+export function seatOf(a) {
+  if (a && a.seat && Number.isFinite(a.seat.x) && Number.isFinite(a.seat.y)) return a.seat;
+  if (a && a.seat411) return a.seat411;
+  const c = places.cafe[0], d = c ? c.door : plaza;
+  let pt = null;
+  // A step out from the door, on whichever side is pavement.
+  for (let r = 16; r <= 64 && !pt; r += 8) for (let k = 0; k < 8 && !pt; k++) {
+    const x = d.x + Math.cos(Math.PI / 2 + k * Math.PI / 4) * r, y = d.y + Math.sin(Math.PI / 2 + k * Math.PI / 4) * r;
+    const t = tileAt(Math.floor(x / T), Math.floor(y / T));
+    if ((t === PAVE || t === PLAZA) && walkPx(x, y)) pt = { x, y };
+  }
+  pt = pt || { x: d.x, y: d.y };
+  if (a) a.seat411 = pt;
+  return pt;
+}
+
+let scene = null, steerT = 0;
+function step6(dt) {
+  const S = story();
+  G.heat.clear(); G.op.owed = 0;                                       // Lethe has let go: it sends nobody now
+  for (const u of G.ushers) if (u.target === G.player && !u.leaving) u.leaving = true;
+  if (scene) { playScene(dt); return; }
+  const a = adrian();
+  if (!a) { if (!G.won && isOut()) won(); G.objective = L.STEP6.logout; return; }
+  if (a.dazed) { G.objective = L.STEP6.walk; return; }
+  if (S.met411) { G.objective = L.STEP6.walk; return; }
+  G.objective = L.STEP6.sit;
+  if (a.stun > 0 || G.player.channel) return;
+  // He goes back to his table, and waits there.
+  const seat = seatOf(a);
+  if (dist(a, seat) > 14) {
+    steerT -= dt;
+    if (steerT <= 0 && (a.act.type !== 'goto' || !a.path)) { steerT = 1; if (!order(a, 'goto', seat) && dist(a, seat) > 40) { a.x = seat.x; a.y = seat.y; a.path = null; } }
+  } else { a.act = { type: 'idle', t: 1 }; a.path = null; a.moving = false; }
+}
+const seated = a => dist(a, seatOf(a)) < 40;
+
+function sit(a) {
+  const p = G.player;
+  p.channel = { t: 0, total: 2, label: L.STEP6.channel, anchor: a, done() {
+    if (!live(a) || a.awake) return;
+    story().met411 = true; checkpoint();
+    a.act = { type: 'idle', t: 9 }; a.path = null; a.facing = Math.atan2(p.y - a.y, p.x - a.x);
+    // The tower clock ticks, and the whole street looks up together. This time Lethe is not turning them.
+    sfx('tick');
+    const at = { x: plaza.tower.x, y: plaza.tower.y };
+    for (const r of G.residents) if (live(r) && !r.dazed && r !== a && dist(r, p) < 1400) r.inStep = { from: G.t + Math.random() * 0.25, until: G.t + 4.5, at };
+    feed(L.STEP6.tick, 'good');
+    scene = { t: 0, step: 0, a };
+  } };
+}
+
+function playScene(dt) {
+  const s = scene, a = s.a;
+  if (!a.alive || a.out) { scene = null; return; }
+  s.t += dt;
+  if (s.step === 0 && s.t >= 2.4) {
+    s.step = 1;
+    say('Adrian', L.ADRIAN_411((story().stayed | 0) >= 1), () => { think(L.IRIS_411, 6); s.step = 2; s.t = 0; }, 'your father · four eleven');
+  } else if (s.step === 2 && s.t >= 3.2) {
+    s.step = 3;
+    say('Adrian', [L.ADRIAN_WALK], () => { scene = null; walkOut(a); }, 'your father · four eleven');
+  }
+}
+
+// Awake, with no wave: he follows her to the tower on his own feet (src/persuade.js steadies anyone with no stand).
+function walkOut(a) {
+  if (!live(a) || a.awake) return;
+  const at = G.feed[0];
+  wake(a);
+  if (G.feed[0] !== at && /woke up/.test(G.feed[0].text)) G.feed.shift();      // the usual "has no idea where they are" is not him
+  tally(L.STEP6.lethe, 8);
+}
+
+// He walked out (story.js hears 'out' for him): the clock has moved, and the district knows it.
+export function adrianOut(a) {
+  G.pending = G.pending.filter(x => x.res !== a);                    // nobody stands in for him
+  feed(L.STEP6.out, 'good');
+  won();
+  checkpoint();
+}
+function won() { G.won = true; G.wonT = G.t; G.objective = L.STEP6.logout; sfx('perfect'); }
+
+/* ---------- prompts ---------- */
+
+// What E does here and now, ahead of everything else story.js would offer.
+export function climaxHint(p) {
+  const K = G.registrar;
+  if (G.stage === 5 && K && K.kneel && K.alive && !K.leaving && dist(p, K) < 60) return { kind: 'hold', ref: K, x: K.x, y: K.y, text: L.FINISH.prompt };
+  if (G.stage !== 6 || scene || story().met411) return null;
+  const a = adrian();
+  if (!a || a.dazed || dist(p, a) > 52) return null;
+  return seated(a) && !(a.stun > 0) ? { kind: 'sit', ref: a, x: a.x, y: a.y, text: L.STEP6.prompt } : { kind: 'going', ref: a, x: a.x, y: a.y, text: L.STEP6.going };
+}
+export function climaxInteract(h) {
+  const p = G.player;
+  if (h.kind === 'hold') {
+    const K = h.ref;
+    p.channel = { t: 0, total: 1.5, label: L.FINISH.channel, anchor: K, done() { if (K.alive && K.kneel && !K.leaving) wardenApart(K); } };
+    return true;
+  }
+  if (h.kind === 'sit') { sit(h.ref); return true; }
+  if (h.kind === 'going') { think(L.STEP6.notYet, 4); return true; }
+  return false;
+}
+
+/* ---------- each frame ---------- */
+
+export function updateClimax(dt) {
+  const p = G.player, K = G.registrar;
+  G.between = G.rank >= 6 && G.stage === 5 && !!K && K.alive && !K.leaving;
+  if (G.gapStop > 0) { G.gapStop = Math.max(0, G.gapStop - dt); G.stutter = 0; }
+  if (G.realm !== 'sim' || !p) { G.seeing = 0; G.wash = 0; return; }
+  if (G.stage === 5) wardenStep(dt, K, p);
+  else if (G.filing) { drop(K); G.filing = null; }
+  if (G.stage === 6) step6(dt);
+  if (!(G.filing && G.filing.phase === 'held')) G.wash = Math.max(0, (G.wash || 0) - dt * 2);
+  // How much of the seam view is on: all of it while the world stands still, a little while she holds time open after.
+  const want = G.gapStop > 0 ? 1 : G.between && p.focusOn ? 0.45 : 0;
+  G.seeing += (want - G.seeing) * Math.min(1, dt * (want > G.seeing ? 10 : 3));
+  if (G.seeing < 0.01) G.seeing = 0;
+}
+
+// From a checkpoint: no half-played Filing, and a four eleven already sat through stays sat through.
+export function resumeClimax() {
+  initClimax();
+  if (G.stage !== 6) return;
+  if (G.freed.some(r => r.kin)) { G.pending = G.pending.filter(x => !x.res.kin); G.won = true; G.wonT = -99; return; }
+  const a = G.residents.find(r => r.kin && r.alive);
+  if (a && story().met411) { restoreFreed(a); G.pending = G.pending.filter(x => x.res !== a); G.won = true; G.wonT = -99; }
+}
+
+/* ---------- Lethe's cabinet, and the endings ---------- */
+
+function end(win, title, lines) { G.over = { win, title, lines }; G.dialog = null; sfx(win ? 'perfect' : 'ko'); }
+
+export function cabinet() {
+  if (G.stage === 6 && !isOut()) { think(story().met411 ? L.STEP6.notOut : L.STEP6.notYet, 6); return; }
+  const S = story(), promised = S.eliasPromise === true;
+  const last = (word, ending) => () => {
+    G.dialog = { speaker: 'Lethe', sub: L.CABINET_SUB, pages: [word], idx: 0, options: null, onEnd: () => end(true, ending.title, ending.lines) };
+  };
+  G.dialog = {
+    speaker: 'Lethe', sub: L.CABINET_SUB, idx: 0, onEnd: null,
+    pages: L.cabinetPages({
+      n: G.freed.length, clean: !!(G.arc && G.arc.clean), seams: !!(G.arc && G.arc.splinters), stayed: (S.stayed | 0) >= 1, inesLie: S.inesLie === true,
+      silent: Array.isArray(S.silent) ? S.silent.filter(x => typeof x === 'string' && x).slice(0, 3) : [],
+    }),
+    options: [
+      { label: L.CHOICES.breaker, fn: last(L.LAST_WORD.breaker, L.ENDING_1(promised)) },
+      { label: L.CHOICES.door, fn: last(L.LAST_WORD.door, L.ENDING_2(promised)) },
+      { label: L.CHOICES.back, fn() { G.dialog = null; } },
+    ],
+  };
+}

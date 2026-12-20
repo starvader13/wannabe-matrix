@@ -704,14 +704,18 @@ hooks.onHit = (f, t) => {
       if (f.kind === 'resident') addHeat(f, 15);
     }
   } else if (t.kind === 'registrar') {
-    if (t.hp <= 0) {
-      t.leaving = true; t.dying = 0.01; t.atk.phase = 'idle';
-      const c = t.host;
-      if (c) { handBack(c, 'keeper'); t.host = null; c.away = false; c.x = t.x; c.y = t.y; c.kx = c.ky = 0; c.stun = 2; c.cracked = true; c.act = { type: 'idle', t: 4 }; feed('Adrian is on his knees, blinking. He could be woken now.', 'good'); emit('cracked', c); }
-      G.on.registrarDown();
-    }
+    // At nothing it does not simply go: src/climax.js decides (the Filing first, then it kneels in Adrian's hands).
+    if (t.hp <= 0 && !t.leaving && !t.kneel) { if (G.on.wardenDown) G.on.wardenDown(t); else wardenApart(t); }
   }
 };
+
+// The Warden comes apart, and gives back whoever it was wearing.
+export function wardenApart(t) {
+  t.kneel = false; t.grip = false; t.leaving = true; t.dying = 0.01; t.atk.phase = 'idle';
+  const c = t.host;
+  if (c) { handBack(c, 'keeper'); t.host = null; c.away = false; c.x = t.x; c.y = t.y; c.kx = c.ky = 0; c.stun = 2; c.cracked = true; c.act = { type: 'idle', t: 4 }; emit('cracked', c); }
+  G.on.registrarDown();
+}
 
 /* ---------- Lethe's enforcers ---------- */
 
@@ -951,6 +955,8 @@ export function updateKeeper(r, dt) {
   dt *= mod(r, 'clock');
   if (r.leaving) { r.atk.phase = 'idle'; r.dying = (r.dying || 0.01) + dt * 0.6; if (r.dying >= 1) r.alive = false; return; }
   if (r.spawnT > 0) { r.spawnT -= dt; return; }
+  // Holding her up in the Filing, or on its knees at the end (src/climax.js): it does nothing else.
+  if (r.grip || r.kneel) { r.atk.phase = 'idle'; r.moving = false; return; }
   // Iris is out in the Hall: it cannot find her, so it waits where it is, its swing let go.
   if (G.player.away) { r.atk.phase = 'idle'; r.moving = false; return; }
   r.moving = false; r.cool -= dt;

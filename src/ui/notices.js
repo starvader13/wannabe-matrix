@@ -2,6 +2,8 @@ import { look, locked } from '../input.js';
 import { onPad } from '../prompts.js';
 import { G } from '../state.js';
 import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow, measure, safe } from './paint.js';
+import { drawAction } from './action.js';
+import { WON } from '../script/climax.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
@@ -121,6 +123,17 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
     for (let i = 0; i < said.length; i++) text(c, said[i], x, tickTop + i * 20, 16, ICE, 500, 'left', max);
     c.globalAlpha = 1;
   }
+  const vo = G.voice;
+  if (vo && G.t < vo.until && !d.real && !turn.feed) {
+    // Adrian is a thought-coloured line (it is him, and it is not); Charon speaks plainly, from somewhere else.
+    const adrian = vo.who === 'Adrian', ink = adrian ? '#f2c46b' : BONE, rows = wrap(c, vo.text, max, 16, adrian ? 'italic 500' : 500, adrian ? SERIF : undefined, true);
+    const vy = (calling ? tickTop : speaking ? top : bottom) - (calling || speaking ? 34 : 0) - (rows.length - 1) * 20;
+    c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - vo.t0) / .25, (vo.until - G.t) / .6));
+    label(c, vo.who.toUpperCase(), x - 23, vy + 1, ink, 'right');
+    rect(c, x - 14, vy - 9, 2, (rows.length - 1) * 20 + 18, ink);
+    for (let i = 0; i < rows.length; i++) text(c, rows[i], x, vy + i * 20, 16, ink, adrian ? 'italic 500' : 500, 'left', max, adrian ? SERIF : undefined);
+    c.globalAlpha = 1;
+  }
   if (!speaking) return;
   c.globalAlpha = d.still ? 1 : limit((tl.until - G.t) / .6);
   label(c, 'LETHE', x - 23, top + 1, BONE, 'right');
@@ -145,13 +158,31 @@ export function announce(c, w, h, top, d) {
   const y = Math.max(top + 56, h * (win ? .36 : .235));
   // On a phone the banner keeps to the clear middle: between the vitals column and the button cluster.
   const max = Math.min(w - (d.touch ? 408 : d.compact || d.combat ? 330 : 570), 670);
-  const title = win ? 'DISTRICT 01 IS AWAKE' : bn.title || '';
-  const kicker = win ? 'ELYSIUM' : bn.kicker || 'YOU ARE STRONGER  /  ' + G.rank + ' OF 6';
-  const body = win ? 'The city is still running. What they do with it is up to them.' : bn.text || '';
+  const title = win ? WON.title : bn.title || '';
+  const kicker = win ? WON.kicker : bn.kicker || 'YOU ARE STRONGER  /  ' + G.rank + ' OF 6';
+  const body = win ? WON.text : bn.text || '';
   const rows = wrap(c, body, max, 15);
   shadow(c, x, y + 6, max, 94 + rows.length * 18);
   label(c, kicker, x, y - 30, d.fg, 'center', max);
   text(c, title, x, y + 1, win ? 38 : 28, d.fg, 500, 'center', max, FACE);
   for (let i = 0; i < rows.length; i++) text(c, rows[i], x, y + 33 + i * 19, 15, d.fg, 500, 'center', max);
+  c.globalAlpha = 1;
+}
+
+// The Filing (src/climax.js): the HUD sinks into the gold while she is held, and once Charon has spoken, and the
+// game has waited, one soft prompt: {focus}. Drawn over the HUD, under the subtitles.
+export function filingVeil(c, w, h) {
+  const k = G.wash || 0;
+  if (k < 0.01) return;
+  c.globalAlpha = 0.72 * k;
+  rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, '#2a1c06');
+  c.globalAlpha = 1;
+}
+export function filingCue(c, w, h, d) {
+  const f = G.filing;
+  if (!f || f.phase !== 'held' || !f.cue) return;
+  // The first time it is barely there; later it is plain, and (unless the motion is turned down) it breathes.
+  c.globalAlpha = f.cue > 1 ? (d.still ? 1 : 0.75 + 0.25 * Math.sin(G.t * 4)) : 0.55;
+  drawAction(c, w, h * (d.touch ? 0.42 : 0.6), ['{FOCUS}', 'Between ticks', null, true]);
   c.globalAlpha = 1;
 }

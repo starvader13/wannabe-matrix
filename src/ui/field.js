@@ -47,7 +47,7 @@ export function map(c, w, h, mini, d, scale, create) {
     rect(c, X, mh + 2, 1, i % 5 ? 3 : 7, BONE);
     rect(c, X, -2, 1, i % 5 ? -3 : -7, BONE);
   }
-  if (!d.touch) { label(c, 'N ↑', 0, -20, BONE); label(c, '04:10 PM', mw, -20, BONE, 'right'); }
+  if (!d.touch) { label(c, 'N ↑', 0, -20, BONE); label(c, G.story?.met411 ? '04:11 PM' : '04:10 PM', mw, -20, BONE, 'right'); }
   let steady = false;
   for (const r of G.residents) {
     if (r.dying || r.away) continue;

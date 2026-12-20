@@ -137,6 +137,7 @@ function update(dt) {
   if (G.dip > 0) G.dip -= dt;
   const tsWant = G.slow ? 0.22 : G.dip > 0 && inSim ? 0.3 : 1;
   G.ts += (tsWant - G.ts) * Math.min(1, dt * (tsWant < G.ts ? 14 : 9));
+  if (G.gapStop > 0) G.ts = 0;                   // the gap between ticks (src/climax.js): everything but Iris stands still
   const wdt = dt * G.ts;
   G.wt += wdt;
   if (inSim) tickFight(dt, wdt);                 // the Shades watch what she just did, and keep the fight's books

@@ -249,7 +249,7 @@ function sleeperMenu(a, conv, line, lead = '') {
       addDoubt(a, 1, 'saw it too');
       sleeperMenu(a, conv, odd.line, 'they saw it · ');
     } },
-    { label: `Wake them · Lethe will send ${n} Shade${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
+    { label: G.stage === 6 ? 'Wake them · Lethe sends no one now' : `Wake them · Lethe will send ${n} Shade${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
       G.dialog = null;
       p.channel = { t: 0, total: a.cracked || G.rank >= 5 ? 0.35 : 1.4, label: 'Waking ' + a.name, anchor: a, done() {
         if (!sleeper(a) || !live(a) || G.stand) return;
@@ -321,6 +321,7 @@ export function beginStand(a) {
   wake(a);
   if (!a.dazed) return;
   a.hp = a.maxHp;
+  if (G.stage === 6) return;                 // Lethe has let go: no wave comes, and they are steady at once
   const n = waveSize();
   G.stand = { id: 'w' + (++waveId), who: a, phase: 'warn', t: 4, n, spawned: 0, plain: false };
   G.banner = { title: `LETHE HEARD · ${n} Shade${n > 1 ? 's' : ''} coming for ${a.name}`, text: `Stay close to ${a.name} and keep the Shades off them. They cannot run yet.`, t0: G.t, kicker: 'DEFEND' };
@@ -369,7 +370,7 @@ export function updateStand(dt) {
     }
     // Lethe does not forget someone who is awake and still inside.
     r.insideT = (r.insideT || 0) + dt;
-    if (r.insideT >= 35) {
+    if (r.insideT >= 35 && G.stage !== 6) {
       r.insideT = 0;
       spawnGuard(r);
       feed(`Lethe sent a Shade for ${r.name}. Every 35s they stay inside, another comes.`, 'bad');

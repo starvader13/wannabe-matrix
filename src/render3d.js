@@ -56,7 +56,7 @@ const EXTRA = ['car_sedan', 'car_hatch', 'car_van', 'traffic_light', 'hydrant', 
 
 let hud, ctx, glc, renderer, camera, mini, frameNo = 0;
 let edgeMat = null;
-let city, cityB = [], sun, sunTarget, hands, cloud, seamPool = [], wireMat, sky, street, carView, heightGrid;
+let city, cityB = [], sun, sunTarget, hands, cloud, seamPool = [], wireMat, goldWire, sky, street, carView, heightGrid;
 let hallS, hallX = null, envMap = null;
 const M = {};                                      // loaded models by name
 const focus = new THREE.Vector3(), v3 = new THREE.Vector3(), v3b = new THREE.Vector3();
@@ -186,6 +186,7 @@ export async function initRender(hudCanvas) {
   });
   EXTRA.forEach((n, i) => { if (extra[i]) { M[n] = extra[i]; M[n].traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); } });
   wireMat = new THREE.MeshBasicMaterial({ color: CYAN, wireframe: true, transparent: true, opacity: 0.8 });
+  goldWire = new THREE.MeshBasicMaterial({ color: '#f2c46b', wireframe: true, transparent: true, opacity: 0.55 });     // the gap between ticks (src/climax.js)
 
   loading.progress(0.86, 'Building the city'); await loading.breath();       // let the bar be seen before the long step
   buildCity();                                   // the Hall is built the first time it is shown: its cots are not laid out yet
@@ -435,6 +436,7 @@ function buildCity() {
   cityB.meshes.forEach(clipWall);
   wireMat.clippingPlanes = wallPlanes;
   wireMat.clipIntersection = true;
+  goldWire.clippingPlanes = wallPlanes; goldWire.clipIntersection = true;
   dressStreet(M);
   street = buildStreet(city, M);
   carView = buildCars(city, M);
@@ -1145,7 +1147,7 @@ function pose(A, e, o = {}) {
   roll += A.lean;
   const fall = A.body ? 0 : o.fall || 0;              // a real body falls down by itself
   const fx = Math.cos(e.facing) * A.lunge, fz = Math.sin(e.facing) * A.lunge;
-  A.g.position.set(e.x * S + fx, (o.y || 0) + A.h + air + lift - A.sink * (A.g.scale.x) + fall * 0.12, e.y * S + fz);
+  A.g.position.set(e.x * S + fx, (o.y || 0) + A.h + air + lift - A.sink * (A.g.scale.x) + fall * 0.12 + (e.raised || 0) * 0.45, e.y * S + fz);     // raised: held up by the Warden
   A.g.rotation.y = A.yaw;
   A.g.rotation.x = pitch - fall * Math.PI / 2;
   A.g.rotation.z = roll;
@@ -1230,7 +1232,21 @@ const RAIN = [];
 const GLYPH = '0123456789|:+-=<>[]{}#%'.split('');
 let lastGrade = -1, rainT = 0;
 export function resetGrade() { lastGrade = -1; }
+// The Filing's wash and the gap's seam view (src/climax.js): the picture drains to gold. No falling code here.
+function goldTime(sw, sh, k) {
+  const g = Math.round(k * 40) / 40;
+  if (lastGrade !== -10 - g) {
+    lastGrade = -10 - g;
+    glc.style.filter = `grayscale(${0.75 * g}) sepia(${0.85 * g}) saturate(${1 + 0.7 * g}) contrast(${1 + 0.12 * g}) brightness(${1 + 0.06 * g})`;
+  }
+  RAIN.length = 0;
+  const v = ctx.createRadialGradient(sw / 2, sh / 2, Math.min(sw, sh) * 0.32, sw / 2, sh / 2, Math.max(sw, sh) * 0.75);
+  v.addColorStop(0, 'rgba(255,214,120,0)'); v.addColorStop(1, `rgba(60,38,6,${0.55 * k})`);
+  ctx.fillStyle = v; ctx.fillRect(0, 0, sw, sh);
+}
 function bulletTime(sw, sh, amt) {
+  const gold = Math.max(G.seeing || 0, G.wash || 0);
+  if (gold > 0.02) { goldTime(sw, sh, gold); return; }
   const g = Math.round(amt * 40) / 40;
   if (g !== lastGrade) {
     lastGrade = g;
@@ -1285,7 +1301,7 @@ function tickArc(x, y, r, a0, a1, h, len, rgb, alpha, wide, lit = 1, gap = 0.1) 
     if (any) { ctx.strokeStyle = `rgba(${rgb},${pass ? alpha : alpha * 0.25})`; ctx.lineWidth = wide; ctx.stroke(); }
   }
 }
-const BONE_RGB = '250,243,228', RED_RGB = '226,62,36';
+const BONE_RGB = '250,243,228', RED_RGB = '226,62,36', GOLD_RGB = '242,196,107';
 
 // Gone or going: no threat drawn over them.
 const gone = e => !!e.leaving || e.dying > 0 || e.alive === false;
@@ -1306,14 +1322,22 @@ function overlayCity(list, heights) {
   const sees = e => { if (!vis.has(e)) vis.set(e, seen(e.x, e.y, (heights.get(e) ?? floorOf(e)) + 0.9)); return vis.get(e); };
   if (!paused) for (const e of list) {
     const a = e.atk, A = a && a.kind ? ATK[a.kind] : null, hh = heights.get(e) || 0;
+    if (G.seeing > 0.05 && (e.kind === 'usher' || e.kind === 'registrar') && a && a.phase !== 'windup' && !e.kneel && e.target && !gone(e) && sees(e)) {
+      // Seeing the rules: where its next blow will go, before it has decided to throw it.
+      const G2 = ATK[e.kind === 'registrar' ? 'reg' : 'usher'], R = G2.range * Math.sqrt(mod(e, 'size')) + (e.target.r ?? 10), at = Math.atan2(e.target.y - e.y, e.target.x - e.x);
+      ctx.fillStyle = `rgba(${GOLD_RGB},${0.08 * G.seeing})`;
+      groundArc(e.x, e.y, R, at - G2.arc, at + G2.arc, hh + 0.04, true); ctx.fill();
+      tickArc(e.x, e.y, R, at - G2.arc, at + G2.arc, hh + 0.05, 4, GOLD_RGB, 0.45 * G.seeing, 1.4 * u, 1);
+    }
     if (!A || gone(e) || !sees(e)) continue;
     const reach = A.range * Math.sqrt(mod(e, 'size'));     // the same reach combat.js uses
     if (e.kind !== 'player' && a.phase === 'windup' && !frozen(e)) {    // where the blow will land, so it can be read and dodged
       const prog = 1 - a.t / a.total, R = reach + (e.target?.r ?? 10);
-      ctx.fillStyle = `rgba(${RED_RGB},${0.06 + prog * 0.16})`;
+      const ink = G.seeing > 0.3 ? GOLD_RGB : RED_RGB;        // in the seam view a coming blow is one more gold line
+      ctx.fillStyle = `rgba(${ink},${0.06 + prog * 0.16})`;
       groundArc(e.x, e.y, R, e.facing - A.arc, e.facing + A.arc, hh + 0.04, true); ctx.fill();
       // The edge counts round toward the moment it lands: when the last stroke is lit, it hits.
-      tickArc(e.x, e.y, R, e.facing - A.arc, e.facing + A.arc, hh + 0.05, 5, RED_RGB, 0.95, 2 * u, prog);
+      tickArc(e.x, e.y, R, e.facing - A.arc, e.facing + A.arc, hh + 0.05, 5, ink, 0.95, 2 * u, prog);
     }
     const k = a.kind;
     if (a.phase === 'recover' && (k === 'round' || k === 'sweep' || k === 'slam' || k === 'flykick' || k === 'wallkick')) {
@@ -1842,8 +1866,11 @@ function drawCity(sw, sh) {
 
   for (const c of cityB) {
     const b = c.b;
-    const wire = G.seams.length > 0 && G.seams.some(s => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y);
+    // In the gap between ticks (src/climax.js) every building shows its seams, in gold.
+    const gap = (G.seeing || 0) > 0.6;
+    const wire = gap || (G.seams.length > 0 && G.seams.some(s => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y));
     if (wire !== c.wire) cityB.setWire(c, wire, wireMat);
+    if (c.frame) c.frame.material = gap ? goldWire : wireMat;
   }
   seamPool.forEach((m, i) => {
     const s = G.seams[i];
@@ -1856,6 +1883,8 @@ function drawCity(sw, sh) {
   for (const h of hands) {
     h.hour.rotation.z = -0.9; h.sec.rotation.z = -(sec - 1.57);
     h.ghost.visible = G.glitchLv > 0.05 || G.stage >= 1; h.ghost.rotation.z = -(sec * 1.7 + 1 + G.glitchLv * 3);
+    const pin = G.story?.met411 ? 11 : G.gapStop > 0 ? 10.5 : null;       // minutes past four (src/climax.js)
+    if (pin != null) { h.sec.rotation.z = Math.PI / 2 - pin / 60 * TAU; h.ghost.visible = false; }
   }
   const ck = (G.t % 45) / 45;
   cloud.position.x = (-500 + ck * (PW + 1000)) * S; cloud.position.z = PH * 0.42 * S;

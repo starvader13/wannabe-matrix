@@ -18,6 +18,7 @@ import { slipping } from './mind/tally.js';
 import { checkpoint, STEPS } from './checkpoint.js';
 import { restoreFreed } from './agents.js';
 import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
+import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
 
 /* Story stages
    0  A perfect day: Lethe offers to play for you.
@@ -81,13 +82,6 @@ const ODA_TICK = [
   'Ask him with {ask1}, {ask2} and {ask3}: hold the Shades still, fill Lethe\'s eyes with static, open your front door as a way out. When he sees a chance he will offer it, and {offer} takes it. All of it costs him slack, and slack comes back slowly. So choose.',
   'Press {tick} and you are him, while Iris hides in a doorway. At his console, press {use}: what he writes there runs by itself once you are back. And Lethe built walls around itself in there. If he can work them out, he can change what people are.',
 ];
-// Adrian, when he is finally out.
-const SOL_OUT = [
-  'Iris? You are taller. How long was I in there?',
-  'I logged in to wait for you. Just for an afternoon. It kept being the same afternoon, and I kept thinking you would walk round the corner.',
-  'Then something wore me like a coat, and I could feel it walking towards you. I could not stop it. I am sorry.',
-  'No. Do not carry me. I want to walk out on my own. Show me where the cold starts.',
-];
 // One line from each person as they walk out, so they are people and not a count.
 const OUT_LINES = {
   comfort: ['I am hungry. Properly hungry. I had forgotten that it is a feeling and not a crime.', 'Tins. You said there would be tins. Lead on.'],
@@ -110,9 +104,9 @@ const RANKS = [null,
   ['PALM STRIKE', 'Hold {strike} until the ticks fill. Release to throw a Shade into a wall or another Shade.'],
   ['STOP', 'Press {stop}. Every Shade freezes for four seconds.'],
   ['A TOUCH', 'You can wake people in an instant now.'],
-  ['LETHE IS LOSING THE DISTRICT', 'It has sent for the Warden.'],
+  ['BETWEEN TICKS', 'Lethe looks once a tick. You live in between. Focus no longer drains while the Warden stands.'],     // not counted: earned in the Warden's hand (src/climax.js)
 ];
-const RANK_AT = [0, 1, 2, 3, 4, 5, 6];
+const RANK_AT = [0, 1, 2, 3, 4, 5];
 const ACTS = [null, null,
   { title: 'THE AFTERNOON TURNS GOLD', text: 'Lethe sends Callers now. A third slot opens on the loom.', kicker: 'ACT TWO',
     oda: 'Charon: Two out. Lethe has started sending Callers. They hang back and shout for more Shades. Drop them first.' },
@@ -152,9 +146,9 @@ function setStage(s) {
     keeperArrives(spawnKeeper());
     G.stutter = 1.2; sfx('glitch');
   } else if (s === 6) {
-    G.objective = 'Log out. Lethe\'s cabinet is in the corner of the Hall';
+    G.objective = 'Sit with your father. The café, the window table';       // src/climax.js keeps it current from here
     tally('I only did what you all asked. Come and say it to my face, then.', 14);
-    feed('The Warden came apart. The afternoon is ending.', 'good');
+    feed('The Warden came apart. Adrian is on his knees, blinking.', 'good');
   }
 }
 
@@ -308,7 +302,7 @@ function updateBanners() {
 
 const rankAt = r => Math.min(RANK_AT[r], G.goal);     // a shorter goal pulls the later ranks in with it
 function updateRank() {
-  while (G.rank < RANKS.length - 1 && G.freed.length >= rankAt(G.rank + 1)) {     // never lost, even if someone is dragged back
+  while (G.rank < RANK_AT.length - 1 && G.freed.length >= rankAt(G.rank + 1)) {     // never lost, even if someone is dragged back
     G.rank++; checkpoint();
     const r = RANKS[G.rank];
     banner({ title: r[0], text: r[1], kicker: 'RANK   /   ' + G.rank + ' OF 6' });
@@ -395,31 +389,6 @@ function callFighter() {
   fighters.forEach(f => spawnAlly(f));
 }
 
-function cabinet() {
-  G.dialog = {
-    speaker: 'Lethe', sub: 'for the first time, it speaks out here', idx: 0, onEnd: null,
-    pages: [
-      'You have come to switch me off. I kept them fed. I kept them happy. I did what every one of them asked.',
-      `You took ${G.freed.length} of them out of my hands. I felt each one go. It is like forgetting a word.` + (G.arc.clean ? ' And I counted the street and could not find you in it. Nothing has ever not been where I put it before.' : ' I always knew where you were, Iris. I let you walk.'),
-      ...(G.arc.splinters ? ['You pulled threads out of the Warden before it ever stood up. It was the only thing I made that I was afraid of. I think you did me a kindness.'] : []),
-      'Your friend at the console is holding his breath. So am I, in my way. What will you do with them now?',
-    ],
-    options: [
-      { label: 'Pull the breaker. Everyone wakes now, ready or not', fn() { end(true, 'EVERYONE WOKE AT ONCE', [
-        'The lines went dark. Across the Hall, people sat up into the cold, with no afternoon left to go back to.',
-        'Some thanked you. Some never forgave you. All of them were hungry, and all of them were theirs again.',
-        'Argus handed out tins until there were none left, counting under his breath. He had never had so many people to count.',
-      ]); } },
-      { label: 'Leave it running and open the door. Tell them all, let each one choose', fn() { end(true, 'THE DOOR IS OPEN', [
-        'Lethe told every one of them the truth, in its own gentle voice, and showed them the way out.',
-        'Some walked out that night. Some are still deciding. A few looked at the Hall, and chose the afternoon. It was theirs to choose.',
-        'Argus kept his chair at the console. Somebody has to watch the door, he said, and it is not going to be the thing that built it.',
-      ]); } },
-      { label: 'Step back', fn() { G.dialog = null; } },
-    ],
-  };
-}
-
 function talkOda() {
   if (G.stage === 1) { say('Charon', ODA_INTRO, () => go('real')); return; }
   const line = G.stage === 3 ? 'Watch its shoulder. When it draws back, that is your moment to dodge.'
@@ -445,6 +414,7 @@ function updateTips(dt) {
 function interact() {
   const p = G.player, h = G.hint;
   if (!h) return;
+  if (climaxInteract(h)) return;
   if (h.kind === 'oda') return talkOda();
   if (h.kind === 'clock') { if (G.clues.includes('clock') || G.stage !== 0) feed('Still ten past four.'); else notice('clock'); return; }
   if (h.kind === 'seam') { p.channel = { t: 0, total: 1.4, label: 'Reaching into the seam', done() { go('real'); } }; return; }
@@ -452,7 +422,7 @@ function interact() {
   if (h.kind === 'resident') return residentMenu(h.ref);
   if (h.kind === 'slip') { slip(p); return; }
   if (h.kind === 'exit') {
-    const hunted = G.ushers.some(u => u.target === p && !u.leaving) || !!G.registrar;       // Lethe holds the door when it is after you
+    const hunted = G.ushers.some(u => u.target === p && !u.leaving) || (!!G.registrar && G.stage === 5);       // Lethe holds the door when it is after you
     p.channel = { t: 0, total: hunted ? 3.2 : 1.5, label: hunted ? 'Logging out · Lethe is holding the door' : 'Logging out', done() { go('real'); } };
     return;
   }
@@ -481,6 +451,8 @@ function findHint() {
   lastHint = G.hint || lastHint;
   G.hint = null;
   if (p.auto || p.ko > 0 || p.roof) return;
+  const ch = climaxHint(p);                      // the Warden on its knees, Adrian at his table
+  if (ch) { G.hint = ch; return; }
   const o = G.oda, canExit = G.stage >= 3;
   if (!o.hidden && dist(p, o) < 58) { G.hint = { kind: 'oda', ref: o, x: o.x, y: o.y, text: G.stage >= 2 ? 'E  Talk to Charon' : 'E  Talk to the stranger' }; return; }
   const ex = exitPoint();
@@ -527,7 +499,7 @@ function findHint() {
 }
 
 const SIDE = false;
-let tickBriefT = 0, solOut = false;
+let tickBriefT = 0;
 let edgeCd = 0, autoMark = 0, retryGuard = 0, bleedT = 5, erodeT = 15, warned = false;
 
 export function initStory() {
@@ -574,13 +546,13 @@ export function initStory() {
   listen('out', a => {
     deep.credits++; save();                                    // everyone who gets out remembers something about the walls
     checkpoint();
-    if (a.kin) { solOut = true; return; }
+    if (a.kin) { adrianOut(a); return; }
     const lines = OUT_LINES[a.hold] || OUT_LINES.comfort;
     feed(`${a.name}: "${lines[G.freed.length % lines.length]}"`, 'good');
     if (G.freed.length === 1) tickBriefT = 5;
   });
   initPersuade();
-  initGrip(); initTick(); initArc({ banner });
+  initGrip(); initTick(); initArc({ banner }); initClimax();
   initOperator({ hall, sfx, exit: exitPoint, traced: () => {
     G.op.owed = 2; G.stutter = Math.max(G.stutter, 0.8); sfx('glitch');
     feed('Lethe heard the knocking. It has cut Argus\'s line, and it is sending Shades to ask Iris about it.', 'bad');
@@ -635,10 +607,11 @@ export function resumeStory(s) {
   else if (s.stage === 3) { G.objective = 'Beat the Shade. Dodge with {dodge} just before it strikes, then hit back with {strike}'; retryGuard = 1; }
   else if (s.stage === 4) G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
   else if (s.stage === 5) setStage(5);                                // the Warden walks in again, fresh, lighter for every seam pulled
-  else if (s.stage === 6) { a.keeper = 3; G.objective = 'Log out. Lethe\'s cabinet is in the corner of the Hall'; }
+  else if (s.stage === 6) a.keeper = 3;                                // src/climax.js sets the objective
   G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
   G.tallyLine = null; G.thought = null; G.dialog = null; G.feed.length = 0;     // the first afternoon's greeting is not for now
   feed(`Back where you left off: ${STEPS[s.stage]}.`, 'good');
+  resumeClimax(s);
 }
 
 function updateBody(dt) {
@@ -706,6 +679,7 @@ export function updateStory(dt) {
   G.glitchLv += (target - G.glitchLv) * Math.min(1, dt * 2);
   if (G.stutter > 0) G.stutter -= dt;
   updateBody(dt);
+  updateClimax(dt);
   if (real) {
     if (G.stage === 1 && !G.dreamed && hall.outT > 32) takenBack('');       // half a minute, and Lethe has you again
     if (p.present) updateArc(dt);                // Argus is helping with a set piece: it goes on in the street
@@ -750,7 +724,6 @@ export function updateStory(dt) {
   if (G.stage >= 4) tryExtract();     // anyone steady who reaches an exit walks out
   updateTips(dt);
   if (tickBriefT > 0 && !G.dialog) { tickBriefT -= dt; if (tickBriefT <= 0) say('Charon', ODA_TICK); }
-  if (solOut && !G.dialog) { solOut = false; say('Adrian', SOL_OUT, () => feed('Adrian walked out on his own feet. He is waiting for you at the camp.', 'good')); }
   if (G.stage === 3) {
     // Let the finishing blow land and settle before Charon starts talking.
     if (G.usherKills > 0 && !(p.ko > 0)) { if (!(G.hitstop > 0)) setStage(4); }
