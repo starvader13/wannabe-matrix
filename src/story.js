@@ -1,5 +1,5 @@
 import { G, feed, tally, roleCount, think, emit, listen } from './state.js';
-import { T, PW, PH, buildings, plaza } from './world.js';
+import { T, PW, PH, buildings, plaza, lineClear } from './world.js';
 import { dist, rand } from './util.js';
 import { live } from './combat.js';
 import { spawnGuard, spawnKeeper, describe, resettleDazed, takeBackOne, updateStandIns, spawnAlly, addHeat, sawShoot } from './agents.js';
@@ -17,6 +17,7 @@ import { initArc, updateArc, beatText, keeperArrives, keeperFell } from './arc.j
 import { slipping } from './mind/tally.js';
 import { checkpoint, STEPS } from './checkpoint.js';
 import { restoreFreed } from './agents.js';
+import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
 
 /* Story stages
    0  A perfect day: Tally offers to play for you.
@@ -207,7 +208,7 @@ function takenBack(line, quiet = false) {
   if (G.stage === 1 && !G.dreamed) { if (G.realm === 'real') swap('sim'); if (!quiet) sfx('ko'); return; }      // the 'dream' ends
   // The very first waking is forgiven. With the side rules off the count stops at three: nothing happens at three.
   if (G.stage > 2 && (SIDE || G.strikes < 3)) G.strikes++;
-  if (G.control === 'tick') { G.op.x = hall.me.x; G.op.y = hall.me.y; G.control = 'wren'; p.hidden = false; }
+  if (G.control === 'tick') { G.op.x = hall.me.x; G.op.y = hall.me.y; G.control = 'wren'; p.hidden = false; closeFeed(); }
   const names = resettleDazed();
   p.body = 45; p.focus = 0; p.focusOn = false; p.hp = p.maxHp; p.channel = null; p.auto = false; p.ko = 0; p.stun = 0;
   p.x = p.home.door.x; p.y = p.home.door.y; p.kx = p.ky = 0;
@@ -236,18 +237,23 @@ export function switchControl() {
   if (G.realm !== 'sim') { feed('Tick is right here beside you. Go back in first.'); return; }
   if (op.down > 0) { feed(`Tick is down for another ${Math.ceil(op.down)} seconds.`, 'warn'); return; }
   if (p.ko > 0 || p.reaction?.fall) return;
-  if (G.ents.some(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && dist(e, p) < 230)) { feed('You cannot hide with them this close.', 'warn'); return; }
+  // She can duck out of sight round a corner even with them about; not in front of one, and not at arm's length.
+  if (G.ents.some(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && (dist(e, p) < 110 || (dist(e, p) < 230 && lineClear(e, p))))) { feed('You cannot hide with them this close. Break their line of sight first.', 'warn'); return; }
   if (p.channel && p.channel.anchor) { G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: 'BROKEN OFF', t: 0, life: 0.9 }); sfx('deny'); }
   resetAction(p);
   p.away = true; p.hidden = true; p.auto = false; p.channel = null; p.focusOn = false; p.perfectT = 0;
   G.control = 'tick'; G.realm = 'real'; G.hint = null;
   hall.me.x = op.x; hall.me.y = op.y; hall.daze = 0; hall.seen = 0; hall.grace = 1.5;
-  feed('Wren ducks into a doorway and holds still. You are Tick now.');
+  // At his desk with a hack in hand, he is straight onto the street feed: the quick way to help her.
+  const desk = Math.hypot(hall.me.x - hall.console.x, hall.me.y - hall.console.y) < 70;
+  if (desk && openFeed()) feed('Wren ducks into a doorway and holds still. You are Tick, at the console, watching her street.');
+  else feed('Wren ducks into a doorway and holds still. You are Tick now.');
   sfx('ui');
 }
 
 function backToWren() {
   const p = G.player;
+  closeFeed();
   resetAction(p);
   G.op.x = hall.me.x; G.op.y = hall.me.y;
   G.control = 'wren'; G.realm = 'sim'; p.away = false; p.hidden = false; G.hint = null;
@@ -419,6 +425,7 @@ function interact() {
   if (h.kind === 'seam') { p.channel = { t: 0, total: 1.4, label: 'Reaching into the seam', done() { go('real'); } }; return; }
   if (h.kind === 'stone') { think('Smooth stone. No seam. Perhaps it was a dream.', 6); return; }
   if (h.kind === 'resident') return residentMenu(h.ref);
+  if (h.kind === 'slip') { slip(p); return; }
   if (h.kind === 'exit') {
     const hunted = G.ushers.some(u => u.target === p && !u.leaving) || !!G.registrar;       // Tally holds the door when it is after you
     p.channel = { t: 0, total: hunted ? 3.2 : 1.5, label: hunted ? 'Logging out · Tally is holding the door' : 'Logging out', done() { go('real'); } };
@@ -455,6 +462,9 @@ function findHint() {
   if (G.stage === 1 && dist(p, ex) < 42) { G.hint = G.dreamed ? { kind: 'stone', x: ex.x, y: ex.y, text: 'E  Touch the stone' } : { kind: 'seam', x: ex.x, y: ex.y, text: 'E  Touch the seam in the stone' }; return; }
   if (canExit && dist(p, ex) < 42) { G.hint = { kind: 'exit', x: ex.x, y: ex.y, text: 'E  Log out to the real world' }; return; }
   if (canExit && G.tempExit > 0 && dist(p, p.home.door) < 36) { G.hint = { kind: 'exit', x: p.home.door.x, y: p.home.door.y, text: `E  Log out here · Tick is holding it open (${Math.ceil(G.tempExit)}s)` }; return; }
+  // A building Tick has opened for her: in this door, out of the far one.
+  const dr = doorAt(p);
+  if (dr) { G.hint = { kind: 'slip', ref: dr.door, x: dr.from.x, y: dr.from.y, text: `E  Slip through · Tick's door, ${Math.ceil(dr.door.open)}s` }; return; }
   // Everything else in reach competes: what is in front of Wren wins, the current prompt is sticky,
   // and someone just walking past does not snatch it from the thing you came to look at.
   const look = G.is3d && !p.moving ? (G.moveYaw ?? G.camYaw) : p.facing, fx = Math.cos(look), fy = Math.sin(look);
@@ -497,6 +507,7 @@ let edgeCd = 0, autoMark = 0, retryGuard = 0, bleedT = 5, erodeT = 15, warned = 
 
 export function initStory() {
   const p = G.player;
+  initHacks();
   G.on.interact = interact;
   G.on.login = () => go('sim');
   G.on.takenBack = takenBack;
@@ -518,6 +529,8 @@ export function initStory() {
   G.on.doubter = doubter;
   G.on.douse = () => { hall.lampOff = 25; sfx('ui'); feed('You douse the lamp. The camp goes dark and quiet.', 'good'); };
   G.on.tickCaught = tickCaught;
+  G.on.watch = () => { if (openFeed()) feed('Tick pulls the street up on the console.'); };
+  G.on.canWatch = anyUnlocked;
   G.on.respawn = () => {
     if (G.stage >= 3) { takenBack('You were knocked down, so I tidied you away. Rest now.', true); return; }
     resetAction(p, true);
@@ -649,6 +662,7 @@ export function tickFade(dt) {
 export function updateStory(dt) {
   const p = G.player, real = G.realm === 'real';
   G.woken = G.freed.length;
+  updateHacks(dt);
   updateStandIns(dt);
   updateOperator(dt);
   updateStand(dt);

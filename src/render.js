@@ -5,6 +5,7 @@ import { clamp, mulberry, TAU } from './util.js';
 import { ATK, blowLook } from './combat.js';
 import { drawHUD } from './ui.js';
 import { drawHall } from './hall.js';
+import { drawHackWorld } from './ui/feed.js';
 
 const CYAN = '#2aa7c9', CORAL = '#e0604a';
 const HOME_TINT = ['#f4b6a6', '#f6d58e', '#a9d3d0', '#c9b6e4', '#f2c1d8', '#b8d4f0'];
@@ -233,7 +234,7 @@ export function render() {
     ctx.fillStyle = `rgba(234,246,249,${1 - Math.abs(2 * G.fade.t / G.fade.dur - 1)})`; ctx.fillRect(0, 0, sw, sh);
   };
   // Outside, or for the split second when a starving body bleeds through into the game.
-  if (G.realm === 'real' || (G.bleed > 0 && !G.dialog)) {
+  if ((G.realm === 'real' && !G.watch) || (G.bleed > 0 && !G.dialog && !G.watch)) {
     drawHall(ctx, sw, sh, G.realm !== 'real');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     fadeOver();
@@ -241,7 +242,8 @@ export function render() {
     drawHUD(ctx, sw, sh, mini);
     return;
   }
-  const tx = clamp(p.x - vw / 2, 0, Math.max(0, PW - vw)), ty = clamp(p.y - vh / 2, 0, Math.max(0, PH - vh));
+  const fo = G.watch ? { x: G.watch.camX, y: G.watch.camY } : p;          // Tick's street feed follows its cursor
+  const tx = clamp(fo.x - vw / 2, 0, Math.max(0, PW - vw)), ty = clamp(fo.y - vh / 2, 0, Math.max(0, PH - vh));
   G.cam.x += (tx - G.cam.x) * 0.14; G.cam.y += (ty - G.cam.y) * 0.14;
   const cx = G.cam.x + (Math.random() - 0.5) * G.shake, cy = G.cam.y + (Math.random() - 0.5) * G.shake;
   const world = () => ctx.setTransform(dpr * Z, 0, 0, dpr * Z, -cx * dpr * Z, -cy * dpr * Z);
@@ -335,6 +337,12 @@ export function render() {
     ctx.fillStyle = `rgba(42,167,201,${0.08 * Math.min(1, G.stutter)})`; ctx.fillRect(0, 0, cv.width, cv.height);
     screen();
   }
+
+  // Tick's marks on the street, flat: height does not count up here.
+  screen();
+  const proj = (x, y) => ({ x: (x - cx) * Z, y: (y - cy) * Z, behind: false });
+  drawHackWorld(ctx, { proj, poly: pts => { pts.forEach(([x, y], i) => { const q = proj(x, y); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }); ctx.closePath(); return true; } });
+  G.watchPick = (sx, sy) => (G.watch ? { x: sx / Z + cx, y: sy / Z + cy } : null);
 
   fadeOver();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

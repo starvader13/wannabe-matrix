@@ -107,7 +107,8 @@ export function initInput(canvas, onFirst) {
     useDevice('keys');
     // In 3D, a click in the game captures the mouse so it can turn the camera (Esc lets it go).
     let capture = false;
-    if (G.is3d && G.started && !G.code && !G.help && !G.over && !locked() && canvas.requestPointerLock) {
+    // On Tick's street feed the mouse points at things instead: no capture.
+    if (G.is3d && G.started && !G.code && !G.help && !G.over && !G.watch && !locked() && canvas.requestPointerLock) {
       capture = true;
       // Raw movement where the browser offers it (no OS acceleration: the same hand move always turns the same amount).
       const plain = () => { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not allowed here */ } };

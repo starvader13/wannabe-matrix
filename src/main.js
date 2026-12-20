@@ -15,6 +15,7 @@ import { updateDialog } from './ui.js';
 import { initHall, updateHall } from './hall.js';
 import { initConsole, closeConsole } from './console.js';
 import { updateThings } from './things.js';
+import { jamPace } from './hacks.js';
 import { initTraffic, updateTraffic, cars } from './traffic.js';
 import { initModel, toggleModel, MODEL } from './mind/model.js';
 import { tickFight } from './mind/fight.js';
@@ -146,8 +147,9 @@ function update(dt) {
     updateResident(r, wdt); physics(r, wdt);
   }
   const held = G.hold > 0;                       // Tick is holding them still from the console
-  for (const u of G.ushers) { if (!held || u.leaving) updateGuard(u, wdt); physics(u, wdt); }
-  if (G.registrar) { if (!held || G.registrar.leaving) updateKeeper(G.registrar, wdt); physics(G.registrar, wdt); if (!G.registrar.alive) G.registrar = null; }
+  // Inside a junction Tick has jammed, they climb through the cars (src/hacks.js).
+  for (const u of G.ushers) { if (!held || u.leaving) updateGuard(u, wdt * jamPace(u)); physics(u, wdt); }
+  if (G.registrar) { if (!held || G.registrar.leaving) updateKeeper(G.registrar, wdt * jamPace(G.registrar)); physics(G.registrar, wdt); if (!G.registrar.alive) G.registrar = null; }
   for (const a of G.allies) { updateAlly(a, wdt); physics(a, wdt); }
   if (G.allies.some(a => !a.alive)) G.allies = G.allies.filter(a => a.alive);
   updateShots(wdt, dt);

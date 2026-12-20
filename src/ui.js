@@ -13,6 +13,7 @@ import { clearZones } from './ui/zones.js';
 import { pad as thumbs } from './touch.js';
 import { drawTouch } from './ui/touchpad.js';
 import { drawMenu } from './ui/menu.js';
+import { drawWatch } from './ui/feed.js';
 
 /* ---------- dialogue ---------- */
 
@@ -124,6 +125,7 @@ export function drawHUD(ctx, w, h, mini) {
     takeTurns(d);
     if (!d.real && G.act >= 2) rect(ctx, -sl, -st, w + sl + sr, h + sb + st, G.act >= 3 ? '#543a8c21' : '#ffc44617');
     if (G.dialog) return dialog(ctx, w, h, d.real);      // someone is talking: nothing else on screen
+    if (G.watch) return drawWatch(ctx, w, h, d);         // Tick's street feed has its own screen (src/ui/feed.js)
     sectors(ctx, w, h);
     field(ctx, w, h, unit, d, fl);
     subtitleShade(ctx, w, h);

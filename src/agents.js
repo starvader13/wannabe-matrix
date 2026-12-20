@@ -958,7 +958,9 @@ export function updateKeeper(r, dt) {
   const o = G.player;
   if (o.ko > 0 || r.atk.phase !== 'idle') return;
   const d = dist(r, o);
-  if (d > ATK.reg.range + o.r - 10) chase(r, o, dt, r.speed * compute());
+  // Tally heard Tick's line run hot (src/hacks.js): the Keeper comes on faster for a few seconds.
+  const surge = r.surge > 0 ? (r.surge -= dt, r.surgeK || 1) : 1;
+  if (d > ATK.reg.range + o.r - 10) chase(r, o, dt, r.speed * compute() * surge);
   else {
     r.facing = Math.atan2(o.y - r.y, o.x - r.x);
     if (r.cool <= 0) {

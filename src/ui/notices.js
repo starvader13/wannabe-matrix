@@ -11,7 +11,7 @@ export function controls(c, w, h, d) {
   const where = d.real ? tick ? 'THE HALL   /   You are Tick, at the loom' : G.stage < 2 ? '' : 'THE HALL   /   The real world'
     : G.stage < 2 ? 'EVERGREEN   /   A lovely afternoon' : 'EVERGREEN   /   Inside the game';
   let keys;
-  if (tick) keys = ['{MOVE}  Move','{USE}  Interact','{WREN}  Wren','{LOOM}  Loom'];
+  if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(G.on.canWatch?.() ? ['{WATCH}  Street feed'] : []),'{WREN}  Wren','{LOOM}  Loom'];
   else if (d.real) keys = G.stage <= 2 ? [] : ['{MOVE}  Move','{USE}  Interact','{HELP}  Help'];
   else if (p.roof) keys = ['{RUN}  Leap at the edge','{DODGE}  Leap now','{STRIKE}  Strike','{KICK}  Kick','{HELP}  Help'];
   else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge','{TALLY}  Let Tally play','{HELP}  Help'];

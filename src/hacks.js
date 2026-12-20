@@ -1,0 +1,385 @@
+// Tick's own hacks: what he does to the street himself, from the console, when you play him.
+//   FREEZE CAMERA  Tally keeps cameras on the corners. Each one sweeps a junction and reports Wren to Tally the way a
+//                  sleeper would. Tick loops one: for a while it shows an empty street, a blind spot.
+//   OPEN DOOR      Tick unlocks a building for Wren alone. She steps in one door and out the far side, and nobody
+//                  saw her leave. Tally's own people still find it locked.
+//   STOP TRAFFIC   Tick jams a junction: every car near it stops dead and he writes three more into the crossing.
+//                  A Guard has to climb through the cars; Wren goes over them.
+// He fires them from the street feed: the console's view of the street round Wren. Each one is a short upload, costs
+// slack (his one budget, shared with the loom), has its own cooldown and raises TRACE (the meter the walls already
+// use). A hot trace turns Tally's attention to the street; a full one cuts his line and sends Guards, as knocking does.
+import { G, feed, tally, emit } from './state.js';
+import { T, W, H, PW, PH, buildings, walkPx, lineClear, tileAt, PLAZA, PAVE } from './world.js';
+import { hRoads, vRoads, jamJunction } from './traffic.js';
+import * as D from './deep.js';
+import { MIND, sees, stir } from './mind/senses.js';
+import { tell } from './mind/tally.js';
+import { sfx } from './audio.js';
+import { hit, down, moveAxes, mouse, device } from './input.js';
+import { mulberry, dist } from './util.js';
+import { hall } from './hall.js';
+import { tickSay } from './tick.js';
+
+/* ---------- the balance, in one place ----------
+   slack: what it costs Tick (his pool is 100, 120 after the seventh lesson, refilling at 3 a second plus 1 per fixer).
+   trace: what it adds to TRACE (0 to 100; it drains 2.5 a second; at 100 his line is cut for 25 s and two Guards come).
+   cool:  seconds before the same hack can be fired again.   up: seconds of upload before it takes.   lasts: seconds it holds.
+   from:  when the story hands it to him.                                                                             */
+export const HACKS = {
+  //        key    name             slack trace cool  up    lasts   from
+  cam:     { n: 1, label: 'FREEZE CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: 'when Tick comes on the line' },
+  door:    { n: 2, label: 'OPEN DOOR', cost: 35, trace: 16, cool: 14, up: 0.9, lasts: 20, from: 'from the second act, or after the first seam' },
+  traffic: { n: 3, label: 'STOP TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Keeper' },
+};
+export const ORDER = ['cam', 'door', 'traffic'];
+export const HK = {
+  reach: 560,          // how far from Wren Tick's line reaches into the street
+  snap: 120,           // the feed's cursor picks the nearest target this close
+  noticed: 8,          // extra trace if a Guard watched the thing being hacked
+  noticeR: 230,        // ...from this far, with a clear line
+  onR: 48,             // a Guard standing this close to the target breaks the upload (half the slack comes back)
+  hot: 60,             // trace at or over this after a hack: Tally turns to the street it came from
+  hotHeat: 22,         // ...and that much heat lands on Wren, placed round the hack, not on her
+  surge: 6, surgeK: 1.35,   // a hot hack with the Keeper out: it moves this much faster for this long
+  // The cameras.
+  camRange: 300, camCone: 0.5, camSweep: 0.6, camPeriod: 9, camSpot: 0.7, camHeat: 12, camGap: 4,
+  // The jam: cars this close to the junction stop; Guards and the Keeper inside it move at this pace.
+  jamR: 150, jamPace: 0.5,
+  slipR: 30, slipCd: 1.5,   // how close Wren has to be to a door to slip through, and the pause before the next
+};
+
+/* ---------- the street's hackable things ---------- */
+
+export const CAMS = [], DOORS = [], JUNCS = [];
+export function initHacks() {
+  CAMS.length = DOORS.length = JUNCS.length = 0;
+  // A camera on one corner of each inner junction, looking into it. The corner is fixed for the district.
+  const rng = mulberry(41);
+  for (let i = 1; i < vRoads.length - 1; i++) for (let j = 1; j < hRoads.length - 1; j++) {
+    const jx = vRoads[i], jy = hRoads[j], corners = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+    for (let k = 0, s = Math.floor(rng() * 4); k < 4; k++) {
+      const [sx, sy] = corners[(s + k) % 4], x = jx + sx * 1.8 * T, y = jy + sy * 1.8 * T;
+      const t = tileAt(Math.floor(x / T), Math.floor(y / T));
+      if (t !== PAVE && t !== PLAZA) continue;
+      const aim = Math.atan2(jy - y, jx - x);
+      CAMS.push({ kind: 'cam', id: 'cam' + CAMS.length, name: 'The corner camera', x, y, aim, look: aim, ph: rng() * 6.28, frozen: 0, spot: 0, gap: 0, h: 3.3 });
+      break;
+    }
+  }
+  // Every building can be opened. The front door faces its yard; the far door is on the street behind.
+  buildings.forEach((b, i) => {
+    const cx = b.x + b.pw / 2, cy = b.y + b.ph / 2;
+    const ways = [{ x: cx, y: b.y - T / 2 }, { x: b.x - T / 2, y: cy }, { x: b.x + b.pw + T / 2, y: cy }];
+    const far = ways.find(w => walkPx(w.x, w.y));
+    if (!far || !walkPx(b.door.x, b.door.y)) return;
+    DOORS.push({ kind: 'door', id: 'door' + i, b, name: (b.type === 'home' ? 'a house' : 'the ' + b.type), x: cx, y: cy, front: { x: b.door.x, y: b.door.y }, far, open: 0 });
+  });
+  // Every junction can be jammed.
+  for (const x of vRoads) for (const y of hRoads) if (x > T && y > T && x < PW - T && y < PH - T) JUNCS.push({ kind: 'traffic', id: `j${JUNCS.length}`, name: 'the junction', x, y });
+  G.hacks = { cool: { cam: 0, door: 0, traffic: 0 }, up: null, jams: [], known: new Set(), fired: { cam: 0, door: 0, traffic: 0 }, hotT: 0, said: 0 };
+  G.watch = null;
+}
+const GAINED = { cam: 'loop the corner cameras', door: 'open a building for you', traffic: 'jam a junction' };
+const listOf = { cam: CAMS, door: DOORS, traffic: JUNCS };
+
+// When the story gives each one to Tick. The cameras come with him; doors once the hunt gets serious (the second act,
+// or the first seam Tally makes her run for); traffic for the last act and the Keeper.
+export function unlocked(id) {
+  if (!G.op.unlocked || G.stage < 4) return false;
+  if (id === 'cam') return true;
+  if (id === 'door') return G.act >= 2 || (G.arc?.runs || 0) > 0 || G.stage >= 5;
+  if (id === 'traffic') return G.act >= 3 || G.stage >= 5;
+  return false;
+}
+export const anyUnlocked = () => ORDER.some(unlocked);
+
+// How far a target is from Wren, measured to the nearer of a building's doors.
+export function reachOf(tg, p = G.player) {
+  if (tg.kind === 'door') return Math.min(dist(p, tg.front), dist(p, tg.far));
+  return dist(p, tg);
+}
+export const inReach = tg => reachOf(tg) <= HK.reach;
+
+// Why a hack cannot be fired at this target right now, or null if it can.
+export function refusal(id, tg) {
+  const h = HACKS[id], s = G.hacks;
+  if (!unlocked(id)) return 'not yet: ' + h.from;
+  if (G.op.down > 0) return `Tick is down ${Math.ceil(G.op.down)}s`;
+  if (D.deep.shut > 0) return `line cut ${Math.ceil(D.deep.shut)}s`;
+  if (s.up) return 'uploading';
+  if (s.cool[id] > 0) return `cooling ${Math.ceil(s.cool[id])}s`;
+  if (G.op.slack < h.cost) return `needs ${h.cost} slack`;
+  if (!tg) return 'nothing in reach';
+  if (!inReach(tg)) return 'out of reach';
+  if (tg.kind === 'cam' && tg.frozen > 0) return 'already looped';
+  if (tg.kind === 'door' && tg.open > 0) return 'already open';
+  if (tg.kind === 'traffic' && s.jams.some(j => j.at === tg)) return 'already jammed';
+  return null;
+}
+
+// Start a hack: the slack goes now, the effect when the upload finishes.
+export function fire(id, tg) {
+  const no = refusal(id, tg);
+  if (no) { if (G.watch) G.watch.no = { text: no, t: G.t }; sfx('deny'); return no; }
+  const h = HACKS[id];
+  G.op.slack -= h.cost;
+  G.hacks.up = { id, tg, t: 0, dur: h.up, noticed: null };
+  sfx('ui');
+  return null;
+}
+
+// What the upload looks like from the street: any Guard watching the thing notices it.
+function watching(tg) {
+  return G.ents.find(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && !(e.spawnT > 0) && !e.away
+    && dist(e, tg) < HK.noticeR && lineClear(e, tg)) || null;
+}
+
+function land(u) {
+  const { id, tg } = u, h = HACKS[id], s = G.hacks;
+  s.up = null;
+  // A Guard standing on it: the camera's pole, the door, the crossing. The upload has nothing to take hold of.
+  const on = G.ents.find(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && (tg.kind === 'door' ? Math.min(dist(e, tg.front), dist(e, tg.far)) : dist(e, tg)) < HK.onR);
+  if (on) {
+    G.op.slack = Math.min(G.op.slackMax, G.op.slack + h.cost / 2); s.cool[id] = 3;
+    say('A Guard is standing on it. Upload bounced. I got half of it back.', 'jam');
+    if (G.watch) G.watch.no = { text: 'Upload bounced: a Guard is on it', t: G.t };
+    sfx('deny');
+    return;
+  }
+  s.cool[id] = h.cool; s.fired[id]++;
+  if (id === 'cam') { tg.frozen = h.lasts; tg.spot = 0; }
+  else if (id === 'door') { tg.open = h.lasts; sfx('door'); }
+  else {
+    const held = jamJunction(tg.x, tg.y, HK.jamR, h.lasts);
+    s.jams.push({ at: tg, x: tg.x, y: tg.y, r: HK.jamR, t: h.lasts, cars: held });
+    stir('alarm', tg.x, tg.y, { r: 380 });                 // every horn in the street at once: the street turns to look
+  }
+  G.fx.push({ type: 'ring', x: tg.x, y: tg.y, r: 10, t: 0, life: 0.7, color: '#7dffb0' });
+  G.stutter = Math.max(G.stutter, 0.3);
+  sfx('weave');
+  if (G.watch) G.watch.done = { id, t: G.t };
+  say(LINES[id][s.fired[id] % LINES[id].length], 'done:' + id);
+  emit('hack', id, tg);
+  // The noise of it. A Guard who watched it happen makes it louder, and points Tally at the spot.
+  let add = h.trace;
+  if (u.noticed) { add += HK.noticed; tell('player', tg.x, tg.y, MIND.now - 1, u.noticed.id, false); }
+  const cut = D.raiseTrace(add);
+  if (cut || D.deep.trace >= HK.hot) hot(tg, cut);
+}
+
+// Tally hears the line. It does not know where Wren is, but it knows which street Tick was working in.
+function hot(tg, cut) {
+  const a = Math.random() * 6.28, d = 60 + Math.random() * 140;
+  const at = { x: tg.x + Math.cos(a) * d, y: tg.y + Math.sin(a) * d, t: MIND.now };
+  G.heat.set('player', (G.heat.get('player') || 0) + HK.hotHeat);
+  G.heatAt = at;
+  const K = G.registrar;
+  if (K && K.alive && !K.leaving) { K.surge = HK.surge; K.surgeK = HK.surgeK; }
+  if (cut) return;                                         // the cut has its own words (story.js)
+  if (G.t - G.hacks.hotT > 12) {
+    G.hacks.hotT = G.t;
+    tally(K && K.alive ? 'Someone is fiddling with my street. Keeper, would you look?' : 'Someone is fiddling with my street. I will send someone to tidy up.', 6);
+    feed('TRACE is hot: Tally is listening to the street Tick worked in.' + (K && K.alive ? ' The Keeper heard it too.' : ''), 'bad');
+  }
+}
+
+const LINES = {
+  cam: ['Looped. It is showing yesterday\'s empty corner.', 'That camera is watching a still life now.', 'Blind spot. Use it.'],
+  door: ['Door is open, for her only. Tally still thinks it is locked.', 'Unlocked. In the front, out the back.', 'There is your way through.'],
+  traffic: ['Junction is jammed. Let them climb through that.', 'Every car in that crossing just forgot how to drive.', 'Gridlock. Not my best work, but it will hold.'],
+};
+function say(text, key) {
+  // Tick is the one talking: in the feed it is his own line; with Wren it comes over the line.
+  if (G.watch) { G.watch.line = { text, t: G.t }; return; }
+  tickSay(text, { dur: 3.5, key, gap: 2 });
+}
+
+/* ---------- the cameras, each frame ---------- */
+
+// Does this camera see her now? The same eyes as everyone: a cone, a range, no seeing through buildings,
+// and a roof only from close by. A looped camera sees nothing; nor does any camera through Tick's static.
+export function camSees(c, p = G.player) {
+  if (!p || p.away || p.hidden || c.frozen > 0 || G.scramble > 0) return false;
+  const d = dist(c, p);
+  if (d > (p.roof ? 140 : HK.camRange)) return false;
+  const a = Math.atan2(p.y - c.y, p.x - c.x), off = Math.atan2(Math.sin(a - c.look), Math.cos(a - c.look));
+  return Math.abs(off) <= HK.camCone && lineClear(c, p);
+}
+// A camera that can see her right now, for the count.
+export const camEye = p => (G.stage >= 4 ? CAMS.find(c => camSees(c, p)) || null : null);
+
+function updateCams(dt) {
+  const p = G.player, hunting = G.stage >= 4;
+  for (const c of CAMS) {
+    if (c.frozen > 0) { c.frozen = Math.max(0, c.frozen - dt); c.spot = 0; continue; }      // a loop does not move
+    c.look = c.aim + Math.sin(G.wt * 6.283 / HK.camPeriod + c.ph) * HK.camSweep;
+    if (c.gap > 0) c.gap -= dt;
+    if (!hunting || !camSees(c, p)) { c.spot = Math.max(0, c.spot - dt * 0.5); continue; }
+    c.spot += dt;
+    if (c.spot < HK.camSpot || c.gap > 0) continue;
+    // Seen long enough to be sure: Tally knows exactly where she is, so any Guard hunting her is sent straight here.
+    // A camera alone does not start a hunt (she is only a woman on a corner), but it keeps Tally's attention warm:
+    // if Tally is already looking for her, every sighting adds to it.
+    c.spot = 0; c.gap = HK.camGap;
+    tell('player', p.x, p.y, MIND.now, c.id, true);
+    const hunted = G.ushers.some(u => u.target === p && !u.leaving && u.alive);
+    if (!hunted && !G.stand && (G.heat.get('player') || 0) > 0) { G.heat.set('player', (G.heat.get('player') || 0) + HK.camHeat); G.heatAt = { x: p.x, y: p.y, t: MIND.now }; }
+    G.floaters.push({ x: c.x, y: c.y, up: 40, owner: c, text: 'CAMERA', t: 0, life: 1.1 });
+    if (G.realm === 'sim') sfx('tick');
+    tickSay(unlocked('cam') ? 'Camera on you. Put me on ({tick}) and I will loop it.' : 'That camera just filed you with Tally.', { key: 'cam', gap: 45, dur: 4 });
+  }
+}
+
+/* ---------- doors, for Wren ---------- */
+
+// The open door she is standing at, if any: { door, from, to }.
+export function doorAt(p = G.player) {
+  if (!p || p.roof || p.ko > 0 || p.away) return null;
+  for (const d of DOORS) {
+    if (!(d.open > 0)) continue;
+    if (dist(p, d.front) < HK.slipR) return { door: d, from: d.front, to: d.far };
+    if (dist(p, d.far) < HK.slipR) return { door: d, from: d.far, to: d.front };
+  }
+  return null;
+}
+// In one door and out of the other. Tally's people cannot follow: the door is locked to them.
+export function slip(p = G.player) {
+  const at = doorAt(p);
+  if (!at || (p.slipT || 0) > G.t) return false;
+  const { door, to } = at, b = door.b;
+  // Out a step clear of the wall, on the far side.
+  const ox = to.x < b.x ? -1 : to.x > b.x + b.pw ? 1 : 0, oy = to.y < b.y ? -1 : to.y > b.y + b.ph ? 1 : 0;
+  p.x = to.x + ox * 8; p.y = to.y + oy * 8; p.kx = p.ky = 0; p.vx = p.vy = 0; p.path = null;
+  p.slipT = G.t + HK.slipCd; p.facing = Math.atan2(oy, ox || (oy ? 0 : 1));
+  G.fx.push({ type: 'ring', x: at.from.x, y: at.from.y, r: 6, t: 0, life: 0.5, color: '#7dffb0' }, { type: 'ring', x: p.x, y: p.y, r: 6, t: 0, life: 0.6, color: '#7dffb0' });
+  G.stutter = Math.max(G.stutter, 0.35); sfx('door'); sfx('glitch');
+  emit('slip', door);
+  return true;
+}
+
+/* ---------- the jam ---------- */
+
+// How fast someone of Tally's moves this frame: climbing through stopped cars is slow work. Wren goes over them.
+export function jamPace(e) {
+  const s = G.hacks;
+  if (!s || !s.jams.length || e.roof || !(e.kind === 'usher' || e.kind === 'registrar')) return 1;
+  for (const j of s.jams) if (Math.hypot(e.x - j.x, e.y - j.y) < j.r) return e.kind === 'registrar' ? Math.sqrt(HK.jamPace) : HK.jamPace;
+  return 1;
+}
+
+/* ---------- the street feed (Tick at the console) ---------- */
+
+export const feedOn = () => !!G.watch;
+export function openFeed() {
+  if (!anyUnlocked() || G.control !== 'tick') return false;
+  const p = G.player;
+  G.watch = { x: p.x, y: p.y, camX: p.x, camY: p.y, sel: null, zoom: 1, mx: mouse.x, my: mouse.y, line: null, no: null, done: null, t0: G.t };
+  sfx('glitch');
+  if (!G.hacks.said++) G.watch.line = { text: 'This is her street, from up here. Point at something lit and I will take it.', t: G.t };
+  return true;
+}
+export function closeFeed() { G.watch = null; }
+
+// Everything Tick could reach from here, of the kinds he has.
+export function targetsInReach() {
+  const out = [];
+  for (const id of ORDER) if (unlocked(id)) for (const t of listOf[id]) if (inReach(t)) out.push(t);
+  return out;
+}
+const kindOf = tg => (tg.kind === 'cam' ? 'cam' : tg.kind === 'door' ? 'door' : 'traffic');
+// The nearest target to a point: of one kind, or of any the cursor can pick.
+export function nearest(x, y, id = null, r = Infinity) {
+  let best = null, bd = r;
+  for (const t of id ? (unlocked(id) ? listOf[id] : []) : targetsInReach()) {
+    if (!inReach(t)) continue;
+    const d = t.kind === 'door' ? Math.min(Math.hypot(t.x - x, t.y - y), Math.hypot(t.front.x - x, t.front.y - y), Math.hypot(t.far.x - x, t.far.y - y)) : Math.hypot(t.x - x, t.y - y);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+
+function feedInput(f, dt) {
+  const p = G.player;
+  // Pan: keys and sticks move the cursor across the street; the mouse points straight at it.
+  const { mx, my, amt } = moveAxes();
+  if (mx || my) { const l = Math.hypot(mx, my) || 1, sp = 520 * Math.max(0.35, amt); f.x += mx / l * sp * dt; f.y += my / l * sp * dt; f.pointer = false; }
+  if (device.kind === 'keys' && (mouse.x !== f.mx || mouse.y !== f.my) && G.watchPick) {
+    f.mx = mouse.x; f.my = mouse.y;
+    const q = G.watchPick(mouse.x, mouse.y);
+    if (q) { f.x = q.x; f.y = q.y; f.pointer = true; }
+  }
+  if (f.tap && G.watchPick) {                                  // a finger on the street: that spot, and whatever is lit there
+    const q = G.watchPick(f.tap.x, f.tap.y); f.tap = null;
+    if (q) { f.x = q.x; f.y = q.y; const t = nearest(q.x, q.y, null, HK.snap * 1.4); if (t) { f.x = t.x; f.y = t.y; } sfx('ui'); }
+  }
+  // The cursor stays near Wren: past the reach there is nothing of Tick's to take.
+  const dx = f.x - p.x, dy = f.y - p.y, d = Math.hypot(dx, dy), lim = HK.reach + 120;
+  if (d > lim) { f.x = p.x + dx / d * lim; f.y = p.y + dy / d * lim; }
+  f.x = Math.max(0, Math.min(PW, f.x)); f.y = Math.max(0, Math.min(PH, f.y));
+  // Cycle through what is in reach, nearest to Wren first.
+  if (hit('KeyQ', 'KeyR', 'HackPrev', 'HackNext')) {
+    const all = targetsInReach().sort((a, b) => reachOf(a) - reachOf(b));
+    if (all.length) {
+      const i = all.indexOf(f.sel), step = hit('KeyQ', 'HackPrev') ? -1 : 1;
+      const t = all[((i < 0 ? (step > 0 ? -1 : 0) : i) + step + all.length) % all.length];
+      f.x = t.x; f.y = t.y; f.pointer = false; sfx('ui');
+    }
+  }
+  f.sel = nearest(f.x, f.y, null, HK.snap);
+  // The camera drifts after the cursor, and the wheel (or the right stick's travel) zooms.
+  const k = 1 - Math.exp(-6 * dt);
+  f.camX += (f.x - f.camX) * k; f.camY += (f.y - f.camY) * k;
+  // Fire: the lit target's own hack, or a hack by number on the nearest of its kind.
+  if (hit('Space', 'Enter', 'Mouse0', 'HackGo')) {
+    if (f.sel) fire(kindOf(f.sel), f.sel);
+    else { f.no = { text: 'Nothing lit under the cursor', t: G.t }; sfx('deny'); }
+  }
+  for (const id of ORDER) if (hit('Digit' + HACKS[id].n)) {
+    const t = f.sel && kindOf(f.sel) === id ? f.sel : nearest(f.x, f.y, id);
+    if (t) { f.x = t.x; f.y = t.y; }
+    fire(id, t);
+  }
+  if (G.t > f.t0 && hit('KeyF', 'Escape', 'FeedLeave')) { closeFeed(); feed('Tick pushes back from the console. The street keeps going without you watching it.'); sfx('ui'); }
+}
+
+/* ---------- each frame ---------- */
+
+export function updateHacks(dt) {
+  const s = G.hacks;
+  if (!s) return;
+  for (const id of ORDER) if (s.cool[id] > 0) s.cool[id] = Math.max(0, s.cool[id] - dt);
+  // The story hands him a new one: he says so.
+  for (const id of ORDER) if (!s.known.has(id) && unlocked(id)) {
+    s.known.add(id);
+    feed(`Tick can ${GAINED[id]} now. Play him ({tick}) and work the street from his console.`, 'good');
+  }
+  updateCams(dt);
+  for (const d of DOORS) if (d.open > 0) d.open = Math.max(0, d.open - dt);
+  for (const j of s.jams) j.t -= dt;
+  if (s.jams.some(j => j.t <= 0)) s.jams = s.jams.filter(j => j.t > 0);
+  // The upload. It goes on whether or not anyone is watching the feed; a Drone on Tick, or a cut line, breaks it.
+  const u = s.up;
+  if (u) {
+    u.t += dt;
+    if (!u.noticed) u.noticed = watching(u.tg);
+    if (D.deep.shut > 0 || G.op.down > 0 || (G.control === 'tick' && hall.seen > 0.5)) {
+      s.up = null; s.cool[u.id] = 3;
+      if (G.watch) G.watch.no = { text: 'Upload broken', t: G.t };
+      sfx('deny');
+    } else if (u.t >= u.dur) land(u);
+  }
+  const f = G.watch;
+  if (f && (G.control !== 'tick' || G.realm !== 'real' || G.op.down > 0)) G.watch = null;
+  else if (f) feedInput(f, dt);
+}
+
+// For the HUDs: each hack's state, in order. state: 'locked' | 'cooling' | 'dry' | 'ready'.
+export function hackRows() {
+  const s = G.hacks;
+  return ORDER.map(id => {
+    const h = HACKS[id], cool = s ? s.cool[id] : 0;
+    const state = !unlocked(id) ? 'locked' : s && s.up && s.up.id === id ? 'uploading' : cool > 0 ? 'cooling' : G.op.slack < h.cost ? 'dry' : 'ready';
+    return { id, n: h.n, label: h.label, cost: h.cost, trace: h.trace, cool, coolOf: h.cool, state, from: h.from };
+  });
+}
+export { kindOf };

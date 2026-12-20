@@ -33,6 +33,8 @@ import { TUNE } from './anim/tune.js';
 import { boltNear } from './guns.js';
 import { rush } from './audio.js';
 import { cars } from './traffic.js';
+import { CAMS } from './hacks.js';
+import { drawHackWorld } from './ui/feed.js';
 import { surface as strikeSurface } from './anim/contact.js';
 import { loadPeople, Body, hasModel, residentModel, peopleRoots, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
@@ -1776,7 +1778,8 @@ function drawCity(sw, sh) {
   A0.look(lookFor(p));
   const playerHeight = pose(A0,p,{aim:p.shotCd > 0,busy:!!p.channel,fall:p.ko > 0 ? clamp((2.2-p.ko)*3,0,1) : 0});
   cam.bodyY = playerHeight;
-  aim(p.x,p.y,A0.h + (p.dodge?.leap ? .25*(playerHeight-A0.h) : 0));
+  if (G.watch) watchAim();                       // Tick's street feed: high over the street, following his cursor
+  else aim(p.x,p.y,A0.h + (p.dodge?.leap ? .25*(playerHeight-A0.h) : 0));
   placeSun();
   sky.position.copy(camera.position);
   street.update(); carView.update(); wind.value = G.wt;
@@ -1874,10 +1877,12 @@ function drawCity(sw, sh) {
     renderer.render(city, camera);
     for (const [o, f, v] of was) { o.frustumCulled = f; o.visible = v; }
   }
+  streetCams();
   renderer.render(city, camera);
 
   ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
   ctx.clearRect(0, 0, sw, sh);
+  drawHackWorld(ctx, HACK_VIEW);                   // the cameras' cones, Tick's doors and jams, and on the feed his targets
   const amt = overlayCity(list.filter(e => ahead(e.x, e.y)), heights);
   // (the bullet-time colour grade is set in bulletTime())
 
@@ -1906,6 +1911,54 @@ function drawCity(sw, sh) {
       ctx.fillText(line, (Math.random() - 0.5) * 40, by);
     }
     ctx.textBaseline = 'alphabetic';
+  }
+}
+
+/* ---------- Tick's street feed, and Tally's cameras ---------- */
+
+// High over the street, looking north and down, centred on the feed's cursor. The wheel brings it in or out.
+function watchAim() {
+  const f = G.watch;
+  look.dx = look.dy = 0;
+  f.zoom = clamp(f.zoom + look.wheel * 0.12, 0.6, 1.6); look.wheel = 0;
+  const x = f.camX * S, z = f.camY * S;
+  focus.set(x, 0, z);
+  if (Math.abs(camera.fov - 50) > 1e-4) { camera.fov = 50; camera.updateProjectionMatrix(); }
+  camera.position.set(x, 19 * f.zoom, z + 11 * f.zoom); camera.lookAt(x, 0, z - 0.5);
+  camera.updateMatrixWorld();
+  cam.view = G.camYaw = G.moveYaw = -Math.PI / 2;      // W pans north, up the screen
+  cam.cut = false; wallPlanes[1].constant = 1e4;         // nothing is cut away: from up here no wall is in the way
+  aimLens(camera, x, 0, z, false);
+  pxPerUnit = 30;
+}
+// seen: from the street a building hides what is behind it; from up on the feed nothing does.
+const HACK_VIEW = { proj: (x, y, h) => project(x, y, h), poly: pts => poly(pts), seen: (x, y, h) => !!G.watch || seen(x, y, h) };
+// A finger or the mouse on the feed: the spot on the street under it.
+G.watchPick = (sx, sy) => (camera && G.watch ? unproject(sx, sy) : null);
+
+// A pole on the corner and a box on top that turns with where the camera looks. Its eye is red while it watches,
+// blue while Tick has it looped, and dark before the hunt is on.
+let camKit = null;
+function streetCams() {
+  if (!CAMS.length) return;
+  if (!camKit) {
+    const metal = new THREE.MeshStandardMaterial({ color: 0x3b4146, roughness: 0.5, metalness: 0.6 });
+    const body = new THREE.MeshStandardMaterial({ color: 0xd9dcd6, roughness: 0.45 });
+    const eye = { on: new THREE.MeshBasicMaterial({ color: 0xff3a24 }), off: new THREE.MeshBasicMaterial({ color: 0x20262a }), loop: new THREE.MeshBasicMaterial({ color: 0x6fd6ff }) };
+    const pole = new THREE.CylinderGeometry(0.045, 0.06, 3.3, 8), box = new THREE.BoxGeometry(0.42, 0.2, 0.2), lens = new THREE.CylinderGeometry(0.06, 0.06, 0.05, 10);
+    camKit = { eye, list: CAMS.map(c => {
+      const g = new THREE.Group(), p = new THREE.Mesh(pole, metal), head = new THREE.Group(), b = new THREE.Mesh(box, body), l = new THREE.Mesh(lens, eye.off);
+      p.position.y = KERB + 1.65; p.castShadow = true; b.castShadow = true;
+      b.position.x = 0.16; l.rotation.z = Math.PI / 2; l.position.x = 0.39;
+      head.add(b, l); head.position.y = KERB + c.h; head.rotation.z = -0.35;
+      const tilt = new THREE.Group(); tilt.add(head); tilt.position.y = 0; head.position.y = KERB + c.h;
+      g.add(p, tilt); g.position.set(c.x * S, 0, c.y * S); city.add(g);
+      return { c, tilt, l };
+    }) };
+  }
+  for (const k of camKit.list) {
+    k.tilt.rotation.y = -k.c.look;
+    k.l.material = k.c.frozen > 0 ? camKit.eye.loop : G.stage >= 4 ? (Math.floor(G.t * 1.5) % 2 || k.c.spot > 0 ? camKit.eye.on : camKit.eye.off) : camKit.eye.off;
   }
 }
 
@@ -2143,7 +2196,7 @@ const cab = hall.cabinet;
 
 // The pointer is only held while you are steering the camera.
 function releasePointer() {
-  if (locked() && (G.code || G.help || G.over || !G.started)) document.exitPointerLock();
+  if (locked() && (G.code || G.help || G.over || !G.started || G.watch)) document.exitPointerLock();
 }
 function crosshair(sw, sh) {
   // Nothing to steer while knocked out or while the picture fades between places.
@@ -2172,14 +2225,14 @@ export function render() {
   if (G.started && !G.code && !G.help && !G.over && look.tryAgain) look.tryAgain();   // a click that came too soon after Esc
   const sw = view.w, sh = view.h;
   // A new realm, or a new body to follow: drop the old fight framing and cut straight to whoever is in control.
-  const where = G.realm + ':' + G.control;
+  const where = G.realm + ':' + G.control + (G.watch ? ':watch' : '');
   if (where !== cam.where) {
     if (cam.where !== undefined) { cam.foe = null; cam.fightRange = cam.runT = cam.cf = cam.bt = cam.bf = cam.dive = cam.dip = 0; cam.btOn = false; snapNext = true; }
     cam.where = where;
   }
   // Outside, or for the split second when a starving body bleeds through into the game.
-  if (G.realm === 'real') drawHall(sw, sh, false);
-  else if (G.bleed > 0 && !G.dialog) {
+  if (G.realm === 'real' && !G.watch) drawHall(sw, sh, false);
+  else if (G.bleed > 0 && !G.dialog && !G.watch) {
     // The flash borrows the camera. Put the city's camera back afterwards so the next frame does not pump.
     const keep = { ...cam }, feelKept = { ...F }, at = focus.clone(), yaw = G.camYaw, px = pxPerUnit, sn = snapNext;
     drawHall(sw, sh, true);
