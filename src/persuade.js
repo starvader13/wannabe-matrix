@@ -524,8 +524,12 @@ export function tryExtract() {
   }
 }
 
+// "freed n/6" counts the six: anyone else walked out is welcome, but the district hangs on them. A short test game
+// (G.goal under six) counts everyone.
+export const freedCount = () => (G.goal < IDS.length ? G.freed.length : G.freed.filter(r => r.authored).length);
+
 export function flow() {
-  const p = G.player, tail = `  (freed ${G.freed.length}/${G.goal})`;
+  const p = G.player, tail = `  (freed ${freedCount()}/${G.goal})`;
   if (G.stage < 4 || !p) return { step: 0, who: null, left: 0, text: '' };
   const s = G.stand;
   if (s) {

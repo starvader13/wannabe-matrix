@@ -16,6 +16,8 @@ import { SLEEPERS, IDS, pagesOf, silentLine } from './script/rescues.js';
 const story = () => (G.story ??= {});
 const sleeping = a => !!a && a.alive && !a.dying && !a.awake && !a.out && !a.bot;
 export const authored = id => G.residents.find(r => r.authored === id && !r.bot) || G.freed.find(r => r.authored === id) || null;
+// Words on the way out still waiting to be said (story.js lets them finish before Charon speaks).
+export const streetScenes = () => scenes.length;
 // The district is Lethe's to lose only once all six are out. A short test game (G.goal under six) keeps the count.
 export const sixOut = () => G.goal < IDS.length || IDS.every(id => authored(id)?.out);
 

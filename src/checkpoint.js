@@ -97,7 +97,7 @@ export function clean(d) {
 function salvage(d) {
   const stage = d && Number.isFinite(+d.stage) ? Math.round(+d.stage) : NaN;
   if (!(stage >= 0 && stage <= 6)) return null;
-  return clean({ v: VERSION, stage, t: d.t, goal: d.goal, rank: stage >= 6 ? 6 : stage === 5 ? 5 : 0, act: stage >= 5 ? 3 : 1, salvaged: true });     // rank 6 is earned in the Warden fight
+  return clean({ v: VERSION, stage, t: d.t, goal: d.goal, rank: stage >= 6 ? 6 : stage === 5 ? 5 : 0, act: stage >= 5 ? 3 : 1, story: d.story, salvaged: true });     // rank 6 is earned in the Warden fight
 }
 
 /* ---------- reading and writing ---------- */

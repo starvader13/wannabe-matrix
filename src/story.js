@@ -5,7 +5,7 @@ import { live } from './combat.js';
 import { spawnGuard, spawnKeeper, describe, resettleDazed, takeBackOne, updateStandIns, spawnAlly, addHeat, sawShoot } from './agents.js';
 import { say, scene } from './ui.js';
 import * as SP from './script/spine.js';
-import { initPersuade, residentMenu, updateStand, tryExtract, flow, pips } from './persuade.js';
+import { initPersuade, residentMenu, updateStand, tryExtract, flow, pips, freedCount } from './persuade.js';
 import { initOperator, startLoom, updateOperator } from './weft_host.js';
 import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
@@ -20,7 +20,7 @@ import { checkpoint, STEPS } from './checkpoint.js';
 import { restoreFreed } from './agents.js';
 import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
 import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
-import { initRescues, updateRescues, arcadeRun, sixOut } from './rescues.js';
+import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes } from './rescues.js';
 
 /* Story stages
    0  A perfect day: Lethe offers to play for you.
@@ -425,7 +425,7 @@ function meetArgus() {
 function talkOda() {
   if (G.stage === 1) { choice(); return; }
   const line = G.stage === 3 ? 'Watch its shoulder. When it draws back, that is your moment to dodge.'
-    : G.stage === 4 ? `Convince, wake, defend, walk out. Bring them here, to the tower. ${Math.max(0, G.goal - G.woken)} more and Lethe cannot hold this district.`
+    : G.stage === 4 ? `Convince, wake, defend, walk out. Bring them here, to the tower. ${Math.max(0, G.goal - freedCount())} more and Lethe cannot hold this district.`
     : G.stage === 5 ? 'It does not flinch. Dodge the big swing, then hit it while it recovers.'
     : 'It is waiting for you out there. Go and finish it.';
   say('Charon', [line]);
@@ -532,7 +532,7 @@ function findHint() {
 }
 
 const SIDE = false;
-let wardenCalled = false;                     // Charon's word before the Warden, said once
+let wardenCalled = null;                      // Charon's word before the Warden: the dialog, while it is up
 let edgeCd = 0, autoMark = 0, retryGuard = 0, bleedT = 5, erodeT = 15, warned = false;
 
 export function initStory() {
@@ -586,7 +586,7 @@ export function initStory() {
     const lines = OUT_LINES[a.hold] || OUT_LINES.comfort;
     if (!a.authored) feed(`${a.name}: "${lines[G.freed.length % lines.length]}"`, 'good');      // the six have their own (src/rescues.js)
   });
-  initPersuade(); initRescues(); wardenCalled = false;
+  initPersuade(); initRescues(); wardenCalled = null;
   initGrip(); initTick(); initArc({ banner }); initClimax();
   initOperator({ hall, sfx, exit: exitPoint, traced: () => {
     G.op.owed = 2; G.stutter = Math.max(G.stutter, 0.8); sfx('glitch');
@@ -612,7 +612,10 @@ export function initStory() {
 // starts it over, fresh). See src/checkpoint.js for what is kept.
 export function resumeStory(s) {
   const p = G.player, op = G.op;
-  Object.assign(G.story ??= {}, s.story || {});              // what she chose and who she met (never a new object)
+  wardenCalled = null;
+  const st = G.story ??= {};                                  // what she chose and who she met: exactly as saved,
+  for (const k of Object.keys(st)) delete st[k];              // in the same object (never a new one)
+  Object.assign(st, s.story || {});
   G.t = s.t; G.goal = s.goal; G.dreamed = s.dreamed; G.strikes = s.strikes; G.usherKills = s.kills;
   G.clues = s.clues.filter(id => CLUES[id]);
   G.tips = Object.fromEntries(s.tips.map(k => [k, true]));
@@ -768,12 +771,17 @@ export function updateStory(dt) {
   } else if (G.stage === 4) {
     // After the first rescue, Argus wants her at the console before anyone else is woken (unless someone is already up).
     const text = beatText() || (argusDue() && flow().step < 3 ? SP.ARGUS_DUE : '') || flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
-    G.objective = /\d\s*\/\s*\d/.test(text) ? text : `${text}  (freed ${G.woken}/${G.goal})`;
+    G.objective = /\d\s*\/\s*\d/.test(text) ? text : `${text}  (freed ${freedCount()}/${G.goal})`;
     // All six out: Lethe is losing the district. Charon has one thing to say before the Warden walks in.
-    if (G.freed.length >= G.goal && sixOut() && !wardenCalled) {
-      wardenCalled = true;
-      banner({ kicker: 'DISTRICT 01', title: 'LETHE IS LOSING THE DISTRICT', text: 'It has sent for the Warden.' });
-      say('Charon', SP.BEFORE_WARDEN, () => setStage(5));
+    // She waits for the last one's words on the way out (src/rescues.js), and the Warden comes once her own dialog is
+    // gone, however it went (read through, or pushed aside by another), so nothing can strand the story here.
+    if (G.freed.length >= G.goal && sixOut()) {
+      if (!wardenCalled) {
+        if (!G.dialog && !G.fade && !streetScenes()) {
+          banner({ kicker: 'DISTRICT 01', title: 'LETHE IS LOSING THE DISTRICT', text: 'It has sent for the Warden.' });
+          say('Charon', SP.BEFORE_WARDEN, () => { if (G.stage === 4) setStage(5); }); wardenCalled = G.dialog;
+        }
+      } else if (G.dialog !== wardenCalled) setStage(5);
     }
   }
 
