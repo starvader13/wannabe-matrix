@@ -76,7 +76,8 @@ export function keepTrack(track) {
   return !track.values.every((v, i, a) => Math.abs(v - a[i % 3]) < .001);
 }
 
-export function distant(distanceSq, far, hero) {
-  const limit = (hero ? 14 : 7.5) + (far ? -.7 : .7);
+// k: the quality level's share of the usual distance (1 on high).
+export function distant(distanceSq, far, hero, k = 1) {
+  const limit = (hero ? 14 : 7.5) * k + (far ? -.7 : .7);
   return distanceSq > limit * limit;
 }

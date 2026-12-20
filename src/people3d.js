@@ -14,6 +14,8 @@ export const MODELS = ['wren', 'oda', 'sol', 'guard', 'res1', 'res2', 'res3', 'r
 const HEIGHT = 1.12;                                 // a grown-up, in tiles: the size the old figures were
 const P = { src: {}, clips: [], ready: false, res: [] };
 export const peopleReady = () => P.ready;
+// Every character as loaded, for anything that has to visit their textures.
+export const peopleRoots = () => Object.values(P.src).map(s => s.root);
 export const hasModel = name => P.ready && !!P.src[name];
 // Townspeople share whatever resident models arrived; this picks one for a name.
 export const residentModel = h => P.res.length ? P.res[h % P.res.length] : null;
@@ -132,7 +134,8 @@ export class Body {
   lower = 0; riseTime = 2; fallTime = 0; hitTime = 1;
   aim = 0; raise = 0; busy = 0; charge = 0;
   goal = new THREE.Vector3(); point = new THREE.Vector3();
-  attack = {}; fixed = false; far = false;
+  attack = {}; fixed = false; far = false; owed = 0; turn = Body.made++;
+  static skip = 1; static tick = 0; static made = 0;
   constructor(name, identity = name, kind = name, tune = null) {
     const s = P.src[name];
     this.name = name;
@@ -174,6 +177,10 @@ export class Body {
   update(dt, s) {
     if (dt <= 0 && this.motion.yaw != null) return;
     this.far = !!s.far && !s.blow && !s.down && !s.newHit;
+    // Far-off bodies may move on every second or third frame only (Body.skip, set by the quality level). Each waits
+    // its own turn so the work is spread out, and the time it sat out is paid back in one step: nobody runs slow.
+    if (this.far && Body.skip > 1 && !s.reset) { this.owed += dt; if ((Body.tick + this.turn) % Body.skip) return; }
+    if (this.owed) { dt = Math.max(dt, this.owed); this.owed = 0; }
     this.motion.advance(dt, s, this.g.scale.y);
     this.g.rotation.y = this.motion.yaw;
     const strength = animate(this,dt,s);

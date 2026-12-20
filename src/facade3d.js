@@ -380,11 +380,25 @@ function glassMaterial() {
         normal = normalize(normal + .016 * vec3(h21(vec2(vRoom.z, floor(vSpot.z * 2.))) - .5 + .5 * sin(vSpot.w * 4. + vRoom.z), h21(vec2(vRoom.z, 4.)) - .5 + .4 * sin(vSpot.z * 5.), 0.));`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor = vec3(.105);')
       .replace('#include <opaque_fragment>', `float graze = pow(1. - saturate(dot(normal, geometryViewDir)), 3.);
+        #ifdef ROOMS
         outgoingLight += inside() * (1. - .75 * graze) * .9;
+        #else
+        // no room traced: dark glass, and a warm glow where someone is in (with the curtain's share of it)
+        outgoingLight += mix(vec3(.012, .014, .017), (floor(vKind.x + .5) == 3. ? vec3(1., .45, 1.15) : vec3(1., .66, .34)) * (.42 - .2 * step(.01, vKind.z)), vKind.y) * (1. - .75 * graze) * .9;
+        #endif
         #include <opaque_fragment>`);
   };
+  m.defines = { ...m.defines, ROOMS: 1 };
   m.customProgramCacheKey = () => 'rooms';
+  glassM = m;
   return m;
+}
+// The rooms behind the windows are the costliest thing on a wall. The low level swaps them for plain lit glass.
+let glassM = null;
+export function setRooms(on) {
+  if (!glassM || !!glassM.defines.ROOMS === !!on) return;
+  if (on) glassM.defines.ROOMS = 1; else delete glassM.defines.ROOMS;
+  glassM.needsUpdate = true;
 }
 
 function stainMaterial() {
