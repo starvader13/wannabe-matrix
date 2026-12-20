@@ -59,7 +59,7 @@ export const ROLE = { kind: 'forager', timid: 'lookout', 'hot-tempered': 'fighte
 export const ROLE_DOES = {
   forager: 'the camp crate fills faster',
   lookout: 'Drones in the Hall see less far',
-  fighter: 'press G and they log in to fight beside you',
+  fighter: 'press {fighter} and they log in to fight beside you',
   fixer: "Tick's loom takes up slack faster",
 };
 export const roleCount = role => G.freed.filter(r => r.role === role).length;

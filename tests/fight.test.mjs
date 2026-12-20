@@ -521,10 +521,10 @@ test('a fight that ends while a lesson is out is kept: learned at once, never re
   L.HALL.ready = false; L.HALL.transport = null;
 });
 
-test('the field notes say what Tally has learned, in plain words, and how to make it forget', () => {
+test('the field notes say what Tally has learned, in plain words, and how to make it forget', async () => {
   arena(); teach('dodgeL', 3); for (let i = 0; i < 30; i++) W.observe(F.FIGHT.model, 'c|w|strike|h', 'dodgeL');
   F.FIGHT.want.w_read = 2; L.HALL.fights = 4;
-  const rows = L.learnedNotes(), text = rows.map(r => r.join(' ')).join('\n');
+  const rows = L.learnedNotes(), text = (await import(S + 'prompts.js')).keyed(rows.map(r => r.join(' ')).join('\n'));   // hints name actions; keyed() spells the key
   assert.match(text, /WHAT TALLY HAS LEARNED/); assert.match(text, /4 studied/);
   assert.match(text, /You slip to your left\. A Guard drifts to your left as it loads/);
   assert.match(text, /Favours.*reading your dodge/); assert.match(text, /X twice/);

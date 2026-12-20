@@ -212,6 +212,10 @@ function startVault(p, over) {
   if (!G.slidOnce) { G.slidOnce = true; think('Over the top. Your hands knew before you did.', 5); }
 }
 
+// A stick pushed part way is a slower pace: from the walk at a light touch up to the full jog near the rim.
+// Keys always count as the rim. (A run or a fight ignores it: she is committed.)
+const stroll = amt => amt >= .85 ? 1 : .44 + .56 * (amt/.85)**1.4;
+
 // The rejected component of the requested step points into the solid.
 // Measure only voluntary movement, before knockback, crowd separation or
 // traffic. Last frame's approach speed keeps a held key at rest harmless.
@@ -311,7 +315,7 @@ export function updatePlayer(dt) {
   if (G.fade) { p.vx = p.vy = 0; return; }
 
   if (knockedDown(p)) return;
-  const { mx, my } = moveAxes();
+  const { mx, my, amt } = moveAxes();
   const moving = mx !== 0 || my !== 0;
 
   if (hit('KeyT') && !p.auto) {
@@ -615,7 +619,7 @@ export function updatePlayer(dt) {
   if (moving) {
     // Bullet time slows Wren too, only far less than the world: about 0.6 against its 0.22.
     const pace = (G.slow ? 0.62 : 1) * (p.dropT > 0 ? 0.6 : 1) * (p.landing && p.landing.big && p.landing.t > 0.18 ? 0 : 1);
-    const len = Math.hypot(mx, my), sp = pace * mod(p, 'pace') * (p.atk.phase === 'idle' ? p.speed : p.speed * 0.35) * (walk ? .275 : .62 + .38*ease(p.gear)) * (G.weak ? 0.78 : 1) * (p.charging ? 0.5 : 1) * (p.roof ? 1.18 : 1);
+    const len = Math.hypot(mx, my), sp = pace * mod(p, 'pace') * (p.atk.phase === 'idle' ? p.speed : p.speed * 0.35) * (walk ? .275 : (.62 + .38*ease(p.gear)) * (runs ? 1 : stroll(amt))) * (G.weak ? 0.78 : 1) * (p.charging ? 0.5 : 1) * (p.roof ? 1.18 : 1);
     tvx = mx / len * sp; tvy = my / len * sp;
   }
   const oldX = p.vx || 0, oldY = p.vy || 0;

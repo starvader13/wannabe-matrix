@@ -1,6 +1,7 @@
 import { look, locked } from '../input.js';
+import { onPad } from '../prompts.js';
 import { G } from '../state.js';
-import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow } from './paint.js';
+import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow, measure } from './paint.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
@@ -10,15 +11,15 @@ export function controls(c, w, h, d) {
   const where = d.real ? tick ? 'THE HALL   /   You are Tick, at the loom' : G.stage < 2 ? '' : 'THE HALL   /   The real world'
     : G.stage < 2 ? 'EVERGREEN   /   A lovely afternoon' : 'EVERGREEN   /   Inside the game';
   let keys;
-  if (tick) keys = ['WASD  Move','E  Interact','TAB  Wren','O  Loom'];
-  else if (d.real) keys = G.stage <= 2 ? [] : ['WASD  Move','E  Interact','H  Help'];
-  else if (p.roof) keys = ['SHIFT  Leap at the edge','SPACE  Leap now','J  Strike','K  Kick','H  Help'];
-  else if (G.stage < 3) keys = ['WASD  Move','SHIFT  Run','SPACE  Dodge','T  Let Tally play','H  Help'];
-  else if (p.hadGun) keys = ['L  Shoot ('+p.ammo+')','SPACE  Dodge','H  Help'];
-  else if (G.stage >= 4) keys = ['SPACE  Dodge','1 2 3  Ask Tick','4  His offer','H  Help'];
-  else keys = ['J  Strike','K  Kick','SPACE  Dodge','H  Help'];
+  if (tick) keys = ['{MOVE}  Move','{USE}  Interact','{WREN}  Wren','{LOOM}  Loom'];
+  else if (d.real) keys = G.stage <= 2 ? [] : ['{MOVE}  Move','{USE}  Interact','{HELP}  Help'];
+  else if (p.roof) keys = ['{RUN}  Leap at the edge','{DODGE}  Leap now','{STRIKE}  Strike','{KICK}  Kick','{HELP}  Help'];
+  else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge','{TALLY}  Let Tally play','{HELP}  Help'];
+  else if (p.hadGun) keys = ['{SHOOT}  Shoot ('+p.ammo+')','{DODGE}  Dodge','{HELP}  Help'];
+  else if (G.stage >= 4) keys = ['{DODGE}  Dodge','{ASK}  Ask Tick','{OFFER}  His offer','{HELP}  Help'];
+  else keys = ['{STRIKE}  Strike','{KICK}  Kick','{DODGE}  Dodge','{HELP}  Help'];
   // Count visible time, not street age. Esc starts a fresh interval.
-  const remind = G.is3d && !locked() && look.hint > 0;
+  const remind = G.is3d && !onPad() && !locked() && look.hint > 0;   // a pad needs no mouse
   if (remind) {
     keys.push('Click for mouse look','← →  Turn');
     look.hint -= d.dt;
@@ -29,7 +30,7 @@ export function controls(c, w, h, d) {
   font(c,13);
   for (const command of keys) {
     const i = rows.length-1, next = rows[i]+'    '+command;
-    if (i < 0 || c.measureText(next).width > max) rows.push(command);
+    if (i < 0 || measure(c,next) > max) rows.push(command);
     else rows[i] = next;
   }
   if (!where && !rows.length) return 0;

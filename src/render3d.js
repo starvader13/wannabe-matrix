@@ -6,7 +6,7 @@ import { mod } from './deep.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { G } from './state.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid } from './world.js';
-import { look, locked, down } from './input.js';
+import { look, locked, down, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHeight, leapDistance } from './traversal.js';
 import { DROP, canSprint } from './player.js';
 import { dressStreet, aimLens, watchProps, seeProps } from './street3d.js';
@@ -828,7 +828,7 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   if (speed > .12) A.travel = Math.atan2(dx,dz);
   s.travel = A.travel ?? s.yaw;
   if (me && town) {
-    s.go = down('KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown');
+    s.go = steering();
     // Traffic and separation can move her back after player.js records
     // velocity. Give the lens and the feet the same remaining travel.
     const intended = Math.hypot(e.vx || 0,e.vy || 0);
@@ -1373,7 +1373,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   const now = performance.now(), dt = Math.min(0.05, cam.lastT ? (now - cam.lastT) / 1000 : 0.016);
   cam.lastT = now;
   if (G.started && !G.code && !G.help && !G.over) {
-    cam.yaw += look.dx * 0.0026; cam.pitch += look.dy * 0.0021;
+    cam.yaw += look.dx * LOOK_X; cam.pitch += look.dy * LOOK_Y;
     if (down('ArrowLeft')) cam.yaw -= 2.3 * dt;
     if (down('ArrowRight')) cam.yaw += 2.3 * dt;
     if (down('ArrowLeft', 'ArrowRight')) look.t = performance.now();
@@ -1409,7 +1409,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   const threat = !!p0 && (p0.atk.phase !== 'idle' || p0.shotCd > 0 || p0.charging || p0.hitFlash > 0 || p0.stun > 0 || boltNear(p0) ||
     (foe && ((foe.atk.phase !== 'idle' && foe.target === p0) || foe.aimT > 0)));
   feel(F, {
-    vx: town && cam.clipped ? cam.vx : p0?.vx || 0, vy: town && cam.clipped ? cam.vy : p0?.vy || 0, shift: down('ShiftLeft', 'ShiftRight') && !!p0 && canSprint(p0), go: down('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'),
+    vx: town && cam.clipped ? cam.vx : p0?.vx || 0, vy: town && cam.clipped ? cam.vy : p0?.vy || 0, shift: down('ShiftLeft', 'ShiftRight') && !!p0 && canSprint(p0), go: steering(),
     clipped: town && cam.clipped, yaw: cam.yaw, roof: !!(p0 && p0.roof), leap: p0 && p0.dodge && p0.dodge.leap ? clamp(1 - p0.dodge.t / LEAP, 0, 1) : null,
     hold: !!(dodging || (p0 && p0.vault)), landing: !!p0?.landing, attacking: threat && !!p0 && (p0.atk.phase !== 'idle' || p0.shotCd > 0 || p0.charging),
     slow: G.slow || !!(p0 && (p0.focusOn || p0.perfectT > 0 || p0.wallRun)),
@@ -1428,12 +1428,12 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   const dodgeBT = town && !still && G.slow && p0.perfectT > 0;
   const near = town && foe && dist2(p0,foe) < 135**2 && !p0.roof;
   const manual = now-look.t < 1500;
-  const moving = down('KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown');
+  const moving = steering();
   const freeLook = town && !still && G.started && !G.dialog && !G.fade && !p0.auto &&
     !p0.dodge && !p0.wallRun && !p0.vault && !p0.ko && !p0.stun && !dodgeBT && cam.bt < .02;
   frameFight(cam,near ? foe : null,p0,threat || !p0.moving,manual || still,moving || !freeLook,dt);
   const forward = freeLook && !foe && !manual && !threat && !G.slow && !p0.reaction &&
-    down('KeyW','ArrowUp') && !down('KeyA','KeyD','KeyS','ArrowDown');
+    steeringAhead();
   followRun(cam,forward,p0?.vx || 0,p0?.vy || 0,dt);
   if (dodgeBT && !cam.btOn) {
     cam.btOn = true;

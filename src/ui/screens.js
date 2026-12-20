@@ -1,5 +1,7 @@
 import { G } from '../state.js';
-import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate } from './paint.js';
+import { device } from '../input.js';
+import { keyed, onPad, pick } from '../prompts.js';
+import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure } from './paint.js';
 
 // Two lines cut to the same measure. The I shares the proportions of the sweep hand.
 function wordmark(c, x, y) {
@@ -47,6 +49,7 @@ function wordmark(c, x, y) {
 }
 
 function prompt(c, x, y, key, action, fg, bg, accent) {
+  key = keyed(key);                                  // a key's name, or the pad's button
   const width = key.length > 1 ? 83 : 38;
   rect(c, x, y - 17, width, 34, fg);
   label(c, key, x + width / 2 + 1, y + 1, bg, 'center', width - 8, 13);
@@ -107,17 +110,17 @@ function titleBase(c, w, h) {
   c.restore();
   text(c, 'Everyone here logged in years ago.', x, h / 2 + 98, 23, BONE, 400, 'left', 480, SERIF);
   text(c, 'Nobody logged out.', x, h / 2 + 128, 23, BONE, 'italic 400', 'left', 400, SERIF);
-  prompt(c, x, h / 2 + 212, 'ENTER', 'LOG IN', BONE, INK, RED);
+  prompt(c, x, h / 2 + 212, '{CONFIRM}', 'LOG IN', BONE, INK, RED);
 
   line(c, x, h - 76, w - x, h - 76, '#fff5dc66');
-  const strip = G.is3d ? ['WASD  Move', 'SHIFT  Run', 'MOUSE  Look', 'E  Interact'] :
+  const strip = G.is3d || onPad() ? ['{MOVE}  Move', '{RUN}  Run', '{LOOK}  Look', '{USE}  Interact'] :
     ['WASD / ARROWS  Move', 'SHIFT  Run', 'E  Interact'];
   let tx = x;
   for (const hint of strip) {
     text(c, hint, tx, h - 42, 13, BONE, 500);
-    tx += c.measureText(hint).width + 38;
+    tx += measure(c, hint) + 38;
   }
-  text(c, 'V   Calm camera' + (G.calm ? ' on' : '') + '         H   Field notes & controls', w - x, h - 42, 13, BONE, 500, 'right');
+  text(c, pick('V   Calm camera' + (G.calm ? ' on' : '') + '         ', '') + '{HELP}   Field notes & controls', w - x, h - 42, 13, BONE, 500, 'right');
   c.translate(w * .765, h * .49); chapter(c);
 }
 
@@ -127,7 +130,7 @@ export function title(c, w, h, time, still, scale, create) {
   // Keep both axes proportionate on wide and narrow streets.
   c.save(); c.scale(z, z); w /= z; h /= z;
   // Centre the composition on shorter screens.
-  titlePlate(c, w, h, scale * z, 2 * G.is3d + +!!G.calm, titleBase, create);
+  titlePlate(c, w, h, scale * z, 2 * G.is3d + +!!G.calm + 4 * device.epoch, titleBase, create);
   c.translate(w * .765, h * .49);
   const t = still ? 0 : time % 6;
   // The hand approaches twelve, hesitates on the last second and slips back.
@@ -183,13 +186,17 @@ export function dialog(c, w, h, real) {
   }
   y += 39;
   for (const row of lines) { text(c, row, x, y, size, color, 400, 'left', measure, SERIF); y += lh; }
-  if (!n) { label(c, 'E   CONTINUE', right, h - 34, color, 'right', 200, 13); return; }
+  if (!n) { label(c, '{NEXT}   CONTINUE', right, h - 34, color, 'right', 200, 13); return; }
+  // Without number keys, a marker is moved down the list and the choice confirmed.
+  const chosen = onPad() ? d.sel ?? -1 : -1;
+  if (onPad()) label(c, '{NAV}  CHOOSE     {CONFIRM}  SELECT', right - (d.pages.length > 1 && !split ? 104 : 0), start + (split ? 27 : 35), dim, 'right', 320, 10);
   const left = split ? x + measure + 42 : x;
   y = split ? start + (height - step * (n - 1)) / 2 : y + step / 2 - 2;
   for (let i = 0; i < n; i++, y += step) {
     const o = options[i], disabled = o.disabled;
     const note = marks(o.note || (disabled ? o.label === 'Give 2 coins' ? 'you are short' : 'unavailable' : ''));
     line(c, left, y - step / 2, right, y - step / 2, '#fff5dc33');
+    if (i === chosen) { rect(c, left - 12, y - step / 2 + 1, right - left + 12, step - 1, '#fff5dc1c'); rect(c, left - 12, y - step / 2 + 1, 4, step - 1, accent); }
     if (disabled) line(c, left + 1, y + 10, left + 21, y - 10, dim, 1);
     else rect(c, left, y - 10, 22, 20, color);
     text(c, i + 1, left + 11, y + 1, 14, disabled ? dim : DARK, 700, 'center');
@@ -224,5 +231,15 @@ export function ending(c, w, h) {
     y += 12;
   }
   text(c, G.woken + ' of ' + G.pop + ' people walked out with you  ·  ' + Math.floor(G.t / 60) + ' minutes', x, y + 10, 15, fg);
-  prompt(c, x, y + 76, 'R', 'START AGAIN', fg, bg, accent);
+  prompt(c, x, y + 76, '{RESTART}', 'START AGAIN', fg, bg, accent);
+}
+
+// The pad went away in the middle of play. The world waits underneath.
+export function padLost(c, w, h) {
+  rect(c, 0, 0, w, h, '#080b0cc4');
+  const x = w / 2, y = h / 2;
+  tally(c, x - 12, y - 62, 0, 5, BONE, 6, 22);
+  text(c, 'Controller disconnected', x, y - 14, 34, BONE, 300, 'center', w - 60, FACE);
+  text(c, 'Everything is waiting for you.', x, y + 26, 17, BONE, 'italic 400', 'center', w - 60, SERIF);
+  label(c, 'RECONNECT IT AND PRESS A BUTTON   /   OR ANY KEY TO CARRY ON AT THE KEYBOARD', x, y + 66, BONE, 'center', w - 60, 11);
 }

@@ -130,7 +130,7 @@ function tag(c, str, x, y, color = BONE, interact = false) {
     const key = x - tw / 2 - 27;
     shadow(c, x - 14, y, (tw + 64) * .98, 42);
     rect(c, key - 12, y - 12, 24, 24, color);
-    text(c, 'E', key, y + 1, 15, DARK, 700, 'center');
+    text(c, '{USE}', key, y + 1, 15, DARK, 700, 'center');
     line(c, key, y + 14, key, y + 28, color);
   } else shadow(c, x, y, tw + 44, 36);
   text(c, str, x, y, 14, color, 600, 'center', tw);

@@ -1,6 +1,7 @@
 import { G, feed } from './state.js';
 import { gen, places, moveEntity } from './world.js';
-import { initInput, hit, endFrame } from './input.js';
+import { initInput, hit, endFrame, anyPressed } from './input.js';
+import { initPad, pollPad } from './pad.js';
 import { initAudio, sfx, updateAudio } from './audio.js';
 import { makePlayer, updatePlayer } from './player.js';
 import { spawnResidents, spawnOda, updateResident, updateGuard, updateKeeper, updateTally, updateAlly } from './agents.js';
@@ -9,7 +10,7 @@ import { updateShots } from './guns.js';
 import { initStory, updateStory, tickFade, switchControl } from './story.js';
 import { updateDialog } from './ui.js';
 import { initHall, updateHall } from './hall.js';
-import { initConsole } from './console.js';
+import { initConsole, closeConsole } from './console.js';
 import { updateThings } from './things.js';
 import { initTraffic, updateTraffic, cars } from './traffic.js';
 import { initModel, toggleModel, MODEL } from './mind/model.js';
@@ -27,6 +28,7 @@ if (!location.search.includes('2d')) {
 if (!view) { view = await import('./render.js'); view.initRender(cv); }
 const render = view.render;
 initInput(cv, initAudio);
+initPad(initAudio);
 
 const home = places.home[0];
 G.player = makePlayer(home.door.x, home.door.y + 6, home);
@@ -165,9 +167,21 @@ function frame(now) {
   try { step(now); }
   catch (err) { const m = String(err && err.stack || err); if (m !== lastErr) { lastErr = m; console.error(err); } last = now; endFrame(); requestAnimationFrame(frame); }
 }
+// V: a calmer camera (no shake, no knock, no impact frames or shockwave, no rumble), remembered between visits.
+function calm() {
+  G.calm = !G.calm; try { localStorage.setItem('calmCamera', G.calm ? '1' : ''); } catch (e) {}
+  feed(G.calm ? 'Calm camera: shake and impact flashes are off. {calmhow} turns them back on.' : 'Camera shake and impact flashes are back on.');
+}
 function step(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  pollPad(now);                                // the gamepad presses its keys before anything reads them
+  // The pad was pulled out mid-game: everything waits until it is back, or a key says to carry on without it.
+  if (G.padLost) {
+    if (anyPressed() || !G.started || G.over) G.padLost = false;
+    render(); endFrame(); requestAnimationFrame(frame);
+    return;
+  }
   // The game clock runs only while the game is being played: not on the title, the help, the loom editor or the ending.
   if (G.started && !G.code && !G.help && !G.over) G.t += dt;
   if (!G.over) tickFade(dt);
@@ -188,23 +202,23 @@ function step(now) {
       // X twice: forget what Tally has learned about how she fights (the save too).
       if (hit('KeyX')) {
         if (G.t - (G.forgetAt ?? -9) < 3) { G.forgetAt = -9; resetLearning(); feed('Tally has forgotten how you fight. The Guards start from nothing.', 'good'); }
-        else { G.forgetAt = G.t; feed('Press X again to wipe what Tally has learned about you.'); }
+        else { G.forgetAt = G.t; feed('Press {wipe} again to wipe what Tally has learned about you.'); }
       }
+      if (hit('PadCalm')) calm();                // a pad has no spare button on the street, so the switch lives on this page
     }
   }
   // Help is a pause: the keys under it wait.
   if (G.started && !G.over && !G.dialog && !G.code && !G.help) {
-    // V: a calmer camera (no shake, no knock, no impact frames or shockwave), remembered between visits
-    if (hit('KeyV')) { G.calm = !G.calm; try { localStorage.setItem('calmCamera', G.calm ? '1' : ''); } catch (e) {} feed(G.calm ? 'Calm camera: shake and impact flashes are off. V turns them back on.' : 'Camera shake and impact flashes are back on.'); }
+    if (hit('KeyV')) calm();
     if (hit('Tab')) switchControl();
     // M: let a model help people think, or not. Everyone has a mind of their own either way.
     if (hit('KeyM')) { const on = toggleModel(); feed(!MODEL.ready ? 'No model is connected. Everyone in Evergreen is thinking for themselves.' : on ? 'Minds: a model is helping people talk and react again.' : 'Minds: everyone is thinking for themselves now. M brings the model back.'); }
-    if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? 'The loom is running again. Tick\'s threads are live.' : 'The loom is paused. No thread will run until you press O again.'); }
+    if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? 'The loom is running again. Tick\'s threads are live.' : 'The loom is paused. No thread will run until you press {loom} again.'); }
   }
   if (G.over) { if (hit('KeyR')) location.reload(); }
   else if (!G.started) { if (hit('Enter', 'Space', 'Mouse0')) { G.started = true; sfx('ui'); } }
   else if (G.help) { if (hit('Escape', 'Enter')) G.help = false; ageEffects(dt); }
-  else if (G.code) ageEffects(dt);             // the loom editor is open: the world waits, its sparks do not
+  else if (G.code) { if (hit('PadBack')) closeConsole(); ageEffects(dt); }             // the loom editor is open: the world waits, its sparks do not
   else if (G.dialog) { updateDialog(); ageEffects(dt); }
   else update(dt);
   look(dt);

@@ -685,7 +685,7 @@ hooks.onHit = (f, t) => {
       if (f === p) G.usherKills++;
       if (t.gun && (f === p || f.kind === 'ally')) {
         const first = !p.hadGun; p.hadGun = true; p.ammo = Math.min(8, p.ammo + 4);
-        feed(first ? 'You took the Guard\'s recall pistol. Four shots. Press L to fire. It is loud: Tally hears every shot.' : `You took its pistol. ${p.ammo} shots.`, 'good');
+        feed(first ? 'You took the Guard\'s recall pistol. Four shots. Press {shoot} to fire. It is loud: Tally hears every shot.' : `You took its pistol. ${p.ammo} shots.`, 'good');
       }
       emit('guardDown', t, f);
     } else {
