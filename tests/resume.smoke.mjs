@@ -51,6 +51,7 @@ const { hall, initHall, updateHall } = await import(S + 'hall.js');
 const { initConsole } = await import(S + 'console.js');
 const { dist } = await import(S + 'util.js');
 const { clean, capture, SAVE_KEY, peek } = await import(S + 'checkpoint.js');
+const { seatOf } = await import(S + 'climax.js');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -140,11 +141,33 @@ if (G.stage === 0) {
 } else if (G.stage === 5) {
   const K = G.registrar;
   assert(K && K.alive, 'the Warden walks in again');
-  assert(until(() => G.stage === 6, 90, i => { K.hp = Math.min(K.hp, 40); fight(K, i); }), 'and comes apart');
+  // The Filing again (unless it already happened before the save): {focus} in its hand, then hold his hand.
+  assert(until(() => G.stage === 6, 120, i => {
+    const f = G.filing;
+    if (f && f.phase === 'held') { if (f.open && i % 3 === 0) press('KeyQ'); return; }
+    if (K.kneel) { readScenes(); if (dist(p, K) > 40) put(p, { x: K.x + 22, y: K.y }); if (!p.channel) press('KeyE'); return; }
+    K.hp = Math.min(K.hp, 40); fight(K, i);
+  }), 'and comes apart');
+  assert.equal(G.rank, 6, 'rank 6 is earned in the fight');
   note = 'the Warden beaten';
 }
 if (G.stage === 6) {
   G.ushers.forEach(u => { u.leaving = true; }); readScenes(); G.dialog = null;
+  // Four eleven: sit with Adrian at his table, then he walks out on his own.
+  const sol = G.residents.find(r => r.kin && live(r) && !r.out);
+  if (sol) {
+    const seat = seatOf(sol);
+    assert(until(() => dist(sol, seat) < 40, 40, readScenes), 'Adrian goes back to his table');
+    for (const r of G.residents) if (r !== sol && dist(r, sol) < 70) put(r, r.home.door);
+    put(p, { x: sol.x, y: sol.y + 22 });
+    assert(until(() => G.hint && G.hint.kind === 'sit', 3, () => put(p, { x: sol.x, y: sol.y + 22 })), 'the prompt at his table');
+    press('KeyE');
+    assert(until(() => sol.dazed, 20, readScenes), 'the clock moves, and he wakes');
+    const t2 = world.plaza.tower;
+    put(sol, { x: t2.x - 58, y: t2.y + 30 }); put(p, { x: t2.x - 58, y: t2.y + 50 });
+    assert(until(() => sol.out, 15, readScenes), 'and walks out');
+    note = 'four eleven';
+  }
   const tower = world.plaza.tower, ex = { x: tower.x - 58, y: tower.y };
   for (const r of G.residents) if (dist(r, ex) < 120) put(r, r.home.door);           // clear the way out
   G.oda.hidden = true; G.hitstop = 0;
@@ -155,6 +178,7 @@ if (G.stage === 6) {
   assert.equal(G.hint && G.hint.kind, 'cabinet'); press('KeyE'); frame();
   for (let i = 0; i < 14 && G.dialog && !(G.dialog.options && G.dialog.idx === G.dialog.pages.length - 1); i++) { press('KeyE'); frame(); }
   const i = G.dialog.options.findIndex(o => /Pull the breaker/.test(o.label)); press('Digit' + (i + 1)); frame();
+  readScenes(); frame();                                                   // Lethe's last word
   assert(G.over && G.over.win, 'the ending'); note += (note ? ', ' : '') + 'the ending reached';
 }
 assert.deepEqual(errors, [], 'nothing was written to console.error');

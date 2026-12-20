@@ -71,7 +71,7 @@ test('an old save is brought forward a version at a time; one that cannot be goe
     // A migration that throws: the step is salvaged, nothing else.
     MIGRATE[0] = () => { throw new Error('bad'); };
     const s = clean({ stage: 5, t: 900, freed: [{ id: 'r1', role: 'fighter' }], clues: ['clock'] });
-    assert.equal(s.stage, 5); assert.deepEqual(s.freed, []); assert.equal(s.rank, 6, 'the Warden is not fought without the powers');
+    assert.equal(s.stage, 5); assert.deepEqual(s.freed, []); assert.equal(s.rank, 5, 'the Warden is not fought without the powers (rank 6 is earned in the fight)');
     assert.equal(s.t, 900);
   } finally { delete MIGRATE[0]; }
   // A save from a newer game than this one: its step is still honoured.

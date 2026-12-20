@@ -35,6 +35,7 @@ const pe = await import(S + 'persuade.js');
 const { operator } = await import(S + 'weft_host.js');
 const { dist } = await import(S + 'util.js');
 const { capture, clean } = await import(S + 'checkpoint.js');
+const { seatOf } = await import(S + 'climax.js');
 
 // Checkpoints: at every step of the story what would be saved is written out as text and read back, and must be the
 // same story. SNAPS=file keeps them all, for tests/resume.smoke.mjs to carry on from.
@@ -88,6 +89,7 @@ function update(dt) {
   const inSim = G.realm === 'sim';
   G.slow = inSim && (p.perfectT > 0 || p.focusOn) && !(p.ko > 0);
   G.ts += ((G.slow ? 0.22 : 1) - G.ts) * Math.min(1, dt * 12);
+  if (G.gapStop > 0) G.ts = 0;                   // the gap between ticks: as main.js
   const wdt = dt * G.ts;
   if (inSim) { updatePlayer(dt); physics(p, dt); } else updateHall(dt);
   for (const r of G.residents) {
@@ -546,7 +548,7 @@ if (GOAL >= 8) {
   assert.deepEqual(seen.acts, [2, 3]); assert.equal(G.act, 3); assert.equal(G.op.slots, 4);
   assert(seen.variants.has('caller') && seen.variants.has('bulwark'), 'both variants turned up');
 }
-assert.equal(G.rank, 6);
+assert.equal(G.rank, 5, 'rank 6 is not a head count: it is earned in the Warden fight');
 assert.deepEqual(operator.machine.status().slice(0, 2).map(s => s.state), ['running', 'running'], 'the starters never faulted');
 
 /* ---------- 5: the Warden ---------- */
@@ -555,10 +557,26 @@ assert.equal(G.stage, 5);
 keep('5');
 const K = G.registrar, sol = G.byId.get('r0'), worn = K && K.host === sol;
 assert(K && sol.kin); assert.equal(worn, !!sol.away, 'the Warden wears Adrian if he is there to be worn');
-assert(until(() => G.stage === 6, 90, i => {
-  p.hp = Math.max(p.hp, 60); p.body = 90; K.hp = Math.min(K.hp, 40);
+// The Filing: at a quarter it catches her, and only {focus} (after Charon has spoken) opens the gap.
+const caught = { held: false, early: false, gap: false, stopped: false, knelt: false };
+assert(until(() => G.stage === 6, 120, i => {
+  p.hp = Math.max(p.hp, 60); p.body = 90; if (!caught.gap) K.hp = Math.min(K.hp, Math.max(1, K.maxHp * 0.2));
+  else if (!K.kneel) K.hp = Math.min(K.hp, 40);
+  const f = G.filing;
+  if (f && f.phase === 'held') {
+    caught.held = true;
+    if (!f.open && i % 4 === 0) { press('KeyQ'); caught.early = true; }      // too soon: nothing happens
+    else if (f.open && f.cue) press('KeyQ');                                  // the soft prompt is up: take it
+    return;
+  }
+  if (f && f.phase === 'gap') { caught.gap = true; if (G.gapStop > 0) caught.stopped = true; }
+  if (G.story && G.story.filed) caught.gap = true;
+  if (K.kneel) { caught.knelt = true; readScenes(); if (dist(p, K) > 40) goTo(K, 24); if (!p.channel) press('KeyE'); return; }
   if (live(K)) { if (dist(p, K) > 50) goTo(K, 26); if (i % 4 === 0) press('KeyJ'); }
 }), 'the Warden comes apart');
+assert(caught.held && caught.early && caught.gap && caught.stopped, 'caught, waited for, and let go between ticks: ' + JSON.stringify(caught));
+assert.equal(G.rank, 6, 'rank 6, earned'); assert(G.story.filed);
+if (worn) assert(caught.knelt, 'it knelt, and she held his hand');
 say('F. stage', G.stage, '| Adrian back', !sol.away, 'cracked', !!sol.cracked, 'doubt', sol.doubt, '|', G.objective);
 keep('6');
 if (worn) { assert(!sol.away && sol.cracked); assert.equal(sol.doubt, 3, 'Adrian is convinced once the Warden is gone'); }
@@ -567,16 +585,32 @@ run(20, i => { calm(); p.hp = 100; if (foes().length) fightAll(i); });
 assert(!G.over);
 say('G. twenty more seconds: no errors');
 
-/* ---------- 6: Adrian, and the cabinet ---------- */
+/* ---------- 6: Adrian at four eleven, and the cabinet ---------- */
 
 run(3, calm);
-if (worn && !sol.awake && live(sol)) { freeOne(sol, 99); assert(sol.out); }
+assert(!G.ushers.some(u => live(u) && !u.leaving && u.target === p), 'Lethe sends nobody in step 6');
+if (worn && live(sol)) {
+  assert.match(G.objective, /Sit with your father/);
+  const seat = seatOf(sol);
+  assert(until(() => dist(sol, seat) < 40, 40, calm), 'Adrian goes back to the window table');
+  shoo(sol, sol, 70); goTo(sol, 22); frame();
+  assert.equal(G.hint && G.hint.kind, 'sit', 'the prompt at his table: ' + (G.hint && G.hint.text));
+  press('KeyE'); frame(); run(2.4);
+  assert(G.story.met411, 'she sat down across from him, and the clock moved');
+  assert(until(() => sol.dazed, 15, calm), 'he talks, and wakes on his own');
+  assert(!G.stand, 'no wave comes for him');
+  put(sol, beside({ x: exit.x + 20, y: exit.y }, 30)); put(p, beside(exit, 40));
+  assert(until(() => sol.out, 15, calm), 'he walks out on his own feet');
+  assert(said(/Adrian Hale walked out on his own feet/) && G.won, 'and the district is awake');
+}
 put(p, exit); shoo(p); G.oda.hidden = true; frame();
 assert.equal(G.hint.kind, 'exit'); press('KeyE'); frame(); run(5, calm);
 assert.equal(G.realm, 'real');
 put(hall.me, { x: hall.cabinet.x, y: hall.cabinet.y + 55 }); hall.grace = 99; frame();
 assert.equal(G.hint.kind, 'cabinet'); press('KeyE'); frame(); adv();
+assert.equal(G.dialog.speaker, 'Lethe');
 choose(SEED % 2 ? /Leave it running and open the door/ : /Pull the breaker/);       // both endings, between them, over the seeds
+assert(G.dialog && !G.over, 'Lethe has one last word'); adv(); press('KeyE'); frame();
 assert(G.over && G.over.win);
 run(1);
 say('H. ending:', G.over.title, '· freed', G.freed.length, '·', Math.round(G.t), 'seconds of play');
