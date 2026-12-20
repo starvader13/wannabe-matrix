@@ -16,6 +16,7 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { ge
 
 const { G } = await import('../src/state.js');
 const { initInput, keys, pressed, look, hit, down, endFrame, moveAxes, device, useDevice, addSource, steering, steeringAhead, LOOK_X } = await import('../src/input.js');
+const { forgetSettings } = await import('../src/settings.js');
 const { PAD, radial, pollPad, initPad, resetPad, padState, context, rumble } = await import('../src/pad.js');
 const { keyed, spoken, GLYPH, PROMPTS, padStyle, hasGlyph, onPad } = await import('../src/prompts.js');
 const { makePlayer, updatePlayer } = await import('../src/player.js');
@@ -47,7 +48,7 @@ const tap = (gp, name) => { push(gp, name); const got = poll(); endFrame(); lift
 
 function street(over = {}) {
   keys.clear(); pressed.clear(); pads = []; resetPad(); useDevice('keys', 'xbox');
-  things.length = cars.length = 0; tiles.fill(0); clearSolids(); mem.clear();
+  things.length = cars.length = 0; tiles.fill(0); clearSolids(); mem.clear(); forgetSettings();
   const p = makePlayer(971, 600);
   Object.assign(G, { started: true, is3d: true, moveYaw: -Math.PI / 2, camYaw: -Math.PI / 2, stage: 3, rank: 3, realm: 'sim', control: 'wren',
     player: p, ents: [p], ushers: [], slow: false, hitstop: 0, hold: 0, floaters: [], fx: [], feed: [], dialog: null, help: false, code: false, over: null,
@@ -157,7 +158,7 @@ test('the right stick turns the camera: fine near the centre, quick at the rim, 
   poll(2);
   const v = turn(0, 1, 6);
   assert.ok(v.pitch > 0 && v.yaw === 0, 'down on the stick is down on the mouse');
-  mem.set('padInvertY', '1'); poll(2);
+  mem.set('padInvertY', '1'); forgetSettings(); poll(2);
   assert.ok(turn(0, 1, 6).pitch < 0, 'unless the player asked for it the other way up');
   // In a conversation or on the notes the camera does not wander.
   G.help = true; assert.equal(turn(1, 0, 6).yaw, 0); G.help = false;
@@ -471,7 +472,7 @@ test('rumble marks a blow landing, a blow taken, a hard landing and time opening
   // Quiet: with the calm camera, when switched off, at the keyboard, under a menu, and on a pad that cannot.
   n = gp.buzz.length;
   G.calm = true; G.hitstop = .1; next(); G.hitstop = 0; next(); G.calm = false;
-  mem.set('padRumble', '0'); G.hitstop = .1; next(); G.hitstop = 0; next(); mem.delete('padRumble');
+  mem.set('padRumble', '0'); forgetSettings(); G.hitstop = .1; next(); G.hitstop = 0; next(); mem.delete('padRumble'); forgetSettings();
   useDevice('keys'); G.hitstop = .1; next(); G.hitstop = 0; next(); useDevice('pad');
   G.dialog = { pages: [''], idx: 0 }; p.hp -= 10; next(); G.dialog = null; next();
   assert.equal(gp.buzz.length, n);

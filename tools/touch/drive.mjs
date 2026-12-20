@@ -372,8 +372,44 @@ try {
   await shot('29_tablet_loom_full');
   await run(async () => { const c = await import('/src/console.js'); c.closeConsole(); }); await frames(6);
   await ph.size(W, H); await frames(20);
+
+  /* real-device hardening */
+  const box = await run(() => { const r = document.getElementById('c').getBoundingClientRect(), cs = getComputedStyle(document.documentElement), v = visualViewport;
+    return { r: [r.left, r.top, r.width, r.height], css: ['--view-x', '--view-y', '--view-w', '--view-h'].map(k => cs.getPropertyValue(k).trim()), vv: [v.offsetLeft, v.offsetTop, v.width, v.height].map(Math.round) }; });
+  check('the canvas is laid over the visual viewport', box.css.join() === box.vv.map(n => n + 'px').join() && box.r.join() === box.vv.join(), JSON.stringify(box));
+  // A notch at the top as well (a tablet held sideways, a phone in a web view): the HUD and the menu button move down.
+  await mod('view');
+  await run(() => { M.touch.setSafe(47, 0, 34, 21); }); await frames(3);
+  const top = await run(() => { const m = M.touch.pad.buttons.find(b => b.id === 'menu'); return m.y - m.r; });
+  check('the top inset is kept clear', top >= 34, top);
+  await shot('30_top_inset');
+  await run(() => { M.touch.setSafe(47, 47, 0, 21); }); await frames(3);
+  // A held stick when the phone is flipped to its other side.
+  await touch.down(1, 170, 280); await touch.move(1, 230, 280); await frames(4);
+  check('before the flip the stick is held', await run(() => M.touch.pad.stick.on));
+  await run(() => { M.touch.setSafe(0, 47, 0, 21); }); await frames(3);
+  check('flipped to the other side: the held stick lets go', await run(() => !M.touch.pad.stick.on && M.touch.touchState().points.size === 0 && M.input.moveAxes().amt === 0));
+  await touch.up(1, 230, 280); await run(() => { M.touch.setSafe(47, 47, 0, 21); }); await frames(3);
+  // A finger that never reports its lift, then the page is put away.
+  await touch.down(1, 170, 280); await touch.move(1, 290, 280); await frames(4);
+  await run(() => { dispatchEvent(new Event('pagehide')); }); await frames(3);
+  check('page hidden: every finger is let go and the game is paused', await run(() => M.touch.touchState().points.size === 0 && !M.input.down('ShiftLeft') && !!G.menu));
+  await touch.up(1, 290, 280); await run(() => { G.menu = null; G.help = false; }); await frames(3);
+  // The picture is taken away and never given back.
+  const lose = await run(() => { const gl = document.getElementById('gl').getContext('webgl2'); const x = gl && gl.getExtension('WEBGL_lose_context'); if (!x) return false; x.loseContext(); return true; });
+  if (lose) {
+    await frames(20);
+    check('context lost: the game waits and says so', await run(() => G.gfxLost === true && !G.gfxStuck));
+    await shot('31_picture_lost_waiting');
+    await new Promise(r => setTimeout(r, 4400)); await frames(4);
+    check('never restored: a reload is offered instead of waiting for ever', await run(() => G.gfxStuck === true));
+    await shot('32_tap_to_reload');
+    await run(() => { window.__mark = 1; });
+    await touch.tap(422, 200); await new Promise(r => setTimeout(r, 2500));
+    check('a tap reloads the page', await run(() => window.__mark !== 1));
+  } else check('context loss could be simulated', false);
 } catch (e) { fails++; console.log('FAIL  the run stopped: ' + (e.stack || e)); try { await shot('99_where_it_stopped'); } catch (x) { /* no picture */ } }
-const noise = ph.log.filter(l => !/GPU stall|Automatic fallback to software|GroupMarkerNotSet|\[quality\]/.test(l));
+const noise = ph.log.filter(l => !/GPU stall|Automatic fallback to software|GroupMarkerNotSet|\[quality\]|\[graphics\] context lost|CONTEXT_LOST_WEBGL/.test(l));
 check('no errors or warnings in the console', noise.length === 0, noise.slice(0, 6).join(' | '));
 await ph.close();
 console.log(fails ? fails + ' FAILED' : 'all ok');

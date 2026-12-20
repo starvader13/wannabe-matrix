@@ -8,6 +8,7 @@ import { G, roleCount } from './state.js';
 import { addSource, device, useDevice, look, onForget } from './input.js';
 import { context } from './pad.js';
 import { getSetting, lookScale, lookFlip, recall, keep } from './settings.js';
+import { view, onView, watchView } from './view.js';
 import { zoneAt } from './ui/zones.js';
 import { callNames } from './tick.js';
 import { openPause } from './ui/menu.js';
@@ -91,13 +92,23 @@ export const touchState = () => ({ source: src, points, pad });
 // The cluster is laid out at the size the player chose, or as large as this screen has room for under the map,
 // whichever is smaller: a short phone cannot hold it at 130%. The buttons nearest the thumb may still grow a little
 // past that, because there is slack between them.
+// (spot and pill answer in the same scratch object each time, and each button is the same object from frame to
+// frame, wiped and filled again: the layout runs every frame and should leave nothing behind to be swept up.)
+const AT = { x: 0, y: 0, r: 0, w: undefined, h: undefined }, pool = new Map();
+const BLANK = { code: undefined, big: undefined, charge: undefined, label: undefined, lit: undefined, dim: undefined, level: undefined, count: undefined, wait: undefined,
+  secs: undefined, pill: undefined, n: undefined, cost: undefined, left: undefined, urgent: undefined, name: undefined, fresh: undefined, want: undefined, show: undefined };
 function spot(name) {
   const [ox, oy, r] = SPOT[name], s = pad.place, sf = pad.safe;
-  const x = pad.lefty ? sf.l + 8 + ox * s : pad.w - sf.r - 8 - ox * s;
-  return { x, y: pad.h - sf.b - 8 - oy * s, r: Math.max(22, r * (r >= 29 ? Math.min(pad.size, s * 1.05) : s)) };       // never under 44 across
+  AT.x = pad.lefty ? sf.l + 8 + ox * s : pad.w - sf.r - 8 - ox * s; AT.y = pad.h - sf.b - 8 - oy * s;
+  AT.r = Math.max(22, r * (r >= 29 ? Math.min(pad.size, s * 1.05) : s));       // never under 44 across
+  AT.w = AT.h = undefined;
+  return AT;
 }
 function button(id, icon, at, more) {
-  const b = Object.assign({ id, icon, x: at.x, y: at.y, r: at.r, w: at.w, h: at.h, mode: 'hold', down: false, t: 0 }, more);
+  let b = pool.get(id);
+  if (!b) pool.set(id, b = {});
+  Object.assign(b, BLANK, more);
+  b.id = id; b.icon = icon; b.x = at.x; b.y = at.y; b.r = at.r; b.w = at.w; b.h = at.h; b.mode = more.mode || 'hold'; b.down = false; b.t = 0;
   for (const pt of points.values()) if (pt.role === 'button' && pt.id === id) { b.down = true; b.t = pt.t; }
   if (!b.pill) wear(b);
   pad.buttons.push(b);
@@ -107,8 +118,10 @@ function button(id, icon, at, more) {
 function pill(row, n, wide = 1) {
   const t = spot('tick'), s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, dir = pad.lefty ? 1 : -1, pitch = h + 6 * s;
   const top = Math.min(t.y, pad.h - pad.safe.b - 8 - (n - 1) * pitch - h / 2);
-  return { x: t.x + dir * (t.r + 10 * s + w / 2), y: top + row * pitch, r: h / 2, w, h };
+  AT.x = t.x + dir * (t.r + 10 * s + w / 2); AT.y = top + row * pitch; AT.r = h / 2; AT.w = w; AT.h = h;
+  return AT;
 }
+const FN = { mode: 'fn' };
 const playing = ctx => ctx === 'play' || ctx === 'hall' || ctx === 'tick';
 
 // Decide which buttons there are, and where. Run every frame: cheap, and never out of step with the game.
@@ -124,7 +137,8 @@ export function layout(ctx = context(), force = false) {
   pad.on = (force || device.kind === 'touch') && playing(ctx) && !G.padLost && !!p;
   if (!pad.on) return;
   // The menu button is always there, in the corner over the acting thumb.
-  button('menu', 'TMENU', { x: pad.lefty ? sf.l + 8 + 22 * ms : pad.w - sf.r - 8 - 22 * ms, y: sf.t + 8 + 22 * ms, r: 22 * ms }, { mode: 'fn' });
+  AT.x = pad.lefty ? sf.l + 8 + 22 * ms : pad.w - sf.r - 8 - 22 * ms; AT.y = sf.t + 8 + 22 * ms; AT.r = 22 * ms; AT.w = AT.h = undefined;
+  button('menu', 'TMENU', AT, FN);
   if (G.fade || p.ko > 0) return;
   const hint = G.hint && typeof G.hint.text === 'string' && G.hint.text.startsWith('E  ') ? G.hint.text.slice(3).split(' · ')[0] : null;
   if (ctx !== 'play') {
@@ -296,14 +310,20 @@ export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
 function offRows() { if (G.dialog) G.dialog.touching = false; if (G.menu) G.menu.touch = -1; }
 // Every finger off, everything let go: the screen changed under them, or the page lost them.
 export function touchClear() {
-  points.clear(); dropStick(); src.clear();
+  points.clear(); dropStick(); src.clear(); offRows();
+}
+// Every finger the page still believes in is let go, as if cancelled. For when the browser says no finger is left
+// on the glass but never said so finger by finger (lifted over the browser's own bars, taken by a system gesture).
+export function touchLost(t = performance.now()) {
+  for (const [id, pt] of [...points]) if (!pt.mouse) touchUp(id, pt.x, pt.y, t, true);
 }
 
 // Once a frame, before the game reads its keys.
 export function pollTouch(now = performance.now()) {
   const dt = Math.min(.05, Math.max(0, (now - lastT) / 1000));
   lastT = now;
-  if (typeof innerWidth === 'number') { pad.w = innerWidth; pad.h = innerHeight; }
+  watchView(); pad.w = view.w; pad.h = view.h;
+  if (wired && ++safeN >= 30) { safeN = 0; readSafe(); }     // twice a second: the notch's side is reported late after a turn, and by no event
   const ctx = context();
   // A press belongs to the screen it was made on: when the screen changes, held buttons and the stick let go.
   if (ctx !== lastCtx) {
@@ -346,13 +366,23 @@ function feel() {
 /* ---------- the page ---------- */
 
 // Notches and the home bar: how far in from each edge is safe to draw. ?safe=left,right,bottom pretends, for testing.
+let safeN = 0, fixed;
 function readSafe() {
-  const q = /[?&]safe=([\d.,]+)/.exec(globalThis.location?.search || '');
-  if (q) { const [l = 0, r = l, b = 0, t = 0] = q[1].split(',').map(Number); Object.assign(pad.safe, { l, r, b, t }); return; }
+  if (fixed === undefined) { const q = /[?&]safe=([\d.,]+)/.exec(globalThis.location?.search || ''); fixed = q ? q[1].split(',').map(Number) : null; }
+  if (fixed) { const [l = 0, r = l, b = 0, t = 0] = fixed; return setSafe(l, r, t, b); }
   const probe = document.getElementById('safe');
   if (!probe || typeof getComputedStyle !== 'function') return;
   const cs = getComputedStyle(probe), n = v => parseFloat(v) || 0;
-  Object.assign(pad.safe, { l: n(cs.paddingLeft), r: n(cs.paddingRight), t: n(cs.paddingTop), b: n(cs.paddingBottom) });
+  setSafe(n(cs.paddingLeft), n(cs.paddingRight), n(cs.paddingTop), n(cs.paddingBottom));
+}
+// The phone turned from one side to the other: the notch changed ends, so the stick and every button moved under
+// the fingers that were on them. Those fingers let go, as they do when the screen changes, and the next touch
+// starts from where things now are.
+export function setSafe(l, r, t, b) {
+  const sf = pad.safe, moved = Math.abs(sf.l - l) > 1 || Math.abs(sf.r - r) > 1;
+  sf.l = l; sf.r = r; sf.t = t; sf.b = b;
+  if (moved && points.size) touchLost();
+  return moved;
 }
 // A phone or a tablet: its main pointer is a finger.
 export const fingers = () => !!(globalThis.matchMedia?.('(pointer: coarse)').matches && (globalThis.navigator?.maxTouchPoints || 0) > 0);
@@ -375,9 +405,9 @@ export function initTouch(canvas, first) {
   onFirst = first;
   if (wired || typeof document === 'undefined' || !canvas || !canvas.addEventListener) return;
   wired = true;
-  pad.w = innerWidth; pad.h = innerHeight;
+  pad.w = view.w; pad.h = view.h;
   readSafe();
-  addEventListener('resize', () => { pad.w = innerWidth; pad.h = innerHeight; readSafe(); });
+  onView(() => { pad.w = view.w; pad.h = view.h; readSafe(); });          // the window, the browser's bars, the phone turned
   if (fingers()) { useDevice('touch'); document.documentElement.classList.add('touch'); }
 
   const finger = e => e.pointerType !== 'mouse';
@@ -385,33 +415,39 @@ export function initTouch(canvas, first) {
     if (!finger(e)) return;
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* already gone */ }
-    touchDown(e.pointerId, e.clientX, e.clientY);
+    touchDown(e.pointerId, e.clientX - view.x, e.clientY - view.y);
   });
   canvas.addEventListener('pointermove', e => {
     if (!finger(e) || !points.has(e.pointerId)) return;
     // Phones report several positions between frames; turning the camera by the sum is the same as by each.
-    touchMove(e.pointerId, e.clientX, e.clientY);
+    touchMove(e.pointerId, e.clientX - view.x, e.clientY - view.y);
   });
-  const up = cancelled => e => { if (finger(e) && points.has(e.pointerId)) { e.preventDefault(); touchUp(e.pointerId, e.clientX, e.clientY, performance.now(), cancelled); } };
+  const up = cancelled => e => { if (finger(e) && points.has(e.pointerId)) { if (e.cancelable) e.preventDefault(); touchUp(e.pointerId, e.clientX - view.x, e.clientY - view.y, performance.now(), cancelled); } };
   canvas.addEventListener('pointerup', up(false));
   canvas.addEventListener('pointercancel', up(true));
-  canvas.addEventListener('lostpointercapture', e => { if (points.has(e.pointerId)) touchUp(e.pointerId, e.clientX, e.clientY, performance.now(), true); });
+  canvas.addEventListener('lostpointercapture', e => { if (points.has(e.pointerId)) touchUp(e.pointerId, e.clientX - view.x, e.clientY - view.y, performance.now(), true); });
+  // A finger that could not be captured, or that lifts over the browser's own bars, ends somewhere else than the
+  // canvas. The window hears it wherever it ends (the canvas has already dealt with its own by then).
+  if (typeof addEventListener === 'function') { addEventListener('pointerup', up(false), true); addEventListener('pointercancel', up(true), true); }
+  // And the last word: the touch events count the fingers really on the glass. None left means none left.
+  const none = e => { if (e.touches && e.touches.length === 0) touchLost(); };
+  canvas.addEventListener('touchend', none); canvas.addEventListener('touchcancel', none);
   // The browser's own gestures have no place over the game: no scroll, no pinch, no double-tap zoom, no callout.
   const stop = e => { if (e.cancelable) e.preventDefault(); };
-  for (const type of ['touchstart', 'touchmove', 'touchend']) canvas.addEventListener(type, stop, { passive: false });
+  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) canvas.addEventListener(type, stop, { passive: false });
   for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, stop, { passive: false });
   document.addEventListener('dblclick', e => { if (!e.target.closest || !e.target.closest('#loom')) stop(e); }, { passive: false });
   document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('#loom')) stop(e); });
 
   // The mouse can click the same rows a finger can (the settings, the pause menu).
-  canvas.addEventListener('mousedown', e => { if (G.menu && e.button === 0 && now() - (look.touchT ?? -1e9) > 900) { points.delete('mouse'); const pt = uiDown('mouse', e.clientX, e.clientY); if (pt) pt.mouse = true; } });
-  addEventListener('mousemove', e => { if (points.has('mouse')) touchMove('mouse', e.clientX, e.clientY); });
-  addEventListener('mouseup', e => { if (points.has('mouse')) uiUp('mouse', e.clientX, e.clientY); });
+  canvas.addEventListener('mousedown', e => { if (G.menu && e.button === 0 && now() - (look.touchT ?? -1e9) > 900) { points.delete('mouse'); const pt = uiDown('mouse', e.clientX - view.x, e.clientY - view.y); if (pt) pt.mouse = true; } });
+  addEventListener('mousemove', e => { if (points.has('mouse')) touchMove('mouse', e.clientX - view.x, e.clientY - view.y); });
+  addEventListener('mouseup', e => { if (points.has('mouse')) uiUp('mouse', e.clientX - view.x, e.clientY - view.y); });
 
   // Leaving the game (another app, another tab, the phone turned upright) pauses it, and lets go of everything.
   onForget(touchClear);                                      // (the window lost: src/input.js lets go of the keys, this of the fingers)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) openPause(true); });
-  addEventListener('pagehide', () => openPause(true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { touchClear(); openPause(true); } });
+  addEventListener('pagehide', () => { touchClear(); openPause(true); });
   const tall = globalThis.matchMedia?.('(orientation: portrait)');
   const turned = () => { readSafe(); if (tall.matches && fingers()) { touchClear(); openPause(true); } };
   if (tall) { if (tall.addEventListener) tall.addEventListener('change', turned); else tall.addListener?.(turned); }

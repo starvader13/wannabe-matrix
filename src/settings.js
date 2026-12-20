@@ -1,5 +1,5 @@
 // What the player has chosen, kept between visits in the browser's local storage: one key per setting, so an older
-// visit's choices (padInvertY, padRumble, calmCamera) are still honoured. Read where it is used; nothing caches it.
+// visit's choices (padInvertY, padRumble, calmCamera) are still honoured. Each is read from storage once and kept in memory after that.
 // name: [storage key, default, lowest, highest]. A setting with no range is a switch.
 const TABLE = {
   mouseSens: ['lookMouse', 1, .3, 2.5], mouseInvert: ['mouseInvertY', false],
@@ -20,16 +20,27 @@ const write = (key, v) => { spare.set(key, v); try { disk()?.setItem(key, v); } 
 export const recall = key => read(key);
 export const keep = (key, v) => write(key, String(v));
 export const range = name => ({ min: TABLE[name][2], max: TABLE[name][3], def: TABLE[name][1] });
-export function getSetting(name) {
+// Settings are asked for every frame (the layout, the camera drag), and the browser's storage is slow to ask. So
+// each is read from it once and kept here; a change goes to both. Another tab changing one clears what is kept.
+const kept = new Map();
+export const forgetSettings = () => kept.clear();
+if (typeof addEventListener === 'function') try { addEventListener('storage', forgetSettings); } catch (e) { /* no such event here */ }
+function parse(name) {
   const [key, def, min, max] = TABLE[name], raw = read(key);
   if (raw == null || raw === '') return def;
   if (typeof def === 'boolean') return raw === '1' || raw === 'true';
   const v = Number(raw);
   return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
 }
+export function getSetting(name) {
+  let v = kept.get(name);
+  if (v === undefined) { v = parse(name); kept.set(name, v); }
+  return v;
+}
 export function setSetting(name, value) {
   const [key, def, min, max] = TABLE[name];
   write(key, typeof def === 'boolean' ? (value ? '1' : '0') : String(Math.round(Math.min(max, Math.max(min, value)) * 100) / 100));
+  kept.set(name, parse(name));
 }
 // How far the camera turns for the same hand movement on each device, and whether up is down.
 export const lookScale = kind => getSetting(kind + 'Sens');

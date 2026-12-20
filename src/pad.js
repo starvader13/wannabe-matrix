@@ -5,7 +5,7 @@
 import { G, feed } from './state.js';
 import { addSource, device, useDevice } from './input.js';
 import { padStyle, buttonName } from './prompts.js';
-import { lookScale } from './settings.js';
+import { lookScale, getSetting } from './settings.js';
 
 // The feel, in one place. Angles in radians a second, times in seconds, everything else a share of full travel.
 export const PAD = {
@@ -190,8 +190,7 @@ export function pollPad(now = performance.now()) {
 
 // Two settings a player may want, kept between visits: padInvertY=1 and padRumble=0 (in the browser's local storage).
 // The Settings screen writes the same two keys (src/settings.js).
-const stored = key => { try { return globalThis.localStorage?.getItem(key); } catch (e) { return null; } };
-const flipped = () => stored('padInvertY') === '1';
+const flipped = () => getSetting('padInvert');
 
 /* ---------- rumble ---------- */
 
@@ -200,7 +199,7 @@ const flipped = () => stored('padInvertY') === '1';
 let buzzUntil = 0, buzzAt = 0;
 export function rumble(gp, strong, weak, ms) {
   const a = gp && (gp.vibrationActuator || gp.hapticActuators?.[0]);
-  if (!a || G.calm || device.kind !== 'pad' || stored('padRumble') === '0') return false;
+  if (!a || G.calm || device.kind !== 'pad' || !getSetting('vibrate')) return false;
   const now = lastT, level = Math.max(strong, weak);              // the frame's own clock
   if (now < buzzUntil && level < buzzAt) return false;
   buzzUntil = now + ms; buzzAt = level;

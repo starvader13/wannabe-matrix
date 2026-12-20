@@ -27,7 +27,7 @@ const { initInput, keys, pressed, look, hit, down, endFrame, moveAxes, device, u
 const { TOUCH, pad, initTouch, pollTouch, layout, touchDown, touchMove, touchUp, resetTouch, touchState, buzz, nameAt } = await import('../src/touch.js');
 const { context, pollPad, resetPad } = await import('../src/pad.js');
 const { keyed, spoken, GLYPH, PROMPTS, onTouch, hasGlyph } = await import('../src/prompts.js');
-const { getSetting, setSetting, range, SETTINGS } = await import('../src/settings.js');
+const { getSetting, setSetting, range, SETTINGS, forgetSettings } = await import('../src/settings.js');
 const { setQuality, getQuality, QUALITY_LEVELS, onQuality } = await import('../src/quality.js');
 const { openPause, openSettings, updateMenu, drawMenu, menuKeys } = await import('../src/ui/menu.js');
 const { zones, zoneAt, clearZones } = await import('../src/ui/zones.js');
@@ -56,7 +56,7 @@ let clock = 1000;
 function frame(n = 1) { let got; for (let i = 0; i < n; i++) { clock += 1000 / 60; pollTouch(clock); got = new Set(pressed); endFrame(); } return got; }
 const W = 844, H = 390;
 function street(over = {}) {
-  keys.clear(); pressed.clear(); resetTouch(); resetPad(); mem.clear(); buzzes.length = 0; clearZones();
+  keys.clear(); pressed.clear(); resetTouch(); resetPad(); mem.clear(); forgetSettings(); buzzes.length = 0; clearZones();
   things.length = cars.length = 0; tiles.fill(0); clearSolids();
   const p = makePlayer(971, 600);
   Object.assign(G, { started: true, is3d: true, moveYaw: -Math.PI / 2, camYaw: -Math.PI / 2, stage: 3, rank: 3, realm: 'sim', control: 'wren', act: 1,
@@ -565,12 +565,12 @@ test('settings are kept, each within its range, and older visits are honoured', 
   assert.deepEqual([mem.get('lookTouch'), mem.get('touchInvertY'), mem.get('touchLefty'), mem.get('touchSize'), mem.get('touchOpacity'), mem.get('lookMouse'), mem.get('lookPad'), mem.get('padRumble')], ['1.7', '1', '1', '1.2', '0.5', '0.6', '2', '0']);
   assert.equal(getSetting('touchSens'), 1.7); assert.equal(getSetting('lefty'), true); assert.equal(getSetting('vibrate'), false);
   setSetting('touchSize', 9); assert.equal(getSetting('touchSize'), range('touchSize').max, 'clamped');
-  mem.set('lookTouch', 'nonsense'); assert.equal(getSetting('touchSens'), 1, 'rubbish in storage is the default');
+  mem.set('lookTouch', 'nonsense'); forgetSettings(); assert.equal(getSetting('touchSens'), 1, 'rubbish in storage is the default');
   // The pad's two older keys are the same settings.
-  mem.clear(); mem.set('padInvertY', '1'); mem.set('padRumble', '0');
+  mem.clear(); mem.set('padInvertY', '1'); mem.set('padRumble', '0'); forgetSettings();
   assert.equal(getSetting('padInvert'), true); assert.equal(getSetting('vibrate'), false);
   // The mouse's sensitivity and invert are applied where the mouse is read.
-  mem.clear(); globalThis.document.pointerLockElement = canvas; look.dx = look.dy = 0; look.skip = 0;
+  mem.clear(); forgetSettings(); globalThis.document.pointerLockElement = canvas; look.dx = look.dy = 0; look.skip = 0;
   send('mousemove', { movementX: 10, movementY: 10 }); assert.deepEqual([look.dx, look.dy], [10, 10]);
   setSetting('mouseSens', 2); setSetting('mouseInvert', true); look.dx = look.dy = 0;
   send('mousemove', { movementX: 10, movementY: 10 }); assert.deepEqual([look.dx, look.dy], [20, -20]);
@@ -685,4 +685,108 @@ test('synthetic pointer events: fingers are taken, the mouse is not, and the pre
   assert.equal(device.kind, 'keys'); assert.ok(hit('Mouse0')); keys.clear(); endFrame();
   // The touch layer draws without complaint in every state.
   useDevice('touch'); G.stage = 4; G.rank = 4; G.op.unlocked = true; frame(); drawTouch(ctx); drawTouch(ctx, true);
+});
+
+/* ---------- what a real phone does ---------- */
+
+const { touchLost, touchClear, setSafe } = await import('../src/touch.js');
+const { _resetView } = await import('../src/view.js');
+const held = () => touchState().points.size;
+
+test('a finger whose lift the canvas never hears is still let go: by the window, by the count of fingers, by the page going away', () => {
+  street();
+  const st = pad.stick, sx = st.restX, sy = st.restY, push = () => { finger('pointerdown', 1, sx, sy); finger('pointermove', 1, sx + st.r * 1.6, sy); frame(); };
+  // Lifted outside the canvas (over the browser's bar; the capture failed): only the window hears it.
+  push(); assert.ok(st.on && down('ShiftLeft') && moveAxes().mx > 0, 'she is running');
+  send('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 900, clientY: 500, cancelable: true, preventDefault() {} }); frame();
+  assert.equal(held(), 0); assert.ok(!st.on && !down('ShiftLeft')); assert.equal(moveAxes().amt, 0, 'she stops');
+  // A system gesture takes the finger: the window hears the cancel.
+  push(); const s = btn('strike'); finger('pointerdown', 2, s.x, s.y); frame(); assert.ok(down('KeyJ'));
+  send('pointercancel', { pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0 }); send('pointercancel', { pointerId: 2, pointerType: 'touch', clientX: 0, clientY: 0 }); frame();
+  assert.equal(held(), 0); assert.ok(!st.on && !down('KeyJ') && !down('ShiftLeft'));
+  // A mouse's release on the window is not a finger's.
+  push(); send('pointerup', { pointerId: 1, pointerType: 'mouse', clientX: 0, clientY: 0 }); assert.equal(held(), 1);
+  // Nothing at all was sent for the finger, but the touch events say no finger is left on the glass.
+  onCanvas.touchend.forEach(f => f({ touches: { length: 1 }, cancelable: true, preventDefault() {} })); assert.equal(held(), 1, 'another finger is still down: nothing is assumed');
+  onCanvas.touchend.forEach(f => f({ touches: { length: 0 }, cancelable: true, preventDefault() {} })); frame();
+  assert.equal(held(), 0); assert.ok(!st.on && !down('ShiftLeft'));
+  assert.ok(onCanvas.touchcancel?.length, 'and the same when the touches are cancelled');
+  // The same pointer id coming down again without ever having gone up starts afresh.
+  push(); finger('pointerdown', 1, sx, sy); frame(); assert.equal(held(), 1); assert.equal(moveAxes().amt, 0);
+  // The page is put away (another app, the tab closed): everything is let go and the game pauses.
+  finger('pointermove', 1, sx + st.r * 1.6, sy); frame(); assert.ok(down('ShiftLeft'));
+  send('pagehide'); frame();
+  assert.equal(held(), 0); assert.ok(!down('ShiftLeft')); assert.ok(G.menu, 'paused');
+  G.menu = null; G.help = false;
+  street(); push(); hidden = true; send('doc:visibilitychange'); hidden = false; frame();
+  assert.equal(held(), 0); assert.ok(!pad.stick.on);
+  G.menu = null; G.help = false;
+});
+
+test('turned from one side to the other: the notch changes ends, and a held stick lets go instead of dragging her off', () => {
+  street(); setSafe(47, 0, 0, 21); frame();
+  const st = pad.stick, x0 = st.restX;
+  assert.ok(x0 > 47 + st.r, 'the stick rests clear of the notch');
+  finger('pointerdown', 1, st.restX, st.restY); finger('pointermove', 1, st.restX + 40, st.restY); frame();
+  assert.ok(st.on && moveAxes().mx > 0);
+  assert.equal(setSafe(47, 0, 0, 21), false, 'the same insets again: nothing moved, nothing is let go'); assert.equal(held(), 1);
+  assert.equal(setSafe(0, 47, 0, 21), true); frame();
+  assert.equal(held(), 0); assert.ok(!st.on); assert.equal(moveAxes().amt, 0);
+  assert.equal(st.restX, x0 - 47, 'the stick rests where the screen now begins');
+  const m = btn('menu'); assert.ok(m.x + m.r <= W - 47, 'and the buttons have moved in from the notch');
+  // The next touch starts from where things now are.
+  finger('pointerdown', 2, st.restX, st.restY); frame(); assert.ok(st.on); assert.equal(moveAxes().amt, 0);
+  finger('pointerup', 2, st.restX, st.restY); setSafe(0, 0, 0, 0); frame();
+});
+
+test('under the browser\'s bars: the layout is the visible rectangle, and a finger is read in it', () => {
+  street();
+  globalThis.visualViewport = { width: 844, height: 340, offsetLeft: 0, offsetTop: 50, addEventListener() {} };
+  frame();
+  assert.deepEqual([pad.w, pad.h], [844, 340]);
+  for (const b of pad.buttons) assert.ok(b.y + b.r <= 340 && b.y - b.r >= 0, b.id + ' is inside what can be seen');
+  assert.ok(pad.stick.restY + pad.stick.r <= 340);
+  // The canvas sits 50 down the page, so a finger on the strike button reports 50 more than the button's place.
+  const s = btn('strike');
+  finger('pointerdown', 1, s.x, s.y + 50); frame(); assert.ok(down('KeyJ'), 'the offset is taken off');
+  finger('pointerup', 1, s.x, s.y + 50); frame(); assert.ok(!down('KeyJ'));
+  finger('pointerdown', 1, pad.stick.restX, pad.stick.restY + 50); frame();
+  assert.ok(Math.abs(pad.stick.by - pad.stick.restY) < 1, 'the stick lands under the thumb, not 50 below it');
+  finger('pointerup', 1, pad.stick.restX, pad.stick.restY + 50);
+  delete globalThis.visualViewport; _resetView(); frame();
+  assert.deepEqual([pad.w, pad.h], [W, H]);
+});
+
+test('settings are read from storage once, not every frame, and a change is seen at once', () => {
+  street();
+  let reads = 0; const real = localStorage.getItem, asked = [];
+  localStorage.getItem = k => { if (/^(touch|look|pad)/.test(k) && k !== 'touchMet' && k !== 'touchUsed') { reads++; asked.push(k); } return real(k); };
+  try {
+    const play = () => { frame(120); drawTouch(ctx, W, H); finger('pointerdown', 9, 600, 120); for (let i = 0; i < 50; i++) finger('pointermove', 9, 600 + i, 120); finger('pointerup', 9, 650, 120); };
+    play(); assert.ok(reads > 0 && reads <= SETTINGS.length, 'each is read once, the first time it is wanted: ' + reads);
+    reads = 0; asked.length = 0; play();
+    assert.equal(reads, 0, 'two seconds of play, a draw and a camera drag: storage was not asked once, but for ' + asked);
+    setSetting('touchSize', 1.2); frame(); assert.equal(pad.size, 1.2, 'a change made in Settings is in the next frame');
+    setSetting('lefty', true); frame(); assert.equal(pad.lefty, true);
+    assert.equal(mem.get('touchLefty'), '1', 'and is still kept for the next visit');
+    setSetting('touchSize', 99); assert.equal(getSetting('touchSize'), range('touchSize').max, 'what is kept in memory is the clamped value');
+    // Changed behind its back (another tab): forgotten, and read again once.
+    mem.set('touchSize', '0.9'); assert.equal(getSetting('touchSize'), range('touchSize').max);
+    send('storage'); reads = 0; assert.equal(getSetting('touchSize'), .9); getSetting('touchSize'); assert.equal(reads, 1);
+  } finally { localStorage.getItem = real; }
+});
+
+test('the layout makes no new buttons from frame to frame, and an old frame leaves nothing on them', () => {
+  street({ stage: 1, rank: 0 });
+  const d = btn('dodge'); assert.equal(d.big, true, 'alone, the dodge is the big button');
+  G.stage = 3; G.rank = 3; G.hint = { text: 'E  Open the door · 2 inside' }; frame();
+  assert.equal(btn('dodge'), d, 'the same object'); assert.ok(!d.big, 'no longer big');
+  const all = new Map(pad.buttons.map(b => [b.id, b])), use = btn('use');
+  assert.equal(use.label, 'Open the door');
+  finger('pointerdown', 1, btn('strike').x, btn('strike').y); frame(); assert.equal(btn('strike').down, true);
+  finger('pointerup', 1, btn('strike').x, btn('strike').y); G.hint = null; frame(30);
+  assert.equal(btn('strike').down, false); assert.equal(btn('use'), undefined);
+  for (const b of pad.buttons) assert.equal(all.get(b.id), b, b.id + ' is the object it was');
+  G.hint = { text: 'E  Climb' }; frame(); assert.equal(btn('use'), use); assert.equal(use.label, 'Climb');
+  assert.ok(new Set(pad.buttons).size === pad.buttons.length);
 });
