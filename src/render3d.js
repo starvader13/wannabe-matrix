@@ -2189,7 +2189,7 @@ const cab = hall.cabinet;
 
 // The pointer is only held while you are steering the camera.
 function releasePointer() {
-  if (locked() && (G.code || G.help || G.over || !G.started)) document.exitPointerLock();
+  if (locked() && (G.code || G.help || G.over || !G.started || G.watch)) document.exitPointerLock();
 }
 function crosshair(sw, sh) {
   // Nothing to steer while knocked out or while the picture fades between places.

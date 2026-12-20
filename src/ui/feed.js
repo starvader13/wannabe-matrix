@@ -171,13 +171,14 @@ export function drawWatch(c, w, h, d) {
   if (blink) { c.fillStyle = RED; c.beginPath(); c.arc(26, 26, 5, 0, TAU); c.fill(); }
   label(c, "TICK  /  STREET FEED  /  WREN'S BLOCK", 40, 27, GREEN, 'left', w * 0.5, 12);
   // Top right: what he has, and how loud he has been.
-  const op = G.op, mw = d.compact ? 150 : 210, mx = w - mw - 24;
-  meter(c, mx, 18, mw, 'SLACK', op.slack / op.slackMax, Math.floor(op.slack) + '/' + op.slackMax, BLUE);
+  // On a phone the hacks are the pills under the thumb, so only the two meters are drawn, under the title.
+  const op = G.op, mw = d.compact ? 150 : 210, mx = d.touch ? 40 : w - mw - 24, my = d.touch ? 34 : 0;
+  meter(c, mx, 18 + my, mw, 'SLACK', op.slack / op.slackMax, Math.floor(op.slack) + '/' + op.slackMax, BLUE);
   const tr = deep.trace, hot = tr >= HK.hot;
-  meter(c, mx, 50, mw, 'TRACE', tr / 100, deep.shut > 0 ? 'LINE CUT ' + Math.ceil(deep.shut) + 's' : Math.round(tr) + (hot ? ' · HOT' : ''), hot || deep.shut > 0 ? RED : '#ffc446', HK.hot / 100);
+  meter(c, mx, 50 + my, mw, 'TRACE', tr / 100, deep.shut > 0 ? 'LINE CUT ' + Math.ceil(deep.shut) + 's' : Math.round(tr) + (hot ? ' · HOT' : ''), hot || deep.shut > 0 ? RED : '#ffc446', HK.hot / 100);
   // The three hacks, down the right.
   let y = 96;
-  for (const r of hackRows()) {
+  if (!d.touch) for (const r of hackRows()) {
     const lit = f.sel && kindOf(f.sel) === r.id, ready = r.state === 'ready';
     rect(c, mx - 4, y - 4, mw + 8, 46, lit ? 'rgba(125,255,176,0.14)' : 'rgba(8,14,20,0.6)');
     if (lit) rect(c, mx - 4, y - 4, 3, 46, GREEN);
@@ -197,8 +198,8 @@ export function drawWatch(c, w, h, d) {
   }
   // Bottom: what just happened (his own line, or a refusal), then the controls.
   const msg = f.no && now - f.no.t < 2 ? { text: f.no.text, color: RED } : f.line && now - f.line.t < 5 ? { text: 'Tick: ' + f.line.text, color: GREEN } : null;
-  const foot = h - (d.touch ? 150 : 34);
-  if (msg) { rect(c, w / 2 - 280, foot - 44, 560, 28, 'rgba(8,14,20,0.75)'); text(c, msg.text, w / 2, foot - 30, 14, msg.color, 600, 'center', 540); }
+  const my2 = h - (d.touch ? 24 : 78), mw2 = Math.min(560, w - (d.touch ? 460 : 360));
+  if (msg) { rect(c, w / 2 - mw2 / 2, my2 - 14, mw2, 28, 'rgba(8,14,20,0.75)'); text(c, msg.text, w / 2, my2, 14, msg.color, 600, 'center', mw2 - 20); }
   if (!d.touch) {
     rect(c, 0, h - 52, w, 52, 'rgba(8,14,20,0.55)');
     text(c, '{pan}  Look along the street     {hackgo}  Hack the lit one     {hacks}  By number     {hackcycle}  Next     {feedleave}  Stand up     {wren}  Back to Wren',

@@ -145,7 +145,7 @@ export function layout(ctx = context(), force = false) {
   if (ctx === 'feed') {
     // Tick's street feed: a finger on a lit thing picks it, and his three hacks fan out beside his button,
     // the one that fits the pick lit. Back to Wren and standing up sit where the thumb rests.
-    button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', label: 'Back to Wren' });
+    button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap' });
     button('leave', 'TX', spot('dodge'), { code: 'FeedLeave', mode: 'tap', label: 'Stand up' });
     const sel = G.watch && G.watch.sel, rows = hackRows();
     rows.forEach((r, i) => {
