@@ -163,7 +163,7 @@ function vitals(c, shade) {
   let y = 110;
   if (!early) {
     const focus = G.rank >= 1;
-    label(c, focus ? p.focusOn ? 'FOCUS  /  HOLDING TIME OPEN' : 'FOCUS  /  Q' : 'FOCUS  /  LOCKED', x, y, fg, 'left', 199);
+    label(c, focus ? p.focusOn ? 'FOCUS  /  HOLDING TIME OPEN' : 'FOCUS  /  {FOCUS}' : 'FOCUS  /  LOCKED', x, y, fg, 'left', 199);
     if (focus) text(c, Math.ceil(p.focus), x + 230, y, 15, fg, 500, 'right');
     meter(c, x + 1, y + 20, 227, 11, 40, focus ? p.focus / 100 : 0, d.real ? MUTED : BLUE);
     y += 40;
@@ -262,9 +262,9 @@ function right(c, w, shade) {
     y += 26;
     if (op.unlocked) {
       line(c, x - 225, y - 10, x, y - 10 + d.error, '#ffffff80');
-      const st = G.control === 'tick' ? (op.carrying ? 'carrying a tin for Wren' : 'Tab to return to Wren')
-        : op.down > 0 ? 'down · ' + Math.ceil(op.down) + 's' : !op.auto ? 'loom paused · O to resume'
-        : op.fetchT > 0 ? 'fetching you a tin' : G.hold > 0 ? 'holding the Guards' : d.real ? 'at his console' : 'on the line · Tab to play him';
+      const st = G.control === 'tick' ? (op.carrying ? 'carrying a tin for Wren' : '{wren} to return to Wren')
+        : op.down > 0 ? 'down · ' + Math.ceil(op.down) + 's' : !op.auto ? 'loom paused · {resume} to resume'
+        : op.fetchT > 0 ? 'fetching you a tin' : G.hold > 0 ? 'holding the Guards' : d.real ? 'at his console' : 'on the line · {tick} to play him';
       label(c, 'TICK   /   YOUR OPERATOR', x - 226, y + 6, fg);
       text(c, st, x - 226, y + 25, 13, fg, 500, 'left', 236);
       y += 50;
@@ -287,14 +287,14 @@ function right(c, w, shade) {
         const names = callNames(), can = op.auto && !(op.down > 0);
         let tx = x - 226;
         for (const k of names) {
-          const str = k.n + '  ' + (k.label ? k.label.replace(/ [\d.]+s$/, '') : 'unset') + (k.cost != null ? ' ' + Math.ceil(k.cost) : '');
+          const str = '{ask' + k.n + '}  ' + (k.label ? k.label.replace(/ [\d.]+s$/, '') : 'unset') + (k.cost != null ? ' ' + Math.ceil(k.cost) : '');
           c.globalAlpha = can && k.label && (k.cost ?? 0) <= op.slack ? 1 : .45;
           text(c, str, tx, y, 12, fg, 600, 'left', 76);
           tx += 80;
         }
         c.globalAlpha = 1;
         y += 20;
-        y = offer ? offerRow(c, x, y, offer, fg) : (text(c, '4   take his offer, when he makes one', x, y, 12, fg, 400, 'right', 236), y + 22);
+        y = offer ? offerRow(c, x, y, offer, fg) : (text(c, '{offer}   take his offer, when he makes one', x, y, 12, fg, 400, 'right', 236), y + 22);
       }
       const rows = wrap(c, 'CAMP   /   ' + camp, 236, 13);
       for (const row of rows) { text(c, row, x, y, 13, fg, 500, 'right'); y += 17; }
@@ -316,7 +316,7 @@ function right(c, w, shade) {
 function offerRow(c, x, y, offer, fg) {
   const left = limit((offer.until - G.t) / 9), short = offer.cost > G.op.slack;
   rect(c, x - 236, y - 11, 22, 22, short ? MUTED : BLUE);
-  text(c, '4', x - 225, y + 1, 14, DARK, 700, 'center');
+  text(c, '{offer}', x - 225, y + 1, 14, DARK, 700, 'center');
   text(c, offer.label + ' · ' + offer.cost, x, y + 1, 13, short ? MUTED : fg, 700, 'right', 204);
   rect(c, x - 236, y + 14, 236 * left, 2, BLUE);
   return y + 30;
@@ -355,7 +355,7 @@ function condensed(c, w, h, flow, floor, boss) {
     meter(c,x+1,47,112,14,24,p.hp/p.maxHp,d.accent,true);
     breath(c,x,51,114);
     if (G.rank >= 1 && !d.real) {
-      label(c,p.focusOn ? 'FOCUS  /  ON' : 'Q   FOCUS',x,y,BLUE);
+      label(c,p.focusOn ? 'FOCUS  /  ON' : '{FOCUS}   FOCUS',x,y,BLUE);
       text(c,Math.floor(p.focus),x+124,y,14,BLUE,600,'right');
       meter(c,x+1,y+18,112,10,24,p.focus/100,BLUE);
       y += 38;
@@ -379,14 +379,14 @@ function condensed(c, w, h, flow, floor, boss) {
     if (G.hold > 0) status('Guards held   '+Math.ceil(G.hold)+'s');
     if (G.scramble > 0) status('Blinded   '+Math.ceil(G.scramble)+'s');
     if (G.tempExit > 0) status('Door open   '+Math.ceil(G.tempExit)+'s');
-    if (p.hadGun && !d.real) status('L   Pistol   '+p.ammo);
-    if (G.rank >= 4 && !d.real) status(p.stopCd > 0 ? 'Stop   '+Math.ceil(p.stopCd)+'s' : 'F   Stop');
+    if (p.hadGun && !d.real) status('{SHOOT}   Pistol   '+p.ammo);
+    if (G.rank >= 4 && !d.real) status(p.stopCd > 0 ? 'Stop   '+Math.ceil(p.stopCd)+'s' : '{STOP}   Stop');
     if (!d.combat || d.detail) {
       if (G.stage >= 2) status(G.woken+' / '+G.goal+' freed');
       status(p.coins+' coins');
       if (G.op.unlocked) status('Tick   '+(!G.op.auto ? 'paused' : Math.floor(G.op.slack)+' slack'));
     }
-    if (G.tick?.offer && !d.real) status('4   '+G.tick.offer.label+' · '+G.tick.offer.cost);
+    if (G.tick?.offer && !d.real) status('{offer}   '+G.tick.offer.label+' · '+G.tick.offer.cost);
     // Keep urgent notices, even while the player is using time powers.
     if (w >= 920) feed(c,w,row,floor);
     else {

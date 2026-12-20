@@ -187,6 +187,6 @@ export function learnedNotes() {
   if (off.length) rows.push(['Gave up on', off.slice(0, 4).join(', ') + '. You beat them.']);
   if (HALL.focus) rows.push(['Next', 'The coach wants ' + NICE[HALL.focus] + ' tried on you.']);
   rows.push(['Change', 'They learn habits, not skill. Change how you fight and they are a step behind until they catch up.']);
-  rows.push(['Forget', 'X twice on this page wipes everything Tally has learned about you.']);
+  rows.push(['Forget', '{wipe} twice on this page wipes everything Tally has learned about you.']);
   return rows;
 }

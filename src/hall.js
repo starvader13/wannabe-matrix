@@ -167,11 +167,12 @@ function chatter(dt) {
 export function updateHall(dt) {
   const m = hall.me, p = G.player, tick = isTick();
   m.moving = false;
-  const { mx, my } = moveAxes();
+  const { mx, my, amt } = moveAxes();
   if (mx || my) {
     // Tick was born out here and moves like it. Wren has not used her legs in years.
     const len = Math.hypot(mx, my), sp = tick ? 114 : 86 * (p.body < 25 ? 0.72 : 1) * (hall.daze > 0 ? 0.3 + 0.7 * (1 - Math.min(1, hall.daze / 9)) : 1);
-    m.x += mx / len * sp * dt; m.y += my / len * sp * dt;
+    const push = sp * Math.max(.4, amt);      // a stick pushed part way is a slower walk
+    m.x += mx / len * push * dt; m.y += my / len * push * dt;
     m.facing = Math.atan2(my, mx); m.moving = true; m.animT += dt * 8;
   }
   m.x = clamp(m.x, 44, HW - 44); m.y = clamp(m.y, 46, HH - 30);

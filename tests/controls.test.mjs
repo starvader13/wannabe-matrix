@@ -9,7 +9,10 @@ import { cars } from '../src/traffic.js';
 import { BUILD, W, tiles, clearSolids, addBox } from '../src/world.js';
 import { frameFight, cutWalls, followRun } from '../src/camera.js';
 import { Plane, Vector3 } from '../vendor/three/three.module.js';
-import { actionCue } from '../src/ui/action.js';
+import { actionCue as rawCue } from '../src/ui/action.js';
+import { keyed } from '../src/prompts.js';
+// The cue names an action ({RUN}); keyed() spells it for the device in hand, here the keyboard.
+const actionCue = p => { const cue = rawCue(p); return cue && [keyed(cue[0]), ...cue.slice(1)]; };
 
 function street(rank=3) {
   keys.clear(); pressed.clear(); things.length=cars.length=0;

@@ -7,6 +7,35 @@ export const mouse = { x: 0, y: 0 };
 export const look = { dx: 0, dy: 0, wheel: 0, t: -Infinity, skip: 0, hint: 10 };
 export const locked = () => !!globalThis.document?.pointerLockElement;
 
+// Which device the player touched last: 'keys' (keyboard and mouse), 'pad' or 'touch'. Every on-screen hint follows it.
+// style is the pad's lettering ('xbox', 'ps' or 'nintendo'); epoch counts the changes, so cached drawings know to repaint.
+export const device = { kind: 'keys', style: 'xbox', epoch: 0 };
+export function useDevice(kind, style = device.style) {
+  if (device.kind === kind && device.style === style) return;
+  device.kind = kind; device.style = style; device.epoch++;
+}
+
+// Everything that is not the keyboard or the mouse comes in as a source: the gamepad (src/pad.js) now, a touch layer next.
+// A source holds key codes down exactly as a keyboard would, and carries a stick: move is where it points on screen
+// (x right, y down, length 0 to 1). The camera is turned with turn(). Game code never asks which source it was.
+const sources = [];
+export function addSource(name) {
+  const s = {
+    name, held: new Set(), move: { x: 0, y: 0 },
+    press(code) { if (!s.held.has(code)) pressed.add(code); s.held.add(code); },
+    release(code) { s.held.delete(code); },
+    tap(code) { pressed.add(code); },                       // pressed and let go within the frame
+    set(code, on) { if (on) s.press(code); else s.release(code); },
+    // Turn the camera by this many radians (right, down), as a hand on the mouse would.
+    turn(yaw, pitch) { look.dx += yaw / LOOK_X; look.dy += pitch / LOOK_Y; look.t = performance.now(); },
+    clear() { s.held.clear(); s.move.x = s.move.y = 0; },
+  };
+  sources.push(s);
+  return s;
+}
+// Radians of camera per pixel of mouse (the 3D view uses the same two numbers).
+export const LOOK_X = 0.0026, LOOK_Y = 0.0021;
+
 const BLOCK = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
 
 export function initInput(canvas, onFirst) {
@@ -15,13 +44,14 @@ export function initInput(canvas, onFirst) {
     if (tag === 'TEXTAREA' || tag === 'INPUT') return;
     if (BLOCK.includes(e.code)) e.preventDefault();
     if (!e.repeat) pressed.add(e.code);
-    keys.add(e.code);
+    keys.add(e.code); useDevice('keys');
     if (onFirst) onFirst();
   });
   addEventListener('keyup', e => keys.delete(e.code));
   // Losing the window (Cmd-Tab, another tab) never delivers the key-ups: forget every held key, or Wren runs on alone.
   const forget = () => {
     keys.clear(); pressed.clear(); look.dx = look.dy = look.wheel = 0;
+    for (const s of sources) s.clear();
     if (G.player) { G.player.vaultQ = null; G.player.holdT = 0; G.player.charging = false; }
   };
   addEventListener('blur', forget);
@@ -48,10 +78,12 @@ export function initInput(canvas, onFirst) {
       if (look.skip > 0) { look.skip--; return; }
       if (Math.abs(x) > 250 || Math.abs(y) > 250) return;
       look.dx += x; look.dy += y; look.t = performance.now();
+      if (Math.abs(x) + Math.abs(y) > 6) useDevice('keys');     // a real sweep of the mouse, not a nudged desk
       mouse.x = innerWidth / 2; mouse.y = innerHeight / 2;
     } else if (e.target === canvas) { mouse.x = e.clientX; mouse.y = e.clientY; }
   });
   canvas.addEventListener('wheel', e => {
+    useDevice('keys');
     if (G.help) {
       const now = performance.now();
       if (now - (look.pageT ?? -Infinity) > 220) {
@@ -63,6 +95,7 @@ export function initInput(canvas, onFirst) {
   }, { passive: false });
   canvas.addEventListener('mousedown', e => {
     if (!locked()) { mouse.x = e.clientX; mouse.y = e.clientY; }
+    useDevice('keys');
     // In 3D, a click in the game captures the mouse so it can turn the camera (Esc lets it go).
     let capture = false;
     if (G.is3d && G.started && !G.code && !G.help && !G.over && !locked() && canvas.requestPointerLock) {
@@ -85,18 +118,42 @@ export function initInput(canvas, onFirst) {
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 }
 
-export const down = (...codes) => codes.some(c => keys.has(c));
+export const down = (...codes) => codes.some(c => keys.has(c) || sources.some(s => s.held.has(c)));
 export const hit = (...codes) => codes.some(c => pressed.has(c));
 export const anyPressed = () => pressed.size > 0;
 export const endFrame = () => pressed.clear();
 
+// The sticks of every source, added up: where they point on screen, never longer than 1.
+function stick() {
+  let x = 0, y = 0;
+  for (const s of sources) { x += s.move.x; y += s.move.y; }
+  const len = Math.hypot(x, y);
+  return len > 1 ? { x: x / len, y: y / len, len: 1 } : { x, y, len };
+}
+// Is she being steered at all, and is it straight ahead (for the camera that swings in behind a run)?
+export const steering = () => down('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown') || stick().len > 0;
+export function steeringAhead() {
+  if (down('KeyA', 'KeyD', 'KeyS', 'ArrowDown')) return false;
+  if (down('KeyW', 'ArrowUp')) return true;
+  const s = stick();
+  return s.y < -0.7 * s.len && s.len > 0;
+}
+
 // The movement keys as a direction on the map. In 3D they are turned to match the camera:
 // W is always "away from the camera", whichever way that is.
+// amt is how hard she is being pushed, 0 to 1: always 1 from keys, and the stick's own travel from a stick
+// (a light push is a walk). mx and my only give the direction; callers scale them to length themselves.
 export function moveAxes() {
-  const mx = (down('KeyD') ? 1 : 0) - (down('KeyA') ? 1 : 0);
-  const my = (down('KeyS', 'ArrowDown') ? 1 : 0) - (down('KeyW', 'ArrowUp') ? 1 : 0);
-  if (!G.is3d) return { mx: mx + (down('ArrowRight') ? 1 : 0) - (down('ArrowLeft') ? 1 : 0), my };
-  if (!mx && !my) return { mx: 0, my: 0 };
+  let mx = (down('KeyD') ? 1 : 0) - (down('KeyA') ? 1 : 0);
+  let my = (down('KeyS', 'ArrowDown') ? 1 : 0) - (down('KeyW', 'ArrowUp') ? 1 : 0);
+  if (!G.is3d) mx += (down('ArrowRight') ? 1 : 0) - (down('ArrowLeft') ? 1 : 0);
+  let amt = 1;
+  if (!mx && !my) {
+    const s = stick();
+    if (!s.len) return { mx: 0, my: 0, amt: 0 };
+    mx = s.x; my = s.y; amt = s.len;
+  }
+  if (!G.is3d) return { mx, my, amt };
   const yaw = G.moveYaw ?? G.camYaw, fx = Math.cos(yaw), fy = Math.sin(yaw);
-  return { mx: -fy * mx - fx * my, my: fx * mx - fy * my };
+  return { mx: -fy * mx - fx * my, my: fx * mx - fy * my, amt };
 }

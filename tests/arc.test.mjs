@@ -153,10 +153,10 @@ test('Tick: keys 1 2 3 are named and priced from the threads on his loom', () =>
   G.registrar = null;
 });
 
-test('Tick: he offers what the moment needs, key 4 takes it, and it costs slack', () => {
+test('Tick: he offers what the moment needs, key 4 takes it, and it costs slack', async () => {
   reset(); put(p, inView.a);
   p.hp = 30; run(8);
-  assert.equal(G.tick.offer?.id, 'patch'); assert.match(G.tickLine.text, /Press 4/);
+  assert.equal(G.tick.offer?.id, 'patch'); assert.match((await import(S + 'prompts.js')).keyed(G.tickLine.text), /Press 4/);   // hints name actions; keyed() spells the key
   pressed.add('Digit4'); run(0.04);
   assert.equal(p.hp, 60); assert.equal(Math.round(G.op.slack), 85); assert.equal(G.tick.offer, null);
   // not enough slack: he does not offer what he cannot pay for

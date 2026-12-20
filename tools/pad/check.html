@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- The pad in a real browser, with no pad: a stand-in for navigator.getGamepads plays the real game and posts
+     pictures of each screen back to serve3.py (pad_*.png) with any errors (pad_log.txt). Serve muted, open headless. -->
+<html><head><meta charset="utf-8"><base href="/">
+<link rel="stylesheet" href="ui.css">
+<script>window.LOG = []; for (const k of ['error', 'warn']) { const f = console[k]; console[k] = (...a) => { LOG.push(k + ': ' + a.map(x => (x && x.stack) || String(x)).join(' ').slice(0, 1500)); f.apply(console, a); }; }
+addEventListener('error', e => LOG.push('uncaught: ' + e.message)); addEventListener('unhandledrejection', e => LOG.push('rejected: ' + e.reason));
+const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, START: 9, L3: 10, R3: 11, DU: 12, DD: 13, DL: 14, DR: 15 };
+const make = id => ({ id, index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })), buzz: [],
+  vibrationActuator: { playEffect(kind, o) { gp.buzz.push(o); return Promise.resolve(); } } });
+let gp = make(new URLSearchParams(location.search).get('ps') != null ? 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)' : 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)');
+window.PADS = [gp];
+Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => window.PADS });</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head><body><canvas id="gl"></canvas><canvas id="c"></canvas>
+<script type="module">
+await import('/src/main.js');
+const { say } = await import('/src/ui.js'), { device } = await import('/src/input.js');
+const tag = new URLSearchParams(location.search).get('ps') != null ? 'pad_ps_' : 'pad_';
+const post = (name, data) => fetch('/' + name, { method: 'POST', body: data });
+const text = (name, s) => post(name, 'data:text/plain;base64,' + btoa(unescape(encodeURIComponent(s))));
+const frames = n => new Promise(done => { const f = () => --n > 0 ? requestAnimationFrame(f) : done(); requestAnimationFrame(f); });
+// Both layers (the street and the HUD over it) in one picture.
+const shot = name => new Promise(done => requestAnimationFrame(() => {
+  const a = document.getElementById('gl'), b = document.getElementById('c'), o = document.createElement('canvas');
+  o.width = b.width; o.height = b.height; const x = o.getContext('2d');
+  x.drawImage(a, 0, 0, o.width, o.height); x.drawImage(b, 0, 0);
+  post(tag + name + '.png', o.toDataURL('image/png')).then(done);
+}));
+const set = (name, on) => { gp.buttons[B[name]] = { pressed: on, value: +on }; };
+const tap = async (name, hold = 3) => { set(name, true); await frames(hold); set(name, false); await frames(3); };
+const note = s => LOG.push('note: ' + s);
+try {
+  for (let i = 0; i < 600 && !G.is3d; i++) await frames(2);
+  await frames(30);
+  await shot('0_title_keys');
+  gp.axes[0] = .9; await frames(4); gp.axes[0] = 0; await frames(4);       // touch the stick: the title relabels itself
+  note('title device ' + device.kind + '/' + device.style);
+  await shot('1_title');
+  await tap('A'); await frames(90);
+  note('started ' + G.started);
+  await shot('2_street');
+  const p = G.player, at = [p.x, p.y];
+  gp.axes[1] = -1; set('RT', true); await frames(70); await shot('3_sprint'); gp.axes[1] = 0; set('RT', false); await frames(30);
+  note('ran ' + Math.round(Math.hypot(p.x - at[0], p.y - at[1])) + 'px, stamina ' + Math.round(p.stamina));
+  const yaw = G.camYaw; gp.axes[2] = 1; await frames(30); gp.axes[2] = 0; await frames(5);
+  note('camera turned ' + (G.camYaw - yaw).toFixed(2) + ' rad in half a second');
+  // Later in the game: Tick on the line, powers, the pistol.
+  Object.assign(G, { stage: 4, rank: 4 }); G.op.unlocked = true; p.focus = 80; p.hadGun = true; p.ammo = 4;
+  G.objective = 'Beat the Guard. Dodge with {dodge} just before it strikes, then hit back with {strike}';
+  await frames(40); await shot('4_late');
+  set('LT', true); await frames(25); note('focus held: ' + p.focusOn + ', slow ' + G.slow + ', buzz ' + gp.buzz.length); await shot('5_focus'); set('LT', false); await frames(20);
+  note('focus released: ' + p.focusOn);
+  await tap('START'); await frames(10); await shot('6_notes'); await tap('RB'); await frames(5); await shot('7_notes2'); await tap('B'); await frames(5);
+  note('notes closed ' + !G.help);
+  G.dialog = { speaker: 'Remy', sub: 'he is not sure about the clock', idx: 0, onEnd: null, pages: ['You were saying?'],
+    options: [{ label: 'The clock has said ten past four all day.', fn() { G.dialog = null; } }, { label: 'Give 2 coins', disabled: true, fn() {} }, { label: 'Wake them · Tally will send 2 Guards', note: 'hold still beside them', fn() { G.dialog = null; } }, { label: 'Never mind.', fn() { G.dialog = null; } }] };
+  await frames(5); await tap('DD'); await frames(5); note('marker on ' + G.dialog.sel); await shot('8_choices');
+  await frames(30); await tap('A'); note('chosen, dialog closed ' + !G.dialog);
+  say('Oda', ['Good. Now the others.', 'Ask him with {ask1}, {ask2} and {ask3}. Press {tick} and you are him.'], null);
+  await frames(5); await tap('A'); await frames(5); await shot('9_talk'); await tap('A'); await frames(5);
+  window.PADS = []; await frames(20); note('lost ' + G.padLost); await shot('10_lost');
+  window.PADS = [gp]; await frames(5); await tap('A'); note('resumed ' + !G.padLost + ', dodging ' + !!p.dodge);
+  dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC' })); await frames(20);
+  note('after a key: ' + device.kind); await shot('11_back_to_keys');
+} catch (e) { LOG.push('harness: ' + (e.stack || e)); }
+await text(tag + 'log.txt', LOG.join('\n') || 'no messages'); await text(tag + 'done.txt', 'done');
+</script></body></html>

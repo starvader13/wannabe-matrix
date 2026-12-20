@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- Every pad button as the HUD draws it, in each make's lettering, on the street's dark and the notes' paper.
+     Serve the game folder and open /tools/pad/sheet.html (no sound, no game: only the drawing code). -->
+<meta charset="utf-8"><title>Pad glyph sheet</title>
+<style>body{margin:0;background:#222}canvas{display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+import { useDevice } from '../../src/input.js';
+import { GLYPH } from '../../src/prompts.js';
+import { text, label, rect, wrap, BONE, INK, DARK, BLUE, RUST, initPaint } from '../../src/ui/paint.js';
+import { drawAction } from '../../src/ui/action.js';
+const W = 1700, H = 1010, k = 2, cv = document.getElementById('c');
+cv.width = W * k; cv.height = H * k; cv.style.width = W + 'px';
+const c = cv.getContext('2d'); c.scale(k, k); c.textBaseline = 'middle';
+initPaint((w, h) => new OffscreenCanvas(w, h));
+const all = Object.values(GLYPH).join(' ');
+const lines = ['{MOVE}  Move    {RUN}  Run    {DODGE}  Dodge    {TALLY}  Let Tally play    {HELP}  Help',
+  '{DODGE}  Dodge    {ASK}  Ask Tick    {OFFER}  His offer    {STRIKE}  Strike    {KICK}  Kick    {SHOOT}  Shoot (4)',
+  'on the line · {tick} to play him      {FOCUS}   FOCUS      {STOP}   Stop      press {fighter} and they log in'];
+let y = 0;
+for (const [kind, style] of [['keys', 'xbox'], ['pad', 'xbox'], ['pad', 'ps'], ['pad', 'nintendo']]) {
+  useDevice(kind, style);
+  const paper = false;
+  rect(c, 0, y, W, 250, '#39443f'); rect(c, 1200, y, 500, 250, '#f7eed9');
+  label(c, kind === 'keys' ? 'KEYBOARD' : style.toUpperCase(), 20, y + 16, BONE);
+  let yy = y + 42;
+  for (const size of [13, 16, 23]) { text(c, all, 20, yy, size, BONE); yy += size + 14; }
+  for (const s of lines) { text(c, s, 20, yy, 13, BONE, 500); yy += 19; }
+  yy += 6;
+  const rows = wrap(c, 'Its shoulder drew back. Dodge now: {dodge}, just before the blow lands. Hold {run} and keep pushing straight into the wall to climb.', 520, 19, 'italic 400', 'Georgia, serif', true);
+  for (const r of rows) { text(c, r, 20, yy, 19, BONE, 'italic 400', 'left', 520, 'Georgia, serif'); yy += 24; }
+  c.save(); c.translate(650, y + 100); drawAction(c, 700, 0, ['{DODGE}', 'Dodge now', null]); c.translate(0, 44); drawAction(c, 700, 0, ['{FOCUS}', 'Release focus', .6, true]); c.restore();
+  // the paper of the field notes
+  let py = y + 24;
+  for (const size of [14, 16]) { text(c, all, 1215, py, size, INK); py += size + 12; }
+  for (const r of wrap(c, 'Running with {run} takes her over a bench or planter. {dodge} does the same on the spot. {kick} beside a bin kicks it at a Guard. Ask him: {ask1} holds every Guard still, {offer} takes his offer.', 460, 16, 400)) { text(c, r, 1215, py, 16, INK, 400); py += 21; }
+  label(c, '{page}   01  /  04     TURN PAGE', 1215, y + 232, RUST); label(c, '{CLOSE}   TO CLOSE', 1685, y + 232, INK, 'right');
+  rect(c, 900, y + 30, 38, 34, BONE); label(c, '{CONFIRM}', 900 + 20, y + 48, INK, 'center', 30, 13); label(c, 'LOG IN', 956, y + 48, BONE, 'left', 220, 15);
+  rect(c, 900, y + 206, 22, 22, BLUE); text(c, '{offer}', 911, y + 218, 14, DARK, 700, 'center'); text(c, 'PATCH YOU UP · 15', 930, y + 218, 13, BONE, 700);
+  label(c, '{NAV}  CHOOSE     {CONFIRM}  SELECT', 1190, y + 78, BONE, 'right', 320, 10);
+  y += 253;
+}
+document.title = 'drawn';
+</script>

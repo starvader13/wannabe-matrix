@@ -51,7 +51,7 @@ const LEADS = [
   ['hungry', 'eat at the café'],
   ['echo', 'talk to someone twice'],
   ['edge', 'the edge of town'],
-  ['hands', 'let Tally play (T), then stop her'],
+  ['hands', 'let Tally play ({tally}), then stop her'],
   ['work', 'work some shifts'],
   ['cloud', 'watch the sky'],
 ];
@@ -75,8 +75,8 @@ const ODA_ESCORT = [
 // Said once, when the first person walks out: Tick, and what he can do.
 const ODA_TICK = [
   'You are not alone in this. Tick sits at the console out in the Hall, watching the street you are standing in. You will hear him. He talks a great deal.',
-  'Ask him with 1, 2 and 3: hold the Guards still, fill Tally\'s eyes with static, open your front door as a way out. When he sees a chance he will offer it, and 4 takes it. All of it costs him slack, and slack comes back slowly. So choose.',
-  'Press Tab and you are him, while Wren hides in a doorway. At his console, press E: what he writes there runs by itself once you are back. And Tally built walls around itself in there. If he can work them out, he can change what people are.',
+  'Ask him with {ask1}, {ask2} and {ask3}: hold the Guards still, fill Tally\'s eyes with static, open your front door as a way out. When he sees a chance he will offer it, and {offer} takes it. All of it costs him slack, and slack comes back slowly. So choose.',
+  'Press {tick} and you are him, while Wren hides in a doorway. At his console, press {use}: what he writes there runs by itself once you are back. And Tally built walls around itself in there. If he can work them out, he can change what people are.',
 ];
 // Sol, when he is finally out.
 const SOL_OUT = [
@@ -94,18 +94,18 @@ const OUT_LINES = {
 };
 // Tips that appear the moment they are needed, instead of a list up front.
 const TIPS = {
-  windup: 'Its shoulder drew back. Dodge now: Space, just before the blow lands.',
-  late: 'Time opened up. Your next blow lands double. Strike with J.',
-  hit: 'Keep going. J three times is a combo. K is a heavy sweeping kick.',
-  walls: 'The walls in here are only told to be walls. Face a building squarely. Hold Shift and keep pushing straight into the wall to climb. Up there, Shift carries you across to the next roof.',
+  windup: 'Its shoulder drew back. Dodge now: {dodge}, just before the blow lands.',
+  late: 'Time opened up. Your next blow lands double. Strike with {strike}.',
+  hit: 'Keep going. {strike} three times is a combo. {kick} is a heavy sweeping kick.',
+  walls: 'The walls in here are only told to be walls. Face a building squarely. Hold {run} and keep pushing straight into the wall to climb. Up there, {run} carries you across to the next roof.',
 };
 
 // What Wren gains as people walk out, and how many it takes.
 const RANKS = [null,
-  ['FOCUS', 'Press Q to hold time open. It drains the blue meter.'],
-  ['FLYING KICK · WALL KICK · VAULT', 'Strike in the middle of a dodge. Dodge straight into a wall to kick off it. Run at a car with Shift and you go over it.'],
-  ['PALM STRIKE', 'Hold J until the ticks fill. Release to throw a Guard into a wall or another Guard.'],
-  ['STOP', 'Press F. Every Guard freezes for four seconds.'],
+  ['FOCUS', 'Press {focus} to hold time open. It drains the blue meter.'],
+  ['FLYING KICK · WALL KICK · VAULT', 'Strike in the middle of a dodge. Dodge straight into a wall to kick off it. Run at a car with {run} and you go over it.'],
+  ['PALM STRIKE', 'Hold {strike} until the ticks fill. Release to throw a Guard into a wall or another Guard.'],
+  ['STOP', 'Press {stop}. Every Guard freezes for four seconds.'],
   ['A TOUCH', 'You can wake people in an instant now.'],
   ['TALLY IS LOSING THE DISTRICT', 'It has sent for the Keeper.'],
 ];
@@ -122,7 +122,7 @@ function setStage(s) {
   G.stage = s;
   const p = G.player;
   if (s === 0) {
-    tally('Good afternoon, Wren. Another lovely day. Do whatever you like. Or press T, and I will do it for you.', 14);
+    tally('Good afternoon, Wren. Another lovely day. Do whatever you like. Or press {tally}, and I will do it for you.', 14);
     think('Another lovely day. Exactly like yesterday. Exactly like every day you can remember.', 9);
   } else if (s === 1) {
     G.stutter = 2.2; sfx('glitch');
@@ -134,7 +134,7 @@ function setStage(s) {
     feed('...', 'info');
   } else if (s === 3) {
     G.unlocked = true; p.focus = 100;
-    G.objective = 'Beat the Guard. Dodge with Space just before it strikes, then hit back with J';
+    G.objective = 'Beat the Guard. Dodge with {dodge} just before it strikes, then hit back with {strike}';
     say('Oda', ODA_LESSON, () => { tally('I am sending someone to help you settle back in.', 8); look({ speak: false }); spawnGuard(p); });
   } else if (s === 4) {
     G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
@@ -524,7 +524,7 @@ export function initStory() {
     G.heat.delete('player');
     for (const u of G.ushers) if (u.target === p) u.leaving = true;
     for (const r of G.residents) if (r.rel.get('player') < -20) r.rel.set('player', -20);
-    tally('There. I have tidied that up for you. Shall I take it from here? Press T.', 9);
+    tally('There. I have tidied that up for you. Shall I take it from here? Press {tally}.', 9);
     feed('You came to on your own doorstep.');
   };
   G.bodyOff = !SIDE;
@@ -571,7 +571,7 @@ function updateBody(dt) {
   G.weak = p.body < 25;
   if (!G.weak) warned = false;
   if (G.weak && !real) {
-    if (!warned) { warned = true; tally('You are hungry, out there. I keep everyone fed. Press T and I will see to it.', 10); feed('Your real body is starving. Log out and eat.', 'bad'); }
+    if (!warned) { warned = true; tally('You are hungry, out there. I keep everyone fed. Press {tally} and I will see to it.', 10); feed('Your real body is starving. Log out and eat.', 'bad'); }
     bleedT -= dt;                                            // the Hall flickers through
     // Rare and brief, and never while your hands are busy: it is a warning, not an obstacle.
     const busy = p.channel || p.atk.phase !== 'idle' || p.stun > 0 || G.ushers.some(u => u.target === p && !u.leaving);

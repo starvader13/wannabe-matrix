@@ -105,7 +105,7 @@ function scanOffers(k, p) {
     if (G.t - (k.said.get('offer:' + o.id) ?? -999) < o.gap || o.cost > G.op.slack || !o.when(p)) continue;
     k.said.set('offer:' + o.id, G.t);
     k.offer = { id: o.id, label: o.label, cost: o.cost, until: G.t + OFFER_FOR, o };
-    tickSay(o.line(p) + '  Press 4.', { dur: 6 });
+    tickSay(o.line(p) + '  Press {offer}.', { dur: 6 });
     sfx('ui');
     return;
   }
@@ -113,7 +113,7 @@ function scanOffers(k, p) {
 
 function take(k, p) {
   const f = k.offer;
-  if (!ready()) { feed(G.op.down > 0 ? `Tick cannot answer key 4: he is down for ${Math.ceil(G.op.down)}s.` : 'Tick cannot answer key 4: the loom is paused (O).', 'warn'); return; }
+  if (!ready()) { feed(G.op.down > 0 ? `Tick cannot answer {offer}: he is down for ${Math.ceil(G.op.down)}s.` : 'Tick cannot answer {offer}: the loom is paused ({resume}).', 'warn'); return; }
   if (!f) { tickSay('Nothing worth your slack right now. I will shout when there is.', { dur: 3, key: 'none', gap: 5 }); return; }
   if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { dur: 3 }); sfx('deny'); return; }
   if (!f.o.when(p)) { k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { dur: 3 }); return; }
@@ -157,7 +157,7 @@ export function updateTick(dt) {
   k.was = heat;
   if (p.roof && us.length) tickSay('Good. Stay high. They path like furniture.', { key: 'roof', gap: 90, dur: 4 });
   const c1 = callNames()[0];
-  if (p.hp < 35 && us.length && ready() && c1.label && c1.cost <= G.op.slack && !(G.hold > 0)) tickSay(`You are leaking. 1 buys you a ${c1.label.toLowerCase()}. I am good for it.`, { key: 'low', gap: 40, dur: 4 });
+  if (p.hp < 35 && us.length && ready() && c1.label && c1.cost <= G.op.slack && !(G.hold > 0)) tickSay(`You are leaking. {ask1} buys you a ${c1.label.toLowerCase()}. I am good for it.`, { key: 'low', gap: 40, dur: 4 });
 
   // The offer: one at a time, on the clock, and not while he is down or the loom is paused.
   if (k.offer && (G.t > k.offer.until || !ready())) { k.offer = null; k.offerT = OFFER_GAP; }

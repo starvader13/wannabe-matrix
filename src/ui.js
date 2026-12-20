@@ -4,7 +4,7 @@ import { sfx } from './audio.js';
 import { flow } from './persuade.js';
 import { advance, instruments, sectors } from './ui/instruments.js';
 import { field, map } from './ui/field.js';
-import { title, dialog, ending } from './ui/screens.js';
+import { title, dialog, ending, padLost } from './ui/screens.js';
 import { reference } from './ui/reference.js';
 import { messages, controls, announce, subtitleShade } from './ui/notices.js';
 import { initPaint, rect } from './ui/paint.js';
@@ -22,10 +22,21 @@ export function updateDialog() {
     for (let i = 0; i < Math.min(9, d.options.length); i++) {
       if (hit('Digit' + (i + 1), 'Numpad' + (i + 1)) && !d.options[i].disabled) { sfx('ui'); d.options[i].fn(); return; }
     }
-    if (hit('Escape')) G.dialog = null;
+    if (hit('Escape')) { G.dialog = null; return; }
+    // A pad has no number keys: it moves a marker over the choices that can be taken, and confirms.
+    // A choice has to have been on screen for a moment first, so hurrying through the pages never picks one.
+    const n = Math.min(9, d.options.length), free = i => !d.options[i].disabled, now = performance.now();
+    if (d.shown == null) d.shown = now;
+    if (d.sel == null || d.sel >= n || !free(d.sel)) { d.sel = 0; while (d.sel < n - 1 && !free(d.sel)) d.sel++; }
+    const dir = hit('NavDown') ? 1 : hit('NavUp') ? -1 : 0;
+    for (let k = 1; dir && k < n; k++) {
+      const j = (d.sel + dir * k + n * 9) % n;
+      if (free(j)) { d.sel = j; sfx('ui'); break; }
+    }
+    if (!dir && hit('NavOk') && free(d.sel) && now - d.shown > 350) { sfx('ui'); d.options[d.sel].fn(); }
     return;
   }
-  if (hit('KeyE', 'Enter', 'Space', 'Mouse0')) {
+  if (hit('KeyE', 'Enter', 'Space', 'Mouse0', 'NavOk')) {
     sfx('ui');
     if (d.idx < d.pages.length - 1) d.idx++;
     else { G.dialog = null; if (d.onEnd) d.onEnd(); }
@@ -87,6 +98,7 @@ export function drawHUD(ctx, w, h, mini) {
     messages(ctx, w, h, d, unit, footer);
     announce(ctx, w, h, top, d);
   } finally {
+    if (G.padLost && G.started && !G.over) padLost(ctx, w, h);
     ctx.restore();
   }
 }
