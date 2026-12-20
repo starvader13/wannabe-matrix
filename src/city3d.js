@@ -10,6 +10,7 @@ import { G } from './state.js';
 import { addThing } from './things.js';
 import { poseThings, drawJets, carLook, carShade, carDamage, drawBits } from './street3d.js';
 import { facadeMeshes, wallMaterials, CASTS } from './facade3d.js';
+import { Batch, weld } from './batch.js';
 
 const S = 1 / T, PPU = 48;                         // texture pixels per unit
 export const GF = { home: 2.5, cafe: 2.8, workshop: 3.0, office: 3.0, arcade: 2.9 };
@@ -60,14 +61,18 @@ export function buildBuildings(scene, M) {
   const out = [], greens = [], rng = mulberry(17), roofT = roofTexture(), mats = wallMaterials();
   const roofPBR = surface('concrete_wall_003', { size: 3, color: '#c9c2b8', normal: 0.8 });
   const roofM = roofPBR.map ? roofPBR : new THREE.MeshStandardMaterial({ map: roofT, roughness: 1 });
-  const stone = {}, stoneOf = c => stone[c] = stone[c] || new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
+  // Plain painted stone (parapets, copings, sign boards): one material, the colour carried by each box, so they weld together.
+  const stoneM = new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), tint = new THREE.Color();
+  const stoneOf = c => c;
+  const dyed = (geo, c) => { tint.set(c); const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) tint.toArray(a, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
+  const signs = {}, batch = new Batch();
   const stripe = new THREE.MeshStandardMaterial({ map: stripes('#b9502f', '#efe5d2'), side: THREE.DoubleSide, roughness: 0.85 });
   buildings.forEach((b, i) => {
     const type = b.type, wU = b.pw * S, dU = b.ph * S;
     const ups = UPPER[type], upper = ups[Math.floor(rng() * ups.length)], hU = GF[type] + upper * ST;
     b.roofHeight = hU; // also drives the time to fall to the pavement
     const g = new THREE.Group(); g.position.set((b.x + b.pw / 2) * S, KERB, (b.y + b.ph / 2) * S);
-    const add = (geo, m, shadow = true) => { const o = new THREE.Mesh(geo, m); o.castShadow = shadow; o.receiveShadow = true; o.userData.mat = m; o.userData.shadow = shadow; g.add(o); return o; };
+    const add = (geo, m, shadow = true) => { if (typeof m === 'string') { dyed(geo, m); m = stoneM; } const o = new THREE.Mesh(geo, m); o.castShadow = shadow; o.receiveShadow = true; g.add(o); return o; };
     const heaps = facadeMeshes(type, wU, dU, GF[type], ST, upper, b.tint, i + 1);
     for (const k in mats) if (heaps[k].p.length) { const o = add(heaps[k].geometry(), mats[k], !!CASTS[k]); if (k === 'stain') o.renderOrder = 1; }
     for (const [x, y, z, a, w] of heaps.boxes) greens.push(new THREE.Matrix4().compose(new THREE.Vector3(g.position.x + x, KERB + y - 0.17, g.position.z + z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a), new THREE.Vector3(w / 0.85, 0.62, 0.6)));
@@ -83,7 +88,7 @@ export function buildBuildings(scene, M) {
     if (LABEL[type]) {
       const sw = Math.min(type === 'office' ? 1.5 : 2.5, wU - 0.5), y = type === 'office' ? GF[type] - 0.1 : type === 'workshop' ? GF[type] - 0.3 : GF[type] - 0.41, out2 = { cafe: 0.066, arcade: 0.168, office: 0.146, workshop: 0.1 }[type];
       if (type === 'workshop') add(new THREE.BoxGeometry(sw + 0.25, 0.46, 0.08), stoneOf('#22282a')).position.set(0, y, front + 0.056);
-      const sm = new THREE.MeshBasicMaterial({ map: signTexture(LABEL[type], type === 'arcade' ? '#ffe14d' : type === 'office' ? '#2b343a' : '#f3e6c8'), transparent: true, depthWrite: false });
+      const sm = signs[type] ||= new THREE.MeshBasicMaterial({ map: signTexture(LABEL[type], type === 'arcade' ? '#ffe14d' : type === 'office' ? '#2b343a' : '#f3e6c8'), transparent: true, depthWrite: false });
       add(new THREE.PlaneGeometry(sw, sw * 96 / 512), sm, false).position.set(0, y, front + out2);
     }
     if (type === 'cafe') {                         // a striped awning on its arms, with a valance
@@ -94,7 +99,7 @@ export function buildBuildings(scene, M) {
     const put = (name, x2, z2, rot, sc = 1) => {
       const src = M[name]; if (!src) return;
       const o = src.clone(true); o.position.set(x2, hU, z2); o.rotation.y = rot; o.scale.setScalar(sc);
-      o.traverse(q => { if (q.isMesh) { q.castShadow = true; q.userData.mat = q.material; q.userData.shadow = true; } });
+      o.traverse(q => { if (q.isMesh) { q.castShadow = true; q.userData.prop = true; } });
       // Tanks and air units are solid to whoever is up on the roof. Antennas are thin enough to brush past.
       // Measured before it joins the building, so the box is in the building's own frame.
       if (name !== 'antenna') {
@@ -107,10 +112,25 @@ export function buildBuildings(scene, M) {
     if (rng() < 0.5) put('ac_unit', (rng() - 0.5) * (wU - 1.4), (rng() - 0.5) * (dU - 1.4), Math.floor(rng() * 4) * Math.PI / 2);
     if (type === 'office' || (type === 'home' && rng() < 0.35)) put('water_tank', (rng() - 0.5) * (wU - 2), (rng() - 0.5) * (dU - 2), rng() * TAU);
     if (rng() < 0.3) put('antenna', (rng() - 0.5) * (wU - 1), (rng() - 0.5) * (dU - 1), 0);
-    scene.add(g);
-    out.push({ b, g, h: hU + KERB, wire: false });
+    // Nothing here moves again: hand every piece to the batch, kept apart by quarter of town so whole quarters
+    // out of sight are skipped, and with the small things on the roofs apart so their shadows can be dropped.
+    scene.add(g); g.updateMatrixWorld(true);
+    const quarter = Math.floor(b.tx / 30) + ',' + Math.floor(b.ty / 26);
+    g.traverse(o => { if (o.isMesh) batch.add(o, i, (o.userData.prop ? 'roof ' : 'walls ') + quarter); });
+    scene.remove(g);
+    out.push({ b, h: hU + KERB, wire: false, frame: null, id: i });
   });
+  const meshes = batch.build(scene);
   plantBoxes(scene, greens);
+  // A building standing in a seam is drawn as a wire frame: its own triangles leave the welded meshes, and one
+  // plain copy of them (made the first time it is needed) takes their place.
+  out.meshes = meshes;
+  out.setWire = (c, on, wireMat) => {
+    if (c.wire === on) return;
+    c.wire = on; batch.hide(c.id, on);
+    if (on && !c.frame) { const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(batch.positions(c.id), 3)); c.frame = new THREE.Mesh(fg, wireMat); scene.add(c.frame); }
+    if (c.frame) c.frame.visible = on;
+  };
   return out;
 }
 
@@ -119,18 +139,17 @@ export function buildBuildings(scene, M) {
 export function buildKerbs(scene) {
   // Kerb stones on the sides, paving slabs on top; UVs in world units so the slabs line up across blocks.
   const kerb = new THREE.MeshStandardMaterial({ color: '#bdb4a8', roughness: 0.85 });
-  const top = surface('pavement_02', { size: 2.5, color: '#f2ebe0', flat: '#d9ccb7' }), pave = top;
-  const slab = (x0, z0, w, d, inMap) => {
-    const g = new THREE.BoxGeometry(w, KERB, d), uv = g.attributes.uv, pos = g.attributes.position;
+  const top = surface('pavement_02', { size: 2.5, color: '#f2ebe0', flat: '#d9ccb7' });
+  // Every slab in two meshes: the paving on top, the kerb stones round the sides.
+  const tops = [], sides = [], I = new THREE.Matrix4();
+  const slab = (x0, z0, w, d) => {
+    const b = new THREE.BoxGeometry(w, KERB, d), uv = b.attributes.uv, pos = b.attributes.position;
     for (let i = 8; i < 12; i++) uv.setXY(i, x0 + w / 2 + pos.getX(i), -(z0 + d / 2 + pos.getZ(i)));
-    const m = new THREE.Mesh(g, inMap ? [kerb, kerb, top, kerb, kerb, kerb] : [kerb, kerb, pave, kerb, kerb, kerb]);
-    m.position.set(x0 + w / 2, KERB / 2, z0 + d / 2); m.receiveShadow = true;
-    scene.add(m);
+    const g = b.toNonIndexed().translate(x0 + w / 2, KERB / 2, z0 + d / 2), cut = (from, n) => { const q = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) { const a = g.attributes[k]; q.setAttribute(k, new THREE.BufferAttribute(a.array.slice(from * a.itemSize, (from + n) * a.itemSize), a.itemSize)); } return { geometry: q, matrixWorld: I }; };
+    tops.push(cut(12, 6)); sides.push(cut(0, 12), cut(24, 12));               // faces come in the order +x -x +y -y +z -z; the underside is never seen
   };
-  for (let by = -3; by < BH + 3; by++) for (let bx = -3; bx < BW + 3; bx++) {
-    const inMap = bx >= 0 && by >= 0 && bx < BW && by < BH;
-    slab(bx * 15 + 3, by * 13 + 3, 12, 10, inMap);
-  }
+  for (let by = -3; by < BH + 3; by++) for (let bx = -3; bx < BW + 3; bx++) slab(bx * 15 + 3, by * 13 + 3, 12, 10);
+  for (const [list, mat] of [[tops, top], [sides, kerb]]) { const m = new THREE.Mesh(weld(list).geometry, mat); m.receiveShadow = true; scene.add(m); }
 }
 
 /* ---------- past the edge: the rest of the city, which nobody can reach ---------- */

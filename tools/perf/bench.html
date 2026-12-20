@@ -1,0 +1,141 @@
+<!doctype html>
+<!-- Where the frame goes: starts the real game, stands Wren in fixed views and counts what each frame costs.
+     Driven by tools/perf/bench.mjs in a private headless Chrome. ?q=low|medium|high|auto picks the quality level. -->
+<html><head><meta charset="utf-8"><base href="/">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="ui.css">
+<script>
+// The same town and the same crowd on every run.
+{ let s = 321; Math.random = () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296); }
+const Q = new URLSearchParams(location.search);
+try { if (Q.get('q')) localStorage.setItem('quality', Q.get('q')); else localStorage.removeItem('quality'); localStorage.removeItem('fpsCap'); } catch (e) {}
+window.T0 = performance.now();
+</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head><body><canvas id="gl"></canvas><canvas id="c"></canvas>
+<script type="module">
+// Time every frame callback, and the gaps between them, from outside the game.
+const raf = window.requestAnimationFrame.bind(window);
+const rec = { on: false, gap: [], js: [], gl: [], calls: [], tris: [], gpu: [], last: 0 };
+let glTime = 0, R = null, ext = null, gl = null, pending = [];
+window.requestAnimationFrame = f => raf(t => {
+  const a = performance.now(); glTime = 0; if (R) R.info.reset();
+  let q = null;
+  if (rec.on && ext && !pending.some(p => p.open)) { q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); }
+  f(t);
+  if (q) { gl.endQuery(ext.TIME_ELAPSED_EXT); pending.push(q); }
+  const b = performance.now();
+  if (rec.on) {
+    if (rec.last) rec.gap.push(a - rec.last);
+    rec.js.push(b - a); rec.gl.push(glTime);
+    if (R) { rec.calls.push(R.info.render.calls); rec.tris.push(R.info.render.triangles); }
+  }
+  rec.last = a;
+  for (const p of pending.splice(0)) {
+    if (gl.getQueryParameter(p, gl.QUERY_RESULT_AVAILABLE)) { if (rec.on && !gl.getParameter(ext.GPU_DISJOINT_EXT)) rec.gpu.push(gl.getQueryParameter(p, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(p); }
+    else pending.push(p);
+  }
+});
+await import('/src/main.js');
+const { _debug } = await import('/src/render3d.js'), { T, W, H, plaza, walkPx, tileAt } = await import('/src/world.js');
+const quality = await import('/src/quality.js').catch(() => null);
+const frames = n => new Promise(done => { const f = () => --n > 0 ? raf(f) : done(); raf(f); });
+const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
+for (let i = 0; i < 900 && !G.is3d; i++) await frames(2);
+const loadMs = performance.now() - T0;
+R = _debug.renderer; gl = R.getContext(); R.info.autoReset = false;      // three counts the shadow pass before its own reset: count whole frames here instead ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+{ const draw = R.render.bind(R); R.render = (s, c) => { const a = performance.now(); draw(s, c); glTime += performance.now() - a; }; }
+// Who the draw calls belong to, shadow pass and picture apart.
+let tally = null;
+{ const direct = R.renderBufferDirect.bind(R);
+  R.renderBufferDirect = (c, s, g, m, o, grp) => {
+    if (tally) { const pass = m.isMeshDepthMaterial || m.isMeshDistanceMaterial ? 'shadow' : 'main';
+      let k = o.isSkinnedMesh ? 'people' : o.isInstancedMesh ? 'instanced' : o.isSprite ? 'sprite' : 'mesh'; let q = o; while (q.parent && !q.userData.tag) q = q.parent; k += ':' + (q.userData.tag || (o.isSkinnedMesh ? '' : (o.material?.name || [].concat(o.material)[0]?.type)));
+      const e = tally[pass][k] ||= { calls: 0, tris: 0 }; e.calls++; const n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); e.tris += Math.round(grp ? grp.count / 3 : n); }
+    direct(c, s, g, m, o, grp);
+  }; }
+await frames(20); key('keydown', 'Enter'); key('keyup', 'Enter'); await frames(40);
+G.stage = 4;
+const p = G.player, cam = _debug.cam;
+const foes = () => G.ents.filter(e => e.kind === 'usher' || e.kind === 'registrar');
+const open = (x, y) => walkPx(x, y) && tileAt(Math.floor(x / T), Math.floor(y / T)) < 2;
+// The nearest open ground to a wanted spot.
+function near(x, y) { for (let r = 0; r < 12 * T; r += T / 2) for (let a = 0; a < 6.28; a += 0.4) { const X = x + Math.cos(a) * r, Y = y + Math.sin(a) * r; if (open(X, Y)) return { x: X, y: Y }; } return { x, y }; }
+async function put(x, y, yaw, pitch = 0.26) {
+  const s = near(x, y);
+  for (const e of foes()) e.away = true;
+  Object.assign(p, { x: s.x, y: s.y, vx: 0, vy: 0, kx: 0, ky: 0, dodge: null, vault: null, landing: null, roof: false, dropT: 0, dodgeCd: 0, hp: p.maxHp || p.hp });
+  cam.yaw = yaw; cam.pitch = pitch; await frames(50);
+}
+const SCENES = {
+  // Where the game opens.
+  door: () => { const d = p.home.door; return put(d.x, d.y + 6, -1.1); },
+  // The plaza and the clock tower: trees, benches, the widest open view.
+  plaza: () => put(plaza.tower.x, plaza.tower.y + 6 * T, -Math.PI / 2, 0.2),
+  // Down the length of an avenue: the longest sight line, most buildings, cars and street furniture.
+  avenue: () => put((2 * 15 + 1.5) * T, (1 * 13 + 2) * T, Math.PI / 2, 0.16),
+  // The avenue again with a crowd pulled in around her: many skinned bodies close to the lens.
+  crowd: async () => {
+    await put((2 * 15 + 1.5) * T, (1 * 13 + 2) * T, Math.PI / 2, 0.2);
+    const rs = G.residents.filter(r => r.alive).slice(0, 16);
+    rs.forEach((r, i) => { const s = near(p.x + (i % 4 - 1.5) * 1.3 * T, p.y + (2 + Math.floor(i / 4) * 1.6) * T); r.x = s.x; r.y = s.y; });
+    await frames(40);
+  },
+};
+const pct = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return +s[Math.min(s.length - 1, Math.floor(s.length * q))].toFixed(2); };
+const mean = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : null;
+function texBytes(t) {
+  const i = t.image || t.source?.data; if (!i) return 0;
+  const w = i.width || i.videoWidth || 0, h = i.height || 0, px = t.type === 1016 || t.type === 1015 ? (t.type === 1015 ? 16 : 8) : 4;
+  return w * h * px * (t.generateMipmaps !== false && !t.isRenderTargetTexture ? 1.333 : 1) * (t.isCubeTexture ? 6 : 1);
+}
+// What is held on the GPU right now, by counting it in the scene.
+function memory(scene) {
+  const seen = new Map(); let skinned = 0, bones = 0, meshes = 0, casters = 0, verts = 0; const geos = new Set();
+  const big = new Map();
+  const add = (t, who) => { if (t && t.isTexture) { const k = (t.source?.uuid || t.uuid) + (t.isRenderTargetTexture ? t.uuid : ''); seen.set(k, texBytes(t)); const i = t.image || {}; big.set(k, `${(texBytes(t) / 1048576).toFixed(1)}MB ${i.width}x${i.height} ${who}`); } };
+  scene.traverse(o => {
+    if (!o.isMesh && !o.isSprite) return;
+    let vis = true; for (let q = o; q; q = q.parent) vis &&= q.visible;
+    if (vis) { meshes++; if (o.castShadow) casters++; if (o.isSkinnedMesh) { skinned++; bones += o.skeleton.bones.length; } }
+    if (o.geometry && !geos.has(o.geometry)) { geos.add(o.geometry); verts += o.geometry.attributes.position?.count || 0; }
+    for (const m of [].concat(o.material)) { for (const k in m) add(m[k], (o.isSkinnedMesh ? 'person ' : '') + (m.name || m.type) + '.' + k); if (m.uniforms) for (const k in m.uniforms) add(m.uniforms[k].value, 'uniform ' + k); }
+    if (o.isSkinnedMesh && o.skeleton.boneTexture) add(o.skeleton.boneTexture, 'bones');
+  });
+  add(scene.environment, 'environment');
+  let sm = 0; scene.traverse(o => { if (o.isLight && o.castShadow && o.shadow.map) sm += o.shadow.map.width * o.shadow.map.height * 4 * (R.shadowMap.type === 3 ? 3 : 1); });
+  const buf = new THREE_V2(); R.getDrawingBufferSize(buf);
+  const samples = gl.getContextAttributes().antialias ? gl.getParameter(gl.SAMPLES) : 0;
+  const fb = buf.x * buf.y * (4 + 4 + samples * 8);                           // colour, depth, and the multisampled copies of both
+  const texMB = [...seen.values()].reduce((a, b) => a + b, 0) / 1048576;
+  return { texturesMB: +texMB.toFixed(1), shadowMB: +(sm / 1048576).toFixed(1), framebufferMB: +(fb / 1048576).toFixed(1), geometryMB: +(verts * 32 / 1048576).toFixed(1),
+    totalMB: +(texMB + (sm + fb + verts * 32) / 1048576).toFixed(1),
+    bigTextures: [...big.values()].sort((a, b) => parseFloat(b) - parseFloat(a)).slice(0, 16), textureCount: seen.size, textures: R.info.memory.textures, geometries: R.info.memory.geometries, programs: R.info.programs.length, meshesVisible: meshes, shadowCasters: casters, skinned, bones,
+    buffer: buf.x + 'x' + buf.y, msaa: samples, shadowMap: (() => { let s = ''; scene.traverse(o => { if (o.isLight && o.castShadow) s = o.shadow.mapSize.x + (R.shadowMap.enabled ? '' : ' off'); }); return s; })() };
+}
+const { Vector2: THREE_V2 } = await import('three');
+let sceneRef = null; { const draw = R.render; R.render = (s, c) => { sceneRef = s; draw(s, c); }; }
+
+window.bench = {
+  loadMs: Math.round(loadMs), renderer: (() => { const d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); })(),
+  timerQuery: !!ext, quality: () => quality?.getQuality?.() ?? 'none', scenes: Object.keys(SCENES),
+  // Stand in a view, optionally turning all the way round, and measure n frames.
+  async run(name, n = 180, spin = false) {
+    await SCENES[name]();
+    if (quality?._settle) await quality._settle();
+    await frames(30);
+    Object.assign(rec, { on: true, gap: [], js: [], gl: [], calls: [], tris: [], gpu: [], last: 0 });
+    const y0 = cam.yaw;
+    for (let i = 0; i < n; i++) { if (spin) cam.yaw = y0 + i / n * Math.PI * 2; await frames(1); }
+    rec.on = false; cam.yaw = y0;
+    // One frame taken apart: who drew what, in the shadow pass and in the picture.
+    tally = { shadow: {}, main: {} }; await frames(1); const parts = tally; tally = null;
+    const sum = (o, k) => Object.values(o).reduce((a, e) => a + e[k], 0), top = o => Object.entries(o).sort((a, b) => b[1].calls - a[1].calls).slice(0, 14).map(([k, e]) => `${k} ${e.calls}c ${Math.round(e.tris / 1000)}k`);
+    return { scene: name + (spin ? ' (turning)' : ''), frames: n, fps: +(1000 / mean(rec.gap)).toFixed(1), gapMs: mean(rec.gap), gapP95: pct(rec.gap, 0.95), gapMax: pct(rec.gap, 1),
+      jsMs: mean(rec.js), jsP95: pct(rec.js, 0.95), drawMs: mean(rec.gl), logicMs: +(mean(rec.js) - mean(rec.gl)).toFixed(2), gpuMs: mean(rec.gpu), gpuP95: pct(rec.gpu, 0.95),
+      calls: Math.round(mean(rec.calls)), callsMax: pct(rec.calls, 1), tris: Math.round(mean(rec.tris)), shadowCalls: sum(parts.shadow, 'calls'), shadowTris: sum(parts.shadow, 'tris'), top: { shadow: top(parts.shadow), main: top(parts.main) },
+      mem: memory(sceneRef), quality: this.quality(), state: quality?._state?.() ?? null };
+  },
+  frames,
+};
+</script></body></html>

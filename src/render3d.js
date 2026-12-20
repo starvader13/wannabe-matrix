@@ -226,10 +226,11 @@ const pick = (root, name) => root.getObjectByName(name);
 
 // Road paint only (centre lines and zebra crossings), on a clear background laid over the asphalt.
 function paintGround() {
-  const k = 1.5, c = canvas(Math.round(PW * k), Math.round(PH * k)), x = c.getContext('2d');
+  // The streets repeat every 15 tiles across and 13 down, so one block's worth of paint is drawn and tiled:
+  // the same picture as painting the whole map, for a twentieth of the memory.
+  const k = 2, c = canvas(15 * T * k, 13 * T * k), x = c.getContext('2d');
   x.scale(k, k);
-  for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
-    if (tiles[ty * W + tx] !== ROAD) continue;
+  for (let ty = 0; ty < 13; ty++) for (let tx = 0; tx < 15; tx++) {
     const px = tx * T, py = ty * T;
     x.fillStyle = 'rgba(233,217,160,0.85)';
     if (ty % 13 === 1 && tx % 15 >= 3) { x.fillRect(px, py + 14, T, 1.4); x.fillRect(px, py + 16.6, T, 1.4); }
@@ -237,8 +238,8 @@ function paintGround() {
   }
   // zebra crossings on every arm of every junction
   x.fillStyle = 'rgba(238,231,218,0.88)';
-  for (let by = 0; by <= 4; by++) for (let bx = 0; bx <= 5; bx++) {
-    const jx = bx * 15 * T, jy = by * 13 * T;
+  {
+    const jx = 0, jy = 0;
     for (let i = 0; i < 5; i++) {
       x.fillRect(jx + 3 * T + 6, jy + 8 + i * 18, 16, 9);
       x.fillRect(jx + 8 + i * 18, jy + 3 * T + 6, 9, 16);
@@ -290,7 +291,7 @@ function buildCity() {
   };
   flatGround(900, 900, PW * S / 2, PH * S / 2, -0.01, asphalt);
   const paint = flatGround(PW * S, PH * S, PW * S / 2, PH * S / 2, 0.004, new THREE.MeshStandardMaterial({ map: tex(paintGround()), transparent: true, roughness: 0.7, depthWrite: false }));
-  paint.geometry.setAttribute('uv', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).attributes.uv);
+  { const P = paint.geometry.attributes.position, uv = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { uv[i * 2] = P.getX(i) / 15; uv[i * 2 + 1] = 1 - P.getZ(i) / 13; } paint.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); paint.material.map.wrapS = paint.material.map.wrapT = THREE.RepeatWrapping; }
   buildKerbs(city);
   const patch = (kinds, mat, y) => {                 // one merged mesh of tile squares
     const v = [];
@@ -308,7 +309,7 @@ function buildCity() {
   buildSkyline(city);
   sky = buildSky(city, SUN_DIR);
   cityB = buildBuildings(city, M);
-  for (const c of cityB) c.g.traverse(clipWall);
+  cityB.meshes.forEach(clipWall);
   wireMat.clippingPlanes = wallPlanes;
   wireMat.clipIntersection = true;
   dressStreet(M);
@@ -1711,7 +1712,7 @@ function drawCity(sw, sh) {
   for (const c of cityB) {
     const b = c.b;
     const wire = G.seams.length > 0 && G.seams.some(s => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y);
-    if (wire !== c.wire) { c.wire = wire; c.g.traverse(o => { if (o.isMesh && o.userData.mat) { o.material = wire ? wireMat : o.userData.mat; o.castShadow = !wire && o.userData.shadow !== false; } }); }
+    if (wire !== c.wire) cityB.setWire(c, wire, wireMat);
   }
   seamPool.forEach((m, i) => {
     const s = G.seams[i];
