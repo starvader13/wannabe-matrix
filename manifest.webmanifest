@@ -1,0 +1,9 @@
+{
+  "name": "Between Ticks",
+  "short_name": "Between Ticks",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#131614",
+  "theme_color": "#131614"
+}

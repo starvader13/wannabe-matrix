@@ -3,13 +3,29 @@
 <head>
 <meta charset="utf-8">
 <title>Between Ticks</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- A phone: fill the glass under the notch, never zoom, and stand alone when added to the home screen. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Between Ticks">
+<meta name="theme-color" content="#131614">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="ui.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
 </head>
 <body>
 <canvas id="gl"></canvas>
 <canvas id="c"></canvas>
+<div id="safe"></div>
+<!-- Shown by ui.css alone when a phone is held upright: the game is played on its side. -->
+<div id="rotate" role="alert">
+  <div class="rt-mark"><i></i><i></i><i></i><i></i><b></b></div>
+  <div class="rt-phone"><span></span></div>
+  <h1>Turn your phone sideways</h1>
+  <p>Between Ticks is played in landscape. Everything is waiting for you.</p>
+</div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
