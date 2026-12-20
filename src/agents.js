@@ -12,12 +12,14 @@ import { BIND, mindOf, mindTick, tickWorld, takeOver, handBack, directed, gossip
 import { hunt, hunts, brief, lost, ground } from './mind/hunt.js';
 import { tell, known } from './mind/tally.js';
 import { inStep, steered } from './grip.js';
+import { SLEEPERS, IDS, SLOT, knockedLine } from './script/rescues.js';
 import { MIND, stir, near, sees } from './mind/senses.js';
 import { pull, dayPart } from './mind/schedule.js';
 import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from './mind/fight.js';
 
-const NAMES = ['Bram', 'Ilse', 'Tomas', 'Nadia', 'Kofi', 'Mirela', 'Jun', 'Petra', 'Anouk', 'Dario', 'Seren', 'Oskar', 'Leona', 'Hamid', 'Yara',
-  'Felix', 'Greta', 'Ravi', 'Maren', 'Idris', 'Colm', 'Sunniva', 'Teo', 'Amara', 'Viktor', 'Elodie', 'Naoko', 'Basil', 'Odette', 'Zane'];
+// Slots 1 to 6 are the six authored sleepers (src/script/rescues.js SLOT); everyone else is a name in the street.
+const NAMES = ['Bram', 'Cass', 'Nico', 'Ines', 'Bas', 'Elias', 'Mira', 'Petra', 'Anouk', 'Dario', 'Seren', 'Oskar', 'Leona', 'Hamid', 'Yara',
+  'Felix', 'Greta', 'Ravi', 'Maren', 'Idris', 'Colm', 'Sunniva', 'Teo', 'Amara', 'Viktor', 'Elodie', 'Naoko', 'Hugo', 'Odette', 'Zane'];
 const COATS = ['#e07a5f', '#3d8b8b', '#f2a65a', '#7d6bb0', '#5b9b6b', '#d1589a', '#4d7fc4', '#c9a227', '#b5654a', '#5aa9a0'];
 const HAIR = ['#3b2f2f', '#5a3e2b', '#1f1f24', '#8a5a3c', '#c9a36b', '#6b6b72'];
 const SKIN = ['#f1c9a5', '#d9a47a', '#b97f56', '#8d5a3b', '#6b4226'];
@@ -103,6 +105,8 @@ export function describe(a) {
 export function lineFor(a) {
   if (a.friend && !a.awake && !a.bot && G.stage < 2) return a.forgot ? 'Sorry, have we met? Lovely afternoon, is it not?' : 'Iris! Same table tomorrow? You still owe me a coffee from the day it rained.';
   if (a.chose && !a.awake) return 'I know what this is, Iris. I chose it. Please leave me be.';
+  const S = a.authored && !a.awake && !a.bot && SLEEPERS[a.authored];
+  if (S && (G.stage >= 2 || S.early)) return S.hello;          // the six are themselves from the first afternoon
   if (a.kin && !a.awake) return pick(['Iris! There you are. Lethe says you have been keeping odd hours.', 'I only logged in to wait for you, you know. And then it was so nice here.', 'Sit down, love. You look thin. Let Lethe sort out lunch.']);
   if (a.doubt >= 2 && !a.awake && !a.bot) return pick(['Did the clock just... no. Never mind. Lovely afternoon.', 'I keep thinking I have forgotten something important.', 'Have you noticed the same cloud goes past every day?']);
   if (a.bot) return pick(LINES.bot);
@@ -132,10 +136,16 @@ export function spawnResidents(n) {
   // Adrian, Iris's father: asleep in the third row, and far too deep to wake.
   const sol = G.residents[0];
   sol.name = 'Adrian'; sol.kin = true; sol.traits = { kind: 0.9, greedy: 0.1, temper: 0.1, timid: 0.3 };
-  // Only a few people have noticed anything wrong. They are the only ones who can be woken, at first.
-  const want = ['kind', 'timid', 'temper', 'greedy', 'temper'];
-  const pool = G.residents.slice(1).sort(() => Math.random() - 0.5).slice(0, want.length);
-  pool.forEach((r, i) => { r.restless = true; r.traits = { kind: 0.3, greedy: 0.3, temper: 0.3, timid: 0.3 }; r.traits[want[i]] = 1; });
+  // The six who are close to waking: authored people, always in the same slots (src/script/rescues.js).
+  const TRAIT = { kind: 'kind', greedy: 'greedy', 'hot-tempered': 'temper', timid: 'timid' };
+  for (const id of IDS) {
+    const r = G.residents[SLOT[id]], S = SLEEPERS[id];
+    if (!r) continue;
+    r.authored = id; r.restless = true; r.name = S.name;
+    r.traits = { kind: 0.3, greedy: 0.3, temper: 0.3, timid: 0.3 }; r.traits[TRAIT[S.trait]] = 1;
+  }
+  const cafe = places.cafe[0], nico = G.residents[SLOT.nico];
+  if (cafe && nico) nico.work = cafe;                         // he ran the café out there, and he runs it in here
 }
 
 export function spawnOda() {
@@ -624,6 +634,8 @@ export function takeBackOne(who) {
 }
 
 function kill(t, f) {
+  // One of the six cannot be lost to a brawl: they go down dazed, and get up again.
+  if (t.authored) { t.hp = Math.round(t.maxHp * 0.3); t.stun = 3; t.act = { type: 'idle', t: 3 }; t.target = null; feed(knockedLine(t.name), 'warn'); sfx('glitch'); return; }
   t.dying = 0.01; t.hp = 0;
   if (t.bot) {                                 // not a person: Lethe simply makes another
     feed(`${t.name}'s stand-in came apart.`);
@@ -641,6 +653,7 @@ function kill(t, f) {
   }
   if (f === G.player) tally('You disconnected someone. I would never have done that.');
   sfx('glitch');
+  emit('silent', t);
 }
 
 /* ---------- reactions to a blow landing ---------- */
@@ -809,7 +822,7 @@ function release(u) {
 export function hostFor(target) {
   let best = null, bd = 300;
   for (const r of G.residents) {
-    if (!live(r) || r === target || r.dazed || r.awake || r.kin) continue;
+    if (!live(r) || r === target || r.dazed || r.awake || r.kin || r.authored) continue;      // Lethe does not wear the six
     const d = dist(r, target);
     if (d > 70 && d < bd) { bd = d; best = r; }
   }

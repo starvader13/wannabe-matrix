@@ -274,7 +274,7 @@ export function epToken(ep, now = MIND.now) {
   };
 }
 export function facts(a) {
-  if (a.kin || !NAME.test(String(a.name))) return null;          // Adrian is written, never improvised
+  if (a.kin || a.authored || a.tobiah || !NAME.test(String(a.name))) return null;     // Adrian and the six are written, never improvised
   const m = mindOf(a), now = MIND.now;
   const eps = m.mem.eps.slice().sort((x, y) => weight(y, now) - weight(x, now)).slice(0, 3);
   return {

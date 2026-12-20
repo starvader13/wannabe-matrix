@@ -1,9 +1,11 @@
 // Pillar A: convince a sleeper, wake them, hold off the Shades Lethe sends, walk them out.
 import { G, feed, listen, emit } from './state.js';
-import { PW, PH, plaza, lineClear } from './world.js';
+import { PW, PH, plaza, places, lineClear } from './world.js';
 import { dist, pick } from './util.js';
 import { live } from './combat.js';
-import { addRel, relOf, wake, lineFor, traitName, begin, extract, resettle, spawnGuard, hostFor, possess } from './agents.js';
+import { addRel, relOf, wake, lineFor, traitName, begin, extract, resettle, spawnGuard, hostFor, possess, order } from './agents.js';
+import { SLEEPERS, IDS, THINK, pagesOf, stillAsleep } from './script/rescues.js';
+import { CAMS } from './hacks.js';
 import { sfx } from './audio.js';
 import { voice } from './mind/talk.js';
 
@@ -35,7 +37,7 @@ const TELL = {
 };
 
 // What Iris can say, and what it shakes loose. One is offered per hold; only the one that fits this sleeper lands.
-const ARGS = {
+export const ARGS = {
   comfort: [
     ['When did the cake last cost you anything? Nothing free is ever yours.', 'It has never cost me anything. Not once. Why did that never bother me?'],
     ['You have eaten all day and you are still hungry. Check. I will wait.', '...I am. I am still hungry. I have been hungry for a long time, have I not?'],
@@ -91,7 +93,22 @@ export function exits() {
 }
 
 const holdOf = a => HOLD[traitName(a)] || 'comfort';
-const maxPatience = a => (relOf(a, G.player) >= 30 ? 3 : 2);
+// The six authored sleepers (src/script/rescues.js) and the story flags this file owns in G.story.
+const auth = a => (a && a.authored && SLEEPERS[a.authored]) || null;
+const story = () => (G.story ??= {});
+const maxPatience = a => auth(a)?.patience || (relOf(a, G.player) >= 30 ? 3 : 2);
+// How far doubt can go on its own. Elias will not wake for anything but Iris's word; Mira needs to hear Argus.
+export function doubtCap(a) {
+  if (a.authored === 'elias' && !story().eliasPromise) return 2;
+  if (a.authored === 'mira' && !a.argusSpoke) return 1;
+  return 3;
+}
+// What happens in the street can give one of the six a single mark at most: the rest is their own story.
+const nudged = a => { if (!a.authored) return false; if (a.nudged) return true; a.nudged = true; return false; };
+const inesAsks = a => a.authored === 'ines' && a.doubt >= 3 && story().inesLie == null;
+// A camera close enough to Mira for Argus to speak through it.
+export const cameraBy = a => CAMS.find(c => dist(c, a) < 140 && lineClear(c, a)) || null;
+const atCafe = p => places.cafe.some(c => dist(c.door, p) < 140);
 const sleeper = a => !!a && a.alive && !a.dying && !a.bot && !a.awake && !a.out;
 const dots = (n, of) => '●'.repeat(Math.max(0, n)) + '○'.repeat(Math.max(0, of - n));
 const float = (a, text) => G.floaters.push({ x: a.x, y: a.y, up: 34, owner: a, text, t: 0, life: 1.3 });
@@ -100,12 +117,14 @@ const tooDeep = a => a.kin && !a.cracked && !a.loosened;
 
 function ensure(a, i = 0) {
   if (!a || a.bot || a.doubt !== undefined) return a;
-  a.doubt = a.kin ? 0 : a.restless ? 2 : a.friend ? 1 : i % 2;
-  a.hold = holdOf(a);
+  const S = auth(a);
+  a.doubt = S ? S.doubt : a.kin ? 0 : a.restless ? 2 : a.friend ? 1 : i % 2;
+  a.hold = S ? S.hold : holdOf(a);
+  a.marksDue = [];
   a.shutT = 0;
   a.argued = a.shown = a.stirred = a.steady = a.stay = a.touched = false;
-  a.trusted = !!G.player && relOf(a, G.player) >= 30;
-  a.patience = a.trusted ? 3 : 2;
+  a.trusted = !!G.player && relOf(a, G.player) >= 30 && a.authored !== 'elias';
+  a.patience = S?.patience || (a.trusted ? 3 : 2);
   return a;
 }
 
@@ -123,20 +142,21 @@ export function initPersuade() {
     if (G.stage < 4) return;                 // doubt is a stage 4 idea: before that, nobody has heard of it
     ensure(a);
     if (!a || a.bot || a.doubt >= 3) return;
+    if (a.authored) { addDoubt(a, 1, 'is shaken'); return; }        // the six are won with words, not a fright
     a.doubt = 3; a.shutT = 0;
     float(a, 'convinced'); sfx('pip');
   });
   listen('guardDown', u => {
     if (G.stage < 4) return;
     for (const r of G.residents) {
-      if (r === u.host || !sleeper(r) || r.away || dist(r, u) > 260 || !lineClear(r, u)) continue;
+      if (r === u.host || !sleeper(r) || r.away || dist(r, u) > 260 || !lineClear(r, u) || nudged(r)) continue;
       addDoubt(r, 1, 'saw a Shade come apart');
     }
   });
   listen('out', a => {
     if (G.stage < 4) return;
     const pool = G.residents.filter(r => r !== a && sleeper(r) && !r.away && !r.kin && ensure(r).doubt < 3).sort(() => Math.random() - 0.5).slice(0, 2);
-    for (const r of pool) addDoubt(r, 1, `noticed ${a.name} is gone`);
+    for (const r of pool) if (!nudged(r)) addDoubt(r, 1, `noticed ${a.name} is gone`);
   });
   listen('resettle', a => {
     ensure(a);
@@ -149,9 +169,12 @@ export function initPersuade() {
 
 export function addDoubt(a, n = 1, why = '') {
   ensure(a);
-  if (!sleeper(a) || a.doubt >= 3 || n <= 0) return false;
+  const cap = doubtCap(a);
+  if (!sleeper(a) || a.doubt >= cap || n <= 0) return false;
   const before = a.doubt;
-  a.doubt = Math.min(3, a.doubt + n);
+  a.doubt = Math.min(cap, a.doubt + n);
+  // One of the six says something at each mark: the next page of the conversation, now or the next time she talks.
+  if (auth(a)) for (let k = before + 1; k <= a.doubt; k++) if (auth(a).marks?.[k]) (a.marksDue ??= []).push(k);
   float(a, `+${a.doubt - before} doubt`);
   sfx('pip');
   if (a.doubt >= 3) feed(`${a.name} is convinced ${pips(a)}. They can be woken now.`, 'good');
@@ -160,7 +183,7 @@ export function addDoubt(a, n = 1, why = '') {
 }
 
 function checkTrust(a) {
-  if (a.trusted || relOf(a, G.player) < 30) return;
+  if (a.trusted || relOf(a, G.player) < 30 || a.authored === 'elias') return;      // trust does nothing for Elias
   a.trusted = true; a.patience++;
   addDoubt(a, 1, 'has started to trust you');
 }
@@ -187,12 +210,13 @@ function oddity() {
 function wakeBlock(a) {
   if (tooDeep(a)) return 'too deep, for now';
   if (a.doubt < 3) return 'needs ●●●';
+  if (inesAsks(a)) return 'she asked you something';
   if (G.stand) return `finish with ${G.stand.who.name} first`;
   return '';
 }
 
 function subFor(a, lead = '') {
-  const who = a.kin ? 'your father · ' : a.chose ? 'went back by choice · ' : '';
+  const S = auth(a), who = a.kin ? 'your father · ' : a.chose ? 'went back by choice · ' : S ? `${S.full} · ${S.who} · ` : '';
   return `${lead}${who}asleep · doubt ${pips(a)} · patience ${dots(a.patience, maxPatience(a))}`;
 }
 
@@ -204,8 +228,9 @@ function shutOut(a) {
 }
 
 function caseMenu(a, conv, line) {
-  const p = G.player;
-  if (!conv.order) conv.order = HOLDS.slice().sort(() => Math.random() - 0.5).map(h => { const [text, reply] = pick(ARGS[h]); return { h, text, reply }; });
+  const p = G.player, S = auth(a);
+  // One of the six has their own right argument; the other three are the usual wrong ones.
+  if (!conv.order) conv.order = HOLDS.slice().sort(() => Math.random() - 0.5).map(h => { const [text, reply] = S?.arg && h === a.hold ? S.arg : pick(ARGS[h]); return { h, text, reply }; });
   const options = conv.order.map(o => ({
     label: o.text, disabled: conv.tried.has(o.h), note: conv.tried.has(o.h) ? 'missed' : '',
     fn() {
@@ -216,49 +241,135 @@ function caseMenu(a, conv, line) {
         return;
       }
       conv.tried.add(o.h);
-      a.patience--;
+      a.patience -= S ? (S.worse?.[o.h] ?? S.missCost ?? 1) : 1;           // Elias runs out twice as fast
       addRel(a, p, -4);
       if (a.patience <= 0) { shutOut(a); return; }
       sfx('deny');
-      caseMenu(a, conv, pick(MISS[a.hold]));
+      caseMenu(a, conv, pick(S?.miss || MISS[a.hold]));
     },
   }));
   options.push({ label: 'Say nothing yet', fn() { sleeperMenu(a, conv, conv.hello); } });
   G.dialog = { speaker: a.name, sub: subFor(a, line ? 'that missed · ' : ''), pages: [line || conv.hello], idx: 0, options, onEnd: null };
 }
 
+// The pages a conversation opens with: what was just said, then anything one of the six says at a mark just reached.
+function opening(a, line, fallback = '') {
+  const S = auth(a), pages = pagesOf(a.name, line);
+  if (S && a.marksDue?.length) {
+    for (const k of a.marksDue) if (!(k === 3 && a.authored === 'ines')) pages.push(...pagesOf(a.name, S.marks[k]));
+    a.marksDue = [];
+  }
+  if (!pages.length && fallback && !inesAsks(a)) pages.push([a.name, fallback]);
+  return pages;
+}
+function show(a, pages, options, sub, onEnd = null) {
+  G.dialog = { speaker: a.name, speakers: pages.map(p => p[0]), sub, pages: pages.map(p => p[1]), idx: 0, options, onEnd };
+}
+// One of the six says something outside the menu (src/rescues.js): their line, then any mark it brought.
+export function sayAs(a, line, lead = '') { ensure(a); show(a, opening(a, line), null, subFor(a, lead)); }
+
+// Ines, at her third mark: the one question. Lethe remembers the answer, and so does the cabinet.
+function inesQuestion(a, conv, pages) {
+  const S = auth(a);
+  pages.push(...pagesOf(a.name, S.marks[3]));
+  const answer = lie => () => { story().inesLie = lie; sleeperMenu(a, conv, (lie ? S.lie : S.truth).lines, lie ? 'Lethe heard · ' : 'the truth · '); };
+  show(a, pages, [
+    { label: S.truth.label, note: 'what happened', fn: answer(false) },
+    { label: S.lie.label, note: 'what Lethe tells her', fn: answer(true) },
+  ], subFor(a, 'she asked you · '));
+}
+
+// Mira hears Argus through the camera's speaker. Each of his pages is a mark; the last one opens the menu again.
+function miraCamera(a, conv) {
+  const steps = auth(a).camera;
+  a.argusSpoke = true; a.escort = 0;
+  let i = 0;
+  const next = () => {
+    const [who, text, mark] = steps[i++];
+    if (mark) addDoubt(a, 1);
+    if (i >= steps.length) { sleeperMenu(a, conv, [[who, text]], 'through the camera · '); return; }
+    show(a, [[who, text]], null, subFor(a, 'through the camera · '), next);
+  };
+  next();
+}
+
+// Lethe lets Ines go: the lie it has told her for six years, told back. No Shades come for her.
+function letGo(a) {
+  wake(a);
+  if (!a.dazed) return;
+  a.letGo = a.steady = a.follow = true; a.stay = false; a.insideT = 0;
+  G.banner = { title: `${a.name.toUpperCase()} IS AWAKE`, text: `Lethe let her go. Walk ${a.name} to the clock tower.`, t0: G.t, kicker: 'NOBODY CAME FOR HER' };
+  emit('steady', a);
+}
+
 function sleeperMenu(a, conv, line, lead = '') {
-  const p = G.player, n = waveSize(), odd = oddity(), block = wakeBlock(a), rel = Math.max(0, Math.round(relOf(a, p)));
-  const trust = a.trusted ? 'trusts you' : `trust ${rel}/30`;
+  const pages = opening(a, line, conv.hello);
+  if (inesAsks(a)) { inesQuestion(a, conv, pages); return; }
+  const p = G.player, S = auth(a), n = waveSize(), odd = oddity(), block = wakeBlock(a), rel = Math.max(0, Math.round(relOf(a, p)));
+  const trust = a.authored === 'elias' ? 'trust will not move him' : a.trusted ? 'trusts you' : `trust ${rel}/30`;
+  const capped = a.doubt >= doubtCap(a) && a.doubt < 3, coffee = a.authored === 'cass' && atCafe(p);
   const options = [
-    { label: 'Chat', disabled: conv.chatted, note: conv.chatted ? 'said enough for now' : `+8 · ${trust}`, fn() {
+    { label: 'Chat', disabled: conv.chatted, note: conv.chatted ? 'said enough for now' : a.authored === 'elias' ? trust : `+8 · ${trust}`, fn() {
       conv.chatted = true; addRel(a, p, 8); a.needs.social = 0; checkTrust(a);
-      const more = (a.kin || a.chose) ? [lineFor(a)] : TELL[a.hold].filter(t => t !== conv.hello);
+      const more = (a.kin || a.chose) ? [lineFor(a)] : S ? S.chat : TELL[a.hold].filter(t => t !== conv.hello);
       const line = a.doubt >= 3 ? pick(READY) : pick(more);
       sleeperMenu(a, conv, line);
       voice(a, a.doubt >= 3 ? 'ready to leave' : 'small talk', line);      // the written line stands unless a better one comes in a beat
     } },
-    { label: 'Give 2 coins', disabled: p.coins < 2, note: p.coins < 2 ? 'you are short' : `+18 · ${trust}`, fn() {
-      p.coins -= 2; a.money += 2; addRel(a, p, 18); sfx('coin'); checkTrust(a);
-      sleeperMenu(a, conv, 'How thoughtful. Lethe will note it down.');
+    // Cass, at the café: the coffee Iris has owed her since the day it rained.
+    { label: coffee ? 'Buy her a coffee · 2 coins' : 'Give 2 coins', disabled: p.coins < 2, note: p.coins < 2 ? 'you are short' : a.authored === 'elias' ? trust : `+${coffee ? 30 : 18} · ${trust}`, fn() {
+      p.coins -= 2; a.money += 2; addRel(a, p, coffee ? 30 : 18); sfx('coin'); checkTrust(a);
+      sleeperMenu(a, conv, coffee ? S.coffee : a.authored === 'elias' ? S.chat[0] : 'How thoughtful. Lethe will note it down.');
     } },
-    { label: 'Make your case', disabled: a.argued || a.doubt >= 3, note: a.doubt >= 3 ? 'convinced' : a.argued ? 'already landed' : `one will land · patience ${dots(a.patience, maxPatience(a))}`,
+    { label: 'Make your case', disabled: a.argued || a.doubt >= 3 || !!S?.noCase || capped,
+      note: a.doubt >= 3 ? 'convinced' : S?.noCase || (capped ? S.capNote : a.argued ? 'already landed' : `one will land · patience ${dots(a.patience, maxPatience(a))}`),
       fn() { caseMenu(a, conv, ''); } },
-    { label: 'Point at it', disabled: a.shown || a.doubt >= 3 || !odd, note: a.doubt >= 3 ? 'convinced' : a.shown ? 'already shown' : odd ? odd.note : 'nothing odd in sight', fn() {
-      a.shown = true; a.facing = Math.atan2(p.y - a.y, p.x - a.x);
-      addDoubt(a, 1, 'saw it too');
-      sleeperMenu(a, conv, odd.line, 'they saw it · ');
-    } },
-    { label: `Wake them · Lethe will send ${n} Shade${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
+  ];
+  if (a.authored === 'bas' && places.arcade.length) {
+    // Bas's mark is the machine itself: a run at Lantern Run while he watches (src/rescues.js).
+    options.push({ label: 'Challenge him at Lantern Run', disabled: a.shown || a.challenged || a.doubt >= 3 || capped,
+      note: a.doubt >= 3 ? 'convinced' : a.shown ? 'already shown' : a.challenged ? 'he is waiting at the arcade' : 'play while he watches · 2 coins', fn() {
+        a.challenged = true;
+        a.arcade = places.arcade.reduce((b, x) => (!b || dist(x.door, a) < dist(b.door, a) ? x : b), null);
+        order(a, 'goto', a.arcade);
+        show(a, pagesOf(a.name, S.challenge), null, subFor(a, 'challenged · '));
+      } });
+  } else {
+    const sky = a.authored === 'cass', what = sky ? { note: 'the sky', line: S.sky } : odd;     // it never rains in Elysium
+    options.push({ label: 'Point at it', disabled: a.shown || a.doubt >= 3 || !what || capped,
+      note: a.doubt >= 3 ? 'convinced' : a.shown ? 'already shown' : capped ? S.capNote : what ? what.note : 'nothing odd in sight', fn() {
+        a.shown = true; a.facing = Math.atan2(p.y - a.y, p.x - a.x);
+        addDoubt(a, 1, 'saw it too');
+        sleeperMenu(a, conv, what.line, 'they saw it · ');
+      } });
+  }
+  if (a.authored === 'mira' && !a.argusSpoke) {
+    const cam = cameraBy(a), met = !!story().metArgus;
+    options.push(cam ? { label: 'Stand her under the camera', disabled: !met, note: met ? 'Argus is on the line' : 'you have not met Argus yet', fn() { miraCamera(a, conv); } }
+      : { label: 'Walk her to a camera', disabled: !met, note: met ? 'she follows you a little way' : 'you have not met Argus yet', fn() {
+        a.escort = 40; order(a, 'follow', p); a.act.t = 40;
+        show(a, pagesOf(a.name, S.walk), null, subFor(a, 'walking with you · '));
+      } });
+  }
+  if (a.authored === 'elias' && a.doubt === 2 && !story().eliasPromise) {
+    options.push({ label: S.promise.label, note: 'he will hold you to it', fn() {
+      story().eliasPromise = true; addDoubt(a, 1, 'took your word');
+      sleeperMenu(a, conv, S.promise.lines, 'your word · ');
+    } });
+  }
+  const free = a.authored === 'ines' && story().inesLie;
+  options.push(
+    { label: free ? 'Wake her · Lethe will send no one' : `Wake them · Lethe will send ${n} Shade${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
       G.dialog = null;
       p.channel = { t: 0, total: a.cracked || G.rank >= 5 ? 0.35 : 1.4, label: 'Waking ' + a.name, anchor: a, done() {
         if (!sleeper(a) || !live(a) || G.stand) return;
-        a.cracked = false; beginStand(a);
+        a.cracked = false;
+        if (free) letGo(a); else beginStand(a);
       } };
     } },
     { label: 'Walk away', fn() { G.dialog = null; } },
-  ];
-  G.dialog = { speaker: a.name, sub: subFor(a, lead), pages: [line], idx: 0, options, onEnd: null };
+  );
+  show(a, pages, options, subFor(a, lead));
 }
 
 // Before Iris knows what the town is, talking to people is just talking to people.
@@ -266,7 +377,8 @@ function earlyMenu(a) {
   const p = G.player;
   const able = a.doubt >= 2 || a.cracked;
   const early = G.stage < 2;
-  const sub = early ? (a.friend ? 'your oldest friend' : a.kin ? 'your father' : traitName(a)) : a.chose ? 'went back by choice' : a.kin ? 'your father · played by Lethe · very deep' : `${traitName(a)} · played by Lethe · ${able ? 'restless: has noticed something' : 'deep asleep'}`;
+  const S = auth(a), who = S && !a.friend ? S.who : traitName(a);
+  const sub = early ? (a.friend ? 'your oldest friend' : a.kin ? 'your father' : who) : a.chose ? 'went back by choice' : a.kin ? 'your father · played by Lethe · very deep' : `${who} · played by Lethe · ${able ? 'restless: has noticed something' : 'deep asleep'}`;
   const options = [
     { label: 'Chat', fn() { addRel(a, p, 8); a.needs.social = 0; const line = G.stage < 2 && !a.friend ? (a.said2 = a.said2 || lineFor(a)) : lineFor(a); say(a.name, [line], null, sub); if (!a.friend && !a.kin) voice(a, 'small talk', line); } },
     { label: 'Give 2 coins', disabled: p.coins < 2, fn() { p.coins -= 2; a.money += 2; addRel(a, p, 18); sfx('coin'); say(a.name, ['How thoughtful. Lethe will note it down.'], null, sub); } },
@@ -303,8 +415,16 @@ export function residentMenu(a) {
   if (G.stage < 4) { earlyMenu(a); return; }
   a.hold = a.hold || holdOf(a);
   if (a.patience <= 0) a.patience = maxPatience(a);
-  const hello = a.kin || a.chose ? lineFor(a) : a.doubt >= 3 ? pick(READY) : pick(TELL[a.hold]);
-  sleeperMenu(a, { hello, chatted: false, tried: new Set(), order: null }, hello);
+  const S = auth(a);
+  const hello = a.kin || a.chose ? lineFor(a) : a.doubt >= 3 ? pick(READY) : S ? S.hello : pick(TELL[a.hold]);
+  let open = hello;
+  if (S) {
+    // Marks that landed while Iris was away speak first. The first time, Iris has a thought of her own.
+    if (a.marksDue?.length) open = [];
+    else if (!a.greeted) { a.greeted = true; open = S.think ? [hello, [THINK, S.think]] : hello; }
+    if (a.authored === 'mira' && story().metArgus && !a.heardArgus && !a.argusSpoke) { a.heardArgus = true; open = [...pagesOf(a.name, open), ['Argus', S.before]]; }
+  }
+  sleeperMenu(a, { hello, chatted: false, tried: new Set(), order: null }, open);
 }
 
 /* ---------- the stand ---------- */
@@ -369,7 +489,7 @@ export function updateStand(dt) {
     }
     // Lethe does not forget someone who is awake and still inside.
     r.insideT = (r.insideT || 0) + dt;
-    if (r.insideT >= 35) {
+    if (r.insideT >= 35 && !r.letGo) {          // except someone Lethe let go of
       r.insideT = 0;
       spawnGuard(r);
       feed(`Lethe sent a Shade for ${r.name}. Every 35s they stay inside, another comes.`, 'bad');
@@ -417,8 +537,13 @@ export function flow() {
   }
   const asleep = G.residents.filter(r => sleeper(r) && !r.away && r.doubt !== undefined);
   const ready = near(asleep.filter(r => r.doubt >= 3 && !tooDeep(r)));
+  if (ready && inesAsks(ready)) return { step: 2, who: ready, left: 0, text: `${ready.name} asked you something. Answer her` + tail };
+  if (ready && ready.authored === 'ines' && story().inesLie) return { step: 2, who: ready, left: 0, text: `Wake ${ready.name}. Lethe will send no one` + tail };
   if (ready) return { step: 2, who: ready, left: 0, text: `${ready.name} is convinced. Wake them, and be ready for ${waveSize()} Shade${waveSize() > 1 ? 's' : ''}` + tail };
+  // The six close to waking are named until they are out; after that, anyone who will listen.
+  const six = IDS.map(id => asleep.find(r => r.authored === id)).filter(Boolean);
   const top = Math.max(0, ...asleep.filter(r => !r.kin).map(r => r.doubt));
-  const who = near(asleep.filter(r => !r.kin && r.doubt === top && !(r.shutT > 0)));
-  return { step: 1, who, left: 0, text: 'Convince a sleeper: talk, make your case, point at what does not add up' + tail };
+  const who = near(six.filter(r => !(r.shutT > 0))) || near(asleep.filter(r => !r.kin && r.doubt === top && !(r.shutT > 0)));
+  const text = six.length ? `${stillAsleep(six.map(r => r.name))} · talk to them` : 'Convince a sleeper: talk, make your case, point at what does not add up';
+  return { step: 1, who, left: 0, text: text + tail };
 }

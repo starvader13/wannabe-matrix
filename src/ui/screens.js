@@ -232,7 +232,7 @@ export function dialog(c, w, h, real) {
     line(c, x + measure + 20, y + 28, x + measure + 20, h - 28, '#fff5dc44');
   }
   y += split ? 63 : 34;
-  const name = d.speaker.toUpperCase();
+  const name = ((d.speakers && d.speakers[d.idx]) || d.speaker).toUpperCase();      // a scene can change speaker page by page
   text(c, name, x, y, 25, color, 700, 'left', width * .4);
   const offset = Math.min(width * .4, c.measureText(name).width) + 20;
   if (d.sub && !split) text(c, sub, x + offset, y + 2, 14, dim, 500, 'left', width - offset - 92);
