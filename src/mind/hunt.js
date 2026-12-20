@@ -1,25 +1,25 @@
-// How a Guard hunts Wren once the hunt is on (stage 4 on). It chases what it can see; what it cannot see, it goes
-// to where it was told she was. Guards share every sighting over Tally, and so does anyone Tally plays.
-// Out of sight long enough, with nobody reporting her, and the Guard loses her and goes.
-// In a fight nothing changes: a Guard that has seen her in the last moment closes in exactly as it always has.
+// How a Shade hunts Iris once the hunt is on (stage 4 on). It chases what it can see; what it cannot see, it goes
+// to where it was told she was. Shades share every sighting over Lethe, and so does anyone Lethe plays.
+// Out of sight long enough, with nobody reporting her, and the Shade loses her and goes.
+// In a fight nothing changes: a Shade that has seen her in the last moment closes in exactly as it always has.
 import { G, feed } from '../state.js';
 import { MIND, sees } from './senses.js';
 import { known, tell } from './tally.js';
 import { T, walkable } from '../world.js';
 
-export const FRESH = 1.6;        // seconds a sighting keeps a Guard on her heels
+export const FRESH = 1.6;        // seconds a sighting keeps a Shade on her heels
 export const LOSE = 9;           // seconds of fruitless searching before it gives up
-export const STALE = 30;         // news older than this does not move a Guard
+export const STALE = 30;         // news older than this does not move a Shade
 const STALL = 1.5;               // seconds of walking without getting closer: the way there is shut, so search from here
-const SIGHT = 360;               // Guards look further than residents
+const SIGHT = 360;               // Shades look further than residents
 let nGuard = 0;
 
-// Story pressure (a wave, Tick's owed Guards, the lesson, anything a script sends) is relentless: it never loses her.
+// Story pressure (a wave, Argus's owed Shades, the lesson, anything a script sends) is relentless: it never loses her.
 export function hunts(u, o) {
   return o === G.player && G.stage >= 4 && !u.wave && !u.relentless && !u.leaving && u.kind === 'usher';
 }
 
-// A point a Guard can actually stand on: a roof or the middle of a building becomes the street at its foot.
+// A point a Shade can actually stand on: a roof or the middle of a building becomes the street at its foot.
 export function ground(x, y) {
   const tx = Math.floor(x / T), ty = Math.floor(y / T);
   if (walkable(tx, ty)) return { x, y };
@@ -32,14 +32,14 @@ export function ground(x, y) {
   return best || { x, y };
 }
 
-// Where a Guard starts out believing she is: where Tally sent it.
+// Where a Shade starts out believing she is: where Lethe sent it.
 export function brief(u, at) {
   const g = ground(at.x, at.y);
   u.hunt = { seenT: -99, kx: g.x, ky: g.y, kt: at.t ?? MIND.now, lostT: 0, clock: 0, next: 0, mode: 'go', n: nGuard++, spot: null, spotT: 0, best: Infinity, stallT: 0 };
   return u.hunt;
 }
 
-// What a Guard is after this frame: the target itself (seen recently), a point to walk to, or null (lost her).
+// What a Shade is after this frame: the target itself (seen recently), a point to walk to, or null (lost her).
 export function hunt(u, o, dt) {
   const h = u.hunt || brief(u, { x: o.x, y: o.y });
   h.clock += dt;
@@ -49,7 +49,7 @@ export function hunt(u, o, dt) {
     if ((!o.away || o.present) && (d < 72 || sees(u, o, SIGHT))) {
       h.seenT = MIND.now; h.lostT = 0; h.mode = 'chase';
       h.kx = o.x; h.ky = o.y; h.kt = MIND.now;
-      tell('player', o.x, o.y, MIND.now, u.id, true);                 // every other Guard hears it at once
+      tell('player', o.x, o.y, MIND.now, u.id, true);                 // every other Shade hears it at once
     } else {
       const k = known('player', STALE);
       if (k && k.t > h.kt + 0.01) { const g = ground(k.x, k.y); h.kx = g.x; h.ky = g.y; h.kt = k.t; h.mode = 'go'; h.lostT = 0; h.spot = null; h.best = Infinity; h.stallT = 0; }
@@ -65,7 +65,7 @@ export function hunt(u, o, dt) {
     h.mode = 'search'; h.spot = null;
     if (!u.saidSearch) { u.saidSearch = true; G.floaters.push({ x: u.x, y: u.y, up: 30, owner: u, text: 'SEARCHING', t: 0, life: 1.1 }); }
   }
-  // Searching: sweep a few spots round the last place she was known to be, each Guard from its own side.
+  // Searching: sweep a few spots round the last place she was known to be, each Shade from its own side.
   h.lostT += dt;
   if (h.lostT > LOSE) return null;
   h.spotT -= dt;
@@ -78,5 +78,5 @@ export function hunt(u, o, dt) {
 
 export function lost(u) {
   u.leaving = true;
-  if (!G.lostSaid || G.t - G.lostSaid > 6) { G.lostSaid = G.t; feed('The Guard lost you. Tally only knows where you were.', 'good'); }
+  if (!G.lostSaid || G.t - G.lostSaid > 6) { G.lostSaid = G.t; feed('The Shade lost you. Lethe only knows where you were.', 'good'); }
 }

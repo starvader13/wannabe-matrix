@@ -4,17 +4,17 @@ const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => i + lo);
 const books = [
   ['!hold §', [1, 2, 3, 5]],
   [`on hurt:
-  if @wren.hp § 35:
+  if @iris.hp § 35:
     !hold 5
   end
 §`, ['>', '<', '='], ['stop', 'end', 'cut']],
-  [`on guard g:
+  [`on shade g:
   if §:
     !stun g
   end
-end`, ['g.onwren', 'g.held', 'g.armed']],
+end`, ['g.oniris', 'g.held', 'g.armed']],
   [`on hurt:
-  let on_her = ?guards | where §
+  let on_her = ?shades | where §
   if #on_her §:
     let weak = on_her | first
     each g in on_her:
@@ -24,13 +24,13 @@ end`, ['g.onwren', 'g.held', 'g.armed']],
     end
     !shed weak
   end
-end`, ['onwren = yes', 'armed = yes', 'onwren = no'], ['>= 2', '>= 3', '> 3'], ['<', '>', '=']],
+end`, ['oniris = yes', 'armed = yes', 'oniris = no'], ['>= 2', '>= 3', '> 3'], ['<', '>', '=']],
   [`on call n:
   if n = 1:
     let s = ?sleepers | §
     !say s.name + " holds on to " + §
   end
-end`, ['first', 'nearest @wren | first'], ['s.name', 's.hold', 's.doubt']],
+end`, ['first', 'nearest @iris | first'], ['s.name', 's.hold', 's.doubt']],
   [`on raid:
   let left = ?raid
   while left §:
@@ -40,7 +40,7 @@ end`, ['first', 'nearest @wren | first'], ['s.name', 's.hold', 's.doubt']],
   !lamp 20
 end`, ['> 8', '< 8', '> 3'], ['left', '?time', '?raid']],
   [`rite cover n:
-  if @wren.hp § 35: give no end
+  if @iris.hp § 35: give no end
   !hold n
   give yes
 end

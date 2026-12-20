@@ -1,12 +1,12 @@
-// The story after Wren has her powers: what Tally does about her, in set pieces between the rescues.
-//   the count   Tally stops the street to count heads. Everyone it still holds turns, four times, to where it thinks
-//               she is. Be out of their sight each time (a roof, a corner, Tick's static) and it loses her entirely.
-//               Be seen, and Guards step out of the people standing nearest.
-//   the seam    Tick finds a loose stitch somewhere across the district. Reach it before Tally sews it shut, with
-//               Guards stepping out of the crowd along the way. Each one pulled makes the Keeper arrive weaker.
-//   the Keeper  the whole street turns when it arrives, and when it is half beaten Tally spends people on her.
-//   letting go  when the Keeper falls, everyone Tally still holds stops and faces the tower. Nobody is driving.
-// Nothing here blocks the rescues: a set piece that is ignored simply ends, on Tally's terms.
+// The story after Iris has her powers: what Lethe does about her, in set pieces between the rescues.
+//   the count   Lethe stops the street to count heads. Everyone it still holds turns, four times, to where it thinks
+//               she is. Be out of their sight each time (a roof, a corner, Argus's static) and it loses her entirely.
+//               Be seen, and Shades step out of the people standing nearest.
+//   the seam    Argus finds a loose stitch somewhere across the district. Reach it before Lethe sews it shut, with
+//               Shades stepping out of the crowd along the way. Each one pulled makes the Warden arrive weaker.
+//   the Warden  the whole street turns when it arrives, and when it is half beaten Lethe spends people on her.
+//   letting go  when the Warden falls, everyone Lethe still holds stops and faces the tower. Nobody is driving.
+// Nothing here blocks the rescues: a set piece that is ignored simply ends, on Lethe's terms.
 import { G, feed, tally, listen, emit } from './state.js';
 import { T, PW, PH, plaza, randomWalkPoint, findPath } from './world.js';
 import { dist } from './util.js';
@@ -19,7 +19,7 @@ import { look } from './grip.js';
 import { tickSay, dirTo } from './tick.js';
 import { camEye } from './hacks.js';
 
-// Which set piece follows which rescue: the count of people out, and what Tally does next.
+// Which set piece follows which rescue: the count of people out, and what Lethe does next.
 const PLAN = { 1: 'count', 2: 'run', 4: 'count', 5: 'run' };
 const PULSES = [3, 9, 15, 21], COUNT_FOR = 24;
 let banner = () => {};
@@ -42,7 +42,7 @@ export function initArc(opts = {}) {
 export function beatText() {
   const b = G.beat;
   if (!b) return '';
-  if (b.kind === 'count') return `Tally is counting heads. Stay out of sight when they turn · ${Math.ceil(b.left)}s`;
+  if (b.kind === 'count') return `Lethe is counting heads. Stay out of sight when they turn · ${Math.ceil(b.left)}s`;
   return `Reach the seam, ${dirTo(b.at)} · ${Math.ceil(b.left)}s`;
 }
 
@@ -51,9 +51,9 @@ export function beatText() {
 function startCount(a) {
   a.counts++;
   G.beat = { kind: 'count', left: COUNT_FOR, t: 0, pulse: 0, seen: 0, hard: a.counts > 1, check: 0 };
-  banner({ kicker: 'TALLY TAKES A COUNT', title: 'EVERYONE STOPS', text: 'Four times, everyone it holds will turn to find you, and so will its cameras. Be out of their sight each time: a roof, a corner, Tick\'s static (2), or a camera he has looped.' });
+  banner({ kicker: 'LETHE TAKES A COUNT', title: 'EVERYONE STOPS', text: 'Four times, everyone it holds will turn to find you, and so will its cameras. Be out of their sight each time: a roof, a corner, Argus\'s static (2), or a camera he has looped.' });
   tally('One moment, everyone. I am only counting heads.', 7);
-  tickSay('Head count. Anything it sees that is not asleep gets a Guard. Get above them. Nobody in there looks up.', { dur: 7, log: true });
+  tickSay('Head count. Anything it sees that is not asleep gets a Shade. Get above them. Nobody in there looks up.', { dur: 7, log: true });
   G.stutter = Math.max(G.stutter, 0.5); sfx('glitch');
 }
 
@@ -67,11 +67,11 @@ function updateCount(b, dt) {
     b.pulse++; b.warned = false; b.check = 0.55;
     look({ r: 420, dur: b.hard ? 2 : 1.5, speak: b.pulse === 1 });
   }
-  // Half a second into the turn, whoever Tally holds and can see her has counted her.
+  // Half a second into the turn, whoever Lethe holds and can see her has counted her.
   if (b.check > 0) {
     b.check -= dt;
     if (b.check <= 0 && !(G.scramble > 0) && !(p.ko > 0)) {
-      // Tally's cameras count too, unless Tick has looped them (src/hacks.js).
+      // Lethe's cameras count too, unless Argus has looped them (src/hacks.js).
       const eye = G.residents.find(r => r.inStep && !slipping(r) && sees(r, p)) || camEye(p);
       if (eye) {
         b.seen++;
@@ -85,19 +85,19 @@ function updateCount(b, dt) {
   if (b.t < COUNT_FOR) return;
   G.beat = null;
   if (!b.seen) {
-    // Counted everyone but her: Tally has no idea where she is, and Tick has room to work.
+    // Counted everyone but her: Lethe has no idea where she is, and Argus has room to work.
     a.clean++;
     G.heat.delete('player'); BOARD.delete('player'); G.heatAt = null;
     for (const u of G.ushers) if (u.target === p && !u.wave) u.leaving = true;
     p.focus = 100; G.op.slack = Math.min(G.op.slackMax, G.op.slack + 30);
-    banner({ kicker: 'THE COUNT CAME UP SHORT', title: 'TALLY LOST YOU', text: 'It does not know where you are. Focus is full, and Tick has 30 more slack.' });
-    tally('One short. I counted twice. Wren, where are you?', 8);
+    banner({ kicker: 'THE COUNT CAME UP SHORT', title: 'LETHE LOST YOU', text: 'It does not know where you are. Focus is full, and Argus has 30 more slack.' });
+    tally('One short. I counted twice. Iris, where are you?', 8);
     tickSay('Clean. As far as it knows, you are a rounding error.', { dur: 5, log: true });
     emit('count', true);
     return;
   }
-  // Seen: Guards step out of the people standing nearest.
-  tally('There you are. Please stay where you are, Wren.', 7);
+  // Seen: Shades step out of the people standing nearest.
+  tally('There you are. Please stay where you are, Iris.', 7);
   let n = 0;
   for (let i = 0; i < Math.min(b.seen, b.hard ? 3 : 2); i++) { const h = hostFor(p); if (h) { possess(h, p); n++; } }
   if (!n) addHeat(p, 45);
@@ -127,9 +127,9 @@ function startRun(a) {
   const seam = { x: at.x, y: at.y, r: 16, alive: true, name: 'the seam' };
   G.beat = { kind: 'run', left: dur, at: seam, hard, best: dist(p, seam), sendT: 6, sayT: 11, held: false };
   G.marks.push({ ref: seam, t: dur + 20 });
-  banner({ kicker: 'TICK FOUND A SEAM', title: 'RUN', text: `A loose stitch in the district, ${dirTo(seam)} of you. Touch it before Tally sews it shut. Over the roofs is the short way.` });
+  banner({ kicker: 'ARGUS FOUND A SEAM', title: 'RUN', text: `A loose stitch in the district, ${dirTo(seam)} of you. Touch it before Lethe sews it shut. Over the roofs is the short way.` });
   tickSay(`Loose stitch, ${dirTo(seam)}. It closes in ${dur}. Go over the buildings, not round them.`, { dur: 7, log: true });
-  tally('That is not for you, Wren. Leave it be.', 7);
+  tally('That is not for you, Iris. Leave it be.', 7);
   addHeat(p, 35);
   sfx('glitch');
 }
@@ -149,7 +149,7 @@ function updateRun(b, dt) {
     for (const u of G.ushers) if (u.target === p && !u.wave) u.leaving = true;
     G.heat.delete('player');
     G.stutter = Math.max(G.stutter, 1.2); G.shake = Math.max(G.shake, 6); sfx('perfect');
-    banner({ kicker: 'A THREAD PULLED  /  ' + a.splinters, title: 'THE SEAM CAME APART', text: 'Something Tally was keeping for later just got weaker. The Guards on you have lost the thread. Focus is full.' });
+    banner({ kicker: 'A THREAD PULLED  /  ' + a.splinters, title: 'THE SEAM CAME APART', text: 'Something Lethe was keeping for later just got weaker. The Shades on you have lost the thread. Focus is full.' });
     tally('Put that back. Please. It is holding something up.', 8);
     tickSay('Got it. That was load-bearing. Something big just got lighter.', { dur: 5, log: true });
     emit('seam', true);
@@ -162,7 +162,7 @@ function updateRun(b, dt) {
     emit('seam', false);
     return;
   }
-  // Tally answers her progress: each stretch of ground she makes, someone ahead of her is put on.
+  // Lethe answers her progress: each stretch of ground she makes, someone ahead of her is put on.
   b.sendT -= dt;
   if (d < b.best - 150 && b.sendT <= 0) {
     b.best = d; b.sendT = 7;
@@ -176,15 +176,15 @@ function updateRun(b, dt) {
   }
 }
 
-/* ---------- the Keeper, and the end of the afternoon ---------- */
+/* ---------- the Warden, and the end of the afternoon ---------- */
 
-// Called as the Keeper arrives: the street turns, and every thread she pulled has made it lighter.
+// Called as the Warden arrives: the street turns, and every thread she pulled has made it lighter.
 export function keeperArrives(K) {
   const a = G.arc, cut = Math.min(2, a.splinters) * 0.15;
   G.beat = null; a.queue.length = 0; a.keeper = 1;
-  if (K && cut) { K.maxHp = Math.round(K.maxHp * (1 - cut)); K.hp = K.maxHp; feed(`The Keeper arrives ${Math.round(cut * 100)}% lighter: the threads you pulled were part of it.`, 'good'); }
+  if (K && cut) { K.maxHp = Math.round(K.maxHp * (1 - cut)); K.hp = K.maxHp; feed(`The Warden arrives ${Math.round(cut * 100)}% lighter: the threads you pulled were part of it.`, 'good'); }
   look({ r: 520, dur: 2.2 });
-  tickSay('That is the Keeper. Guards tidy people away. That thing files them. My hold costs double on it. Use the clock, use the roofs, and do not trade blows.', { dur: 9, log: true });
+  tickSay('That is the Warden. Shades tidy people away. That thing files them. My hold costs double on it. Use the clock, use the roofs, and do not trade blows.', { dur: 9, log: true });
 }
 
 function updateKeeper() {
@@ -195,16 +195,16 @@ function updateKeeper() {
   tally('I did not want to use them like this. You have left me nothing else.', 8);
   let n = 0;
   for (let i = 0; i < 2; i++) { const h = hostFor(p); if (h) { possess(h, p); n++; } }
-  tickSay(n ? 'It is spending people now. Two more, wearing faces. Finish the Keeper and they drop.' : 'Half way. It is slowing. Finish it.', { dur: 6, log: true });
+  tickSay(n ? 'It is spending people now. Two more, wearing faces. Finish the Warden and they drop.' : 'Half way. It is slowing. Finish it.', { dur: 6, log: true });
 }
 
-// The Keeper is down: Tally lets go of the street.
+// The Warden is down: Lethe lets go of the street.
 export function keeperFell() {
   const a = G.arc;
   a.keeper = 3; G.beat = null;
   for (const u of G.ushers) if (u.target === G.player) u.leaving = true;
   look({ at: plaza.tower, r: 700, dur: 4, speak: false });
-  tickSay('It has let go of the street. Look at them: nobody is driving. Come out, Wren. It wants to say it to your face, and I want to be standing next to you when it does.', { dur: 10, log: true });
+  tickSay('It has let go of the street. Look at them: nobody is driving. Come out, Iris. It wants to say it to your face, and I want to be standing next to you when it does.', { dur: 10, log: true });
 }
 
 // Start a set piece now (the story queues them; tests and the browser console call this).
@@ -212,7 +212,7 @@ export function startBeat(kind) { if (kind === 'count') startCount(G.arc); else 
 
 export function updateArc(dt) {
   const a = G.arc, p = G.player;
-  // Playing Tick at the console, the count and the seam go on without her (src/story.js switchControl).
+  // Playing Argus at the console, the count and the seam go on without her (src/story.js switchControl).
   const tickHelps = G.control === 'tick' && G.realm === 'real' && G.stage === 4 && G.beat && p && p.present;
   if (!tickHelps && (!a || G.realm !== 'sim' || !p || p.away)) { if (G.beat && (G.realm !== 'sim' || G.stage !== 4)) { if (G.beat.kind === 'run') endRun(G.beat); G.beat = null; } return; }
   if (G.stage === 5) { updateKeeper(); return; }
@@ -220,7 +220,7 @@ export function updateArc(dt) {
   const b = G.beat;
   if (b) { if (b.kind === 'count') updateCount(b, dt); else updateRun(b, dt); return; }
   if (!a.queue.length) return;
-  // Between rescues only: not while someone is being defended or walked out, and not on a knocked-down Wren.
+  // Between rescues only: not while someone is being defended or walked out, and not on a knocked-down Iris.
   if (G.stand || p.ko > 0 || G.residents.some(r => r.dazed && r.steady && live(r))) return;
   a.wait -= dt;
   if (a.wait > 0) return;

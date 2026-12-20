@@ -2,7 +2,7 @@
 // side is the stick, a drag on the other side turns the camera, and the buttons drawn under the other thumb hold
 // the keyboard's own codes. Nothing else in the game knows there is no keyboard.
 // What is on screen depends on where the player is and what she can do yet: two buttons on the first afternoon,
-// the whole cluster once Guards come, Tick's calls behind one button. Menus and conversations are touched directly:
+// the whole cluster once Shades come, Argus's calls behind one button. Menus and conversations are touched directly:
 // whatever draws a row says where it is (src/ui/zones.js) and a finger on it is that row.
 import { G, roleCount } from './state.js';
 import { addSource, device, useDevice, look, onForget } from './input.js';
@@ -23,20 +23,20 @@ export const TOUCH = {
   yaw: .0058, pitch: .0038,                   // radians of camera for each pixel dragged
   tap: 14, tapFor: .4, swipe: 54,             // a tap moves less than this and is shorter than this; a swipe travels this far
   grow: 10,                                   // a thumb is not a point: a near miss still presses
-  fanFor: 5,                                  // Tick's calls fold away again after this long untouched
+  fanFor: 5,                                  // Argus's calls fold away again after this long untouched
   again: .32, near: 70,                       // a second tap on the stick side this soon, this close, locks the run on (or lets it go)
   learn: 4, intro: 3,                       // a button's name fades once it has been used this often; a new button is shown off this long
 };
 
 // Offsets from the corner under the acting thumb: [from the side, from the bottom, radius].
 // The strike is under the thumb, three more a short reach from it, and the rest in an outer arc. Nothing sits
-// low and far in: that strip is where Tally and Tick are read. Under each there is a band for its name.
+// low and far in: that strip is where Lethe and Argus are read. Under each there is a band for its name.
 const SPOT = {
   strike: [50, 58, 36], dodge: [132, 50, 29], kick: [120, 132, 29], focus: [42, 146, 29],
   use: [198, 132, 29], stop: [152, 208, 25], shoot: [86, 226, 25], tick: [26, 232, 25],
   swap: [50, 58, 30],
 };
-const PILL = [150, 44];                       // Tick's calls and his offer: wide enough to read what they do
+const PILL = [150, 44];                       // Argus's calls and his offer: wide enough to read what they do
 
 const src = addSource('touch');
 const points = new Map();                     // finger id -> what that finger is doing
@@ -54,7 +54,7 @@ let clock = 0, lastTap = null;                // seconds of play the pad has see
 
 // Every button wears its name until the player has used it a few times; a button that has just been unlocked is
 // shown off for a few seconds first. Both are remembered between visits. 'Keep button names' in Settings holds them.
-const NAMES = { dodge: 'DODGE', strike: 'STRIKE', kick: 'KICK', focus: 'FOCUS', shoot: 'SHOOT', stop: 'STOP', tick: 'TICK', swap: 'WREN' };
+const NAMES = { dodge: 'DODGE', strike: 'STRIKE', kick: 'KICK', focus: 'FOCUS', shoot: 'SHOOT', stop: 'STOP', tick: 'ARGUS', swap: 'IRIS' };
 let met = null, used = null;
 const intro = new Map(), fade = new Map();
 let introT = 0;
@@ -116,7 +116,7 @@ function button(id, icon, at, more) {
   pad.buttons.push(b);
   return b;
 }
-// A row to the stick side of Tick's button: the first of n is level with it, the rest below, all kept on screen.
+// A row to the stick side of Argus's button: the first of n is level with it, the rest below, all kept on screen.
 function pill(row, n, wide = 1) {
   const t = spot('tick'), s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, dir = pad.lefty ? 1 : -1, pitch = h + 6 * s;
   const top = Math.min(t.y, pad.h - pad.safe.b - 8 - (n - 1) * pitch - h / 2);
@@ -144,8 +144,8 @@ export function layout(ctx = context(), force = false) {
   if (G.fade || p.ko > 0) return;
   const hint = G.hint && typeof G.hint.text === 'string' && G.hint.text.startsWith('E  ') ? G.hint.text.slice(3).split(' · ')[0] : null;
   if (ctx === 'feed') {
-    // Tick's street feed: a finger on a lit thing picks it, and his three hacks fan out beside his button,
-    // the one that fits the pick lit. Back to Wren and standing up sit where the thumb rests.
+    // Argus's street feed: a finger on a lit thing picks it, and his three hacks fan out beside his button,
+    // the one that fits the pick lit. Back to Iris and standing up sit where the thumb rests.
     button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap' });
     button('leave', 'TX', spot('dodge'), { code: 'FeedLeave', mode: 'tap', label: 'Stand up' });
     const sel = G.watch && G.watch.sel, rows = hackRows();
@@ -157,9 +157,9 @@ export function layout(ctx = context(), force = false) {
     return;
   }
   if (ctx !== 'play') {
-    // The Hall: there is nothing to fight. As Tick, one more button takes you back to Wren.
+    // The Hall: there is nothing to fight. As Argus, one more button takes you back to Iris.
     if (hint) button('use', 'TUSE', spot(ctx === 'tick' ? 'dodge' : 'strike'), { code: 'KeyE', mode: 'tap', label: hint, big: ctx !== 'tick' });
-    if (ctx === 'tick') button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', label: hint ? null : 'Back to Wren' });
+    if (ctx === 'tick') button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', label: hint ? null : 'Back to Iris' });
     if (ctx === 'tick' && G.hint && G.hint.kind === 'console' && G.on.canWatch?.()) button('watch', 'TTICK', spot('kick'), { code: 'KeyF', mode: 'tap', label: 'Street feed' });
     return;
   }
@@ -175,8 +175,8 @@ export function layout(ctx = context(), force = false) {
   if (hint) button('use', 'TUSE', spot('use'), { code: 'KeyE', mode: 'tap', label: hint });
   if (p.hadGun) button('shoot', 'TSHOOT', spot('shoot'), { code: 'KeyL', mode: 'tap', count: p.ammo, dim: !(p.ammo > 0) });
   if (G.rank >= 4) button('stop', 'TSTOP', spot('stop'), { code: 'KeyF', mode: 'tap', wait: p.stopCd > 0 ? p.stopCd / 40 : 0, secs: p.stopCd });
-  // Help from outside: one button, and what can be asked for unfolds beside it (Tick's three calls, the fighters
-  // at the camp). Two taps, so nothing costly is spent by a stray thumb. Tick's offer is on a clock, so that one
+  // Help from outside: one button, and what can be asked for unfolds beside it (Argus's three calls, the fighters
+  // at the camp). Two taps, so nothing costly is spent by a stray thumb. Argus's offer is on a clock, so that one
   // shows by itself.
   const op = G.op, late = G.stage >= 4, names = late && op.unlocked ? callNames().filter(k => k.label) : [];
   const crew = late && roleCount('fighter') > 0, offer = late && op.unlocked && G.tick && G.tick.offer;
@@ -257,7 +257,7 @@ export function touchDown(id, x, y, now = performance.now()) {
   if (playing(ctx)) {
     if (first) layout(ctx);                                  // the very first touch: the buttons are not there yet
     const b = buttonAt(x, y);
-    if (pad.fan && !(b && (b.pill || b.id === 'tick'))) pad.fan = false;     // a touch anywhere else folds Tick's calls away
+    if (pad.fan && !(b && (b.pill || b.id === 'tick'))) pad.fan = false;     // a touch anywhere else folds Argus's calls away
     if (b) { pressButton(b, pt); return pt; }
     const stickSide = pad.lefty ? x > pad.w / 2 : x < pad.w / 2;
     const st = pad.stick, sf = pad.safe;

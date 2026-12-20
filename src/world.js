@@ -20,7 +20,7 @@ export function walkPx(px, py) {
   const t = tileAt(Math.floor(px / T), Math.floor(py / T));
   return t !== BUILD && (t !== TOWER || Math.abs(px - plaza.tower.x) > TOWER_HALF || Math.abs(py - plaza.tower.y) > TOWER_HALF);
 }
-// How much room someone takes up. Wren's is measured from her model, so she can stand right up against things.
+// How much room someone takes up. Iris's is measured from her model, so she can stand right up against things.
 export const girth = e => e.r * (e.kind === 'player' ? 0.66 : 0.8);
 
 export function gen() {
@@ -107,7 +107,7 @@ export function roomAt(x, y, r) {
   for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) for (const s of solidGrid.get((ty + oy) * W + tx + ox) || empty) if (s.tree && Math.hypot(x - s.x, y - s.y) < s.r + r) return false;
   return true;
 }
-// People who bump into furniture: Wren and the Guards. Residents keep to paths that are already clear.
+// People who bump into furniture: Iris and the Shades. Residents keep to paths that are already clear.
 const bumps = e => !e.roof && (e.kind === 'player' || e.kind === 'usher' || e.kind === 'registrar');
 
 const checked = new Set();

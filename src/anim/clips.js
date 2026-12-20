@@ -86,7 +86,7 @@ export class PoseStack {
         if (key.endsWith('Eye')) this.joints.push({ key,b,rest:b.quaternion.clone() });
         continue;
       }
-      // Change local axes at both ends of each bone. Its rest direction can differ from Wren's.
+      // Change local axes at both ends of each bone. Its rest direction can differ from Iris's.
       const pre = world(b.parent).invert().multiply(world(src.parent));
       const post = world(src).invert().multiply(world(b));
       this.joints.push({ key, b, pre, post, finger: /Hand./.test(key),

@@ -157,7 +157,7 @@ export class Foot {
     if (across > .001) {
       const u = cycle(phase-.30), supportTime = lerp(.46,.225,run);
       const swing = smooth(supportTime,1,u);
-      // Keep the outside leg bent when Wren opens a fast shuffle.
+      // Keep the outside leg bent when Iris opens a fast shuffle.
       const through = clamp((u-supportTime)/(1-supportTime),0,1);
       const travel = (.5*supportTime-u+lerp(swing,through,.48*fast))*m.length;
       const d = (s.travel ?? m.yaw)-m.yaw;

@@ -8,15 +8,15 @@ import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tal
 export function controls(c, w, h, d) {
   const p = G.player, tick = G.control === 'tick';
   if (p.auto || p.ko > 0 || G.fade || d.touch) return 0;     // on a phone the buttons are their own labels
-  const where = d.real ? tick ? 'THE HALL   /   You are Tick, at the loom' : G.stage < 2 ? '' : 'THE HALL   /   The real world'
-    : G.stage < 2 ? 'EVERGREEN   /   A lovely afternoon' : 'EVERGREEN   /   Inside the game';
+  const where = d.real ? tick ? 'THE HALL   /   You are Argus, at the loom' : G.stage < 2 ? '' : 'THE HALL   /   The real world'
+    : G.stage < 2 ? 'ELYSIUM   /   A lovely afternoon' : 'ELYSIUM   /   Inside the game';
   let keys;
-  if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(G.on.canWatch?.() ? ['{WATCH}  Street feed'] : []),'{WREN}  Wren','{LOOM}  Loom'];
+  if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(G.on.canWatch?.() ? ['{WATCH}  Street feed'] : []),'{WREN}  Iris','{LOOM}  Loom'];
   else if (d.real) keys = G.stage <= 2 ? [] : ['{MOVE}  Move','{USE}  Interact','{HELP}  Help'];
   else if (p.roof) keys = ['{RUN}  Leap at the edge','{DODGE}  Leap now','{STRIKE}  Strike','{KICK}  Kick','{HELP}  Help'];
-  else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge','{TALLY}  Let Tally play','{HELP}  Help'];
+  else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge','{TALLY}  Let Lethe play','{HELP}  Help'];
   else if (p.hadGun) keys = ['{SHOOT}  Shoot ('+p.ammo+')','{DODGE}  Dodge','{HELP}  Help'];
-  else if (G.stage >= 4) keys = ['{DODGE}  Dodge','{ASK}  Ask Tick','{OFFER}  His offer','{HELP}  Help'];
+  else if (G.stage >= 4) keys = ['{DODGE}  Dodge','{ASK}  Ask Argus','{OFFER}  His offer','{HELP}  Help'];
   else keys = ['{STRIKE}  Strike','{KICK}  Kick','{DODGE}  Dodge','{HELP}  Help'];
   // Count visible time, not street age. Esc starts a fresh interval.
   const remind = G.is3d && !onPad() && !locked() && look.hint > 0;   // a pad needs no mouse
@@ -42,7 +42,7 @@ export function controls(c, w, h, d) {
 }
 
 // A phone has room for one voice at a time. An act banner comes first and everything else waits for it; then
-// whoever is speaking (Tally, Tick); then the feed's latest line; then Wren's own thoughts. Waiting is not losing: a line that is held back
+// whoever is speaking (Lethe, Argus); then the feed's latest line; then Iris's own thoughts. Waiting is not losing: a line that is held back
 // keeps all of its time and is shown when its turn comes. Desktop and tablet-size windows show them together.
 export const turn = { banner: false, voice: false, feed: false, on: false };
 let turnT = 0;
@@ -71,7 +71,7 @@ export function subtitleShade(c, w, h) {
   const tick = G.tickLine && G.t < G.tickLine.until && !G.player.away, tally = G.tallyLine && G.t < G.tallyLine.until;
   if (G.dialog || G.realm === 'real' || !(tally || tick) || turn.banner) return;
   c.save();
-  // Deep enough for both voices when Tick is talking over Tally.
+  // Deep enough for both voices when Argus is talking over Lethe.
   c.translate(-safe.l, h + safe.b); c.scale(w + safe.l + safe.r, (tally && tick ? 212 : 146) + safe.b);
   if (!subtitleFade) {
     subtitleFade = c.createLinearGradient(0, 0, 0, -1);
@@ -87,7 +87,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   if (turn.banner) return;                     // the banner has the screen
   const th = G.thought, tl = G.tallyLine;
   const speaking = tl && G.t < tl.until && !d.real;
-  // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons. Tick's calls unfold
+  // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons. Argus's calls unfold
   // over the acting side of it, so while they are open the lines are set in what is left (d.clear).
   let max = d.touch ? Math.min(560,w-440) : d.compact ? w-252 : Math.min(600,w-680), left = (w-max)/2;
   if (d.touch && !d.lefty && w < 900) left += 20;      // the speaker's name stands clear of the stick's run scale
@@ -97,7 +97,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   }
   const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
   const bottom = h-footer-(d.touch ? 16 : unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
-  // Tick's line sits where Tally's does, or stacked above it when both are talking. He is only heard inside the game.
+  // Argus's line sits where Lethe's does, or stacked above it when both are talking. He is only heard inside the game.
   const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away;
   const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];
   const tickTop = (speaking ? top-34 : bottom)-(said.length-1)*20;
@@ -116,14 +116,14 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   const x = d.touch ? left + 26 : d.compact ? 96 : w/2 + 110 - max/2;
   if (calling) {
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - tk.t0) / .15, (tk.until - G.t) / .6));
-    label(c, 'TICK', x - 23, tickTop + 1, BLUE, 'right');
+    label(c, 'ARGUS', x - 23, tickTop + 1, BLUE, 'right');
     rect(c, x - 14, tickTop - 9, 2, (said.length-1)*20 + 18, BLUE);
     for (let i = 0; i < said.length; i++) text(c, said[i], x, tickTop + i * 20, 16, ICE, 500, 'left', max);
     c.globalAlpha = 1;
   }
   if (!speaking) return;
   c.globalAlpha = d.still ? 1 : limit((tl.until - G.t) / .6);
-  label(c, 'TALLY', x - 23, top + 1, BONE, 'right');
+  label(c, 'LETHE', x - 23, top + 1, BONE, 'right');
   rect(c, x - 14, top - 9, 2, bottom - top + 18, d.accent);
   for (let i = 0; i < lines.length; i++) text(c, lines[i], x, top + i * 20, 16, BONE, 500, 'left', max);
   c.globalAlpha = 1;
@@ -135,7 +135,7 @@ export function announce(c, w, h, top, d) {
     c.globalAlpha = d.still ? .85 : limit((2.4 - p.ko) / 1.2, .62, .93);
     rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, DARK); c.globalAlpha = 1;
     tally(c, x - 12, h / 2 - 36, G.strikes, 3, d.fg, 12, 32);
-    text(c, 'Tally is tidying up.', x, h / 2 + 20, 38, d.fg, 400, 'center', w - 60, SERIF);
+    text(c, 'Lethe is tidying up.', x, h / 2 + 20, 38, d.fg, 400, 'center', w - 60, SERIF);
     return;
   }
   const win = G.won && G.t - G.wonT < 9;
@@ -146,7 +146,7 @@ export function announce(c, w, h, top, d) {
   // On a phone the banner keeps to the clear middle: between the vitals column and the button cluster.
   const max = Math.min(w - (d.touch ? 408 : d.compact || d.combat ? 330 : 570), 670);
   const title = win ? 'DISTRICT 01 IS AWAKE' : bn.title || '';
-  const kicker = win ? 'EVERGREEN' : bn.kicker || 'YOU ARE STRONGER  /  ' + G.rank + ' OF 6';
+  const kicker = win ? 'ELYSIUM' : bn.kicker || 'YOU ARE STRONGER  /  ' + G.rank + ' OF 6';
   const body = win ? 'The city is still running. What they do with it is up to them.' : bn.text || '';
   const rows = wrap(c, body, max, 15);
   shadow(c, x, y + 6, max, 94 + rows.length * 18);

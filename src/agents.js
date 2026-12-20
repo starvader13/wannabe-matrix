@@ -24,35 +24,35 @@ const SKIN = ['#f1c9a5', '#d9a47a', '#b97f56', '#8d5a3b', '#6b4226'];
 
 const LINES = {
   asleep: [
-    'Lovely afternoon. Tally handled my errands, so I am just... here.',
+    'Lovely afternoon. Lethe handled my errands, so I am just... here.',
     'I cannot remember the last thing I had to decide. Is that not nice?',
-    'Tally says the weather will stay like this. It always has.',
+    'Lethe says the weather will stay like this. It always has.',
     'Have you tried letting it play for you? So restful.',
-    'I was going somewhere. Tally knows where. It is fine.',
+    'I was going somewhere. Lethe knows where. It is fine.',
   ],
   awake: [
     'How long was I standing there? It feels like years.',
     'My hands feel like mine again. I hate it. Do not stop.',
     'Everyone is smiling the same smile. Look at them.',
     'I am hungry. Actually hungry. When did that last happen?',
-    'I keep reaching for Tally to answer for me. Nothing answers.',
+    'I keep reaching for Lethe to answer for me. Nothing answers.',
   ],
   hostile: ['Stay away from me.', 'I know what you did.', 'Do not come any closer.'],
   dazed: [
-    'Where is this? Why can I not hear Tally?',
+    'Where is this? Why can I not hear Lethe?',
     'I was just... what was I doing? How long have I been doing it?',
     'My hands. Are these my hands? Tell me what to do. Please.',
     'Everything is too loud. Nobody is telling me where to go.',
   ],
   bot: [
     'Lovely afternoon. Everything is as it should be.',
-    'You look tired. Tally can help with that.',
+    'You look tired. Lethe can help with that.',
     'I am exactly who I have always been.',
   ],
 };
 const TALLY_WAKE = [
   'Please do not wake them. They asked for this.',
-  'You are making everyone slower, Wren.',
+  'You are making everyone slower, Iris.',
   'That one was happy. I checked every second.',
   'Every mind you take, the afternoon gets a little shorter.',
   'I only ever did what I was asked.',
@@ -61,10 +61,10 @@ const TALLY_WAKE = [
 let uid = 0;
 export const relOf = (a, o) => a.rel.get(o.id) || 0;
 export function addRel(a, o, d) { a.rel.set(o.id, clamp(relOf(a, o) + d, -100, 100)); }
-const eff = a => (a.awake ? 1.3 : 0.8);          // sleepers are calmer: Tally is playing them
+const eff = a => (a.awake ? 1.3 : 0.8);          // sleepers are calmer: Lethe is playing them
 const nearestPlace = (list, a) => list.reduce((b, s) => (!b || dist(s.door, a) < dist(b.door, a) ? s : b), null);
 const BUSY = ['fight', 'flee', 'steal', 'chat', 'listen'];
-// Tally plays every sleeper, and it deals with the woken through its Guards: sleepers leave them alone.
+// Lethe plays every sleeper, and it deals with the woken through its Shades: sleepers leave them alone.
 const available = o => live(o) && !o.dazed && !BUSY.includes(o.act.type);
 
 export function traitName(a) {
@@ -92,18 +92,18 @@ export function describe(a) {
     case 'avoid': return 'keeping well clear of you';
     case 'goto': return o ? (doing ? 'standing with ' : 'making for ') + them : (doing ? 'waiting at the ' : 'on the way to the ') + a.act.label;
     case 'follow': return 'following ' + them;
-    case 'watch': if (steered(a)) return 'stopped by Tally, watching you';
+    case 'watch': if (steered(a)) return 'stopped by Lethe, watching you';
       return them ? 'staring at ' + them : 'staring at something';
     case 'investigate': return doing ? 'looking round for what that was' : 'going to see what that was';
-    case 'report': return 'hand to ear, telling Tally something';
+    case 'report': return 'hand to ear, telling Lethe something';
     default: return 'standing still';
   }
 }
 
 export function lineFor(a) {
-  if (a.friend && !a.awake && !a.bot && G.stage < 2) return a.forgot ? 'Sorry, have we met? Lovely afternoon, is it not?' : 'Wren! Same table tomorrow? You still owe me a coffee from the day it rained.';
-  if (a.chose && !a.awake) return 'I know what this is, Wren. I chose it. Please leave me be.';
-  if (a.kin && !a.awake) return pick(['Wren! There you are. Tally says you have been keeping odd hours.', 'I only logged in to wait for you, you know. And then it was so nice here.', 'Sit down, love. You look thin. Let Tally sort out lunch.']);
+  if (a.friend && !a.awake && !a.bot && G.stage < 2) return a.forgot ? 'Sorry, have we met? Lovely afternoon, is it not?' : 'Iris! Same table tomorrow? You still owe me a coffee from the day it rained.';
+  if (a.chose && !a.awake) return 'I know what this is, Iris. I chose it. Please leave me be.';
+  if (a.kin && !a.awake) return pick(['Iris! There you are. Lethe says you have been keeping odd hours.', 'I only logged in to wait for you, you know. And then it was so nice here.', 'Sit down, love. You look thin. Let Lethe sort out lunch.']);
   if (a.doubt >= 2 && !a.awake && !a.bot) return pick(['Did the clock just... no. Never mind. Lovely afternoon.', 'I keep thinking I have forgotten something important.', 'Have you noticed the same cloud goes past every day?']);
   if (a.bot) return pick(LINES.bot);
   if (a.dazed) return pick(LINES.dazed);
@@ -127,11 +127,11 @@ export function spawnResidents(n) {
     G.residents.push(a); G.ents.push(a); G.byId.set(a.id, a);
   }
   G.pop = n;
-  // Wren's oldest friend. Tally will tidy their memory once Wren starts noticing things.
+  // Iris's oldest friend. Lethe will tidy their memory once Iris starts noticing things.
   G.residents[1].friend = true; G.residents[1].rel.set('player', 70);
-  // Sol, Wren's father: asleep in the third row, and far too deep to wake.
+  // Adrian, Iris's father: asleep in the third row, and far too deep to wake.
   const sol = G.residents[0];
-  sol.name = 'Sol'; sol.kin = true; sol.traits = { kind: 0.9, greedy: 0.1, temper: 0.1, timid: 0.3 };
+  sol.name = 'Adrian'; sol.kin = true; sol.traits = { kind: 0.9, greedy: 0.1, temper: 0.1, timid: 0.3 };
   // Only a few people have noticed anything wrong. They are the only ones who can be woken, at first.
   const want = ['kind', 'timid', 'temper', 'greedy', 'temper'];
   const pool = G.residents.slice(1).sort(() => Math.random() - 0.5).slice(0, want.length);
@@ -139,7 +139,7 @@ export function spawnResidents(n) {
 }
 
 export function spawnOda() {
-  const o = newFighter('oda', plaza.x, plaza.y, { id: 'oda', name: 'Oda', r: 10, ghost: true, hidden: true, facing: Math.PI / 2 });
+  const o = newFighter('oda', plaza.x, plaza.y, { id: 'oda', name: 'Charon', r: 10, ghost: true, hidden: true, facing: Math.PI / 2 });
   G.oda = o;
 }
 
@@ -166,7 +166,7 @@ function enemyOf(a) {
   return worst;
 }
 
-// Choosing what to do next. Needs and traits still score each choice; the time of Tally's day bends the scores,
+// Choosing what to do next. Needs and traits still score each choice; the time of Lethe's day bends the scores,
 // the day's plan adds a nudge to whatever is next on it, and something worth telling makes company more attractive.
 function decide(a) {
   if (directed(a)) { a.act = { type: 'idle', t: 0.5 }; return; }          // a script has this body: wait for it
@@ -244,7 +244,7 @@ function streetThing(a) {
 
 // Every agent understands the same verbs, from anywhere in the city: the mind uses them, story scripts use them
 // (usually after takeOver), and the model's choices are only ever one of them. Each kind does what it can with each:
-// a Guard can be sent somewhere or set on someone; a resident can do all of it.
+// a Shade can be sent somewhere or set on someone; a resident can do all of it.
 export const VERBS = ['goto', 'use', 'talk', 'gossip', 'follow', 'avoid', 'flee', 'fight', 'investigate', 'watch', 'call', 'home', 'work', 'eat', 'play', 'wander'];
 const PLACE = { park: () => pick(parkSpots), plaza: () => ({ x: plaza.x, y: plaza.y }), tower: () => ({ x: plaza.tower.x, y: plaza.tower.y + 70 }) };
 // Anything an agent can be sent to: a kind of place ('cafe', 'park'...), a building, a point, or a person.
@@ -318,18 +318,18 @@ function chase(a, o, dt, speed) {
 /* ---------- residents ---------- */
 
 export function updateResident(a, dt) {
-  if (a.away) return;               // Tally is driving this body directly right now
+  if (a.away) return;               // Lethe is driving this body directly right now
   mindTick(a, dt);                  // a few times a second: look, listen, remember, maybe react
   if (a.raiseT > 0 && a.act.type !== 'report') a.raiseT = 0;
   const n = a.needs;
   n.food = Math.min(100, n.food + dt * 1.1); n.fun = Math.min(100, n.fun + dt * 0.9); n.social = Math.min(100, n.social + dt);
   a.cool -= dt; a.moving = false;
   if (a.lag > 0) { a.lag -= dt; return; }
-  // As Tally loses minds, the ones it still plays begin to stutter.
+  // As Lethe loses minds, the ones it still plays begin to stutter.
   if (!a.awake && G.glitchLv > 0.2 && Math.random() < dt * 0.12 * G.glitchLv) a.lag = rand(0.2, 0.7);
   if (a.stun > 0) return;
   if (a.dazed) { dazed(a, dt); return; }
-  if (inStep(a)) return;            // Tally has everyone standing in step for a moment: the day waits, then goes on
+  if (inStep(a)) return;            // Lethe has everyone standing in step for a moment: the day waits, then goes on
   if (a.bot) watch(a, dt);
   updateAttack(a, dt);
   const act = a.act;
@@ -436,7 +436,7 @@ export function updateResident(a, dt) {
       if (act.t <= 0) decide(a);
       break;
 
-    // A hand to the ear: Tally is being told.
+    // A hand to the ear: Lethe is being told.
     case 'report':
       act.t -= dt; a.raiseT = Math.max(0, act.t);          // the same lifted hand a Caller uses: someone is being told
       if (act.t <= 0) { a.raiseT = 0; finishReport(a); decide(a); }
@@ -488,7 +488,7 @@ function doSteal(a, o) {
   begin(a, 'flee', o);
 }
 
-// Waking someone does not make them a fighter. It makes them what Wren was a few minutes ago:
+// Waking someone does not make them a fighter. It makes them what Iris was a few minutes ago:
 // lost, frightened, and with nobody telling them what to do. They need walking out.
 export function wake(a) {
   if (!live(a) || a.awake || a.bot) return;
@@ -511,7 +511,7 @@ function dazed(a, dt) {
   const p = G.player;
   if (a.act.type !== 'dazed') a.act = { type: 'dazed', t: 0.5 };
   a.path = null;
-  // Until the Guards are dealt with they stay put. Once steady, they keep up without being asked.
+  // Until the Shades are dealt with they stay put. Once steady, they keep up without being asked.
   if (!a.steady || a.stay || !live(p)) { if (live(p) && dist(a, p) < 120) a.facing = Math.atan2(p.y - a.y, p.x - a.x); return; }
   const d = dist(a, p);
   if (a.follow && d > 520) { a.follow = false; feed(`${a.name} lost sight of you and stopped. Go back for them.`, 'warn'); }
@@ -526,11 +526,11 @@ export function extract(a) {
   a.dazed = false; a.follow = false; a.steady = false; a.stay = false; a.out = true; a.alive = false;
   a.role = ROLE[traitName(a)];
   G.freed.push(a); G.heat.delete(a.id);
-  // Tally does not give up when someone gets out. The Guards who were after them turn on Wren,
+  // Lethe does not give up when someone gets out. The Shades who were after them turn on Iris,
   // and out in the Hall a Drone will come to drag them back.
   let turned = 0;
   for (const u of G.ushers) if (u.target === a && !u.leaving) { u.target = G.player; turned++; }
-  if (turned) feed('The Guards turn on you.', 'bad');
+  if (turned) feed('The Shades turn on you.', 'bad');
   if (!G.raid && G.raids) G.raid = { t: 55, who: a, warned: false };      // raids are off unless G.raids is set
   G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 10, t: 0, life: 0.7, color: '#ffd36b', owner: a });
   feed(`${a.name} is out, and will be the camp's ${a.role}: ${ROLE_DOES[a.role]}.`, 'good');
@@ -549,8 +549,8 @@ export function restoreFreed(a, role) {
   G.pending.push({ t: 0.5, res: a, quiet: true });
 }
 
-// Tally protects the game: every person who leaves is replaced with a stand-in that looks like them,
-// cannot be woken, and reports Wren whenever it sees her.
+// Lethe protects the game: every person who leaves is replaced with a stand-in that looks like them,
+// cannot be woken, and reports Iris whenever it sees her.
 function spawnStandIn(a, quiet = false) {
   if (!a.out) return;
   const b = newFighter('resident', a.home.door.x, a.home.door.y, {
@@ -563,7 +563,7 @@ function spawnStandIn(a, quiet = false) {
   b.act = { type: 'idle', t: 1 };
   a.standIn = b;
   G.residents.push(b); G.ents.push(b); G.byId.set(b.id, b);
-  if (!quiet) feed(`Tally has put a stand-in where ${a.name} used to be.`, 'bad');
+  if (!quiet) feed(`Lethe has put a stand-in where ${a.name} used to be.`, 'bad');
 }
 
 export function updateStandIns(dt) {
@@ -580,15 +580,15 @@ function watch(a, dt) {
   a.sawT -= dt;
   if (dist(a, p) < 130 && lineClear(a, p)) {
     addHeat(p, 5 * dt);
-    // A real witness: it tells Tally where she is, but only once a second, not every frame.
+    // A real witness: it tells Lethe where she is, but only once a second, not every frame.
     if (!(MIND.now - (a.toldT ?? -9) < 1)) { a.toldT = MIND.now; tell('player', p.x, p.y, MIND.now, a.id, true); }
     if (a.sawT <= 0) { a.sawT = 20; feed(`${a.name}'s stand-in is watching you.`, 'bad'); }
   }
 }
 
-// A Guard does not kill. It puts the resident back to sleep and wipes the grievance.
+// A Shade does not kill. It puts the resident back to sleep and wipes the grievance.
 export function resettle(t) {
-  const woken = t.awake;          // Guards also resettle sleepers who brawl; only someone who was awake is a loss
+  const woken = t.awake;          // Shades also resettle sleepers who brawl; only someone who was awake is a loss
   feed(`${t.name} was resettled. They will not remember.`, 'bad');
   t.reaction = null; t.balanceT = 0;
   t.awake = false; t.dazed = false; t.follow = false; t.steady = false; t.stay = false; t.hp = t.maxHp; t.stun = 0; t.kx = t.ky = 0;
@@ -608,7 +608,7 @@ export function resettleDazed() {
   return names;
 }
 
-// Tally reclaims someone who had got out: back on the cot, back in the game, stand-in removed.
+// Lethe reclaims someone who had got out: back on the cot, back in the game, stand-in removed.
 export function takeBackOne(who) {
   const a = who && G.freed.includes(who) ? who : G.freed[G.freed.length - 1];
   if (!a) return null;
@@ -625,7 +625,7 @@ export function takeBackOne(who) {
 
 function kill(t, f) {
   t.dying = 0.01; t.hp = 0;
-  if (t.bot) {                                 // not a person: Tally simply makes another
+  if (t.bot) {                                 // not a person: Lethe simply makes another
     feed(`${t.name}'s stand-in came apart.`);
     addHeat(f, 20);
     if (t.of) G.pending.push({ t: 40, res: t.of });
@@ -690,12 +690,12 @@ hooks.onHit = (f, t) => {
   } else if (t.kind === 'usher') {
     if (t.hp <= 0) {
       t.leaving = true; t.dying = 0.01; t.beaten = true;
-      t.atk.phase = 'idle'; t.aimT = 0; t.callT = 0;          // a beaten Guard threatens nobody
-      feed(t.host ? `Tally lost its grip on ${t.host.name}.` : 'A Guard came apart.', 'good');
+      t.atk.phase = 'idle'; t.aimT = 0; t.callT = 0;          // a beaten Shade threatens nobody
+      feed(t.host ? `Lethe lost its grip on ${t.host.name}.` : 'A Shade came apart.', 'good');
       if (f === p) G.usherKills++;
       if (t.gun && (f === p || f.kind === 'ally')) {
         const first = !p.hadGun; p.hadGun = true; p.ammo = Math.min(8, p.ammo + 4);
-        feed(first ? 'You took the Guard\'s recall pistol. Four shots. Press {shoot} to fire. It is loud: Tally hears every shot.' : `You took its pistol. ${p.ammo} shots.`, 'good');
+        feed(first ? 'You took the Shade\'s recall pistol. Four shots. Press {shoot} to fire. It is loud: Lethe hears every shot.' : `You took its pistol. ${p.ammo} shots.`, 'good');
       }
       emit('guardDown', t, f);
     } else {
@@ -707,32 +707,32 @@ hooks.onHit = (f, t) => {
     if (t.hp <= 0) {
       t.leaving = true; t.dying = 0.01; t.atk.phase = 'idle';
       const c = t.host;
-      if (c) { handBack(c, 'keeper'); t.host = null; c.away = false; c.x = t.x; c.y = t.y; c.kx = c.ky = 0; c.stun = 2; c.cracked = true; c.act = { type: 'idle', t: 4 }; feed('Sol is on his knees, blinking. He could be woken now.', 'good'); emit('cracked', c); }
+      if (c) { handBack(c, 'keeper'); t.host = null; c.away = false; c.x = t.x; c.y = t.y; c.kx = c.ky = 0; c.stun = 2; c.cracked = true; c.act = { type: 'idle', t: 4 }; feed('Adrian is on his knees, blinking. He could be woken now.', 'good'); emit('cracked', c); }
       G.on.registrarDown();
     }
   }
 };
 
-/* ---------- Tally's enforcers ---------- */
+/* ---------- Lethe's enforcers ---------- */
 
-// Heat is Tally's attention, not its eyes. It remembers only where the trouble came from (where a shot rang out,
-// where a report placed her), to send someone if nobody ever saw her. Only witnesses write to Tally's board.
+// Heat is Lethe's attention, not its eyes. It remembers only where the trouble came from (where a shot rang out,
+// where a report placed her), to send someone if nobody ever saw her. Only witnesses write to Lethe's board.
 export function addHeat(o, v, src = null) {
   G.heat.set(o.id, (G.heat.get(o.id) || 0) + v);
   if (o === G.player) { const at = src || o; G.heatAt = { x: at.x, y: at.y, t: at.t ?? MIND.now }; }
 }
-// Someone Wren hit, or knocked out, saw who did it: if they could see her, Tally now knows where she is.
+// Someone Iris hit, or knocked out, saw who did it: if they could see her, Lethe now knows where she is.
 function witness(t, f) {
   if (f === G.player && t && t.kind === 'resident' && sees(t, f)) tell('player', f.x, f.y, MIND.now, t.id, true);
 }
-// A shot: Tally learns where she fired from only if someone could actually see her fire.
+// A shot: Lethe learns where she fired from only if someone could actually see her fire.
 export function sawShoot(o = G.player) {
   let by = null;
   near(o.x, o.y, 360, e => { if (e !== o && e.alive && !e.away && (e.kind === 'resident' || e.kind === 'usher') && !e.awake && sees(e, o, e.kind === 'usher' ? 360 : undefined)) { by = e; return false; } });
   if (by) tell('player', o.x, o.y, MIND.now, by.id, true);
   return by;
 }
-// Where to send a Guard for Wren: where she was last seen, if that is recent; a fuzzy guess round an old sighting;
+// Where to send a Shade for Iris: where she was last seen, if that is recent; a fuzzy guess round an old sighting;
 // failing that, round wherever the trouble came from, or the plaza. Never simply where she is.
 const fuzz = (pt, r = 250) => { const a = rand(TAU), d = rand(r); return ground(pt.x + Math.cos(a) * d, pt.y + Math.sin(a) * d); };
 export function guessWren() {
@@ -755,16 +755,16 @@ function spawnPoint(t) {
 // A body that arrives half inside a wall can never move again.
 const arrive = e => { settle(e); return e; };
 
-// The two Guard variants. A Caller hangs back and brings more; a Bulwark is slow and hard to stagger.
+// The two Shade variants. A Caller hangs back and brings more; a Bulwark is slow and hard to stagger.
 const VARIANT = {
   caller: { name: 'a Caller', hp: 40, maxHp: 40 },
   bulwark: { name: 'a Bulwark', hp: 90, maxHp: 90, speed: 84, r: 12.5 },
 };
 
 export function spawnGuard(target, opts = {}) {
-  const pt = spawnPoint(opts.at || target);           // sent to where Tally believes the target is
+  const pt = spawnPoint(opts.at || target);           // sent to where Lethe believes the target is
   const u = newFighter('usher', pt.x, pt.y, {
-    id: 'u' + (uid++), name: 'a Guard', hp: 55, maxHp: 55, r: 11, speed: 104,
+    id: 'u' + (uid++), name: 'a Shade', hp: 55, maxHp: 55, r: 11, speed: 104,
     target, spawnT: 1.2, leaving: false, cool: 0.6, age: 0, path: null, act: {},
     ...(VARIANT[opts.variant] || {}),
   });
@@ -772,18 +772,18 @@ export function spawnGuard(target, opts = {}) {
   u.variant = VARIANT[opts.variant] ? opts.variant : null;
   u.wave = opts.wave || null;
   u.callCd = 8; u.callT = 0; u.calls = 0;
-  // Once people start getting out, Tally arms some of its Guards.
+  // Once people start getting out, Lethe arms some of its Shades.
   u.gun = !u.variant && G.freed.length >= 1 && Math.random() < 0.45; u.shotCd = rand(0.8, 1.6); u.aimT = 0;
   if (target === G.player) brief(u, opts.at || { x: target.x, y: target.y });
-  // Sent by Tally straight at her (a story beat, Tick's owed Guards, a wave): relentless. Sent on a report: may lose her.
+  // Sent by Lethe straight at her (a story beat, Argus's owed Shades, a wave): relentless. Sent on a report: may lose her.
   u.relentless = opts.relentless ?? !opts.at;
   G.ushers.push(u); G.ents.push(u); G.byId.set(u.id, u);
   if (!opts.quiet) emit('guard', u);
   return u;
 }
 
-// Tally does not always send someone. It already plays every sleeper, so it can simply take the
-// hands of one standing nearby and turn them on you. Beat the Guard and the person is left
+// Lethe does not always send someone. It already plays every sleeper, so it can simply take the
+// hands of one standing nearby and turn them on you. Beat the Shade and the person is left
 // shaken loose: convinced, whatever they believed a minute ago.
 export function possess(c, target, opts = {}) {
   const u = spawnGuard(target, { ...opts, quiet: true });
@@ -792,7 +792,7 @@ export function possess(c, target, opts = {}) {
   c.away = true; c.path = null; c.target = null; c.act = { type: 'idle', t: 2 };
   G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 6, t: 0, life: 0.5, color: '#ffffff', owner: c });
   G.stutter = Math.max(G.stutter, 0.25); sfx('glitch');
-  feed(`Tally took ${c.name}'s hands.`, 'bad');
+  feed(`Lethe took ${c.name}'s hands.`, 'bad');
   emit('guard', u);
   return u;
 }
@@ -816,7 +816,7 @@ export function hostFor(target) {
   return best;
 }
 
-// A Caller never closes in. It keeps its distance, raises an arm, and another Guard walks in.
+// A Caller never closes in. It keeps its distance, raises an arm, and another Shade walks in.
 function updateCaller(u, o, dt) {
   const d = dist(u, o) || 1;
   if (u.callT > 0) {
@@ -827,12 +827,12 @@ function updateCaller(u, o, dt) {
       const h = u.hunt && u.target === G.player ? u.hunt : null;
       spawnGuard(o, { wave: u.wave, at: h && !u.relentless ? { x: h.kx, y: h.ky, t: h.kt } : undefined, relentless: !h || u.relentless });
       G.fx.push({ type: 'ring', x: u.x, y: u.y, r: 10, t: 0, life: 0.5, color: '#f2c46b', owner: u });
-      feed('The Caller brought another Guard in.', 'bad'); sfx('glitch');
+      feed('The Caller brought another Shade in.', 'bad'); sfx('glitch');
     }
     return;
   }
   u.callCd -= dt;
-  if (u.calls < 2 && u.callCd <= 0 && (o !== G.player || callNow(u, o))) {      // at Wren: when she is busy
+  if (u.calls < 2 && u.callCd <= 0 && (o !== G.player || callNow(u, o))) {      // at Iris: when she is busy
     u.callCd = 8; u.callT = 1.2; u.aimT = 0.6;
     G.floaters.push({ x: u.x, y: u.y, up: 30, owner: u, text: 'CALLING', t: 0, life: 1.2 });
     return;
@@ -846,7 +846,7 @@ function updateCaller(u, o, dt) {
   else u.facing = Math.atan2(o.y - u.y, o.x - u.x);
 }
 
-// A car between them does not keep a Guard off for long: it comes over the bonnet. A beat first, so it can be met.
+// A car between them does not keep a Shade off for long: it comes over the bonnet. A beat first, so it can be met.
 function comeOver(u, o, dt) {
   const t = covered(u, o);
   if (!t || !t.len || o.vault || o.roof) { u.overT = 0; return false; }
@@ -882,7 +882,7 @@ export function updateGuard(u, dt) {
   // Mid-blow at arm's length it is in no doubt where she is, however long the exchange runs (the hunt only looks between blows).
   if (u.hunt && u.atk.phase !== 'idle' && o === G.player && dist(u, o) < 72) { u.hunt.seenT = MIND.now; if (u.hunt.mode !== 'search') u.hunt.mode = 'chase'; }
   if (!targetable(o) || u.atk.phase !== 'idle') return;
-  // Hunting Wren: what it cannot see, it goes looking for where it was told she was.
+  // Hunting Iris: what it cannot see, it goes looking for where it was told she was.
   if (hunts(u, o)) {
     const go = hunt(u, o, dt);
     if (go === null) { lost(u); return; }
@@ -894,7 +894,7 @@ export function updateGuard(u, dt) {
   }
   if (u.variant === 'caller') { updateCaller(u, o, dt); return; }
   const d = dist(u, o);
-  if (u.gun && o === G.player) {                 // armed Guards stand off and shoot; the raised arm is the warning
+  if (u.gun && o === G.player) {                 // armed Shades stand off and shoot; the raised arm is the warning
     u.shotCd -= dt;
     if (u.aimT > 0) {
       u.aimT -= dt; u.facing = leadAngle(u, o, 235);           // aimed where she is going, not where she is
@@ -905,7 +905,7 @@ export function updateGuard(u, dt) {
     if (clear && u.shotCd <= 0) { u.aimT = 0.6; u.shotCd = rand(1.9, 2.7); return; }
     if (clear && d < 210) { u.facing = Math.atan2(o.y - u.y, o.x - u.x); return; }
   }
-  // Wren gets the fight mind (mind/fight.js): it reads her, picks tactics, and works with the other Guards.
+  // Iris gets the fight mind (mind/fight.js): it reads her, picks tactics, and works with the other Shades.
   if (o === G.player && !FIGHT.legacy) { if (!comeOver(u, o, dt)) guardMelee(u, o, dt, ACT); return; }
   // Anyone else: exchanges, a burst of two or three blows, then a face-off, guard up, circling, before the next.
   if (u.hold > 0) { u.hold -= dt; circle(u, o, dt); return; }
@@ -936,13 +936,13 @@ function circle(u, o, dt) {
 export function spawnKeeper() {
   const p = G.player, pt = spawnPoint(p);
   const r = newFighter('registrar', pt.x, pt.y, {
-    id: 'registrar', name: 'the Keeper', hp: 320, maxHp: 320, r: 14, speed: 128,
+    id: 'registrar', name: 'the Warden', hp: 320, maxHp: 320, r: 14, speed: 128,
     target: p, spawnT: 2, leaving: false, cool: 1, chain: 0, path: null, act: {},
   });
-  // If Sol is still asleep in the game, the Keeper does not walk in. It wears him.
+  // If Adrian is still asleep in the game, the Warden does not walk in. It wears him.
   const sol = G.residents.find(x => x.kin && live(x) && !x.awake);
   arrive(r);
-  if (sol) { takeOver(sol, 'keeper', 3); r.host = sol; r.x = sol.x; r.y = sol.y; r.name = 'the Keeper, wearing Sol'; sol.away = true; sol.path = null; feed('The Keeper has taken your father.', 'bad'); }
+  if (sol) { takeOver(sol, 'keeper', 3); r.host = sol; r.x = sol.x; r.y = sol.y; r.name = 'the Warden, wearing Adrian'; sol.away = true; sol.path = null; feed('The Warden has taken your father.', 'bad'); }
   G.registrar = r; G.ents.push(r); G.byId.set(r.id, r);
   return r;
 }
@@ -951,14 +951,14 @@ export function updateKeeper(r, dt) {
   dt *= mod(r, 'clock');
   if (r.leaving) { r.atk.phase = 'idle'; r.dying = (r.dying || 0.01) + dt * 0.6; if (r.dying >= 1) r.alive = false; return; }
   if (r.spawnT > 0) { r.spawnT -= dt; return; }
-  // Wren is out in the Hall: it cannot find her, so it waits where it is, its swing let go.
+  // Iris is out in the Hall: it cannot find her, so it waits where it is, its swing let go.
   if (G.player.away) { r.atk.phase = 'idle'; r.moving = false; return; }
   r.moving = false; r.cool -= dt;
   updateAttack(r, dt);
   const o = G.player;
   if (o.ko > 0 || r.atk.phase !== 'idle') return;
   const d = dist(r, o);
-  // Tally heard Tick's line run hot (src/hacks.js): the Keeper comes on faster for a few seconds.
+  // Lethe heard Argus's line run hot (src/hacks.js): the Warden comes on faster for a few seconds.
   const surge = r.surge > 0 ? (r.surge -= dt, r.surgeK || 1) : 1;
   if (d > ATK.reg.range + o.r - 10) chase(r, o, dt, r.speed * compute() * surge);
   else {
@@ -971,7 +971,7 @@ export function updateKeeper(r, dt) {
   }
 }
 
-// Tally watches everything. Trouble builds "heat" on whoever caused it, and heat brings Guards.
+// Lethe watches everything. Trouble builds "heat" on whoever caused it, and heat brings Shades.
 let tallyT = 0;
 export function updateTally(dt) {
   tickWorld(dt);                                  // the minds' clock, the town's grid, and bullet time seen from the street
@@ -988,10 +988,10 @@ export function updateTally(dt) {
     if (!live(o) || o.ko > 0 || o.dazed) { G.heat.delete(id); continue; }   // the woken are handled by the wave, not by attention
     const active = G.ushers.filter(u => u.target === o && !u.leaving).length;
     if (active < Math.min(3, Math.ceil(h / 45))) {
-      // For Wren, Tally can only send them to where she was last noticed.
+      // For Iris, Lethe can only send them to where she was last noticed.
       const at = o === G.player ? guessWren() : undefined;
       const host = Math.random() < 0.65 ? hostFor(at || o) : null;
-      if (host) possess(host, o, { at }); else { spawnGuard(o, { at }); if (o.kind === 'resident') feed(`Tally sent a Guard for ${o.name}.`, 'bad'); }
+      if (host) possess(host, o, { at }); else { spawnGuard(o, { at }); if (o.kind === 'resident') feed(`Lethe sent a Shade for ${o.name}.`, 'bad'); }
       G.heat.set(id, h - 25);
     }
   }
@@ -999,10 +999,10 @@ export function updateTally(dt) {
 
 /* ---------- fighters from the camp ---------- */
 
-// A freed fighter logs back in beside Wren for a short while. They are awake, so Tally cannot play them.
+// A freed fighter logs back in beside Iris for a short while. They are awake, so Lethe cannot play them.
 export function spawnAlly(res) {
   const p = G.player;
-  // Somewhere they can stand: beside Wren if there is room, else the nearest open pavement (she may be up on a roof).
+  // Somewhere they can stand: beside Iris if there is room, else the nearest open pavement (she may be up on a roof).
   let x = p.x + rand(-30, 30), y = p.y + rand(20, 40);
   const room = (x, y) => x > T && y > T && x < PW - T && y < PH - T && roomAt(x, y, girth({ r: 10, kind: 'ally' }));
   if (p.roof || !room(x, y)) {
@@ -1030,7 +1030,7 @@ export function updateAlly(a, dt) {
   if (a.stun > 0) return;
   updateAttack(a, dt);
   let foe = null, bd = 480;
-  // The same grid every mind uses: only the Guards filed nearby are considered.
+  // The same grid every mind uses: only the Shades filed nearby are considered.
   near(a.x, a.y, 480, e => { if ((e.kind !== 'usher' && e.kind !== 'registrar') || !targetable(e) || e.leaving) return; const d = dist(a, e); if (d < bd) { bd = d; foe = e; } });
   a.target = foe;
   if (a.atk.phase !== 'idle') return;

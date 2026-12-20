@@ -6,7 +6,7 @@
 import { device } from './input.js';
 
 // One character per pad button, in the order of the standard gamepad's buttons (0 to 15), then the two sticks,
-// then the D-pad with several arms lit: DA is up, left and right (Tick's three calls), DV is up and down (a list).
+// then the D-pad with several arms lit: DA is up, left and right (Argus's three calls), DV is up and down (a list).
 // After those, the buttons drawn on a touch screen (src/touch.js): the same picture in a hint as under the thumb.
 const NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'VIEW', 'START', 'L3', 'R3', 'DU', 'DD', 'DL', 'DR', 'LS', 'RS', 'DA', 'DV',
   'TS', 'TRUN', 'TLOOK', 'TDODGE', 'TSTRIKE', 'TKICK', 'TUSE', 'TFOCUS', 'TSHOOT', 'TSTOP', 'TCREW', 'TTICK', 'TMENU', 'TSWAP', 'TX'];
@@ -23,13 +23,13 @@ export const PROMPTS = {
   dodge: ['Space', g.A, g.TDODGE], strike: ['J', g.X, g.TSTRIKE], kick: ['K', g.Y, g.TKICK], use: ['E', g.B, g.TUSE],
   focus: ['Q', g.LT, g.TFOCUS], shoot: ['L', g.RB, g.TSHOOT], stop: ['F', g.LB, g.TSTOP], fighter: ['G', g.R3 + ' (hold)', g.TTICK + ' › Fighters'],
   ask: ['1 2 3', g.DA, g.TTICK], ask1: ['1', g.DU, g.TTICK + ' 1'], ask2: ['2', g.DL, g.TTICK + ' 2'], ask3: ['3', g.DR, g.TTICK + ' 3'], offer: ['4', g.DD, g.TTICK],
-  tally: ['T', g.VIEW, g.TMENU + ' › Let Tally play'], tick: ['Tab', g.VIEW + ' (hold)', g.TMENU + ' › Play as Tick'], wren: ['Tab', g.VIEW, g.TSWAP],
-  help: ['H', g.START, g.TMENU], loom: ['O', g.Y, g.TMENU + ' › Loom'], resume: ['O', "Tick's " + g.Y, g.TMENU + ' › Loom'],
+  tally: ['T', g.VIEW, g.TMENU + ' › Let Lethe play'], tick: ['Tab', g.VIEW + ' (hold)', g.TMENU + ' › Play as Argus'], wren: ['Tab', g.VIEW, g.TSWAP],
+  help: ['H', g.START, g.TMENU], loom: ['O', g.Y, g.TMENU + ' › Loom'], resume: ['O', "Argus's " + g.Y, g.TMENU + ' › Loom'],
   calm: ['V', g.Y, 'Settings'], calmhow: ['V', g.Y + ' in the field notes', 'Calm camera in Settings'], wipe: ['X', g.X, 'Wipe'],
   confirm: ['Enter', g.A, 'Tap'], next: ['E', g.A, 'Tap'], back: ['Esc', g.B, g.TX], close: ['H or Esc', g.B, g.TX],
   page: ['← →', g.LB + g.RB, 'Swipe'], nav: ['↑ ↓', g.DV, 'Tap'], restart: ['R', g.START, 'Tap'],
   settings: ['S', g.VIEW, 'Settings'],
-  // Tick's street feed (src/hacks.js).
+  // Argus's street feed (src/hacks.js).
   watch: ['F', g.X, 'Street feed'], pan: ['WASD or mouse', g.LS, g.TS], hackgo: ['Space or click', g.A, 'Tap'],
   hacks: ['1 2 3', g.DA, 'Tap'], hack1: ['1', g.DU, 'Tap'], hack2: ['2', g.DL, 'Tap'], hack3: ['3', g.DR, 'Tap'],
   hackcycle: ['Q R', g.LB + g.RB, 'Tap'], feedleave: ['F', g.B, 'Leave'],
@@ -38,8 +38,8 @@ export const PROMPTS = {
 const COLUMN = { keys: 0, pad: 1, touch: 2 };
 // On a phone some things have no button: they are a row in the menu. In a list of controls that is shown as a
 // path. In a sentence ("Press {tally}") a path reads badly, so there the whole instruction is said in words.
-const WORDS = { tally: 'open the menu and choose Let Tally play', tick: 'open the menu and choose Play as Tick',
-  loom: 'open the menu and switch the loom', resume: 'open the menu and choose Resume the loom', fighter: "tap Tick's button and choose Fighters",
+const WORDS = { tally: 'open the menu and choose Let Lethe play', tick: 'open the menu and choose Play as Argus',
+  loom: 'open the menu and switch the loom', resume: 'open the menu and choose Resume the loom', fighter: "tap Argus's button and choose Fighters",
   help: 'open the menu' };
 const inWords = str => str.replace(/\b([Pp])ress \{([a-z0-9]+)\}/g, (all, p, name) => { const w = WORDS[name]; return w ? (p === 'P' ? w[0].toUpperCase() + w.slice(1) : w) : all; });
 const TOKEN = /\{([A-Za-z0-9]+)\}/g;
@@ -77,8 +77,8 @@ const SAY = {
 };
 const XBOX = { VIEW: 'View', START: 'Menu', DU: 'D-pad up', DD: 'D-pad down', DL: 'D-pad left', DR: 'D-pad right', DA: 'D-pad up, left or right', DV: 'D-pad up or down', LS: 'Left stick', RS: 'Right stick',
   TS: 'the stick', TRUN: 'the stick pushed past its ring', TLOOK: 'a drag across the screen', TDODGE: 'the Dodge button', TSTRIKE: 'the Strike button', TKICK: 'the Kick button',
-  TUSE: 'the Interact button', TFOCUS: 'the Focus button', TSHOOT: 'the Shoot button', TSTOP: 'the Stop button', TCREW: 'the Fighters button', TTICK: "Tick's button",
-  TMENU: 'the Menu button', TSWAP: 'the Wren button', TX: 'the Close button' };
+  TUSE: 'the Interact button', TFOCUS: 'the Focus button', TSHOOT: 'the Shoot button', TSTOP: 'the Stop button', TCREW: 'the Fighters button', TTICK: "Argus's button",
+  TMENU: 'the Menu button', TSWAP: 'the Iris button', TX: 'the Close button' };
 export const buttonName = (name, style = device.style) => SAY[style]?.[name] ?? XBOX[name] ?? name;
 // The same line with the buttons spelled out, for anywhere that cannot draw them (a page element, a log, a test).
 export const spoken = str => { str = keyed(str); return hasGlyph(str) ? str.replace(/[\uE000-\uE03F]/g, ch => buttonName(glyphName(ch))) : str; };

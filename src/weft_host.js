@@ -1,4 +1,4 @@
-// Tick's side of the loom: what Weft threads can see and do in the world, the slots they
+// Argus's side of the loom: what Weft threads can see and do in the world, the slots they
 // live in, and the practice weaves that teach the language.
 import * as state from './state.js';
 import { clamp, dist } from './util.js';
@@ -17,31 +17,31 @@ export const VERBS = [
   { name: 'spill', args: 'x', cost: '12', does: 'lets one random power loose in someone awake, good or bad', unlock: 0 },
   { name: 'keep', args: 'n', cost: '0', does: 'makes a deep call you have made work permanent, one per wall down', unlock: 0 },
   { name: 'drop', args: 'n', cost: '0', does: 'lets go of a kept call', unlock: 0 },
-  { name: 'say', args: 't', cost: '0', does: "puts a line from Tick on Wren's feed", unlock: 0 },
-  { name: 'hold', args: 'n', cost: '6 x n', does: 'freezes every Guard for n seconds (1 to 10); double cost while the Keeper is up', unlock: 0 },
-  { name: 'blind', args: 'n', cost: 'n / 2', does: 'static in Tally\'s eyes for n seconds (up to 60): nobody can report Wren, and stand-ins cannot see her', unlock: 0 },
-  { name: 'door', args: 'n', cost: '30', does: "holds an exit open at Wren's front door for n seconds (up to 90)", unlock: 0 },
-  { name: 'feed', args: '', cost: '10', does: "fetches a tin for Wren's body; it lands 12 seconds later", unlock: 0 },
+  { name: 'say', args: 't', cost: '0', does: "puts a line from Argus on Iris's feed", unlock: 0 },
+  { name: 'hold', args: 'n', cost: '6 x n', does: 'freezes every Shade for n seconds (1 to 10); double cost while the Warden is up', unlock: 0 },
+  { name: 'blind', args: 'n', cost: 'n / 2', does: 'static in Lethe\'s eyes for n seconds (up to 60): nobody can report Iris, and stand-ins cannot see her', unlock: 0 },
+  { name: 'door', args: 'n', cost: '30', does: "holds an exit open at Iris's front door for n seconds (up to 90)", unlock: 0 },
+  { name: 'feed', args: '', cost: '10', does: "fetches a tin for Iris's body; it lands 12 seconds later", unlock: 0 },
   { name: 'lamp', args: 'n', cost: '10', does: 'puts the camp lamp out for n seconds (up to 30)', unlock: 0 },
-  { name: 'mark', args: 'x', cost: '2', does: "rings a thing in the city on Wren's screen for 8 seconds", unlock: 1 },
-  { name: 'stun', args: 'g', cost: '10', does: 'stops one Guard for 1.5 seconds and breaks its wind-up', unlock: 2 },
-  { name: 'bait', args: 'g', cost: '8', does: 'turns one Guard onto Wren', unlock: 3 },
-  { name: 'mend', args: 'x', cost: '15', does: 'a woken resident gets 25 hp, or Wren 20', unlock: 3 },
-  { name: 'shed', args: 'g', cost: '30', does: 'sends away one Guard at half hp or less', unlock: 4 },
-  { name: 'calm', args: '', cost: '12', does: "takes 30 off Tally's attention on Wren", unlock: 4 },
+  { name: 'mark', args: 'x', cost: '2', does: "rings a thing in the city on Iris's screen for 8 seconds", unlock: 1 },
+  { name: 'stun', args: 'g', cost: '10', does: 'stops one Shade for 1.5 seconds and breaks its wind-up', unlock: 2 },
+  { name: 'bait', args: 'g', cost: '8', does: 'turns one Shade onto Iris', unlock: 3 },
+  { name: 'mend', args: 'x', cost: '15', does: 'a woken resident gets 25 hp, or Iris 20', unlock: 3 },
+  { name: 'shed', args: 'g', cost: '30', does: 'sends away one Shade at half hp or less', unlock: 4 },
+  { name: 'calm', args: '', cost: '12', does: "takes 30 off Lethe's attention on Iris", unlock: 4 },
   { name: 'stir', args: 's', cost: '25', does: 'one doubt for a sleeper, up to 2, once each', unlock: 5 },
   { name: 'stall', args: 'n', cost: '15', does: 'pushes a raid back n seconds (up to 20), once per raid', unlock: 6 },
   { name: 'drag', args: 'd, n', cost: '10', does: 'slows one Drone to half speed for n seconds (up to 20)', unlock: 6 },
 ];
 
 export const QUERIES = [
-  { name: 'guards', does: 'list of Guards: .hp .dist .dir .armed .kind .held .onwren' },
+  { name: 'shades', does: 'list of Shades: .hp .dist .dir .armed .kind .held .oniris' },
   { name: 'sleepers', does: 'list of sleepers: .name .doubt .hold .dist .dir' },
   { name: 'woken', does: 'list of woken residents: .name .hp .steady .dist .dir' },
   { name: 'standins', does: 'list of stand-ins: .dist .dir' },
   { name: 'drones', does: 'list of Drones: .dist .dir, from the console' },
   { name: 'stand', does: 'the resident being defended, or nil' },
-  { name: 'wave', does: 'Guards left in this defence' },
+  { name: 'wave', does: 'Shades left in this defence' },
   { name: 'raid', does: 'seconds until the Drone reaches the camp, or nil' },
   { name: 'door', does: 'seconds the front-door exit stays open' },
   { name: 'slack', does: 'slack left to spend' },
@@ -51,13 +51,13 @@ export const QUERIES = [
   { name: 'time', does: 'seconds since the city started' },
   { name: 'exit', does: 'the way out, as a place' },
   { name: 'reply', does: 'what the wall said to the last knock' },
-  { name: 'trace', does: 'how close Tally is to finding you, 0 to 100' },
+  { name: 'trace', does: 'how close Lethe is to finding you, 0 to 100' },
   { name: 'walls', does: 'how many walls are down' },
 ];
 
 export const ATS = [
-  { name: 'wren', does: 'Wren: .hp .body .heat .hunted' },
-  { name: 'keeper', does: 'the Keeper, or nil: .hp .dist .dir' },
+  { name: 'iris', does: 'Iris: .hp .body .heat .hunted' },
+  { name: 'warden', does: 'the Warden, or nil: .hp .dist .dir' },
 ];
 for (const a of ATS) QUERIES.push({ name: '@' + a.name, does: a.does });
 
@@ -110,19 +110,19 @@ const waveLeft = g => {
   return Math.max(0, (s.n || 0) - (s.spawned || 0)) + g.ushers.filter(u => u.wave === s.id && there(u) && !u.leaving).length;
 };
 
-// Timers every world needs ticking: the levers Tick pulls, the tin on its way, marks and slack.
+// Timers every world needs ticking: the levers Argus pulls, the tin on its way, marks and slack.
 function stepTimers(world, dt) {
   const g = world.G, op = g.op, fx = world.fx;
   if (g.hold > 0) g.hold = Math.max(0, g.hold - dt);
   if (g.scramble > 0) g.scramble = Math.max(0, g.scramble - dt);
   if (g.tempExit > 0) g.tempExit = Math.max(0, g.tempExit - dt);
-  if (op.down > 0) { op.down -= dt; if (op.down <= 0) { op.down = 0; fx.feed('Tick is back at the console.', 'good'); } }
+  if (op.down > 0) { op.down -= dt; if (op.down <= 0) { op.down = 0; fx.feed('Argus is back at the console.', 'good'); } }
   if (op.fetchT > 0) {
     op.fetchT -= dt;
     if (op.fetchT <= 0) {
       op.fetchT = 0;
       if (g.player) g.player.body = Math.min(100, (g.player.body || 0) + 45);
-      fx.feed('Tick: Got a tin into you. Keep going.', 'good');
+      fx.feed('Argus: Got a tin into you. Keep going.', 'good');
     }
   }
   if (g.marks.length) {
@@ -163,9 +163,9 @@ export function makeHost(world) {
     if (typeof t === 'string') return 'text';
     if (typeof t === 'boolean') return 'truth';
     if (Array.isArray(t)) return 'list';
-    if (t === p()) return 'wren';
-    if (t.kind === 'usher') return 'guard';
-    if (t.kind === 'registrar') return 'keeper';
+    if (t === p()) return 'iris';
+    if (t.kind === 'usher') return 'shade';
+    if (t.kind === 'registrar') return 'warden';
     if (t.place) return 'exit';
     if (isDrone(t)) return 'drone';
     if (isRes(t)) return t.bot ? 'standin' : t.out ? 'freed' : t.awake || t.dazed ? 'woken' : 'sleeper';
@@ -181,7 +181,7 @@ export function makeHost(world) {
   }
 
   const queries = {
-    guards: () => g.ushers.filter(u => there(u) && !u.leaving),
+    shades: () => g.ushers.filter(u => there(u) && !u.leaving),
     sleepers: () => g.residents.filter(r => there(r) && !r.awake && !r.bot && !r.out && !r.away),
     woken: () => g.residents.filter(r => there(r) && (r.dazed || r.awake) && !r.bot && !r.out),
     standins: () => g.residents.filter(r => there(r) && r.bot),
@@ -201,13 +201,17 @@ export function makeHost(world) {
     walls: () => D.deep.down,
   };
   const ats = {
-    wren: () => p() || null,
-    keeper: () => (there(g.registrar) ? g.registrar : null),
+    iris: () => p() || null,
+    warden: () => (there(g.registrar) ? g.registrar : null),
   };
+  // The cast's old names, so threads saved before the rename keep running. They work but are never listed or hinted.
+  const ALIAS = { query: { guards: 'shades' }, at: { wren: 'iris', keeper: 'warden' }, prop: { onwren: 'oniris' } };
+  const current = (kind, n) => { n = bareName(n); return ALIAS[kind][n] ?? n; };
 
   function prop(t, name) {
     if (!t || typeof t !== 'object') return undefined;
     const k = kindOf(t);
+    name = ALIAS.prop[name] ?? name;
     if (name === 'is') return k;
     if (name === 'alive') return k === 'exit' || k === 'drone' ? true : there(t) && !t.out;
     if (name === 'dist' || name === 'dir') {
@@ -216,22 +220,22 @@ export function makeHost(world) {
       return name === 'dist' ? Math.round(dist(o, t)) : compass(o, t);
     }
     const hp = () => Math.max(0, Math.round(t.hp || 0));
-    if (k === 'wren') {
+    if (k === 'iris') {
       if (name === 'hp') return hp();
       if (name === 'body') return Math.round(t.body || 0);
       if (name === 'heat') return Math.round(g.heat.get(t.id) || 0);
       if (name === 'hunted') return g.ushers.filter(u => there(u) && !u.leaving && u.target === t).length + (there(g.registrar) && !g.registrar.leaving && g.registrar.target === t ? 1 : 0);
-      if (name === 'name') return t.name || 'Wren';
-    } else if (k === 'keeper') {
+      if (name === 'name') return t.name || 'Iris';
+    } else if (k === 'warden') {
       if (name === 'hp') return hp();
-      if (name === 'name') return 'the Keeper';
-    } else if (k === 'guard') {
+      if (name === 'name') return 'the Warden';
+    } else if (k === 'shade') {
       if (name === 'hp') return hp();
       if (name === 'armed') return !!t.gun;
-      if (name === 'kind') return t.variant || 'guard';
+      if (name === 'kind') return t.variant || 'shade';
       if (name === 'held') return g.hold > 0 || t.stun > 0;
-      if (name === 'onwren') return t.target === p();
-      if (name === 'name') return t.name || 'a Guard';
+      if (name === 'oniris') return t.target === p();
+      if (name === 'name') return t.name || 'a Shade';
     } else if (k === 'sleeper' || k === 'woken' || k === 'standin' || k === 'freed') {
       if (name === 'name') return t.name || '';
       if (name === 'hp') return hp();
@@ -244,11 +248,11 @@ export function makeHost(world) {
 
   function label(t) {
     const k = kindOf(t);
-    if (k === 'wren') return 'Wren';
-    if (k === 'keeper') return 'the Keeper';
+    if (k === 'iris') return 'Iris';
+    if (k === 'warden') return 'the Warden';
     if (k === 'exit') return 'the exit';
     if (k === 'drone') return 'a Drone';
-    if (k === 'guard') return t.name || 'a Guard';
+    if (k === 'shade') return t.name || 'a Shade';
     return (t && t.name) || 'something';
   }
 
@@ -256,8 +260,8 @@ export function makeHost(world) {
   const want = (verb, what, v) => `!${verb} wants ${what}, got ${kindOf(v)}`;
   const num = (verb, v, lo, hi) => (typeof v !== 'number' || Number.isNaN(v) ? want(verb, 'a number', v)
     : v < lo || v > hi ? `!${verb} takes ${lo} to ${hi}, got ${fmt(v)}` : null);
-  const guard = (verb, v) => (kindOf(v) === 'keeper' ? `!${verb} cannot touch the Keeper`
-    : kindOf(v) !== 'guard' ? want(verb, 'a guard', v) : !there(v) || v.leaving ? 'that guard is gone' : null);
+  const guard = (verb, v) => (kindOf(v) === 'warden' ? `!${verb} cannot touch the Warden`
+    : kindOf(v) !== 'shade' ? want(verb, 'a shade', v) : !there(v) || v.leaving ? 'that shade is gone' : null);
 
   const verbs = {
     knock: {
@@ -279,22 +283,22 @@ export function makeHost(world) {
         return r.no || (r.miss ? D.poke(a[0]).no : null);
       },
       cost: () => 12,
-      run: a => { const r = D.poke(a[0]); say('Tick: ' + r.text, 'good'); flash(r.c); if (fx.sfx) fx.sfx('weave'); },
+      run: a => { const r = D.poke(a[0]); say('Argus: ' + r.text, 'good'); flash(r.c); if (fx.sfx) fx.sfx('weave'); },
     },
     spill: {
       check: a => real() || (!a[0] || typeof a[0] !== 'object' ? want('spill', 'someone', a[0]) : !there(a[0]) ? 'that is gone' : D.canSpill(a[0])),
       cost: () => 12,
-      run: a => { const r = D.spill(a[0]); say('Tick: ' + r.text, 'good'); flash(r.c, a[0]); if (fx.sfx) fx.sfx('weave'); },
+      run: a => { const r = D.spill(a[0]); say('Argus: ' + r.text, 'good'); flash(r.c, a[0]); if (fx.sfx) fx.sfx('weave'); },
     },
     keep: {
       check: a => real() || (typeof a[0] !== 'number' ? want('keep', 'a number', a[0]) : (a.r = D.keep(a[0])).no || null),
       cost: () => 0,
-      run: a => say('Tick: ' + a.r.text, 'good'),
+      run: a => say('Argus: ' + a.r.text, 'good'),
     },
     drop: {
       check: a => real() || (typeof a[0] !== 'number' ? want('drop', 'a number', a[0]) : (a.r = D.drop(a[0])).no || null),
       cost: () => 0,
-      run: a => say('Tick: ' + a.r.text),
+      run: a => say('Argus: ' + a.r.text),
     },
     say: {
       check: a => (a.length < 1 ? '!say wants some text' : null),
@@ -305,23 +309,23 @@ export function makeHost(world) {
         times.push(g.t); said.set(key, times);
         const v = a[0], text = typeof v === 'string' ? v : v && typeof v === 'object' && !Array.isArray(v) ? label(v) : fmt(v);
         a[0] = text;
-        say('Tick: ' + text);
+        say('Argus: ' + text);
       },
     },
     hold: {
       check: a => num('hold', a[0], 1, 10) || (g.hold >= a[0] ? 'already held' : null),
       cost: a => 6 * a[0] * (there(g.registrar) ? 2 : 1),
-      run: a => { g.hold = a[0]; say('Tick: Holding them. Move!', 'good'); },
+      run: a => { g.hold = a[0]; say('Argus: Holding them. Move!', 'good'); },
     },
     blind: {
       check: a => num('blind', a[0], 1, 60) || (g.scramble >= a[0] ? 'already blind' : null),
       cost: a => a[0] / 2,
-      run: a => { g.scramble = Math.max(g.scramble, a[0]); say('Tick: Static in its eyes. Nobody can tell it where you are.', 'good'); },
+      run: a => { g.scramble = Math.max(g.scramble, a[0]); say('Argus: Static in its eyes. Nobody can tell it where you are.', 'good'); },
     },
     door: {
       check: a => num('door', a[0], 1, 90) || (g.tempExit >= a[0] ? 'already open' : null),
       cost: () => 30,
-      run: a => { g.tempExit = Math.max(g.tempExit, a[0]); say('Tick: Your front door is an exit, for now.', 'good'); },
+      run: a => { g.tempExit = Math.max(g.tempExit, a[0]); say('Argus: Your front door is an exit, for now.', 'good'); },
     },
     feed: {
       check: () => (g.op.fetchT > 0 ? 'a tin is already on its way' : queries.tins() <= 0 ? 'no tins left' : null),
@@ -329,19 +333,19 @@ export function makeHost(world) {
       run: () => {
         if (hall.crate > 0) hall.crate--; else (hall.lockers || []).find(l => l.tins > 0).tins--;
         g.op.fetchT = 12;
-        say('Tick: You are fading. I am fetching you a tin, hold on.');
+        say('Argus: You are fading. I am fetching you a tin, hold on.');
       },
     },
     lamp: {
       check: a => num('lamp', a[0], 1, 30) || (hall.lampOff >= a[0] ? 'already dark' : null),
       cost: () => 10,
-      run: a => { hall.lampOff = Math.max(hall.lampOff || 0, a[0]); say('Tick: Lamp is out. Everyone down.', 'good'); },
+      run: a => { hall.lampOff = Math.max(hall.lampOff || 0, a[0]); say('Argus: Lamp is out. Everyone down.', 'good'); },
     },
     mark: {
       check: a => {
         const k = kindOf(a[0]);
         if (k === 'drone') return '!mark only reaches things in the city';
-        if (!['wren', 'keeper', 'guard', 'exit', 'sleeper', 'woken', 'standin'].includes(k)) return want('mark', 'a thing', a[0]);
+        if (!['iris', 'warden', 'shade', 'exit', 'sleeper', 'woken', 'standin'].includes(k)) return want('mark', 'a thing', a[0]);
         return k !== 'exit' && !there(a[0]) ? 'that is gone' : null;
       },
       cost: () => 2,
@@ -361,15 +365,15 @@ export function makeHost(world) {
       },
     },
     bait: {
-      // a Guard turned on someone it cannot see simply leaves, so there is nothing to bait it onto while she hides
-      check: a => guard('bait', a[0]) || (a[0].target === p() ? 'already on her' : p() && p().away ? 'Wren is out of sight' : null),
+      // a Shade turned on someone it cannot see simply leaves, so there is nothing to bait it onto while she hides
+      check: a => guard('bait', a[0]) || (a[0].target === p() ? 'already on her' : p() && p().away ? 'Iris is out of sight' : null),
       cost: () => 8,
       run: a => { a[0].target = p(); a[0].path = null; },
     },
     mend: {
       check: a => {
         const k = kindOf(a[0]);
-        if (k !== 'wren' && k !== 'woken') return want('mend', 'wren or a woken resident', a[0]);
+        if (k !== 'iris' && k !== 'woken') return want('mend', 'iris or a woken resident', a[0]);
         if (!there(a[0])) return 'too late to mend';
         return a[0].hp >= (a[0].maxHp || 100) ? 'nothing to mend' : null;
       },
@@ -377,7 +381,7 @@ export function makeHost(world) {
       run: a => { const t = a[0]; t.hp = Math.min(t.maxHp || 100, t.hp + (t === p() ? 20 : 25)); },
     },
     shed: {
-      check: a => guard('shed', a[0]) || (a[0].hp > (a[0].maxHp || 55) / 2 ? '!shed needs a guard at half hp or less' : null),
+      check: a => guard('shed', a[0]) || (a[0].hp > (a[0].maxHp || 55) / 2 ? '!shed needs a shade at half hp or less' : null),
       cost: () => 30,
       run: a => { a[0].leaving = true; },
     },
@@ -393,12 +397,12 @@ export function makeHost(world) {
       check: a => (kindOf(a[0]) !== 'sleeper' ? want('stir', 'a sleeper', a[0])
         : a[0].stirred ? 'already stirred' : (a[0].doubt || 0) >= 2 ? '!stir cannot lift doubt past 2' : null),
       cost: () => 25,
-      run: a => { a[0].doubt = Math.min(2, (a[0].doubt || 0) + 1); a[0].stirred = true; say(`Tick: I gave ${a[0].name} something to wonder about.`); },
+      run: a => { a[0].doubt = Math.min(2, (a[0].doubt || 0) + 1); a[0].stirred = true; say(`Argus: I gave ${a[0].name} something to wonder about.`); },
     },
     stall: {
       check: a => num('stall', a[0], 1, 20) || (!g.raid ? 'no raid to stall' : g.raid.stalled ? 'already stalled' : null),
       cost: () => 15,
-      run: a => { g.raid.t += a[0]; g.raid.stalled = true; say('Tick: I have sent the Drone the long way round.', 'good'); },
+      run: a => { g.raid.t += a[0]; g.raid.stalled = true; say('Argus: I have sent the Drone the long way round.', 'good'); },
     },
     drag: {
       check: a => (kindOf(a[0]) !== 'drone' ? want('drag', 'a drone', a[0]) : num('drag', a[1], 1, 20)),
@@ -432,13 +436,13 @@ export function makeHost(world) {
         const un = unlockedSet();
         return !un || un.has(name) ? 'ok' : 'locked';
       }
-      if (kind === 'query') return queries[name] ? 'ok' : 'none';
-      if (kind === 'at') return ats[name] ? 'ok' : 'none';
+      if (kind === 'query') return queries[current('query', name)] ? 'ok' : 'none';
+      if (kind === 'at') return ats[current('at', name)] ? 'ok' : 'none';
       return 'none';
     },
     names: kind => Object.keys(kind === 'verb' ? verbs : kind === 'query' ? queries : kind === 'at' ? ats : {}),
-    query: name => { const q = queries[bareName(name)]; return q ? q() : null; },
-    at: name => { const f = ats[bareName(name)]; return f ? f() : null; },
+    query: name => { const q = queries[current('query', name)]; return q ? q() : null; },
+    at: name => { const f = ats[current('at', name)]; return f ? f() : null; },
     prop, verb, label,
     dist: (a, b) => (pos(a) && pos(b) ? dist(a, b) : Infinity),
   };
@@ -504,8 +508,8 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
   operator.machine = M;
   M.onLog = (slot, line, text, tone) => {
     note(`thread ${slot + 1}${line ? ', line ' + line : ''}: ${text}`, tone);
-    if (tone === 'fault' && !G.code) state.feed(`Tick: thread ${slot + 1} snagged. ${text}`, 'bad');
-    else if (tone === 'refuse' && calling && !G.code) state.feed(`Tick, to key ${calling}: ${text}`, 'warn');
+    if (tone === 'fault' && !G.code) state.feed(`Argus: thread ${slot + 1} snagged. ${text}`, 'bad');
+    else if (tone === 'refuse' && calling && !G.code) state.feed(`Argus, to key ${calling}: ${text}`, 'warn');
   };
   operator.log.length = 0;
   operator.unlocked = new Set(START);
@@ -518,7 +522,7 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
     wired = true;
     const pass = (bus, ev, arg = x => x) => state.listen(bus, (...a) => { if (loomRuns() && operator.machine) operator.machine.emit(ev, arg(a[0])); });
     const thing = x => (x && typeof x === 'object' ? x : null);
-    pass('guard', 'guard', thing);
+    pass('guard', 'shade', thing);
     pass('guardDown', 'down', thing);
     pass('wake', 'wake', thing);
     pass('steady', 'steady', thing);
@@ -529,7 +533,7 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
       const op = G.op, M = operator.machine;
       if (!M || !op || !op.unlocked) return;
       if (!loomRuns()) {
-        state.feed(op.down > 0 ? `Tick cannot answer key ${n}: he is down for ${Math.ceil(op.down)}s.` : `Tick cannot answer key ${n}: the loom is paused (O).`, 'warn');
+        state.feed(op.down > 0 ? `Argus cannot answer key ${n}: he is down for ${Math.ceil(op.down)}s.` : `Argus cannot answer key ${n}: the loom is paused (O).`, 'warn');
         return;
       }
       calling = Number(n) || 0;
@@ -751,11 +755,11 @@ export function breakWall(src, { saveKey = true } = {}) {
 /* ---------- practice weaves ---------- */
 
 function practiceWorld(sc, record) {
-  const wren = { kind: 'player', id: 'player', name: 'Wren', x: 0, y: 0, hp: 100, maxHp: 100, body: 60, alive: true, ...(sc.wren || {}) };
+  const wren = { kind: 'player', id: 'player', name: 'Iris', x: 0, y: 0, hp: 100, maxHp: 100, body: 60, alive: true, ...(sc.wren || {}) };
   const g = ensure({
     t: 0, player: wren, registrar: null, stand: null, act: 3, heat: new Map(),
     ushers: (sc.guards || []).map(d => ({
-      kind: 'usher', id: d.id, name: 'a Guard', x: d.x || 0, y: d.y || 0, hp: d.hp == null ? 55 : d.hp, maxHp: d.maxHp || 55,
+      kind: 'usher', id: d.id, name: 'a Shade', x: d.x || 0, y: d.y || 0, hp: d.hp == null ? 55 : d.hp, maxHp: d.maxHp || 55,
       gun: !!d.armed, variant: d.variant, target: d.onwren ? wren : null, alive: true, stun: 0, leaving: false, atk: { phase: 'idle', t: 0 },
     })),
     residents: (sc.sleepers || []).map(d => ({

@@ -1,9 +1,9 @@
-// Tally's day. The clock face says ten past four and always will, but the town still keeps a rhythm under it:
+// Lethe's day. The clock face says ten past four and always will, but the town still keeps a rhythm under it:
 // a morning walk to work, lunch at the café, an afternoon, an evening at home. The loop is short, so a player
 // sees a whole day in a few minutes, and the same day again after it. Everyone runs a little early or late.
 import { MIND } from './senses.js';
 
-export const DAY = 480;                                   // world seconds for one turn of Tally's day
+export const DAY = 480;                                   // world seconds for one turn of Lethe's day
 export const PHASES = [
   ['morning', 0.25], ['lunch', 0.4], ['afternoon', 0.75], ['evening', 1],
 ];

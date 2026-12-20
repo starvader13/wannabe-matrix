@@ -1,5 +1,5 @@
 // How the street looks and takes damage: car paint, glass and dents, the things along the kerb, and the bits that fly off.
-// Also the lens: whatever comes between the camera and Wren thins out, so nothing on the street ever hides a fight.
+// Also the lens: whatever comes between the camera and Iris thins out, so nothing on the street ever hides a fight.
 import * as THREE from 'three';
 import { G } from './state.js';
 import { T } from './world.js';
@@ -13,7 +13,7 @@ const S = 1 / T;
 
 export const lens = { uWren: { value: new THREE.Vector3(0, 0, -5) }, uLens: { value: 0 } };
 // The hole's shape, shared by the shader below and lensKeep() (the same sum on the CPU, for the tests and tools/cam).
-// It is cut on the screen, not in the world: an upright oval around Wren's own outline, the same size in the picture
+// It is cut on the screen, not in the world: an upright oval around Iris's own outline, the same size in the picture
 // however near the camera the thing in the way is. A tree that stands beside her in the picture is not touched.
 // IN..OUT: the oval's half-width in tiles at her distance, gone inside, whole outside. TALL: its height over its width.
 // GAP..GAP+FADE: it stops short of her in depth, and fades out towards her over that depth.
@@ -35,8 +35,8 @@ export function aimLens(camera, x, y, z, on, air = false) {
   lens.uWren.value.copy(wp.applyMatrix4(camera.matrixWorldInverse)); lens.uLens.value = on ? 1 : 0;
 }
 
-// Give any lit material a hole along the line from the eye to Wren, plus a fade right at the glass.
-// The hole only opens in a thing that has stood between the eye and Wren for a moment (aSee for each copy of an
+// Give any lit material a hole along the line from the eye to Iris, plus a fade right at the glass.
+// The hole only opens in a thing that has stood between the eye and Iris for a moment (aSee for each copy of an
 // instanced prop, uSee for a car), so a post that only flashes past during a dodge is left alone.
 const NONE = { value: 0 }, f = n => n.toFixed(3);
 export function seeThrough(m, see = NONE) {
@@ -176,7 +176,7 @@ function worn(m, { chip = 0.3, under = '#5a3522', grime = 0.5, grain = 0 } = {})
 
 const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 
-// The shelter's poster. Tally pays for all the advertising in Evergreen.
+// The shelter's poster. Lethe pays for all the advertising in Elysium.
 function poster() {
   return canvasTex(384, 1024, (x, w, h) => {
     const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#f6c98a'); g.addColorStop(0.55, '#e88d5d'); g.addColorStop(0.56, '#2f5a50'); g.addColorStop(1, '#1d3b36'); x.fillStyle = g; x.fillRect(0, 0, w, h);
@@ -184,14 +184,14 @@ function poster() {
     x.fillStyle = '#1d3b36'; for (let i = 0; i < 9; i++) { const bw = 30 + (i * 37) % 26, bh = 60 + (i * 71) % 130; x.fillRect(i * 44 - 6, h * 0.562 - bh, bw, bh + 4); }
     x.fillStyle = '#f7ecd8'; x.textAlign = 'center'; x.font = '600 66px Avenir Next, Helvetica, sans-serif';
     ['Stay', 'a little', 'longer.'].forEach((s, i) => x.fillText(s, w / 2, h * 0.69 + i * 72));
-    x.font = '500 23px Avenir Next, Helvetica, sans-serif'; x.fillText('EVERGREEN', w / 2, h * 0.93); x.font = '400 18px Avenir Next, Helvetica, sans-serif'; x.fillText('another lovely day', w / 2, h * 0.955);
+    x.font = '500 23px Avenir Next, Helvetica, sans-serif'; x.fillText('ELYSIUM', w / 2, h * 0.93); x.font = '400 18px Avenir Next, Helvetica, sans-serif'; x.fillText('another lovely day', w / 2, h * 0.955);
   });
 }
 function signFace() {
   return canvasTex(512, 380, (x, w, h) => {
     x.fillStyle = '#1f4b40'; x.fillRect(0, 0, w, h); x.strokeStyle = '#efe7d6'; x.lineWidth = 10; x.strokeRect(20, 20, w - 40, h - 40);
     x.fillStyle = '#efe7d6'; x.textAlign = 'center'; x.font = '700 64px Avenir Next, Helvetica, sans-serif'; x.fillText('NO NEED', w / 2, 148); x.fillText('TO HURRY', w / 2, 222);
-    x.font = '500 30px Avenir Next, Helvetica, sans-serif'; x.fillText('EVERGREEN', w / 2, 304);
+    x.font = '500 30px Avenir Next, Helvetica, sans-serif'; x.fillText('ELYSIUM', w / 2, 304);
   });
 }
 
@@ -334,7 +334,7 @@ export function carDamage(v, c, dt) {
   if (rims !== v.rimsOn) { v.rimsOn = rims; for (const o of v.rims) o.visible = rims; }
   if (v.smallOn !== detail.smallShadows) { v.smallOn = detail.smallShadows; for (const o of v.small) o.castShadow = v.smallOn; }
   if (v.coat !== detail.clearcoat) { v.coat = detail.clearcoat; const m = v.by.Paint; if (m?.isMeshPhysicalMaterial) { m.clearcoat = v.coat ? 1 : 0; m.needsUpdate = true; } }
-  // Its hole opens only while it stands between the eye and Wren.
+  // Its hole opens only while it stands between the eye and Iris.
   const hit = gap < 17 && sight.on && carBlocks(c);
   if (hit || v.u.uSee.value) { own.see = v.u.uSee.value; own.dwell = v.dwell || 0; seeStep(own, hit, sight.air, sight.dt); v.u.uSee.value = own.see; v.dwell = own.dwell; } else v.dwell = 0;
   for (let i = 0; i < 3; i++) {

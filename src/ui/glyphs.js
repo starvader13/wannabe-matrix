@@ -157,7 +157,7 @@ const ICONS = {
     for (const [x, y] of [[-.34, .08], [.34, .08], [0, -.1]]) { c.moveTo(x + .11, y - .2); c.arc(x, y - .2, .11, 0, TAU); c.moveTo(x - .2, y + .3); c.quadraticCurveTo(x - .2, y + .02, x, y + .02); c.quadraticCurveTo(x + .2, y + .02, x + .2, y + .3); }
     c.stroke();
   },
-  // Tick on the line: a point and the signal coming off it.
+  // Argus on the line: a point and the signal coming off it.
   TTICK(c) {
     c.beginPath(); c.arc(-.26, .26, .11, 0, TAU); c.fill();
     c.beginPath(); c.arc(-.26, .26, .36, -1.42, -.15); c.stroke();

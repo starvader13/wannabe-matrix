@@ -1,4 +1,4 @@
-// The Guards' playbook: how much each tactic is favoured, and the numbers that shape them (timings, spacing,
+// The Shades' playbook: how much each tactic is favoured, and the numbers that shape them (timings, spacing,
 // aggression). It is what the slow learning loop changes between fights, and what the server saves in save/hall.json.
 // One list of limits for the game and the server: serve.py reads BOUNDS out of this file (name: [lo, hi, default]),
 // so a playbook can never hold a value the game was not built for. Keep each entry on one line in that shape.
@@ -11,17 +11,17 @@ export const BOUNDS = {
   w_space: [0.2, 3, 0.7],       // hover just outside her kick, punish the whiff
   w_parry: [0.2, 3, 0.7],       // offer a blow, cross the arms, turn her counter back on her
   w_flank: [0.2, 3, 0.8],       // circle to her blind side before stepping in
-  w_pincer: [0.2, 3, 0.8],      // two Guards, two blows, one dodge's length apart
+  w_pincer: [0.2, 3, 0.8],      // two Shades, two blows, one dodge's length apart
   w_shell: [0.2, 3, 0.8],       // guard up while she is mid-flurry or in Focus
   w_wait: [0.2, 3, 0.8],        // spread out of reach when she is about to use Focus
   w_call: [0.2, 3, 1],          // a Caller calls when she is busy, not when she is coming
-  w_lead: [0.2, 3, 1],          // an armed Guard aims where she is going
+  w_lead: [0.2, 3, 1],          // an armed Shade aims where she is going
   feintCut: [0.25, 0.8, 0.5],   // how far into the load-up a feint is cut (fraction)
   delayHold: [0.1, 0.6, 0.3],   // extra seconds a delayed blow is held
-  spaceDist: [62, 96, 74],      // how far from her a spacing Guard hovers
+  spaceDist: [62, 96, 74],      // how far from her a spacing Shade hovers
   pincerGap: [0.2, 0.6, 0.38],  // seconds between the two blows of a pincer
-  aggression: [0.5, 1.6, 1],    // how soon a Guard comes again (and how many may swing at once)
-  lead: [0, 1, 0.4],            // how far ahead of her an armed Guard aims, as a fraction of the bolt's flight
+  aggression: [0.5, 1.6, 1],    // how soon a Shade comes again (and how many may swing at once)
+  lead: [0, 1, 0.4],            // how far ahead of her an armed Shade aims, as a fraction of the bolt's flight
 };
 
 export const TACTICS = Object.keys(BOUNDS).filter(k => k.startsWith('w_')).map(k => k.slice(2));
@@ -44,7 +44,7 @@ export function cleanPlaybook(o) {
 }
 
 // Learning is gradual: a step goes part of the way to the coach's target, and never further than a fixed amount.
-// For a few lessons after her style changes (shift), further and faster, so the Guards can unlearn her old habits.
+// For a few lessons after her style changes (shift), further and faster, so the Shades can unlearn her old habits.
 // The server uses the same rule (serve.py, hall_blend) before it writes anything.
 export const RATE = 0.35;
 export function blend(old, target, shift = false) {
@@ -68,7 +68,7 @@ export function balance(pb) {
   return out;
 }
 
-// The live playbook eases toward the saved one over a few seconds, so a new lesson never makes Guards jump.
+// The live playbook eases toward the saved one over a few seconds, so a new lesson never makes Shades jump.
 export function ease(live, want, dt) {
   const k = Math.min(1, dt * 0.6);
   for (const key of Object.keys(BOUNDS)) live[key] += (want[key] - live[key]) * k;

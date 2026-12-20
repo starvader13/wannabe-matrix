@@ -113,7 +113,7 @@ export function drawHUD(ctx, w, h, mini) {
     d.touch = touch; d.lefty = touch && thumbs.lefty; d.corner = thumbs.corner / unit;
     d.compact = touch || w < 1100 || h < 605;
     d.stickTop = touch ? (thumbs.stick.restY - thumbs.stick.r - thumbs.safe.t) / unit : 0;
-    // Tick's unfolded calls and his offer cover part of the foot of the screen: what is left of it, for the subtitles.
+    // Argus's unfolded calls and his offer cover part of the foot of the screen: what is left of it, for the subtitles.
     d.clear = null;
     if (touch) {
       const low = thumbs.buttons.filter(b => b.pill && b.y + b.h / 2 > thumbs.h - thumbs.safe.b - 132);
@@ -125,7 +125,7 @@ export function drawHUD(ctx, w, h, mini) {
     takeTurns(d);
     if (!d.real && G.act >= 2) rect(ctx, -sl, -st, w + sl + sr, h + sb + st, G.act >= 3 ? '#543a8c21' : '#ffc44617');
     if (G.dialog) return dialog(ctx, w, h, d.real);      // someone is talking: nothing else on screen
-    if (G.watch) return drawWatch(ctx, w, h, d);         // Tick's street feed has its own screen (src/ui/feed.js)
+    if (G.watch) return drawWatch(ctx, w, h, d);         // Argus's street feed has its own screen (src/ui/feed.js)
     sectors(ctx, w, h);
     field(ctx, w, h, unit, d, fl);
     subtitleShade(ctx, w, h);

@@ -1,4 +1,4 @@
-// How a sprint feels from behind Wren: the lens opens, then the camera closes on her shoulder,
+// How a sprint feels from behind Iris: the lens opens, then the camera closes on her shoulder,
 // so the street rushes past faster; Shift gives one slow swell; a corner tips the horizon a little; wind rises.
 // Pure numbers in, numbers out. render3d.js feeds it once a frame and applies the result.
 // It never touches speed, aim or timing. A strike, Q or a calm camera takes it all away.

@@ -2,7 +2,7 @@
 // a deterministic set of rules here in the game, and, when the local server has a key and the model is on,
 // Claude Sonnet, asked by the server in words the server writes itself. Either way the answer is a playbook
 // target; the server checks every number against BOUNDS, moves the saved playbook only part of the way to it,
-// and saves it with the opponent model in save/hall.json, so the Guards remember Wren across sessions.
+// and saves it with the opponent model in save/hall.json, so the Shades remember Iris across sessions.
 // Without the server, the same rules run here and the lessons last until the page is closed.
 import { FIGHT } from './fight.js';
 import { BOUNDS, TACTICS, HABITS, defaults, cleanPlaybook, blend, balance } from './playbook.js';
@@ -68,7 +68,7 @@ export const namedHabits = model => topHabits(model, 4).map(x => x.habit).filter
 
 /* ---------- one fight's lesson ---------- */
 
-// Called by fight.js when a fight ends. The lesson is taken here at once, so the Guards change straight away; with a
+// Called by fight.js when a fight ends. The lesson is taken here at once, so the Shades change straight away; with a
 // save, it then goes to the server, one at a time and in order, and the server's word (checked, blended, saved)
 // replaces ours. A reset in between (X twice) makes every reply to what was sent before it worthless: it is ignored.
 export function learnFrom(sum) {
@@ -116,7 +116,7 @@ export function adopt(state, withModel = false) {
   HALL.version++;
 }
 
-// Forget everything Tally has learned about her: here, and in the save.
+// Forget everything Lethe has learned about her: here, and in the save.
 export function resetLearning() {
   FIGHT.want = defaults(); FIGHT.play = defaults(); FIGHT.model = makeModel(); FIGHT.log = null; FIGHT.shiftLeft = 0;
   HALL.fights = 0; HALL.coach = 'none'; HALL.focus = ''; HALL.habits = []; HALL.version++;
@@ -161,25 +161,25 @@ export async function initLearning() {
 
 const SAY = {
   'early-dodge': ['You dodge as a blow starts to load, before its glint.', 'They hold the load-up longer, or feint it, and hit you as you land. Wait for the glint.'],
-  'late-dodge': ['You dodge on the glint.', 'Two Guards time a pincer, the second blow a dodge behind the first.'],
-  'dodge-left': ['You slip to your left.', 'A Guard drifts to your left as it loads. Go the other way.'],
-  'dodge-right': ['You slip to your right.', 'A Guard drifts to your right as it loads. Go the other way.'],
+  'late-dodge': ['You dodge on the glint.', 'Two Shades time a pincer, the second blow a dodge behind the first.'],
+  'dodge-left': ['You slip to your left.', 'A Shade drifts to your left as it loads. Go the other way.'],
+  'dodge-right': ['You slip to your right.', 'A Shade drifts to your right as it loads. Go the other way.'],
   'dodge-back': ['You step back out of reach.', 'They load up and follow you in.'],
-  'counter-strike': ['You strike into the glint.', 'Some Guards cross their arms on the glint and turn a light blow back. Kick through it.'],
+  'counter-strike': ['You strike into the glint.', 'Some Shades cross their arms on the glint and turn a light blow back. Kick through it.'],
   'kick-mid': ['You kick from the edge of reach.', 'They hover at the edge of your kick and stop-hit it as you come in.'],
   'focus-low': ['You reach for Focus when hurt.', 'They spread out, guard up, and wait it out.'],
   'flurry': ['You chain strikes into a flurry.', 'The one in front guards up while the others come round.'],
   'stands-still': ['You stand and wait for them.', 'They simply press.'],
-  'shoots': ['You shoot.', 'Armed Guards aim where you are going.'],
+  'shoots': ['You shoot.', 'Armed Shades aim where you are going.'],
 };
 const NICE = { press: 'pressing', feint: 'feints', delay: 'delayed blows', read: 'reading your dodge', space: 'stop-hits', parry: 'parries',
   flank: 'flanking', pincer: 'pincers', shell: 'guarding up', wait: 'waiting out Focus', call: 'well-timed calls', lead: 'leading their shots' };
 export function learnedNotes() {
-  const rows = [['WHAT TALLY HAS LEARNED']];
+  const rows = [['WHAT LETHE HAS LEARNED']];
   const n = HALL.fights;
   rows.push(['Fights', n ? `${n} studied${HALL.ready ? ', remembered between visits' : ', until this page closes'}. ` +
-    (HALL.coach === 'model' ? 'Its last lesson came from a language model coaching the Guards.' : HALL.coach === 'local' ? 'It coaches its Guards by its own rules.' : '')
-    : 'None yet. Every fight teaches the Guards something about how you move.']);
+    (HALL.coach === 'model' ? 'Its last lesson came from a language model coaching the Shades.' : HALL.coach === 'local' ? 'It coaches its Shades by its own rules.' : '')
+    : 'None yet. Every fight teaches the Shades something about how you move.']);
   const seen = topHabits(FIGHT.model, 4);
   for (const h of seen) rows.push([Math.round(h.v * 100) + '%', SAY[h.habit][0] + ' ' + SAY[h.habit][1]]);
   const fav = TACTICS.filter(t => FIGHT.want['w_' + t] > BOUNDS['w_' + t][2] * 1.25).sort((a, b) => FIGHT.want['w_' + b] - FIGHT.want['w_' + a]).slice(0, 4);
@@ -188,6 +188,6 @@ export function learnedNotes() {
   if (off.length) rows.push(['Gave up on', off.slice(0, 4).join(', ') + '. You beat them.']);
   if (HALL.focus) rows.push(['Next', 'The coach wants ' + NICE[HALL.focus] + ' tried on you.']);
   rows.push(['Change', 'They learn habits, not skill. Change how you fight and they are a step behind until they catch up.']);
-  rows.push(['Forget', pick('{wipe} twice on this page wipes', '{wipe} twice on this page wipes', 'Settings, under Game, can wipe') + ' everything Tally has learned about you.']);
+  rows.push(['Forget', pick('{wipe} twice on this page wipes', '{wipe} twice on this page wipes', 'Settings, under Game, can wipe') + ' everything Lethe has learned about you.']);
   return rows;
 }

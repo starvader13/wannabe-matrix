@@ -14,7 +14,7 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
   const action = (id, text, off = false, main = false) =>
     `<button data-tap="${id}"${main ? ' class="lm-main"' : ''}${disabled(off)}>${text}</button>`;
   const message = (text, bad = false) => `<div role="status" class="lt-reply${bad ? ' bad' : ''}">${esc(text)}</div>`;
-  // Story text that names Weft words: never break a line between a sigil and its word ("?guards").
+  // Story text that names Weft words: never break a line between a sigil and its word ("?shades").
   const prose = text => esc(String(text).replace(/([?!#@&])(?=\w)/g, '$1\u2060'));
   const current = () => page === 'book' ? book : key;
   const list = () => d.down === 2 || d.down === 4;
@@ -89,7 +89,7 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
       const c = D.city(G);
       body += `<p>Slack ${c.slack} · door ${c.door}s</p><div class="lt-actions"><button data-run="blind 10">Blind · 5</button><button data-run="door 60">Door · 30</button></div>`;
     }
-    body += `<p>${prose(w.says)} It wants ${esc(D.shapeNow())}.</p><p>Knock to learn its rule. Match every reply with your key. Tally hears each knock and every wrong key.</p>`;
+    body += `<p>${prose(w.says)} It wants ${esc(D.shapeNow())}.</p><p>Knock to learn its rule. Match every reply with your key. Lethe hears each knock and every wrong key.</p>`;
     if (building) body += i === 2 ? '<p class="lt-note">#x counts the numbers on the list.</p>'
       : i === 3 ? '<p class="lt-note">?door counts the seconds the door stays open.</p>'
       : '<p class="lt-note">% gives the remainder after division.</p>';
@@ -106,7 +106,7 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
       action('next', 'Continue', false, true) + (page === 'wall' ? action('calls', 'Deep calls') : ''))
       + `<div class="lt-game"><pre class="lt-source">${esc(cleared.src)}</pre></div>`;
     if (page === 'book') return lesson();
-    const cut = d.shut > 0 ? message('Tally cut the line. Leave the loom to let the city run.', true) : '';
+    const cut = d.shut > 0 ? message('Lethe cut the line. Leave the loom to let the city run.', true) : '';
     if (page === 'calls') return paper(cut + callsHtml(), d.down ? '' : action('wall', 'Go to Wall')) + (d.down ? pad(true) : '');
     return wall(cut);
   }

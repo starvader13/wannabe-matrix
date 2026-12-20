@@ -1,4 +1,4 @@
-// Evergreen at street level: proper buildings, kerbs, a skyline past the edge of the district, sky, street furniture and cars.
+// Elysium at street level: proper buildings, kerbs, a skyline past the edge of the district, sky, street furniture and cars.
 // Everything here is built once; render3d.js owns the camera and the people.
 import * as THREE from 'three';
 import { T, W, H, BW, BH, PW, PH, tiles, GRASS, buildings, parkSpots, plaza, addSolid, addBox } from './world.js';

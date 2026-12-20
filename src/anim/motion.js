@@ -2,7 +2,7 @@ import { clamp, angDiff, lerp, mulberry, TAU } from '../util.js';
 
 import { TUNE } from './tune.js';
 
-// Tiles per stride of Wren's sprint, as saved from the motion lab. A body may carry its own (motion.sprintStride).
+// Tiles per stride of Iris's sprint, as saved from the motion lab. A body may carry its own (motion.sprintStride).
 export const JOG_STRIDE = 2.07;
 export const SPRINT_STRIDE = TUNE.stride;
 export const mix = (x, goal, rate, dt) => goal + (x - goal) * Math.exp(-rate * dt);
@@ -39,7 +39,7 @@ export const strikes = {
 };
 strikes.wallkick = strikes.flykick;
 strikes.npc = strikes.usher = strikes.cross;
-strikes.usher2 = strikes.snap = strikes.jab;           // snap: a Guard's quick stop-hit
+strikes.usher2 = strikes.snap = strikes.jab;           // snap: a Shade's quick stop-hit
 strikes.reg = strikes.hook;
 
 export function strikePhase(out, kind, phase, fraction) {

@@ -1,15 +1,15 @@
-// What the Guards know about how Wren fights: an opponent model learned online.
+// What the Shades know about how Iris fights: an opponent model learned online.
 // Each time she does something in a fight (strikes, kicks, dodges one way or another, uses Focus, stands still)
-// it is counted against the situation she did it in: how far the nearest Guard was, whether a blow was loading
+// it is counted against the situation she did it in: how far the nearest Shade was, whether a blow was loading
 // at her (and whether its glint was showing), what she did last, and whether she was hurt. Counts decay, so old
 // habits fade. Two memories: a long one (kept across sessions by the server) and a short one for this fight,
-// which wins whenever it has seen enough: change your style and the Guards are fooled until they catch up.
+// which wins whenever it has seen enough: change your style and the Shades are fooled until they catch up.
 // Plain arithmetic, no imports: the eval and the tests run it headless.
 
 export const ACTIONS = ['strike', 'kick', 'dodgeL', 'dodgeR', 'dodgeB', 'dodgeIn', 'focus', 'palm', 'shoot', 'wait'];
 const N = ACTIONS.length;
 export const AI = Object.fromEntries(ACTIONS.map((a, i) => [a, i]));
-export const DIST = ['c', 'm', 'f'];          // close (in a Guard's reach), mid (in her kick's), far
+export const DIST = ['c', 'm', 'f'];          // close (in a Shade's reach), mid (in her kick's), far
 export const TELLS = ['n', 'w', 't'];         // no blow coming, a blow loading, its glint showing
 export const HP = ['h', 'l'];
 export const KEY_RE = new RegExp(`^[cmf]\\|[nwt]\\|(${ACTIONS.join('|')})\\|[hl]$`);

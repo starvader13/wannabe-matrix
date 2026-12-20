@@ -1,9 +1,9 @@
-// The fight mind: how Guards (and the Keeper) fight Wren, decided every frame in game code.
+// The fight mind: how Shades (and the Warden) fight Iris, decided every frame in game code.
 // A model is far too slow to throw a punch (about two seconds an answer); this is the fast brain. It reads her
 // through the opponent model (wren.js), scores a repertoire of tactics by how well each answers what she is
-// likely to do next, weighted by the playbook the slow loop keeps refining (playbook.js, learn.js), and the Guards
+// likely to do next, weighted by the playbook the slow loop keeps refining (playbook.js, learn.js), and the Shades
 // around her share the work: one swings while another circles to her blind side, two time a pincer, the rest wait.
-// Every tactic shows itself before it bites (a slow load-up, a drift to one side, a Guard hovering at the edge of
+// Every tactic shows itself before it bites (a slow load-up, a drift to one side, a Shade hovering at the edge of
 // her kick, arms crossing), and the word for it floats up the moment it is revealed, so she can learn to read it.
 // What it never punishes is real skill: a dodge on the glint itself always earns the slow time it always did.
 import { G } from '../state.js';
@@ -16,12 +16,12 @@ import { defaults, ease, TACTICS } from './playbook.js';
 import { ACTIONS, AI, makeModel, observe, predict, pOf, DODGES, ctxKey, distBand, forgetShort, shifted, fadeLong } from './wren.js';
 
 export const FIGHT = {
-  legacy: false,            // the eval's baseline: Guards fight her the way they did before the fight mind
+  legacy: false,            // the eval's baseline: Shades fight her the way they did before the fight mind
   learn: true,              // the fast loop (and, through learn.js, the slow one). Off: a fixed playbook, no reading
-  cues: true,               // words over a Guard's head when a tactic shows itself
+  cues: true,               // words over a Shade's head when a tactic shows itself
   play: defaults(),         // the live playbook, easing toward `want`
   want: defaults(),         // the playbook the coach last settled on
-  model: makeModel(),       // what the Guards know about her
+  model: makeModel(),       // what the Shades know about her
   log: null,                // the fight going on now, for the coach afterwards
   fights: 0,
   shiftLeft: 0,             // lessons still to come that may move further, after she changed her style
@@ -30,16 +30,16 @@ export const FIGHT = {
   onEnd: null,              // learn.js: a fight ended, here is its summary
   wren: null,
 };
-const REACH = () => ATK.usher.range + 4;       // centre distance a Guard swings from (as the old exchange did)
+const REACH = () => ATK.usher.range + 4;       // centre distance a Shade swings from (as the old exchange did)
 const say = (u, text, life = 0.9) => { if (FIGHT.cues) G.floaters.push({ x: u.x, y: u.y, up: 34, owner: u, text, t: 0, life }); };
 const pace = u => compute() * mod(u, 'pace');
 
-/* ---------- watching Wren: every action she takes, counted in its situation ---------- */
+/* ---------- watching Iris: every action she takes, counted in its situation ---------- */
 
 function freshWren() { return { last: 'wait', seq: 0, actT: -9, busyT: -9, quietT: 0, dodge: null, atk: null, focus: false, shot: 0, combo: 0, hp: 100, stamp: -1, cache: new Map() }; }
 FIGHT.wren = freshWren();
 
-// The Guard her next move is about: one loading a blow at her first, else the nearest one after her.
+// The Shade her next move is about: one loading a blow at her first, else the nearest one after her.
 function threatOf(p) {
   let best = null, bd = 1e9, wind = null;
   for (const u of engaged(p)) {
@@ -66,7 +66,7 @@ function situation(p, u) {
   const t = !u || u.atk.phase !== 'windup' ? 'n' : telling(u, p) ? 't' : 'w';
   return ctxKey(distBand(d), t, FIGHT.wren.last, p.hp < 35 ? 'l' : 'h');
 }
-// Which way a dodge went, seen from her: towards her left or right as she faces the Guard, back, or in.
+// Which way a dodge went, seen from her: towards her left or right as she faces the Shade, back, or in.
 export function dodgeSide(p, u, dx, dy) {
   if (!u) return 'dodgeB';
   const d = Math.hypot(u.x - p.x, u.y - p.y) || 1, hx = (u.x - p.x) / d, hy = (u.y - p.y) / d;
@@ -98,7 +98,7 @@ function noted(p, u, action) {
   }
 }
 
-// Once a frame, after Wren has moved: what did she just do?
+// Once a frame, after Iris has moved: what did she just do?
 export function watchWren(p, dt) {
   const w = FIGHT.wren;
   if (!p || p.ko > 0) { w.dodge = p ? p.dodge : null; return; }
@@ -109,14 +109,14 @@ export function watchWren(p, dt) {
   if (p.focusOn && !w.focus && u) noted(p, u, 'focus');
   if (p.shotCd > 0.3 && w.shot <= 0 && u) noted(p, u, 'shoot');
   w.dodge = p.dodge; w.atk = p.atk; w.focus = p.focusOn; w.shot = p.shotCd || 0;
-  // Standing her ground with a Guard in reach, doing nothing, is a move too.
+  // Standing her ground with a Shade in reach, doing nothing, is a move too.
   if (u && dist(u, p) < 110 && p.atk.phase === 'idle' && !p.dodge) {
     w.quietT += dt;
     if (w.quietT > 0.9) noted(p, u, 'wait');
   } else w.quietT = 0;
 }
 
-// What she is likely to do next, if a Guard at distance d starts a blow now: before it (n), as it loads (w), on the glint (t).
+// What she is likely to do next, if a Shade at distance d starts a blow now: before it (n), as it loads (w), on the glint (t).
 export function readHer(d) {
   const w = FIGHT.wren, p = G.player, band = distBand(d), hp = p && p.hp < 35 ? 'l' : 'h';
   const key = band + hp + w.last;
@@ -179,7 +179,7 @@ function endFight() {
   // A short fight that was all a new style counts too, at a higher bar.
   if (FIGHT.learn && !L.shift && shifted(FIGHT.model, 6, 0.6)) { fadeLong(FIGHT.model); L.shift = true; FIGHT.shiftLeft = 3; }
   forgetShort(FIGHT.model);
-  if (L.secs < 2 || (!L.thrown && !L.dmgTaken)) return null;        // a brush past a Guard is not a fight
+  if (L.secs < 2 || (!L.thrown && !L.dmgTaken)) return null;        // a brush past a Shade is not a fight
   FIGHT.fights++;
   const s = summary(L);
   if (!L.shift && FIGHT.shiftLeft > 0) FIGHT.shiftLeft--;
@@ -190,7 +190,7 @@ function endFight() {
 // End the fight now (the eval, between rounds), and hand back its summary.
 export function finishFight() { return FIGHT.log ? endFight() : null; }
 
-// Once a frame: watch her, keep the fight's books, let the playbook settle, tick the Guards' guard.
+// Once a frame: watch her, keep the fight's books, let the playbook settle, tick the Shades' guard.
 export function tickFight(dt, wdt = dt) {
   const p = G.player;
   if (!p) return;
@@ -222,7 +222,7 @@ export function landed(f, t, dmg) {
 }
 
 export const PARRY_STUN = 0.2, RIPOSTE_HOLD = 0.3;       // she is free 0.5 s before the riposte lands, and before its glint
-// A parry: a Guard that crossed its arms on the glint turns a light blow back on her. A heavy blow breaks it.
+// A parry: a Shade that crossed its arms on the glint turns a light blow back on her. A heavy blow breaks it.
 export function parried(f, t, A) {
   if (!(t.parry > 0) || f !== G.player) return false;
   t.parry = 0;
@@ -291,8 +291,8 @@ function choose(u, o, d) {
   start(u, best);
   if (best === 'pincer') { const m = partner(u, o); start(m, 'pincer'); m.fm.lead = u; u.fm.mate = m; }
 }
-// Another Guard already in the parry stance (or about to be).
-// The Guard holding a parry stance now (or about to), other than u.
+// Another Shade already in the parry stance (or about to be).
+// The Shade holding a parry stance now (or about to), other than u.
 function armsUp(o, u) {
   for (const m of engaged(o)) if (m !== u && (m.parry > 0 || (m.fm && m.fm.next && m.fm.next.parry !== undefined))) return m;
   return null;
@@ -370,7 +370,7 @@ function ring(u, o, ang, r, dt, speed = u.speed) {
   return Math.abs(da);
 }
 
-// Every frame a Guard fighting Wren is not mid-blow. act: the movement helpers agents.js lends (chase, circle).
+// Every frame a Shade fighting Iris is not mid-blow. act: the movement helpers agents.js lends (chase, circle).
 export function guardMelee(u, o, dt, act) {
   const P = FIGHT.play, fm = u.fm || (u.fm = { tac: null, t: 0 });
   const d = dist(u, o), reach = REACH() + o.r - 10;
@@ -403,13 +403,13 @@ export function guardMelee(u, o, dt, act) {
   }
   if (fm.rethink) { fm.rethink = false; if (fm.tac) done(u, 0); u.hold = 0; }
   if (o.focusOn && fm.tac !== 'wait' && fm.tac !== 'shell') { if (fm.tac) done(u, 0); u.hold = 0; }   // her Focus: everyone stands off
-  // Another Guard has its arms crossed: no new blow until they drop (that is the fairness rule), but nobody idles.
+  // Another Shade has its arms crossed: no new blow until they drop (that is the fairness rule), but nobody idles.
   // Each of the rest moves round to her blind side, opposite the parry, and readies the blow for the moment it ends.
   const p0 = d < 190 && !fm.committed && !fm.next && fm.tac !== 'wait' && fm.tac !== 'shell' && fm.tac !== 'parry' && armsUp(o, u);
   if (p0) {
     if (fm.tac !== 'flank' || !fm.primed) { start(u, 'flank'); fm.primed = true; }
     u.hold = 0; u.cool = Math.min(u.cool, 0);                  // readied: nothing left to wait out once the arms drop
-    // Her open side, square to the parry: a quarter turn round her is a distance a Guard covers inside one parry.
+    // Her open side, square to the parry: a quarter turn round her is a distance a Shade covers inside one parry.
     const pa = Math.atan2(p0.y - o.y, p0.x - o.x), here = Math.atan2(u.y - o.y, u.x - o.x);
     const side = Math.sign(angDiff(here, pa)) || u.side || 1;
     ring(u, o, pa + side * 1.9, reach + 16, dt, u.speed * 1.3);   // a step outside her reach: one stride in when the arms drop
@@ -483,7 +483,7 @@ export function guardMelee(u, o, dt, act) {
       return;
     }
     case 'pincer': {
-      // Two Guards either side of her. The second blow lands one dodge's length after the first.
+      // Two Shades either side of her. The second blow lands one dodge's length after the first.
       const lead = fm.lead || u, mate = fm.lead ? u : fm.mate;
       if (!mate || !mate.fm || mate.fm.tac !== 'pincer' || !targetable(lead)) { done(u, 0.2); return; }
       const base = Math.atan2(lead.y - o.y, lead.x - o.x), mine = u === lead ? base : base + Math.PI;
@@ -514,7 +514,7 @@ export function guardMelee(u, o, dt, act) {
   }
 }
 
-// Every frame a Guard is mid-blow at her: feints cut, parries cross, tracking blows follow her.
+// Every frame a Shade is mid-blow at her: feints cut, parries cross, tracking blows follow her.
 export function duringBlow(u, o, dt) {
   const fm = u.fm, a = u.atk;
   if (!fm || !fm.committed || a.phase !== 'windup' || o !== G.player) return;
@@ -556,9 +556,9 @@ export function answer(u, o) {
   return best ? { ...best } : plain;
 }
 
-/* ---------- the Keeper, the Caller, the pistol ---------- */
+/* ---------- the Warden, the Caller, the pistol ---------- */
 
-// The Keeper's next blow: its wide slam when she is likely to slip sideways, otherwise its chain. Returns the kind.
+// The Warden's next blow: its wide slam when she is likely to slip sideways, otherwise its chain. Returns the kind.
 export function keeperBlow(r, o) {
   const R = readHer(dist(r, o)), P = FIGHT.play;
   const slam = clamp(0.3 + (R.dodge - 0.4) * P.w_read * 0.8, 0.15, 0.85);
@@ -572,7 +572,7 @@ export function callNow(u, o) {
   const coming = d < 150 && closing > 40;          // she is on her way to break it: not now
   return busy || (!coming && d > 100) || u.callCd < -6 / FIGHT.play.w_call;
 }
-// Where an armed Guard aims: ahead of her, by a fraction of the bolt's flight.
+// Where an armed Shade aims: ahead of her, by a fraction of the bolt's flight.
 export function leadAngle(u, o, speed) {
   const d = dist(u, o), tt = d / speed * FIGHT.play.lead * clamp(FIGHT.play.w_lead, 0, 1.5);
   return Math.atan2(o.y + (o.vy || 0) * tt - u.y, o.x + (o.vx || 0) * tt - u.x);

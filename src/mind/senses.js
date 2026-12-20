@@ -1,4 +1,4 @@
-// How people in Evergreen take in the street: a view cone with a little all-round awareness close in,
+// How people in Elysium take in the street: a view cone with a little all-round awareness close in,
 // eyes stopped by buildings, ears that are not. Things that happen are put on the bus as 'noise' and kept
 // here for a moment, so each mind can pick them up on its own next thought.
 import { G, listen } from '../state.js';
@@ -7,7 +7,7 @@ import { lineClear } from '../world.js';
 export const MIND = { now: 0, seq: 0 };              // the minds' own clock: world seconds, slowed by bullet time like everything else
 
 // What each kind of happening is. r: how far it carries as sound (0: you have to see it).
-// sal: how much it sticks. fear: how much it marks the place. odd: Tally cannot explain it.
+// sal: how much it sticks. fear: how much it marks the place. odd: Lethe cannot explain it.
 export const KINDS = {
   shot:     { r: 560, sal: 0.9, fear: 1, odd: false, say: 'a gunshot' },
   fight:    { r: 230, sal: 0.6, fear: 0.6, odd: false, say: 'a fight in the street' },
@@ -17,7 +17,7 @@ export const KINDS = {
   flee:     { r: 150, sal: 0.25, fear: 0.2, odd: false, say: 'someone running away' },
   wake:     { r: 220, sal: 0.8, fear: 0.3, odd: true, say: 'someone waking up' },
   vault:    { r: 0, sal: 0.55, fear: 0, odd: true, say: 'someone vaulting a car' },
-  guardvault: { r: 0, sal: 0.6, fear: 0.3, odd: true, say: 'a Guard vaulting a car' },
+  guardvault: { r: 0, sal: 0.6, fear: 0.3, odd: true, say: 'a Shade vaulting a car' },
   wallrun:  { r: 0, sal: 0.9, fear: 0.1, odd: true, say: 'someone running up a wall' },
   climb:    { r: 0, sal: 0.8, fear: 0, odd: true, say: 'someone climbing straight up a building' },
   leap:     { r: 0, sal: 0.9, fear: 0, odd: true, say: 'someone leaping across the street' },
@@ -66,7 +66,7 @@ export function near(x, y, r, fn) {
 
 export const SIGHT = 280, NEAR = 64, CONE = Math.cos(1.25);      // about seventy degrees each side of straight ahead
 // Can a see the spot (or person) b? Close by, anyone notices. Further off it has to be in front of them,
-// in range and not behind a building. Nobody in Evergreen looks up: someone on a roof is only seen fairly close.
+// in range and not behind a building. Nobody in Elysium looks up: someone on a roof is only seen fairly close.
 export function sees(a, b, range = SIGHT) {
   if (!a || !b || a === b) return false;
   const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);

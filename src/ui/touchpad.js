@@ -1,4 +1,4 @@
-// The touch controls, drawn: the stick, the buttons under the acting thumb, Tick's calls. Everything here is in
+// The touch controls, drawn: the stick, the buttons under the acting thumb, Argus's calls. Everything here is in
 // screen pixels (not instrument units), because a thumb does not shrink with the window.
 // src/touch.js decides what there is and where; this only paints it.
 import { G } from '../state.js';
@@ -62,7 +62,7 @@ function herald(c, b, k) {
   c.beginPath(); c.arc(b.x, b.y, b.r + 3, 0, TAU); c.lineWidth = 2; c.strokeStyle = BONE; c.stroke();
 }
 
-// A wide button that says what it does: one of Tick's calls, or his offer.
+// A wide button that says what it does: one of Argus's calls, or his offer.
 function pill(c, b, k) {
   const x = b.x - b.w / 2, y = b.y - b.h / 2, s = b.h / 44;
   c.globalAlpha = Math.min(1, k + .15) * (b.dim ? .5 : 1);
@@ -136,7 +136,7 @@ export function drawTouch(c, force = false) {
   const open = pad.fan;
   for (const b of pad.buttons) {
     if (b.pill) continue;
-    // With Tick's calls unfolded, the buttons they cover stand back.
+    // With Argus's calls unfolded, the buttons they cover stand back.
     disc(c, b, open && b.id !== 'tick' && b.id !== 'menu' ? k * .35 : b.id === 'menu' ? Math.max(k, .6) : k);
   }
   for (const b of pad.buttons) if (!b.pill && !open) { herald(c, b, k); nameplate(c, b, k); }

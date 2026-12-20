@@ -1,5 +1,5 @@
-// The street as something to fight with. Cars, bins, benches, posts and shelters: slide over them, put a Guard into them,
-// keep one between you and a bolt. Whatever breaks, Tally quietly puts back. Nobody has ever noticed.
+// The street as something to fight with. Cars, bins, benches, posts and shelters: slide over them, put a Shade into them,
+// keep one between you and a bolt. Whatever breaks, Lethe quietly puts back. Nobody has ever noticed.
 // Positions are in pixels, like everything else in the simulation. Only the 3D view has these things.
 import { G, think, emit } from './state.js';
 import { T, walkPx, roomAt } from './world.js';
@@ -106,8 +106,8 @@ export function vaultFrom(e, dx, dy, reach = 30) {
   // Over the bonnet or the boot is lower than over the roof.
   const along = t.len ? Math.abs((e.x + dx * (bd + crossing) / 2 - t.x) * t.dx + (e.y + dy * (bd + crossing) / 2 - t.y) * t.dy) / t.len : 0;
   const h = t.len ? (along > 0.27 ? 0.6 : t.kind === 'car_van' ? 1.3 : 0.93) : traits(t).h;
-  // Wren clears the top of the mesh. Only a sedan has a low boot.
-  // Keep the older seat height for slide duration and the Guards.
+  // Iris clears the top of the mesh. Only a sedan has a low boot.
+  // Keep the older seat height for slide duration and the Shades.
   let height = t.kind === 'bench' ? .625 : t.kind === 'planter' ? .57 : h;
   if (t.len) {
     const nose = ((e.x+dx*crossing/2-t.x)*t.dx+(e.y+dy*crossing/2-t.y)*t.dy)/t.len;
@@ -131,7 +131,7 @@ export function slide(e, dt) {
   v.t += dt;
   const u = Math.min(1, v.t / v.total);
   // Gather on the near side, drive through the middle, then match the
-  // outgoing stride. A Guard still uses the original slide.
+  // outgoing stride. A Shade still uses the original slide.
   const travel = e.kind === 'player' ? vaultDistance(v,u) : u;
   e.x = v.on.x + v.ax + (v.bx - v.ax) * travel; e.y = v.on.y + v.ay + (v.by - v.ay) * travel;
   e.facing = Math.atan2(v.dy, v.dx); e.moving = true;
@@ -183,7 +183,7 @@ export function strikeThing(t, x, y, dx, dy, power) {
   shed(K.bits, px, py, K.h * 0.8, dx * 0.5, dy * 0.5, K.bits === 'glass' ? 60 : 14, 1);
   sfx(K.bits === 'glass' ? 'glass' : K.bits === 'wood' || K.bits === 'leaf' ? 'heavy' : 'crunch', t);
   if (t.kind === 'hydrant') {
-    // The main bursts. Guards standing over it are thrown clear; Wren, who saw it coming, is not.
+    // The main bursts. Shades standing over it are thrown clear; Iris, who saw it coming, is not.
     t.jet = 9; sfx('spray', t);
     for (const g of G.ushers) { const ox = g.x - t.x, oy = g.y - t.y, d = Math.hypot(ox, oy) || 1; if (d < 62 && g.alive && !g.dying) { g.kx += ox / d * 260; g.ky += oy / d * 260; g.stun = Math.max(g.stun, 0.7); g.atk.phase = 'idle'; g.aimT = 0; } }
   }

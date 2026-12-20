@@ -76,14 +76,14 @@ function dropOff(p, missed = false) {
   p.vaultQ = null;
 }
 
-// Words over Wren's head. With a key, a new one replaces the last of its kind instead of printing on top of it.
+// Words over Iris's head. With a key, a new one replaces the last of its kind instead of printing on top of it.
 function say(p, text, life, key) {
   if (key) G.floaters = G.floaters.filter(f => !(f.owner === p && f.key === key));
   G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text, t: 0, life, key });
 }
 
-// Drop whatever Wren is in the middle of: a blow, a charge, a dodge, a slide, a wall-run, a landing.
-// Used when she is knocked out, put back, handed to Tally or left behind in another world.
+// Drop whatever Iris is in the middle of: a blow, a charge, a dodge, a slide, a wall-run, a landing.
+// Used when she is knocked out, put back, handed to Lethe or left behind in another world.
 // ground: off the roof as well, onto the nearest open pavement.
 export function resetAction(p, ground = false) {
   if (p.vault) { const v = p.vault; p.x = v.on.x + v.bx; p.y = v.on.y + v.by; }      // over to the clear side
@@ -103,13 +103,13 @@ export function resetAction(p, ground = false) {
 
 export function makePlayer(x, y, home) {
   return newFighter('player', x, y, {
-    id: 'player', name: 'Wren', hp: 100, maxHp: 100, r: 10, speed: 140, facing: Math.PI / 2,
+    id: 'player', name: 'Iris', hp: 100, maxHp: 100, r: 10, speed: 140, facing: Math.PI / 2,
     combo: 0, comboT: 0, focus: 0, focusOn: false, perfectT: 0,
     dodge: null, dodgeCd: 0, coins: 10, home, roof: false, climbT: 0,
     auto: false, autoT: 0, autoWait: 0, autoStop: 0, path: null,
     buffer: { kind: null, t: 0 }, aimT: null, channel: null, ko: 0,
     holdT: 0, charging: false, counterT: 0, atkSpeed: 1, lastMouse: false, stopCd: 0, ammo: 0, shotCd: 0,
-    body: 35, away: false,     // body: how fed Wren's real body is, out in the Hall
+    body: 35, away: false,     // body: how fed Iris's real body is, out in the Hall
     stamina: 100, winded: false, spent: false, restT: 9, gear: 0,   // gear: 0 a jog, 1 a full sprint
   });
 }
@@ -151,7 +151,7 @@ function swingDir(p, mouseHit) {
 const REACH = 33;                                    // where she wants to be when a blow lands: an arm's length off
 // Throw a blow at whoever it is meant for. She steps in as she winds up, so it lands on them and not on the air.
 function strike(p, kind, hold = 0) {
-  // A kick with a bin at her feet and a Guard beyond it: the bin goes first.
+  // A kick with a bin at her feet and a Shade beyond it: the bin goes first.
   if (kind === 'sweep') {
     const k = kickable(p), near = k && G.ushers.some(g => targetable(g) && dist(g, p) < 62);
     if (k && !near && startAttack(p, 'round', Math.atan2(k.t.y - p.y, k.t.x - p.x))) { p.kickAt = k; p.aimT = null; return k.aim; }
@@ -178,7 +178,7 @@ function stepIn(p, dt) {
   moveEntity(p, dx / d * go, dy / d * go);
 }
 
-// When Tally plays for you, Wren becomes one more resident on a loop of errands.
+// When Lethe plays for you, Iris becomes one more resident on a loop of errands.
 function autopilot(p, dt) {
   p.autoT += dt;
   if (p.autoWait > 0) {
@@ -201,7 +201,7 @@ function autopilot(p, dt) {
   followPath(p, dt, p.speed * 0.62);
 }
 
-// Drop whatever Wren is in the middle of; a wake held beside someone says so out loud.
+// Drop whatever Iris is in the middle of; a wake held beside someone says so out loud.
 function breakOff(p) {
   const c = p.channel;
   p.channel = null;
@@ -341,7 +341,7 @@ export function updatePlayer(dt) {
   const moving = mx !== 0 || my !== 0;
 
   if (hit('KeyT') && !p.auto) {
-    // Tally takes her as she is: anything half done is dropped, and from a roof she comes down first.
+    // Lethe takes her as she is: anything half done is dropped, and from a roof she comes down first.
     const up = p.roof, height = p.roofHeight;
     breakOff(p); resetAction(p, true);
     if (up) { p.roofHeight = height; dropOff(p); }
@@ -357,7 +357,7 @@ export function updatePlayer(dt) {
     }
   }
 
-  // Wren asks Tick for one of three things. What each number does is up to his threads.
+  // Iris asks Argus for one of three things. What each number does is up to his threads.
   if (G.stage >= 4) {
     for (let n = 1; n <= 3; n++) {
       if (!hit('Digit' + n)) continue;
@@ -537,7 +537,7 @@ export function updatePlayer(dt) {
     const wx = p.x + dg.dx * (p.r + 8), wy = p.y + dg.dy * (p.r + 8), wt = tileAt(Math.floor(wx / T), Math.floor(wy / T));
     if (G.rank >= 2 && !dg.leap && Math.hypot(p.x - bx, p.y - by) < want * 0.35 && (wt === BUILD || wt === TOWER)) {
       // Dodged straight into a wall: kick off it, back toward whoever was chasing.
-      // First she runs up it, three steps, while the world slows to watch; then she comes off it at the nearest Guard.
+      // First she runs up it, three steps, while the world slows to watch; then she comes off it at the nearest Shade.
       p.dodge = null; p.vx = p.vy = 0;
       p.wallRun = { t: 0, total: 0.42, wx: dg.dx, wy: dg.dy };
       emit('noise', 'wallrun', p.x, p.y, { who: p });
@@ -568,7 +568,7 @@ export function updatePlayer(dt) {
     return;
   }
 
-  // Stop: every Guard freezes where it stands.
+  // Stop: every Shade freezes where it stands.
   if (p.stopCd > 0) p.stopCd -= dt;
   if (hit('KeyF') && G.rank >= 4) {
     if (p.stopCd > 0) say(p, `STOP · ${Math.ceil(p.stopCd)}s`, 0.7, 'stop');
@@ -581,7 +581,7 @@ export function updatePlayer(dt) {
   }
   if (hit('KeyG')) G.on.callFighter();
 
-  // The pistol: aims itself at the nearest Guard you can see, and tells Tally exactly where you are.
+  // The pistol: aims itself at the nearest Shade you can see, and tells Lethe exactly where you are.
   if (hit('KeyL') && p.atk.phase === 'idle' && !p.dodge) {
     if (p.ammo <= 0) { if (p.hadGun) say(p, 'EMPTY', 0.6, 'gun'); }
     // From a roof the bolt would only hit the roof she stands on: no shot, and nothing spent.
@@ -639,7 +639,7 @@ export function updatePlayer(dt) {
   p.gear = clamp(p.gear + (runs && moving && !walk ? dt/(p.roof ? dt : fighting ? STAMINA.fight : STAMINA.up) : -dt/STAMINA.down), 0, 1);
   let tvx = 0, tvy = 0;
   if (moving) {
-    // Bullet time slows Wren too, only far less than the world: about 0.6 against its 0.22.
+    // Bullet time slows Iris too, only far less than the world: about 0.6 against its 0.22.
     const pace = (G.slow ? 0.62 : 1) * (p.dropT > 0 ? 0.6 : 1) * (p.landing && p.landing.big && p.landing.t > 0.18 ? 0 : 1);
     const len = Math.hypot(mx, my), sp = pace * mod(p, 'pace') * (p.atk.phase === 'idle' ? p.speed : p.speed * 0.35) * (walk ? .275 : (.62 + .38*ease(p.gear)) * (runs ? 1 : stroll(amt))) * (G.weak ? 0.78 : 1) * (p.charging ? 0.5 : 1) * (p.roof ? 1.18 : 1);
     tvx = mx / len * sp; tvy = my / len * sp;
@@ -681,7 +681,7 @@ export function updatePlayer(dt) {
       p.x += dx * (p.r + 14); p.y += dy * (p.r + 14);
       G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 8, t: 0, life: 0.35, color: '#ffe14d', owner: p });
       say(p, 'UP', 0.7); sfx('dodge'); emit('noise', 'climb', p.x, p.y, { who: p, roof: false });
-      if (!p.climbed) { p.climbed = true; think('The wall let you. Of course it did. It is not a wall.', 7); tally('Please come down, Wren. That is not what roofs are for.', 7); }
+      if (!p.climbed) { p.climbed = true; think('The wall let you. Of course it did. It is not a wall.', 7); tally('Please come down, Iris. That is not what roofs are for.', 7); }
     }
     if (p.atk.phase === 'idle' && !(p.landing?.big && p.landing.t > .18)) p.facing = Math.atan2(my, mx);
     p.moving = true;

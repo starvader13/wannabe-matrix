@@ -163,7 +163,7 @@ export async function initRender(hudCanvas) {
   // Everything fetched below ticks the loading bar: the sky, three pictures for each surface, every model and person.
   const total = 1 + SURF.length * (limits.maps === 'all' ? 3 : 2) + MODELS.length + EXTRA.length + PEOPLE.length + 1;
   let got = 0; const tick = () => loading.progress(0.04 + 0.8 * ++got / total), tk = p => p.then(v => (tick(), v), e => { tick(); throw e; });
-  limits.onLoad = tick; loading.progress(0.04, 'Loading Evergreen');
+  limits.onLoad = tick; loading.progress(0.04, 'Loading Elysium');
   renderer.localClippingEnabled = true;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
@@ -345,7 +345,7 @@ function own(src) {
 
 const pick = (root, name) => root.getObjectByName(name);
 
-/* ---------- Evergreen ---------- */
+/* ---------- Elysium ---------- */
 
 // Road paint only (centre lines and zebra crossings), on a clear background laid over the asphalt.
 function paintGround() {
@@ -567,7 +567,7 @@ function buildEdge() {
         float rr = distance(vW, vec3(hit.x, 0.7, hit.z)), age = hit.w;
         float ring = exp(-pow((rr - age * 5.5) * 1.4, 2.0)) * max(0.0, 1.0 - age / 1.5);
         float flash = exp(-rr * 0.9) * max(0.0, 1.0 - age / 0.5);
-        // Before Wren knows, only a pale shimmer, like heat over a road: you cannot go that way, but not why.
+        // Before Iris knows, only a pale shimmer, like heat over a road: you cannot go that way, but not why.
         float haze = (pow(0.5 + 0.5 * sin(vUv.x * 4.0 + time * 1.6 + sin(vUv.y * 2.2 - time * 1.1) * 1.4), 3.0) * 0.6 + 0.12) * prox * top * 0.6;
         vec3 seen = c * a + vec3(0.55, 1.0, 0.68) * (ring * (0.35 + glyph) + flash * (0.25 + 0.75 * glyph));
         vec3 col = (seen * code + vec3(1.0, 0.93, 0.8) * haze * (1.0 - code)) * vis + vec3(0.2, 0.95, 0.45) * seam * 0.55 * vis;
@@ -616,7 +616,7 @@ const PANTS = ['#3b3f4a', '#5a4a3c', '#2f3b40', '#4a3f52', '#6b6456', '#39424f']
 class Actor {
   constructor(scene, person) {
     this.person = person;
-    this.identity = person.name || (person === 'oda' ? 'Oda' : person === 'tick' ? 'Tick' : 'Wren');
+    this.identity = person.name || (person === 'oda' ? 'Charon' : person === 'tick' ? 'Argus' : 'Iris');
     this.input = {}; this.point = new THREE.Vector3(); this.scan = 0;
     this.scene = scene; this.n = {}; this.m = {}; this.meshes = [];
     this.g = M.character.clone(true);
@@ -650,7 +650,7 @@ class Actor {
       this.scene.add(this.g);
     }
     if (this.body) {
-      // The dressed scale is the base (the Keeper's 1.32, a Bulwark's 1.2). A re-dress keeps the size a deep call has grown into.
+      // The dressed scale is the base (the Warden's 1.32, a Bulwark's 1.2). A re-dress keeps the size a deep call has grown into.
       const was = this.base === undefined || this.fresh ? null : this.g.scale.x;
       this.fresh = false;
       dressBody(this.body, L.dress);
@@ -768,7 +768,7 @@ function attention(A,e,guard,dt) {
   }
   if (e.target && !e.leaving) return e.target;
   if (e.act?.type === 'chat' || e.act?.type === 'listen') return e.act.other;
-  // Something odd just happened, and this head turned to it (src/mind/brain.js). Staring, or telling Tally, holds it.
+  // Something odd just happened, and this head turned to it (src/mind/brain.js). Staring, or telling Lethe, holds it.
   if ((e.act?.type === 'watch' || e.act?.type === 'report') && e.act.other) return e.act.other;
   if (e.lookAt && e.lookUntil > G.t && !!e.lookAt.roof === !!e.roof) return e.lookAt;
   if (e.dazed || e.name && e.name === G.dialog?.speaker) return G.player;
@@ -1041,7 +1041,7 @@ function pose(A, e, o = {}) {
   const hit = A.hitT / 0.4;
 
   const a = e.atk || IDLE, k = a.phase !== 'idle' ? blowLook(a.kind) : null;   // the kind of the last blow is kept after it ends: ignore it
-  if (k && a.phase === 'windup' && !A.winding) A.blowN = (A.blowN || 0) + 1;     // Guards alternate a cross and a hook
+  if (k && a.phase === 'windup' && !A.winding) A.blowN = (A.blowN || 0) + 1;     // Shades alternate a cross and a hook
   A.winding = !!k && a.phase === 'windup';
   // A held blow (a flurry's last) stays at full reach for its hold, then recovers in the time left.
   const held = a.hold || 0, recT = a.total - held;
@@ -1298,7 +1298,7 @@ const MUZZLE = 0.838;                                   // the aimed hand's heig
 const barSeen = new WeakMap();                          // a resident's hp, and when it last changed
 
 function overlayCity(list, heights) {
-  const p = G.player, u = clamp(pxPerUnit / 70, 0.9, 1.6);   // how big to draw marks and lettering, near Wren
+  const p = G.player, u = clamp(pxPerUnit / 70, 0.9, 1.6);   // how big to draw marks and lettering, near Iris
   // Under a dialog, help or the loom the fight's passing marks are not drawn: they wait.
   const paused = !!(G.dialog || G.help || G.code);
   // Marks over someone behind a building are not drawn either. One look per person per frame.
@@ -1403,7 +1403,7 @@ function overlayCity(list, heights) {
   }
   ctx.globalAlpha = 1;
 
-  // slow motion: clock ticks radiate from Wren
+  // slow motion: clock ticks radiate from Iris
   const amt = bt;
   bulletTime(view.w, view.h, amt);
   if (paused) { impFrames = 0; G.wave = null; } else impactFrame(view.w, view.h);
@@ -1474,7 +1474,7 @@ function overlayCity(list, heights) {
 
 /* ---------- camera ---------- */
 
-// A third-person camera on Wren's shoulder. The mouse turns it (once a click has captured the pointer),
+// A third-person camera on Iris's shoulder. The mouse turns it (once a click has captured the pointer),
 // the arrow keys turn it too, the wheel pulls it in or out. Nearby walls open around the lens.
 const F = makeFeel();
 const cam = { yaw: -1.1, pitch: 0.26, want: 5.4, zoomTo: null, cur: 5.4, lastT: 0, cf: 0, fx: 0, fz: 0, foe: null, bt: 0, bf: 0, btOn: false, btSide: 1, dive: 0 };
@@ -1502,7 +1502,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
     if (down('ArrowLeft', 'ArrowRight')) look.t = performance.now();
     distanceStep(cam, getSetting('camDist'));                // Settings › Camera › Camera distance
     zoomStep(cam, look.wheel, false, dt);                     // the wheel
-    // A click of the pad's right stick: back round behind whoever is being played (Wren, or Tick in the Hall).
+    // A click of the pad's right stick: back round behind whoever is being played (Iris, or Argus in the Hall).
     const who = G.realm === 'real' ? hall.me : G.player;
     if (hit('PadCenter')) look.t = performance.now();         // a re-centre is the player's own framing: a fight shot waits
     centreStep(cam, hit('PadCenter'), who ? who.facing : NaN, !!(look.dx || look.dy || down('ArrowLeft', 'ArrowRight')), dt);
@@ -1512,7 +1512,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
 
   v3.set(tx * S, h, ty * S);
   cam.floorY = h;
-  // Follow Wren exactly across the ground: any lag here turns uneven frame times into a shaking world.
+  // Follow Iris exactly across the ground: any lag here turns uneven frame times into a shaking world.
   // Only the height is smoothed (stepping off a kerb), and by elapsed time, not per frame.
   // A jump to somewhere else on the map is a cut. A climb is not: however tall the building, the camera rides up after her.
   // A fall is followed closely but not rigidly: it trails her a little on the way down and settles after she lands,
@@ -1532,7 +1532,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   }
   // In a fight the camera stands back and a little higher, and leans toward the enemy so both are in view.
   const foe = cam.foe, p0 = G.player;
-  // The sprint (src/feel.js). Read before framing a fight: a Guard she is only running past is not a fight shot.
+  // The sprint (src/feel.js). Read before framing a fight: a Shade she is only running past is not a fight shot.
   const town = solid === solidCity && p0, dodging = p0 && p0.dodge && !p0.dodge.leap;
   const threat = !!p0 && (p0.atk.phase !== 'idle' || p0.shotCd > 0 || p0.charging || p0.hitFlash > 0 || p0.stun > 0 || boltNear(p0) ||
     (foe && ((foe.atk.phase !== 'idle' && foe.target === p0) || foe.aimT > 0)));
@@ -1546,11 +1546,11 @@ function aim(tx, ty, h, snap, solid = solidCity) {
     want: cam.want, clear: cam.cur, tune: TUNE,
   }, dt);
   if (F.launched) sfx('launch');
-  // Near a Guard the camera stands back for the fight, but only part way while she sprints past one doing nothing.
+  // Near a Shade the camera stands back for the fight, but only part way while she sprints past one doing nothing.
   const cfWant = foe ? (threat ? 1 : 1 - .94 * F.run * F.free) : 0;
   cam.cf += (cfWant - cam.cf) * Math.min(1, dt * (threat && cfWant > cam.cf ? 8 : 2.5));
   if (foe) { cam.fx += (foe.x * S - cam.fx) * Math.min(1, dt * 6); cam.fz += (foe.y * S - cam.fz) * Math.min(1, dt * 6); }
-  // Bullet time: when a late dodge stops the clock, the camera swings a quarter way round Wren, low and in close,
+  // Bullet time: when a late dodge stops the clock, the camera swings a quarter way round Iris, low and in close,
   // then settles back behind her as time starts again. Focus (Q) only draws it in a little.
   const still = G.calm || reducedMotion?.matches;
   const dodgeBT = town && !still && G.slow && p0.perfectT > 0;
@@ -1592,7 +1592,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
     smooth(.15,.78,vault.t/vault.total)*vault.height : 0;
   cam.clearance = snap ? 0 : mix(cam.clearance || 0,high,high ? 17 : 6,dt);
   const pitch = cam.pitch + .32*cam.clearance*smooth(1.1,.42,cam.pitch) - F.lower * smooth(0,.26,cam.pitch) + 0.10 * cam.cf - 0.18 * btE;
-  // Over the right shoulder, so Wren is not a wall in the middle of the screen.
+  // Over the right shoulder, so Iris is not a wall in the middle of the screen.
   // While she is laid out in the dive the camera drops to her level, stands back and puts her in the middle.
   cam.dive += ((dodgeBT && p0.perfectT > 0.8 && !p0.roof && !p0.vault && !G.slidLate ? 1 : 0) - cam.dive) * (1 - Math.exp(-(dodgeBT ? 7 : 4) * dt));
   // Over the open shoulder: with a wall at her right, the camera moves to her left instead of
@@ -1690,7 +1690,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
 }
 
 // The air around a sprint: wind that rises with her speed, louder on a side where a wall or a car is close,
-// and a rush as a car or a Guard goes past her shoulder. Sound only; nothing here changes how she moves.
+// and a rush as a car or a Shade goes past her shoulder. Sound only; nothing here changes how she moves.
 const passed = new Map();
 let passCd = 0;
 function sprintAir(p, dt) {
@@ -1740,14 +1740,14 @@ function placeSun() {
   // On the low level the shadow map is redrawn every other frame. The sun stays where it was in between, so the
   // map and the light that reads it always agree.
   if (Q.shadow.every > 1) { if (shadowDue-- > 0) return; shadowDue = Q.shadow.every - 1; renderer.shadowMap.needsUpdate = true; }
-  // Centre the shadows a little ahead of Wren, where the camera is looking.
+  // Centre the shadows a little ahead of Iris, where the camera is looking.
   const texel = SH_R * 2 / sun.shadow.mapSize.x, f = v3.copy(focus); f.x += Math.cos(cam.yaw) * SH_R * 0.45; f.z += Math.sin(cam.yaw) * SH_R * 0.45;
   const r = Math.round(f.dot(SUN_X) / texel) * texel, u = Math.round(f.dot(SUN_Y) / texel) * texel, d = f.dot(SUN_DIR);
   sunTarget.position.set(0, 0, 0).addScaledVector(SUN_X, r).addScaledVector(SUN_Y, u).addScaledVector(SUN_DIR, d);
   sun.position.copy(sunTarget.position).addScaledVector(SUN_DIR, 110);
 }
 
-/* ---------- Evergreen, every frame ---------- */
+/* ---------- Elysium, every frame ---------- */
 
 const windowPlanes = new THREE.Frustum(), clipMatrix = new THREE.Matrix4(), bounds = new THREE.Sphere();
 function visibleActor(e) {
@@ -1765,7 +1765,7 @@ function drawCity(sw, sh) {
   const A0 = actorFor(actors,city,p);
   let foe = null, fd = 260 * 260;
   // Frame the actual recipient of a strike. Between blows keep
-  // the same partner until another Guard is appreciably closer.
+  // the same partner until another Shade is appreciably closer.
   for (const e of G.ents) {
     if ((e.kind !== 'usher' && e.kind !== 'registrar') || !e.alive || knockedDown(e) || e.leaving || e.away) continue;
     const gap = dist2(e,p);
@@ -1785,7 +1785,7 @@ function drawCity(sw, sh) {
   A0.look(lookFor(p));
   const playerHeight = pose(A0,p,{aim:p.shotCd > 0,busy:!!p.channel,fall:p.ko > 0 ? clamp((2.2-p.ko)*3,0,1) : 0});
   cam.bodyY = playerHeight;
-  if (G.watch) watchAim();                       // Tick's street feed: high over the street, following his cursor
+  if (G.watch) watchAim();                       // Argus's street feed: high over the street, following his cursor
   else aim(p.x,p.y,A0.h + (p.dodge?.leap ? .25*(playerHeight-A0.h) : 0));
   placeSun();
   sky.position.copy(camera.position);
@@ -1829,7 +1829,7 @@ function drawCity(sw, sh) {
     // Nobody is drawn when they are right up against the lens.
     if (camera.position.distanceTo(v3b.set(e.x * S, hh + 0.8, e.y * S)) < 0.85) A.g.visible = false;
 
-    // what Tally's residents wear over their heads
+    // what Lethe's residents wear over their heads
     const mk = A.mark; mk.visible = false;
     if (e.kind === 'resident' && !wire && !e.dazed) {
       const y = hh + 1.36 + Math.sin(G.t * 2) * 0.05;
@@ -1873,7 +1873,7 @@ function drawCity(sw, sh) {
     const toward = ((p.vx || 0) * nx + (p.vy || 0) * nz) > 20;
     const want = Math.max(age < 1.3 ? 1 - age / 1.3 * 0.4 : 0, dEdge < 5 ? (1 - dEdge / 5) * (toward ? 1 : 0.35) : 0);
     U.vis.value += (want - U.vis.value) * Math.min(1, 0.016 * (want > U.vis.value ? 6 : 2.5) * 60 / 60);
-    // The code itself only once she has started to see through Tally, or for a moment when she touches it.
+    // The code itself only once she has started to see through Lethe, or for a moment when she touches it.
     const codeWant = G.stage >= 1 || age < 1.5 ? 1 : 0;
     U.code.value += (codeWant - U.code.value) * 0.08;
   }
@@ -1889,7 +1889,7 @@ function drawCity(sw, sh) {
 
   ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
   ctx.clearRect(0, 0, sw, sh);
-  drawHackWorld(ctx, HACK_VIEW);                   // the cameras' cones, Tick's doors and jams, and on the feed his targets
+  drawHackWorld(ctx, HACK_VIEW);                   // the cameras' cones, Argus's doors and jams, and on the feed his targets
   const amt = overlayCity(list.filter(e => ahead(e.x, e.y)), heights);
   // (the bullet-time colour grade is set in bulletTime())
 
@@ -1921,7 +1921,7 @@ function drawCity(sw, sh) {
   }
 }
 
-/* ---------- Tick's street feed, and Tally's cameras ---------- */
+/* ---------- Argus's street feed, and Lethe's cameras ---------- */
 
 // High over the street, looking north and down, centred on the feed's cursor. The wheel brings it in or out.
 function watchAim() {
@@ -1944,7 +1944,7 @@ const HACK_VIEW = { proj: (x, y, h) => project(x, y, h), poly: pts => poly(pts),
 G.watchPick = (sx, sy) => (camera && G.watch ? unproject(sx, sy) : null);
 
 // A pole on the corner and a box on top that turns with where the camera looks. Its eye is red while it watches,
-// blue while Tick has it looped, and dark before the hunt is on.
+// blue while Argus has it looped, and dark before the hunt is on.
 let camKit = null;
 function streetCams() {
   if (!CAMS.length) return;
@@ -2040,7 +2040,7 @@ function buildHall() {
     }
     X.cots.push(o);
   }
-  // the lines: every cot is wired to a trunk, and every trunk runs to Tally's cabinet
+  // the lines: every cot is wired to a trunk, and every trunk runs to Lethe's cabinet
   const cab = hall.cabinet;
   for (const y of ROWS) { const m = new THREE.Mesh(new THREE.BoxGeometry((cab.x - 230) * S, 0.05, 0.1), X.line); m.position.set((cab.x + 230) / 2 * S, 0.025, (y - 52) * S); hallS.add(m); }
   { const len = (ROWS[3] - 52 - cab.y) * S, m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, len), X.line); m.position.set(cab.x * S, 0.03, (cab.y + (ROWS[3] - 52 - cab.y) / 2) * S); hallS.add(m); }
@@ -2140,7 +2140,7 @@ function drawHall(sw, sh, flash) {
   sit('oda', hallLook.oda, -2.4);
   G.freed.forEach((r, i) => sit(r, lookFor(r, true),
     i < 9 ? -1.5 + i * 0.62 : -1.3 + (i - 9) * 0.5, i < 9 ? 34 : 56));   // past the ninth, a second ring further from the lamp
-  if (G.op.unlocked && G.op.down <= 0 && !tick) {                 // Tick at his desk
+  if (G.op.unlocked && G.op.down <= 0 && !tick) {                 // Argus at his desk
     const A = actorFor(hallActors, hallS, 'tick');
     A.look(hallLook.tick); A.n.Gun.visible = false;
     pose(A, { x: cs.x, y: cs.y + 24, facing: -Math.PI / 2, moving: false }, { sit: true, busy: true, y: 0.2 });
@@ -2177,10 +2177,10 @@ function drawHall(sw, sh, flash) {
     const r = c.res, gone = !r.out && (!r.alive || r.dying), q = project(c.x, c.y + 40, 0);
     ctx.globalAlpha = clamp((150 - d) / 60, 0, 1);
     ctx.fillStyle = gone ? '#b0655c' : '#8fc3d0'; ctx.font = `600 10px ${MONO}`;
-    ctx.fillText(r.kin ? 'SOL · YOUR FATHER' : r.name.toUpperCase(), q.x, q.y);
+    ctx.fillText(r.kin ? 'ADRIAN · YOUR FATHER' : r.name.toUpperCase(), q.x, q.y);
     ctx.globalAlpha = 1;
   }
-  { const q = project(cab.x, cab.y + 60, 0); ctx.fillStyle = '#6fc7de'; ctx.font = `700 11px ${MONO}`; ctx.fillText('TALLY', q.x, q.y); }
+  { const q = project(cab.x, cab.y + 60, 0); ctx.fillStyle = '#6fc7de'; ctx.font = `700 11px ${MONO}`; ctx.fillText('LETHE', q.x, q.y); }
   const line = hall.talk.lines[hall.talk.i];                 // camp talk
   if (line && !flash) {
     const q = project(cp.x, cp.y, 1.5);

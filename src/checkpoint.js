@@ -1,10 +1,10 @@
 // Story checkpoints: how far the story had got, kept between visits so that a reload (a closed tab, a phone that lost
 // the picture) carries on from there instead of from the first afternoon.
 //
-// Only what the story needs is kept: the step, what Wren has noticed and earned, who has walked out, how far Tally's
-// set pieces have gone, and Tick's console. The city, its people and every fight are made fresh on each load, and
-// Wren starts at a safe place for the step (her front door, or her cot in the Hall), so a checkpoint can never
-// resume into a fight she was losing. Tick's threads and the walls under the loom keep their own saves
+// Only what the story needs is kept: the step, what Iris has noticed and earned, who has walked out, how far Lethe's
+// set pieces have gone, and Argus's console. The city, its people and every fight are made fresh on each load, and
+// Iris starts at a safe place for the step (her front door, or her cot in the Hall), so a checkpoint can never
+// resume into a fight she was losing. Argus's threads and the walls under the loom keep their own saves
 // (weft_host.js, deep.js) and are not touched here.
 //
 // This module only reads and writes. story.js applies a checkpoint (G.on.resume) and says when one is due.
@@ -13,7 +13,7 @@ import { G } from './state.js';
 export const SAVE_KEY = 'bt.story';
 export const VERSION = 1;
 export const BUILD = 'run9';                       // which build wrote a save: for reading bug reports, never for refusing one
-export const STEPS = ['A perfect afternoon', 'The stutter', 'The Hall', "Oda's lesson", 'Waking the district', 'The Keeper', "Tally's cabinet"];
+export const STEPS = ['Four ten', 'The stutter', 'The Hall', "Charon's lesson", 'Waking the district', 'The Warden', "Lethe's cabinet"];
 
 // localStorage, guarded: a private window may refuse it, a full disk may throw. Node has a storage of its own that
 // only warns when touched, so outside a browser one is used only when a test has put a plain one in place.

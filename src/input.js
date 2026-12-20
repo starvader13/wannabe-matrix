@@ -53,7 +53,7 @@ export function initInput(canvas, onFirst) {
     if (onFirst) onFirst();
   });
   addEventListener('keyup', e => keys.delete(e.code));
-  // Losing the window (Cmd-Tab, another tab) never delivers the key-ups: forget every held key, or Wren runs on alone.
+  // Losing the window (Cmd-Tab, another tab) never delivers the key-ups: forget every held key, or Iris runs on alone.
   const forget = () => {
     keys.clear(); pressed.clear(); look.dx = look.dy = look.wheel = 0;
     for (const s of sources) s.clear();
@@ -107,7 +107,7 @@ export function initInput(canvas, onFirst) {
     useDevice('keys');
     // In 3D, a click in the game captures the mouse so it can turn the camera (Esc lets it go).
     let capture = false;
-    // On Tick's street feed the mouse points at things instead: no capture.
+    // On Argus's street feed the mouse points at things instead: no capture.
     if (G.is3d && G.started && !G.code && !G.help && !G.over && !G.watch && !locked() && canvas.requestPointerLock) {
       capture = true;
       // Raw movement where the browser offers it (no OS acceleration: the same hand move always turns the same amount).

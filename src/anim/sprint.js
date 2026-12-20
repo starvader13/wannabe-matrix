@@ -1,4 +1,4 @@
-// Fit the captures to Wren once, on load. Keep the sprinter's leg recovery
+// Fit the captures to Iris once, on load. Keep the sprinter's leg recovery
 // and grip, with the more upright carriage and arm swing of the running take.
 import { Group, Quaternion, Vector3 } from '../../vendor/three/three.module.js';
 import { PoseStack, skeleton } from './clips.js';
@@ -85,7 +85,7 @@ export function buildSprint(bank, reference, tune = TUNE) {
 }
 
 // The running take has a sharp toe flick that survives into the first
-// faster step. Filter it only on Wren's copy.
+// faster step. Filter it only on Iris's copy.
 export function buildJog(run) {
   const rotations = { ...run.rotations };
   const toes = {};

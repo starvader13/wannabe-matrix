@@ -1,13 +1,13 @@
-// Tick's own hacks: what he does to the street himself, from the console, when you play him.
-//   FREEZE CAMERA  Tally keeps cameras on the corners. Each one sweeps a junction and reports Wren to Tally the way a
-//                  sleeper would. Tick loops one: for a while it shows an empty street, a blind spot.
-//   OPEN DOOR      Tick unlocks a building for Wren alone. She steps in one door and out the far side, and nobody
-//                  saw her leave. Tally's own people still find it locked.
-//   STOP TRAFFIC   Tick jams a junction: every car near it stops dead and he writes three more into the crossing.
-//                  A Guard has to climb through the cars; Wren goes over them.
-// He fires them from the street feed: the console's view of the street round Wren. Each one is a short upload, costs
+// Argus's own hacks: what he does to the street himself, from the console, when you play him.
+//   FREEZE CAMERA  Lethe keeps cameras on the corners. Each one sweeps a junction and reports Iris to Lethe the way a
+//                  sleeper would. Argus loops one: for a while it shows an empty street, a blind spot.
+//   OPEN DOOR      Argus unlocks a building for Iris alone. She steps in one door and out the far side, and nobody
+//                  saw her leave. Lethe's own people still find it locked.
+//   STOP TRAFFIC   Argus jams a junction: every car near it stops dead and he writes three more into the crossing.
+//                  A Shade has to climb through the cars; Iris goes over them.
+// He fires them from the street feed: the console's view of the street round Iris. Each one is a short upload, costs
 // slack (his one budget, shared with the loom), has its own cooldown and raises TRACE (the meter the walls already
-// use). A hot trace turns Tally's attention to the street; a full one cuts his line and sends Guards, as knocking does.
+// use). A hot trace turns Lethe's attention to the street; a full one cuts his line and sends Shades, as knocking does.
 import { G, feed, tally, emit } from './state.js';
 import { T, W, H, PW, PH, buildings, walkPx, lineClear, tileAt, PLAZA, PAVE } from './world.js';
 import { hRoads, vRoads, jamJunction } from './traffic.js';
@@ -21,31 +21,31 @@ import { hall } from './hall.js';
 import { tickSay } from './tick.js';
 
 /* ---------- the balance, in one place ----------
-   slack: what it costs Tick (his pool is 100, 120 after the seventh lesson, refilling at 3 a second plus 1 per fixer).
-   trace: what it adds to TRACE (0 to 100; it drains 2.5 a second; at 100 his line is cut for 25 s and two Guards come).
+   slack: what it costs Argus (his pool is 100, 120 after the seventh lesson, refilling at 3 a second plus 1 per fixer).
+   trace: what it adds to TRACE (0 to 100; it drains 2.5 a second; at 100 his line is cut for 25 s and two Shades come).
    cool:  seconds before the same hack can be fired again.   up: seconds of upload before it takes.   lasts: seconds it holds.
    from:  when the story hands it to him.                                                                             */
 export const HACKS = {
   //        key    name             slack trace cool  up    lasts   from
-  cam:     { n: 1, label: 'FREEZE CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: 'when Tick comes on the line' },
+  cam:     { n: 1, label: 'FREEZE CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: 'when Argus comes on the line' },
   door:    { n: 2, label: 'OPEN DOOR', cost: 35, trace: 16, cool: 14, up: 0.9, lasts: 20, from: 'from the second act, or after the first seam' },
-  traffic: { n: 3, label: 'STOP TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Keeper' },
+  traffic: { n: 3, label: 'STOP TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Warden' },
 };
 export const ORDER = ['cam', 'door', 'traffic'];
 export const HK = {
-  reach: 560,          // how far from Wren Tick's line reaches into the street
+  reach: 560,          // how far from Iris Argus's line reaches into the street
   snap: 120,           // the feed's cursor picks the nearest target this close
-  noticed: 8,          // extra trace if a Guard watched the thing being hacked
+  noticed: 8,          // extra trace if a Shade watched the thing being hacked
   noticeR: 230,        // ...from this far, with a clear line
-  onR: 48,             // a Guard standing this close to the target breaks the upload (half the slack comes back)
-  hot: 60,             // trace at or over this after a hack: Tally turns to the street it came from
-  hotHeat: 22,         // ...and that much heat lands on Wren, placed round the hack, not on her
-  surge: 6, surgeK: 1.35,   // a hot hack with the Keeper out: it moves this much faster for this long
+  onR: 48,             // a Shade standing this close to the target breaks the upload (half the slack comes back)
+  hot: 60,             // trace at or over this after a hack: Lethe turns to the street it came from
+  hotHeat: 22,         // ...and that much heat lands on Iris, placed round the hack, not on her
+  surge: 6, surgeK: 1.35,   // a hot hack with the Warden out: it moves this much faster for this long
   // The cameras.
   camRange: 300, camCone: 0.5, camSweep: 0.6, camPeriod: 9, camSpot: 0.7, camHeat: 12, camGap: 4,
-  // The jam: cars this close to the junction stop; Guards and the Keeper inside it move at this pace.
+  // The jam: cars this close to the junction stop; Shades and the Warden inside it move at this pace.
   jamR: 150, jamPace: 0.5,
-  slipR: 30, slipCd: 1.5,   // how close Wren has to be to a door to slip through, and the pause before the next
+  slipR: 30, slipCd: 1.5,   // how close Iris has to be to a door to slip through, and the pause before the next
 };
 
 /* ---------- the street's hackable things ---------- */
@@ -82,8 +82,8 @@ export function initHacks() {
 const GAINED = { cam: 'loop the corner cameras', door: 'open a building for you', traffic: 'jam a junction' };
 const listOf = { cam: CAMS, door: DOORS, traffic: JUNCS };
 
-// When the story gives each one to Tick. The cameras come with him; doors once the hunt gets serious (the second act,
-// or the first seam Tally makes her run for); traffic for the last act and the Keeper.
+// When the story gives each one to Argus. The cameras come with him; doors once the hunt gets serious (the second act,
+// or the first seam Lethe makes her run for); traffic for the last act and the Warden.
 export function unlocked(id) {
   if (!G.op.unlocked || G.stage < 4) return false;
   if (id === 'cam') return true;
@@ -93,7 +93,7 @@ export function unlocked(id) {
 }
 export const anyUnlocked = () => ORDER.some(unlocked);
 
-// How far a target is from Wren, measured to the nearer of a building's doors.
+// How far a target is from Iris, measured to the nearer of a building's doors.
 export function reachOf(tg, p = G.player) {
   if (tg.kind === 'door') return Math.min(dist(p, tg.front), dist(p, tg.far));
   return dist(p, tg);
@@ -104,7 +104,7 @@ export const inReach = tg => reachOf(tg) <= HK.reach;
 export function refusal(id, tg) {
   const h = HACKS[id], s = G.hacks;
   if (!unlocked(id)) return 'not yet: ' + h.from;
-  if (G.op.down > 0) return `Tick is down ${Math.ceil(G.op.down)}s`;
+  if (G.op.down > 0) return `Argus is down ${Math.ceil(G.op.down)}s`;
   if (D.deep.shut > 0) return `line cut ${Math.ceil(D.deep.shut)}s`;
   if (s.up) return 'uploading';
   if (s.cool[id] > 0) return `cooling ${Math.ceil(s.cool[id])}s`;
@@ -128,7 +128,7 @@ export function fire(id, tg) {
   return null;
 }
 
-// What the upload looks like from the street: any Guard watching the thing notices it.
+// What the upload looks like from the street: any Shade watching the thing notices it.
 function watching(tg) {
   return G.ents.find(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && !(e.spawnT > 0) && !e.away
     && dist(e, tg) < HK.noticeR && lineClear(e, tg)) || null;
@@ -137,12 +137,12 @@ function watching(tg) {
 function land(u) {
   const { id, tg } = u, h = HACKS[id], s = G.hacks;
   s.up = null;
-  // A Guard standing on it: the camera's pole, the door, the crossing. The upload has nothing to take hold of.
+  // A Shade standing on it: the camera's pole, the door, the crossing. The upload has nothing to take hold of.
   const on = G.ents.find(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && (tg.kind === 'door' ? Math.min(dist(e, tg.front), dist(e, tg.far)) : dist(e, tg)) < HK.onR);
   if (on) {
     G.op.slack = Math.min(G.op.slackMax, G.op.slack + h.cost / 2); s.cool[id] = 3;
-    say('A Guard is standing on it. Upload bounced. I got half of it back.', 'jam');
-    if (G.watch) G.watch.no = { text: 'Upload bounced: a Guard is on it', t: G.t };
+    say('A Shade is standing on it. Upload bounced. I got half of it back.', 'jam');
+    if (G.watch) G.watch.no = { text: 'Upload bounced: a Shade is on it', t: G.t };
     sfx('deny');
     return;
   }
@@ -160,14 +160,14 @@ function land(u) {
   if (G.watch) G.watch.done = { id, t: G.t };
   say(LINES[id][s.fired[id] % LINES[id].length], 'done:' + id);
   emit('hack', id, tg);
-  // The noise of it. A Guard who watched it happen makes it louder, and points Tally at the spot.
+  // The noise of it. A Shade who watched it happen makes it louder, and points Lethe at the spot.
   let add = h.trace;
   if (u.noticed) { add += HK.noticed; tell('player', tg.x, tg.y, MIND.now - 1, u.noticed.id, false); }
   const cut = D.raiseTrace(add);
   if (cut || D.deep.trace >= HK.hot) hot(tg, cut);
 }
 
-// Tally hears the line. It does not know where Wren is, but it knows which street Tick was working in.
+// Lethe hears the line. It does not know where Iris is, but it knows which street Argus was working in.
 function hot(tg, cut) {
   const a = Math.random() * 6.28, d = 60 + Math.random() * 140;
   const at = { x: tg.x + Math.cos(a) * d, y: tg.y + Math.sin(a) * d, t: MIND.now };
@@ -178,18 +178,18 @@ function hot(tg, cut) {
   if (cut) return;                                         // the cut has its own words (story.js)
   if (G.t - G.hacks.hotT > 12) {
     G.hacks.hotT = G.t;
-    tally(K && K.alive ? 'Someone is fiddling with my street. Keeper, would you look?' : 'Someone is fiddling with my street. I will send someone to tidy up.', 6);
-    feed('TRACE is hot: Tally is listening to the street Tick worked in.' + (K && K.alive ? ' The Keeper heard it too.' : ''), 'bad');
+    tally(K && K.alive ? 'Someone is fiddling with my street. Warden, would you look?' : 'Someone is fiddling with my street. I will send someone to tidy up.', 6);
+    feed('TRACE is hot: Lethe is listening to the street Argus worked in.' + (K && K.alive ? ' The Warden heard it too.' : ''), 'bad');
   }
 }
 
 const LINES = {
   cam: ['Looped. It is showing yesterday\'s empty corner.', 'That camera is watching a still life now.', 'Blind spot. Use it.'],
-  door: ['Door is open, for her only. Tally still thinks it is locked.', 'Unlocked. In the front, out the back.', 'There is your way through.'],
+  door: ['Door is open, for her only. Lethe still thinks it is locked.', 'Unlocked. In the front, out the back.', 'There is your way through.'],
   traffic: ['Junction is jammed. Let them climb through that.', 'Every car in that crossing just forgot how to drive.', 'Gridlock. Not my best work, but it will hold.'],
 };
 function say(text, key) {
-  // Tick is the one talking: in the feed it is his own line; with Wren it comes over the line.
+  // Argus is the one talking: in the feed it is his own line; with Iris it comes over the line.
   if (G.watch) { G.watch.line = { text, t: G.t }; return; }
   tickSay(text, { dur: 3.5, key, gap: 2 });
 }
@@ -197,9 +197,9 @@ function say(text, key) {
 /* ---------- the cameras, each frame ---------- */
 
 // Does this camera see her now? The same eyes as everyone: a cone, a range, no seeing through buildings,
-// and a roof only from close by. A looped camera sees nothing; nor does any camera through Tick's static.
+// and a roof only from close by. A looped camera sees nothing; nor does any camera through Argus's static.
 export function camSees(c, p = G.player) {
-  // Away (in the Hall, or Tick playing) she is out of shot; but in a set piece Tick is helping with, she is standing
+  // Away (in the Hall, or Argus playing) she is out of shot; but in a set piece Argus is helping with, she is standing
   // in a doorway on the street, where a camera can still see her (src/story.js switchControl).
   if (!p || (p.away && !p.present) || p.hidden || c.frozen > 0 || G.scramble > 0) return false;
   const d = dist(c, p);
@@ -219,20 +219,20 @@ function updateCams(dt) {
     if (!hunting || !camSees(c, p)) { c.spot = Math.max(0, c.spot - dt * 0.5); continue; }
     c.spot += dt;
     if (c.spot < HK.camSpot || c.gap > 0) continue;
-    // Seen long enough to be sure: Tally knows exactly where she is, so any Guard hunting her is sent straight here.
-    // A camera alone does not start a hunt (she is only a woman on a corner), but it keeps Tally's attention warm:
-    // if Tally is already looking for her, every sighting adds to it.
+    // Seen long enough to be sure: Lethe knows exactly where she is, so any Shade hunting her is sent straight here.
+    // A camera alone does not start a hunt (she is only a woman on a corner), but it keeps Lethe's attention warm:
+    // if Lethe is already looking for her, every sighting adds to it.
     c.spot = 0; c.gap = HK.camGap;
     tell('player', p.x, p.y, MIND.now, c.id, true);
     const hunted = G.ushers.some(u => u.target === p && !u.leaving && u.alive);
     if (!hunted && !G.stand && (G.heat.get('player') || 0) > 0) { G.heat.set('player', (G.heat.get('player') || 0) + HK.camHeat); G.heatAt = { x: p.x, y: p.y, t: MIND.now }; }
     G.floaters.push({ x: c.x, y: c.y, up: 40, owner: c, text: 'CAMERA', t: 0, life: 1.1 });
     if (G.realm === 'sim') sfx('tick');
-    tickSay(unlocked('cam') ? 'Camera on you. Put me on ({tick}) and I will loop it.' : 'That camera just filed you with Tally.', { key: 'cam', gap: 45, dur: 4 });
+    tickSay(unlocked('cam') ? 'Camera on you. Put me on ({tick}) and I will loop it.' : 'That camera just filed you with Lethe.', { key: 'cam', gap: 45, dur: 4 });
   }
 }
 
-/* ---------- doors, for Wren ---------- */
+/* ---------- doors, for Iris ---------- */
 
 // The open door she is standing at, if any: { door, from, to }.
 export function doorAt(p = G.player) {
@@ -244,7 +244,7 @@ export function doorAt(p = G.player) {
   }
   return null;
 }
-// In one door and out of the other. Tally's people cannot follow: the door is locked to them.
+// In one door and out of the other. Lethe's people cannot follow: the door is locked to them.
 export function slip(p = G.player) {
   const at = doorAt(p);
   if (!at || (p.slipT || 0) > G.t) return false;
@@ -261,7 +261,7 @@ export function slip(p = G.player) {
 
 /* ---------- the jam ---------- */
 
-// One frame of a Guard's (or the Keeper's) own update with its walking pace cut by the jam: only `speed` is
+// One frame of a Shade's (or the Warden's) own update with its walking pace cut by the jam: only `speed` is
 // scaled, so chasing and circling slow down while wind-ups, blows and cooldowns keep their own clock.
 export function inJam(e, update, dt) {
   const k = jamPace(e);
@@ -271,7 +271,7 @@ export function inJam(e, update, dt) {
   try { return update(e, dt); } finally { e.speed = s; }
 }
 
-// How fast someone of Tally's moves this frame: climbing through stopped cars is slow work. Wren goes over them.
+// How fast someone of Lethe's moves this frame: climbing through stopped cars is slow work. Iris goes over them.
 export function jamPace(e) {
   const s = G.hacks;
   if (!s || !s.jams.length || e.roof || !(e.kind === 'usher' || e.kind === 'registrar')) return 1;
@@ -279,7 +279,7 @@ export function jamPace(e) {
   return 1;
 }
 
-/* ---------- the street feed (Tick at the console) ---------- */
+/* ---------- the street feed (Argus at the console) ---------- */
 
 export const feedOn = () => !!G.watch;
 export function openFeed() {
@@ -292,7 +292,7 @@ export function openFeed() {
 }
 export function closeFeed() { G.watch = null; }
 
-// Everything Tick could reach from here, of the kinds he has.
+// Everything Argus could reach from here, of the kinds he has.
 export function targetsInReach() {
   const out = [];
   for (const id of ORDER) if (unlocked(id)) for (const t of listOf[id]) if (inReach(t)) out.push(t);
@@ -324,11 +324,11 @@ function feedInput(f, dt) {
     const q = G.watchPick(f.tap.x, f.tap.y); f.tap = null;
     if (q) { f.x = q.x; f.y = q.y; const t = nearest(q.x, q.y, null, HK.snap * 1.4); if (t) { f.x = t.x; f.y = t.y; } sfx('ui'); }
   }
-  // The cursor stays near Wren: past the reach there is nothing of Tick's to take.
+  // The cursor stays near Iris: past the reach there is nothing of Argus's to take.
   const dx = f.x - p.x, dy = f.y - p.y, d = Math.hypot(dx, dy), lim = HK.reach + 120;
   if (d > lim) { f.x = p.x + dx / d * lim; f.y = p.y + dy / d * lim; }
   f.x = Math.max(0, Math.min(PW, f.x)); f.y = Math.max(0, Math.min(PH, f.y));
-  // Cycle through what is in reach, nearest to Wren first.
+  // Cycle through what is in reach, nearest to Iris first.
   if (hit('KeyQ', 'KeyR', 'HackPrev', 'HackNext')) {
     const all = targetsInReach().sort((a, b) => reachOf(a) - reachOf(b));
     if (all.length) {
@@ -351,7 +351,7 @@ function feedInput(f, dt) {
     if (t) { f.x = t.x; f.y = t.y; }
     fire(id, t);
   }
-  if (G.t > f.t0 && hit('KeyF', 'Escape', 'FeedLeave')) { closeFeed(); feed('Tick pushes back from the console. The street keeps going without you watching it.'); sfx('ui'); }
+  if (G.t > f.t0 && hit('KeyF', 'Escape', 'FeedLeave')) { closeFeed(); feed('Argus pushes back from the console. The street keeps going without you watching it.'); sfx('ui'); }
 }
 
 /* ---------- each frame ---------- */
@@ -363,13 +363,13 @@ export function updateHacks(dt) {
   // The story hands him a new one: he says so.
   for (const id of ORDER) if (!s.known.has(id) && unlocked(id)) {
     s.known.add(id);
-    feed(`Tick can ${GAINED[id]} now. Play him ({tick}) and work the street from his console.`, 'good');
+    feed(`Argus can ${GAINED[id]} now. Play him ({tick}) and work the street from his console.`, 'good');
   }
   updateCams(dt);
   for (const d of DOORS) if (d.open > 0) d.open = Math.max(0, d.open - dt);
   for (const j of s.jams) j.t -= dt;
   if (s.jams.some(j => j.t <= 0)) s.jams = s.jams.filter(j => j.t > 0);
-  // The upload. It goes on whether or not anyone is watching the feed; a Drone on Tick, or a cut line, breaks it.
+  // The upload. It goes on whether or not anyone is watching the feed; a Drone on Argus, or a cut line, breaks it.
   const u = s.up;
   if (u) {
     u.t += dt;

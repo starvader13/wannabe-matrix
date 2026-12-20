@@ -105,7 +105,7 @@ function titleBase(c, w, h) {
   const up = touch ? 1.4 : 1;
   c.save(); c.translate(x, touch ? 40 : 58); c.scale(up, up);
   tally(c, 3, 0, 5, 5, RED, 5, 23);
-  label(c, 'EVERGREEN', 40, 1, BONE, 'left', 120, 13);
+  label(c, 'ELYSIUM', 40, 1, BONE, 'left', 120, 13);
   line(c, 157, -6, 157, 7, BONE);
   label(c, 'DISTRICT 01', 178, 1, BONE, 'left', 140, 13);
   c.restore();
@@ -228,7 +228,7 @@ export function dialog(c, w, h, real) {
   for (let i = 0; i < 21; i++) rect(c, right - i * 6, y, 1, i % 5 ? 5 : 12, dim);
   const start = y;
   if (split) {
-    label(c, real ? 'THE HALL' : 'EVERGREEN REGISTRY   /   FORM 7   /   STATEMENT', x, y + 27, dim, 'left', measure, 10);
+    label(c, real ? 'THE HALL' : 'ELYSIUM REGISTRY   /   FORM 7   /   STATEMENT', x, y + 27, dim, 'left', measure, 10);
     line(c, x + measure + 20, y + 28, x + measure + 20, h - 28, '#fff5dc44');
   }
   y += split ? 63 : 34;
@@ -283,7 +283,7 @@ export function ending(c, w, h) {
   const x = w * .09, width = Math.min(w * .7, 880), touch = onTouch();
   let y = h / 2 - 208;
   tally(c, x + 2, y, G.woken, Math.max(G.goal, G.woken), accent, 8, 27);
-  label(c, 'EVERGREEN   /   DISTRICT 01', x + 30 + Math.max(G.goal, G.woken) * 8, y, fg, 'left', 4096, onTouch() ? 16 : 11);
+  label(c, 'ELYSIUM   /   DISTRICT 01', x + 30 + Math.max(G.goal, G.woken) * 8, y, fg, 'left', 4096, onTouch() ? 16 : 11);
   text(c, o.title, x - 3, y + 78, 56, fg, 300, 'left', width);
   line(c, x, y + 129, w - x, y + 129, fg);
   for (let i = 0; i <= 60; i++) {

@@ -24,7 +24,7 @@ export const modelLive = () => MODEL.on && MODEL.ready;
 /* ---------- checking what comes back ---------- */
 
 // Story words a generated line must never use: it cannot reveal the game or name what is behind it.
-const SECRET = /\b(simulat\w*|matrix|game|program\w*|code|hall|tick|oda|keeper|cots?|real world|wake|woke|awake|asleep|sleepers?|player|ai|model|claude|anthropic|server|prompt)\b/i;
+const SECRET = /\b(simulat\w*|matrix|game|program\w*|code|hall|tick|oda|keeper|argus|charon|warden|cots?|real world|wake|woke|awake|asleep|sleepers?|player|ai|model|claude|anthropic|server|prompt)\b/i;
 export function validLine(s) {
   if (typeof s !== 'string') return null;
   const t = s.replace(/\s+/g, ' ').trim();

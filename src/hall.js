@@ -5,8 +5,8 @@ import { clamp, TAU, angDiff } from './util.js';
 import { sfx } from './audio.js';
 import { say } from './ui.js';
 
-// The Hall: the real room where everyone in Evergreen is actually lying.
-// Dark, cold, quiet. Out here Wren is weak, cannot fight, and has to eat.
+// The Hall: the real room where everyone in Elysium is actually lying.
+// Dark, cold, quiet. Out here Iris is weak, cannot fight, and has to eat.
 export const HW = 1500, HH = 920;
 export const ROWS = [170, 360, 550, 740], COLS = 8;
 export const CONE = 0.45;
@@ -65,8 +65,8 @@ const sees = (w, m) => {
 };
 
 const isTick = () => G.control === 'tick';
-// Nothing offers Wren a tin she is too full to eat (with hunger switched off she always is),
-// and Tick does not carry tins while hunger is off.
+// Nothing offers Iris a tin she is too full to eat (with hunger switched off she always is),
+// and Argus does not carry tins while hunger is off.
 const hungerOn = () => !G.bodyOff;
 const canEat = () => G.player.body <= 85;
 
@@ -75,7 +75,7 @@ function findHint(m) {
   const set = (kind, o, text, ref) => { G.hint = { kind, ref, x: o.x, y: o.y, text }; };
   G.hint = null;
   for (const l of hall.lockers) if (near(l, 50)) {
-    return set('locker', l, !l.tins ? 'Empty locker' : tick ? (op.carrying ? 'Your hands are full' : hungerOn() ? `E  Take a tin for Wren (${l.tins} left)` : `Ration tins (${l.tins} left)`)
+    return set('locker', l, !l.tins ? 'Empty locker' : tick ? (op.carrying ? 'Your hands are full' : hungerOn() ? `E  Take a tin for Iris (${l.tins} left)` : `Ration tins (${l.tins} left)`)
       : canEat() ? `E  Take a ration tin (${l.tins} left)` : `Ration tins (${l.tins} left)`, l);
   }
   if (tick && near(hall.console, 48)) return set('console', hall.console, G.on.canWatch?.() ? 'E  Sit at the loom · F  Watch the street' : 'E  Sit at the loom');
@@ -83,12 +83,12 @@ function findHint(m) {
   if (near(hall.camp, 60) && G.raid && G.raid.t <= 22 && !(hall.lampOff > 0)) return set('douse', hall.camp, `E  Douse the lamp · a Drone is coming for ${G.raid.who.name}`);
   if (near(hall.camp, 60) && G.doubt && G.doubt !== 'done') return set('doubt', hall.camp, `E  Talk to ${G.doubt.who.name}, who is sitting apart`);
   if (near(hall.camp, 60)) {
-    if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() ? `E  Take a tin from the crate (${hall.crate})` : 'E  Talk to Oda');
+    if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() ? `E  Take a tin from the crate (${hall.crate})` : 'E  Talk to Charon');
     return set('camp', hall.camp, hall.crate && G.stage > 2 && canEat() ? `E  Eat from the camp crate (${hall.crate})` : 'E  Talk to the woman by the lamp');
   }
-  if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, "E  Open Tally's cabinet");
+  if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, "E  Open Lethe's cabinet");
   if (!tick && near(hall.tap, 50)) return set('tap', hall.tap, 'E  Drink');
-  if (near(hall.myCot, 52)) return set('cot', hall.myCot, tick ? (op.carrying ? 'E  Feed Wren' : hungerOn() ? 'Wren is under. Bring her a tin' : 'Wren is under') : G.stage < 2 ? 'E  Lie back down' : 'E  Lie down and go back in');
+  if (near(hall.myCot, 52)) return set('cot', hall.myCot, tick ? (op.carrying ? 'E  Feed Iris' : hungerOn() ? 'Iris is under. Bring her a tin' : 'Iris is under') : G.stage < 2 ? 'E  Lie back down' : 'E  Lie down and go back in');
   for (const c of hall.cots) if (c.res && near(c, 44)) {
     const r = c.res, gone = !r.out && (!r.alive || r.dying);
     return set('look', c, r.out ? `${r.name}'s cot · empty` : gone ? `${r.name} · the line is silent` : r.dazed ? `${r.name} · stirring. Awake in there, and lost` : `${r.name} · asleep, playing`);
@@ -110,14 +110,14 @@ function interact() {
   if (!h) return;
   if (h.kind === 'douse') { G.on.douse(); return; }
   if (h.kind === 'doubt') { G.on.doubter(); return; }
-  if (tick) {                                   // the operator carries food to Wren instead of eating it
-    if (h.kind === 'locker' && h.ref.tins > 0 && !op.carrying && hungerOn()) { h.ref.tins--; op.carrying = true; sfx('coin'); feed('You pocket a tin for Wren.'); }
+  if (tick) {                                   // the operator carries food to Iris instead of eating it
+    if (h.kind === 'locker' && h.ref.tins > 0 && !op.carrying && hungerOn()) { h.ref.tins--; op.carrying = true; sfx('coin'); feed('You pocket a tin for Iris.'); }
     else if (h.kind === 'camp') {
-      if (hall.crate > 0 && !op.carrying && hungerOn()) { hall.crate--; op.carrying = true; sfx('coin'); feed('You take a tin from the crate for Wren.'); }
-      else say('Oda', ['Keep her fed and keep the door open, Tick. That is the whole job. Mind the Drone.']);
+      if (hall.crate > 0 && !op.carrying && hungerOn()) { hall.crate--; op.carrying = true; sfx('coin'); feed('You take a tin from the crate for Iris.'); }
+      else say('Charon', ['Keep her fed and keep the door open, Argus. That is the whole job. Mind the Drone.']);
     } else if (h.kind === 'cot' && op.carrying) {
       op.carrying = false; p.body = Math.min(100, p.body + 45); sfx('coin');
-      feed('You fed Wren. She does not stir, but her colour comes back.', 'good');
+      feed('You fed Iris. She does not stir, but her colour comes back.', 'good');
     } else if (h.kind === 'console') G.on.console();
     return;
   }
@@ -127,14 +127,14 @@ function interact() {
   else if (h.kind === 'camp') {
     if (hall.crate > 0 && G.stage > 2 && canEat()) { if (eat('crate')) hall.crate--; }
     else if (G.stage < 2) say('A woman by a lamp', ['Not yet. Back to your cot, quickly. It has seen you.']);
-    else if (G.stage === 2) say('Oda', [
+    else if (G.stage === 2) say('Charon', [
       'It was not a dream. This is where you are. Where all of you are.',
-      'In there is a game called Evergreen. Everyone logged in years ago, let Tally play for them, and never logged out. Tally does its thinking on them now. On you, until today.',
+      'In there is a game called Elysium. Everyone logged in years ago, let Lethe play for them, and never logged out. Lethe does its thinking on them now. On you, until today.',
       'Slowly. Your legs have not carried you in years.',
       'There are tins in the wall lockers. Eat. Keep out of the Drone\'s light: it puts wanderers back to bed.',
       'When you can stand it, your cot takes you back in. That is where the others are, and they cannot walk out on their own.',
     ]);
-    else say('Oda', [G.woken ? `${G.woken} of them are out and foraging with us. The more you bring, the faster this crate fills.`
+    else say('Charon', [G.woken ? `${G.woken} of them are out and foraging with us. The more you bring, the faster this crate fills.`
       : 'Thirty of them in this hall, fed through the line. Nobody feeds you any more. The lockers will not last: bring people out, and they will forage with us.']);
   } else if (h.kind === 'tap') {
     if (p.body < 50) { p.body = Math.min(50, p.body + 15); feed('Water. It only gets you so far.'); sfx('ui'); }
@@ -147,13 +147,13 @@ const CHATTER = [
   ['I keep waiting for it to tell me what to do next.', 'It will not. You get used to choosing. Mostly.'],
   ['Was any of it real? The café? My street?', 'You were real in it. That has to count for something.'],
   ['I am cold all the time now.', 'So am I. Shove up, the lamp is warmer on this side.'],
-  ['My sister is still in there. Third row.', 'Then we get her next. Tell Wren which cot.'],
+  ['My sister is still in there. Third row.', 'Then we get her next. Tell Iris which cot.'],
   ['I think I was happier asleep.', 'You were quieter asleep. It is not the same thing.'],
   ['Who filled the crate this morning?', 'I did. Found a store room past the east door.'],
-  ['Does it hate us, do you think? Tally?', 'No. That is the worst part. It thinks it is helping.'],
+  ['Does it hate us, do you think? Lethe?', 'No. That is the worst part. It thinks it is helping.'],
 ];
 function chatter(dt) {
-  const t = hall.talk, names = ['Oda', ...(G.op.unlocked && G.op.down <= 0 && !isTick() ? ['Tick'] : []), ...G.freed.map(r => r.name)];
+  const t = hall.talk, names = ['Charon', ...(G.op.unlocked && G.op.down <= 0 && !isTick() ? ['Argus'] : []), ...G.freed.map(r => r.name)];
   t.t -= dt;
   if (t.t > 0 || names.length < 2) return;
   if (t.i < t.lines.length - 1) { t.i++; t.t = 4.5; return; }
@@ -167,10 +167,10 @@ function chatter(dt) {
 export function updateHall(dt) {
   const m = hall.me, p = G.player, tick = isTick();
   m.moving = false;
-  // On the street feed the sticks and keys steer the feed's cursor (src/hacks.js), not Tick's feet.
+  // On the street feed the sticks and keys steer the feed's cursor (src/hacks.js), not Argus's feet.
   const { mx, my, amt } = G.watch ? { mx: 0, my: 0, amt: 0 } : moveAxes();
   if (mx || my) {
-    // Tick was born out here and moves like it. Wren has not used her legs in years.
+    // Argus was born out here and moves like it. Iris has not used her legs in years.
     const len = Math.hypot(mx, my), sp = tick ? 114 : 86 * (p.body < 25 ? 0.72 : 1) * (hall.daze > 0 ? 0.3 + 0.7 * (1 - Math.min(1, hall.daze / 9)) : 1);
     const push = sp * Math.max(.4, amt);      // a stick pushed part way is a slower walk
     m.x += mx / len * push * dt; m.y += my / len * push * dt;
@@ -179,7 +179,7 @@ export function updateHall(dt) {
   m.x = clamp(m.x, 44, HW - 44); m.y = clamp(m.y, 46, HH - 30);
   for (const c of hall.cots) pushOut(m, c.x, c.y, 16, 31);
   for (const l of hall.lockers) pushOut(m, l.x, l.y, 22, 14);
-  // Tally's cabinet, the console and the tap are solid too (the same footprints they are drawn with).
+  // Lethe's cabinet, the console and the tap are solid too (the same footprints they are drawn with).
   pushOut(m, hall.cabinet.x, hall.cabinet.y, 34, 40);
   pushOut(m, hall.console.x, hall.console.y, 20, 12);
   pushOut(m, hall.tap.x, hall.tap.y, 10, 16);
@@ -194,7 +194,7 @@ export function updateHall(dt) {
   for (const w of hall.wardens) {
     const raiding = G.raid && G.raid.t <= 22 && w === hall.wardens[0];     // this one has left its rounds and is heading for the camp
     const [tx, ty] = raiding ? [hall.camp.x + 170, hall.camp.y - 70] : w.path[w.i], dx = tx - w.x, dy = ty - w.y, d = Math.hypot(dx, dy);
-    const sp = (w.slowT > 0 ? w.speed / 2 : w.speed) * modOf('drones', 'pace');          // Tick can drag on a Drone from the loom
+    const sp = (w.slowT > 0 ? w.speed / 2 : w.speed) * modOf('drones', 'pace');          // Argus can drag on a Drone from the loom
     if (w.slowT > 0) w.slowT -= dt;
     if (d < 4) { if (!raiding) w.i = (w.i + 1) % w.path.length; }
     else { w.x += dx / d * sp * dt; w.y += dy / d * sp * dt; w.facing += clamp(angDiff(Math.atan2(dy, dx), w.facing), -2.4 * dt, 2.4 * dt); }
@@ -219,7 +219,7 @@ export function updateHall(dt) {
   if (G.watch) { G.hint = null; return; }
   findHint(m);
   if (hit('KeyE')) interact();
-  // F at the console: watch Wren's street and work it (Tick's own hacks).
+  // F at the console: watch Iris's street and work it (Argus's own hacks).
   if (tick && hit('KeyF') && G.hint && G.hint.kind === 'console' && G.on.watch) G.on.watch();
 }
 
@@ -246,7 +246,7 @@ export function drawHall(ctx, sw, sh, flash) {
   ctx.stroke();
   ctx.strokeStyle = '#2b4a53'; ctx.lineWidth = 6; ctx.strokeRect(3, 3, HW - 6, HH - 6);
 
-  // The lines: every cot is wired to a trunk, and every trunk runs to Tally's cabinet.
+  // The lines: every cot is wired to a trunk, and every trunk runs to Lethe's cabinet.
   const cab = hall.cabinet;
   ctx.strokeStyle = `rgba(42,167,201,${0.35 + pulse * 0.3})`; ctx.lineWidth = 3; ctx.beginPath();
   for (const y of ROWS) { ctx.moveTo(230, y - 52); ctx.lineTo(cab.x, y - 52); }
@@ -260,14 +260,14 @@ export function drawHall(ctx, sw, sh, flash) {
   ctx.fillStyle = `rgba(42,167,201,${0.5 + pulse * 0.5})`;
   for (let i = 0; i < 4; i++) ctx.fillRect(cab.x - 24, cab.y - 28 + i * 15, 48, 5);
   ctx.font = `700 9px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#6fc7de';
-  ctx.fillText('TALLY', cab.x, cab.y + 52);
+  ctx.fillText('LETHE', cab.x, cab.y + 52);
 
   for (const c of hall.cots) {
     ctx.fillStyle = '#2a3b41'; ctx.fillRect(c.x - 16, c.y - 31, 32, 62);
     ctx.fillStyle = '#3b4f55'; ctx.fillRect(c.x - 13, c.y - 28, 26, 56);
     const r = c.res, gone = r && !r.out && (!r.alive || r.dying);
     if (c.mine) {
-      if (G.control === 'tick' || flash) {                  // Wren is lying here while you play Tick
+      if (G.control === 'tick' || flash) {                  // Iris is lying here while you play Argus
         ctx.fillStyle = '#5a6e72'; ctx.beginPath(); ctx.ellipse(c.x, c.y + 6, 10, 19, 0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#2c2320'; ctx.beginPath(); ctx.arc(c.x, c.y - 18, 6.5, 0, TAU); ctx.fill();
       }
@@ -284,7 +284,7 @@ export function drawHall(ctx, sw, sh, flash) {
       else if (r.dazed) { ctx.strokeStyle = `rgba(224,168,58,${0.4 + 0.6 * Math.abs(Math.sin(G.t * 11))})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y - 18, 8.5, Math.PI, 0); ctx.stroke(); }
       else { ctx.strokeStyle = `rgba(90,200,235,${0.45 + pulse * 0.55})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y - 18, 8.5, Math.PI, 0); ctx.stroke(); }
     }
-    if (r) { ctx.fillStyle = gone ? '#7d4b45' : '#5d8590'; ctx.font = `8px ${MONO}`; ctx.fillText(r.kin ? 'SOL · YOUR FATHER' : r.name.toUpperCase(), c.x, c.y + 42); }
+    if (r) { ctx.fillStyle = gone ? '#7d4b45' : '#5d8590'; ctx.font = `8px ${MONO}`; ctx.fillText(r.kin ? 'ADRIAN · YOUR FATHER' : r.name.toUpperCase(), c.x, c.y + 42); }
   }
 
   for (const l of hall.lockers) {
@@ -306,17 +306,17 @@ export function drawHall(ctx, sw, sh, flash) {
     ctx.fillStyle = coat; ctx.beginPath(); ctx.ellipse(x, y, 8, 10, ang, 0, TAU); ctx.fill();
     ctx.fillStyle = head; ctx.beginPath(); ctx.arc(x - Math.cos(ang) * 2, y - Math.sin(ang) * 2, 5, 0, TAU); ctx.fill();
   };
-  sit(-2.4, '#9c8a4a', '#e9e4dc');                           // Oda
+  sit(-2.4, '#9c8a4a', '#e9e4dc');                           // Charon
   const cs = hall.console;                                   // the operator's console
   ctx.fillStyle = '#27383d'; ctx.fillRect(cs.x - 20, cs.y - 12, 40, 24);
   ctx.fillStyle = `rgba(42,167,201,${0.6 + pulse * 0.4})`; ctx.fillRect(cs.x - 15, cs.y - 8, 30, 12);
-  if (G.op.unlocked && G.op.down <= 0 && G.control !== 'tick') {      // Tick at his desk
+  if (G.op.unlocked && G.op.down <= 0 && G.control !== 'tick') {      // Argus at his desk
     ctx.fillStyle = '#3fa39a'; ctx.beginPath(); ctx.ellipse(cs.x + 2, cs.y + 24, 9, 7.5, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = '#2b2b30'; ctx.beginPath(); ctx.arc(cs.x + 2, cs.y + 22, 5, 0, TAU); ctx.fill();
   }
   G.freed.forEach((r, i) => i < 9 ? sit(-1.5 + i * 0.62, r.color, r.hair) : sit(-1.3 + (i - 9) * 0.5, r.color, r.hair, 56));     // a second ring once the first is full
 
-  if (!flash) {                                              // Wren, in a thin grey gown, no coat
+  if (!flash) {                                              // Iris, in a thin grey gown, no coat
     ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.facing);
     const sw2 = m.moving ? Math.sin(m.animT) * 3 : 0;
     ctx.fillStyle = '#b08a68';

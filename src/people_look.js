@@ -23,7 +23,7 @@ export function identity(e) {
   if (e.kind === 'player') return 'wren';
   if (e.kind === 'oda') return 'oda';
   if (e.kind === 'tick') return 'tick';
-  if (e.kin || e.name === 'Sol') return 'sol';
+  if (e.kin || e.name === 'Adrian') return 'sol';
   return e.name || 'resident';
 }
 

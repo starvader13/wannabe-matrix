@@ -54,10 +54,10 @@ function pauseRows() {
     { name: 'Field notes', note: 'who is who, your powers, the controls', go() { G.menu = null; G.notesPage = 0; } },
     { name: 'Settings', note: 'camera, controls, graphics', go() { openSettings('pause'); } },
   ];
-  if (G.realm === 'sim' && !tick && p && !p.auto) rows.push({ name: 'Let Tally play', note: 'she carries on by herself until you move', go() { resume(); queue.push('KeyT'); } });
+  if (G.realm === 'sim' && !tick && p && !p.auto) rows.push({ name: 'Let Lethe play', note: 'she carries on by herself until you move', go() { resume(); queue.push('KeyT'); } });
   if (op.unlocked) {
-    rows.push({ name: tick ? 'Back to Wren' : 'Play as Tick', note: tick ? '' : 'Wren hides in a doorway while you are him', go() { resume(); queue.push('Tab'); } });
-    rows.push({ name: op.auto ? 'Pause the loom' : 'Resume the loom', note: op.auto ? "Tick's threads are running" : 'no thread runs while it is paused', go() { queue.push('KeyO'); resume(); } });
+    rows.push({ name: tick ? 'Back to Iris' : 'Play as Argus', note: tick ? '' : 'Iris hides in a doorway while you are him', go() { resume(); queue.push('Tab'); } });
+    rows.push({ name: op.auto ? 'Pause the loom' : 'Resume the loom', note: op.auto ? "Argus's threads are running" : 'no thread runs while it is paused', go() { queue.push('KeyO'); resume(); } });
   }
   if (fingers() && canFullscreen()) rows.push({ name: isFullscreen() ? 'Leave full screen' : 'Full screen', go() { if (isFullscreen()) leaveFullscreen(); else goFullscreen(true); } });
   return rows;
@@ -91,7 +91,7 @@ function settingsRows(tab) {
   ];
   if (tab === 3) {
     const rows = [];
-    if (G.stage >= 3) rows.push({ name: 'Wipe what Tally has learned', kind: 'action', note: 'the Guards forget how you fight', confirm: true, go() { resetLearning(); feed('Tally has forgotten how you fight. The Guards start from nothing.', 'good'); } });
+    if (G.stage >= 3) rows.push({ name: 'Wipe what Lethe has learned', kind: 'action', note: 'the Shades forget how you fight', confirm: true, go() { resetLearning(); feed('Lethe has forgotten how you fight. The Shades start from nothing.', 'good'); } });
     rows.push({ name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } });
     return rows;
   }
@@ -166,7 +166,7 @@ function marker(c, y, hgt, w, on, touched) {
 
 function drawPause(c, w, h, fg, dim) {
   const m = G.menu, rows = pauseRows();
-  head(c, w, G.control === 'tick' ? 'Paused  /  Tick' : 'Paused', fg);
+  head(c, w, G.control === 'tick' ? 'Paused  /  Argus' : 'Paused', fg);
   const top = 70, step = Math.min(50, (h - top - 12) / rows.length);
   rows.forEach((r, i) => {
     const y = top + i * step;

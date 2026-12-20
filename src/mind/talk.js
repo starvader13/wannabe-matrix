@@ -1,4 +1,4 @@
-// When Wren talks to someone, the model may give them their own words. The written line is always on the page first;
+// When Iris talks to someone, the model may give them their own words. The written line is always on the page first;
 // a generated one replaces it only if it arrives within a beat, passes every check, and the same page is still showing.
 // Persuasion and the story's scripted lines are never handed over: only small talk is.
 import { G } from '../state.js';

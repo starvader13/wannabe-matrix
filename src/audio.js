@@ -1,4 +1,4 @@
-// Sound: recorded effects (assets/audio, Kenney, CC0), placed by distance from Wren,
+// Sound: recorded effects (assets/audio, Kenney, CC0), placed by distance from Iris,
 // plus a city that hums, cars that pass, and music that follows what is happening — all made here.
 import { loadAsset } from './assets.js';
 import { G } from './state.js';
@@ -70,7 +70,7 @@ export function initAudio() {
 
 /* ---------- placing a sound ---------- */
 
-// Volume and pan for a sound at map point (x, y), heard from Wren, facing the camera's way.
+// Volume and pan for a sound at map point (x, y), heard from Iris, facing the camera's way.
 // Every placed sound is in the city: out of it, they are not heard at all.
 export function place(at) {
   const p = G.player;
@@ -182,7 +182,7 @@ export function sfx(name, at = null) {
     case 'land': play('soft', { vol: 0.6, at }); break;
     case 'door': play('door', { vol: 0.6, at }); break;
     case 'shot': { const pl = place(at); play('metal', { vol: 0.7, rate: 1.6, at }); hiss(0.08, 0.25 * pl.vol, 2200, 0.7); break; }
-    // A blow that lands in a held frame: a dull, deep thump; the one that drops a Guard, a boom with air behind it.
+    // A blow that lands in a held frame: a dull, deep thump; the one that drops a Shade, a boom with air behind it.
     case 'impact': tone(90, 40, 0.3, 'sine', 0.3); break;
     case 'impactBig': tone(70, 28, 0.9, 'sine', 0.45); hiss(0.6, 0.22, 500, 0.5); tone(1800, 600, 0.25, 'sine', 0.03); break;
     // A bolt stopping in the air: a ripple, like a finger on a wineglass.
@@ -199,13 +199,13 @@ export function sfx(name, at = null) {
     case 'horn': tone(392, 388, 0.32, 'sawtooth', 0.035); tone(494, 489, 0.32, 'sawtooth', 0.03); break;
     // Shift goes down: a snap of cloth and a breath of air.
     case 'launch': play('cloth', { vol: 0.22, rate: 1.3 }); hiss(0.09, 0.06, 2400, 0.6); break;
-    // A car or a Guard going past her shoulder at a sprint.
+    // A car or a Shade going past her shoulder at a sprint.
     case 'pass': sweep(at, 0.22); play('cloth', { vol: 0.1, rate: 0.95, at }); break;
     case 'clink': play('metal', { vol: 0.35, rate: 2.4, at }) || tone(2400, 2100, 0.06, 'square', 0.03); break;
   }
 }
 
-// A footstep, on stone or grass, from whoever is walking at (x, y). Wren's own are a little louder.
+// A footstep, on stone or grass, from whoever is walking at (x, y). Iris's own are a little louder.
 export function step(grass, at, mine, sprint = 0) {
   if (G.realm !== 'sim' || !ready()) return;
   const roof = mine && at?.roof;

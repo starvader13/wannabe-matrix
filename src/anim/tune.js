@@ -1,4 +1,4 @@
-// Wren's sprint, as the owner tuned it in the motion lab (tools/people-lab.html, "Tune sprint").
+// Iris's sprint, as the owner tuned it in the motion lab (tools/people-lab.html, "Tune sprint").
 // sprint.json holds whole numbers only: degrees, percent, stride in hundredths of a tile, bank in tenths of a degree.
 // The game, the lab and the tests all read this one file. A broken file falls back to the authored defaults.
 import saved from './sprint.json' with { type: 'json' };

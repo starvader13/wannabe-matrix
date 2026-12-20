@@ -1,17 +1,17 @@
-// The book on Tick's desk: starter threads, the lesson ladder and the word list. Data only.
+// The book on Argus's desk: starter threads, the lesson ladder and the word list. Data only.
 
 export const STARTERS = [
-`~ slot 1: keeps Wren standing
+`~ slot 1: keeps Iris standing
 on hurt:
-  if @wren.hp < 35 and @wren.hunted > 0: !hold 5 end
+  if @iris.hp < 35 and @iris.hunted > 0: !hold 5 end
 end
-on guard g: !say "one coming, " + g.dir end
+on shade g: !say "one coming, " + g.dir end
 every 5:
-  if @wren.body < 30: !feed end
+  if @iris.body < 30: !feed end
 end
 on raid: wait 14 !lamp 20 end
 `,
-`~ slot 2: Wren asks from inside with keys 1 2 3
+`~ slot 2: Iris asks from inside with keys 1 2 3
 on call n:
   if n = 1: !hold 6 end
   if n = 2: !blind 30 end
@@ -22,24 +22,24 @@ end
 
 // Ready threads: whole threads that can be put on the loom as they are. A phone has no room to write Weft, so its
 // loom offers these instead (src/console.js). `watch` threads act by themselves; `calls` threads answer keys 1 2 3.
-// They use only the verbs Tick starts with.
+// They use only the verbs Argus starts with.
 export const READY = [
-  { id: 'stand', kind: 'watch', title: 'Keep her standing', does: 'Freezes the Guards when she is badly hurt and hunted, calls out each Guard that comes, feeds her body, and puts the camp lamp out in a raid.', src: STARTERS[0] },
-  { id: 'quiet', kind: 'watch', title: 'Quiet watch', does: 'Only calls out Guards and feeds her body. Spends almost nothing, so the slack is saved for what she asks for.',
+  { id: 'stand', kind: 'watch', title: 'Keep her standing', does: 'Freezes the Shades when she is badly hurt and hunted, calls out each Shade that comes, feeds her body, and puts the camp lamp out in a raid.', src: STARTERS[0] },
+  { id: 'quiet', kind: 'watch', title: 'Quiet watch', does: 'Only calls out Shades and feeds her body. Spends almost nothing, so the slack is saved for what she asks for.',
     src: `~ a quiet watch: warn her and feed her, nothing more
-on guard g: !say "one coming, " + g.dir end
+on shade g: !say "one coming, " + g.dir end
 every 5:
-  if @wren.body < 30: !feed end
+  if @iris.body < 30: !feed end
 end
 ` },
   { id: 'guard', kind: 'watch', title: 'Hard hold', does: 'Steps in sooner and for longer: an eight second freeze as soon as she is under half health and hunted. Costly.',
     src: `~ a hard hold: step in early, and for longer
 on hurt:
-  if @wren.hp < 50 and @wren.hunted > 0: !hold 8 end
+  if @iris.hp < 50 and @iris.hunted > 0: !hold 8 end
 end
 on raid: wait 14 !lamp 30 end
 ` },
-  { id: 'calls', kind: 'calls', title: "Tick's calls", does: 'A bit of everything: a freeze to get clear, a long blind spot, and her front door as a way out.', src: STARTERS[1] },
+  { id: 'calls', kind: 'calls', title: "Argus's calls", does: 'A bit of everything: a freeze to get clear, a long blind spot, and her front door as a way out.', src: STARTERS[1] },
   { id: 'fight', kind: 'calls', title: 'Calls for a fight', does: 'Two freezes, a long one to finish a fight and a short cheap one to break a wind-up, and a short blind spot.',
     src: `~ calls for a fight
 on call n:
@@ -67,19 +67,19 @@ end
 ];
 
 // A phone can't type the new verb into a thread. Offer one use of each
-// earned word, at exactly the point the editor lets Tick use it.
+// earned word, at exactly the point the editor lets Argus use it.
 const earned = [
-  ['mark', 'Ring each Guard', 'Marks each arriving Guard for eight seconds. Costs 2 slack.', 'on guard g: !mark g end'],
-  ['stun', 'Stop the pistols', 'Stuns each armed Guard on arrival. Costs 10 slack.', 'on guard g: if g.armed: !stun g end end'],
-  ['bait', 'Draw them off', 'Turns new Guards on Wren if they were after someone else. Costs 8 slack.', 'on guard g: if not g.onwren: !bait g end end'],
-  ['mend', 'Patch her up', 'Gives Wren 20 health when a hit leaves her below 50. Costs 15 slack.', 'on hurt: if @wren.hp < 50: !mend @wren end end'],
-  ['shed', 'Thin the crowd', 'When Wren is hurt, sends away a wounded Guard with 25 health or less. Costs 30 slack.', `on hurt:
-  let g = ?guards | where hp <= 25 | first
+  ['mark', 'Ring each Shade', 'Marks each arriving Shade for eight seconds. Costs 2 slack.', 'on shade g: !mark g end'],
+  ['stun', 'Stop the pistols', 'Stuns each armed Shade on arrival. Costs 10 slack.', 'on shade g: if g.armed: !stun g end end'],
+  ['bait', 'Draw them off', 'Turns new Shades on Iris if they were after someone else. Costs 8 slack.', 'on shade g: if not g.oniris: !bait g end end'],
+  ['mend', 'Patch her up', 'Gives Iris 20 health when a hit leaves her below 50. Costs 15 slack.', 'on hurt: if @iris.hp < 50: !mend @iris end end'],
+  ['shed', 'Thin the crowd', 'When Iris is hurt, sends away a wounded Shade with 25 health or less. Costs 30 slack.', `on hurt:
+  let g = ?shades | where hp <= 25 | first
   if g: !shed g end
 end`],
-  ['calm', 'Lose the trail', 'Every ten seconds, takes 30 attention off Wren if she has at least 30. Costs 12 slack.', 'every 10: if @wren.heat >= 30: !calm end end'],
+  ['calm', 'Lose the trail', 'Every ten seconds, takes 30 attention off Iris if she has at least 30. Costs 12 slack.', 'every 10: if @iris.heat >= 30: !calm end end'],
   ['stir', 'Plant a doubt', 'Every ten seconds, reaches a nearby sleeper who has no doubts yet. Costs 25 slack.', `every 10:
-  let s = ?sleepers | where doubt = 0 | near @wren 100 | nearest @wren | first
+  let s = ?sleepers | where doubt = 0 | near @iris 100 | nearest @iris | first
   if s: !stir s end
 end`],
   ['stall', 'Buy time', 'Delays each raid by ten seconds. Costs 15 slack.', 'on raid: !stall 10 end'],
@@ -97,7 +97,7 @@ const uses = (info, re) => re.test(bare(info && info.src));
 
 /*
  A scenario is a small scripted world that practice() runs in an instant:
-   wren      { hp, body, heat }                         Wren stands at 0, 0
+   wren      { hp, body, heat }                         Iris stands at 0, 0
    guards    [{ id, hp, maxHp, x, y, armed, onwren }]
    sleepers  [{ id, name, doubt, hold, x, y }]
    raid      seconds left on a raid that is already running
@@ -110,10 +110,10 @@ export const LESSONS = [
   {
     id: 1, act: 1, title: 'One word, one number',
     teaches: ['!verb', 'numbers', '~ notes'],
-    ask: 'Hold them for three. A thread is a list of orders, one per line. !hold freezes every Guard for the number of seconds you give it. Change the number so they stay frozen for at least three seconds.',
+    ask: 'Hold them for three. A thread is a list of orders, one per line. !hold freezes every Shade for the number of seconds you give it. Change the number so they stay frozen for at least three seconds.',
     starter:
 `~ a line that starts with ~ is a note to yourself. The loom skips it.
-~ !hold n freezes every Guard for n seconds (n is 1 to 10).
+~ !hold n freezes every Shade for n seconds (n is 1 to 10).
 !hold 1
 `,
     reward: '!mark', unlock: ['mark'],
@@ -126,12 +126,12 @@ export const LESSONS = [
   },
   {
     id: 2, act: 1, title: 'Only when it matters',
-    teaches: ['on', 'if', '@wren.hp', 'reading an error'],
-    ask: 'Only when she is under 35. This thread holds the Guards every time Wren is hurt, which wastes slack. First it will not weave at all: read the error, it names the line where a block was opened and never closed with "end". Fix that, then put the hold inside an "if" so it only fires when @wren.hp is under 35.',
+    teaches: ['on', 'if', '@iris.hp', 'reading an error'],
+    ask: 'Only when she is under 35. This thread holds the Shades every time Iris is hurt, which wastes slack. First it will not weave at all: read the error, it names the line where a block was opened and never closed with "end". Fix that, then put the hold inside an "if" so it only fires when @iris.hp is under 35.',
     starter:
 `on hurt:
-  ~ this block runs each time Wren is hit
-  ~ if @wren.hp < 35: ... end
+  ~ this block runs each time Iris is hit
+  ~ if @iris.hp < 35: ... end
   !hold 5
 `,
     reward: '!stun', unlock: ['stun'],
@@ -141,18 +141,18 @@ export const LESSONS = [
     },
     goal(calls, info) {
       const h = of(calls, 'hold');
-      if (h.some(c => c.t < 2)) return 'you held while she was still at 80: check @wren.hp first';
+      if (h.some(c => c.t < 2)) return 'you held while she was still at 80: check @iris.hp first';
       if (!h.length) return 'she dropped to 30 and nothing held them';
-      if (!uses(info, /(?:^|\s)on\s+hurt\b/) || !uses(info, /(?:^|\s)if\b/)) return 'answer each hit: "on hurt:", and inside it "if @wren.hp < 35: ... end"';
+      if (!uses(info, /(?:^|\s)on\s+hurt\b/) || !uses(info, /(?:^|\s)if\b/)) return 'answer each hit: "on hurt:", and inside it "if @iris.hp < 35: ... end"';
       return h.length === 1 ? true : 'one hold is enough';
     },
   },
   {
     id: 3, act: 1, title: 'Look at what is coming',
-    teaches: ['on guard g', 'properties'],
-    ask: 'Stop the ones with pistols. "on guard g" runs once for each new Guard, and g is that Guard. Ask it things with a dot: g.armed is yes when it carries a pistol. Three Guards are about to arrive. Stun only the armed one.',
+    teaches: ['on shade g', 'properties'],
+    ask: 'Stop the ones with pistols. "on shade g" runs once for each new Shade, and g is that Shade. Ask it things with a dot: g.armed is yes when it carries a pistol. Three Shades are about to arrive. Stun only the armed one.',
     starter:
-`on guard g:
+`on shade g:
   ~ g.armed is yes or no. Try: if g.armed: ... end
   !stun g
 end
@@ -165,23 +165,23 @@ end
         { id: 'g2', hp: 55, x: 0, y: 260, armed: true, onwren: true },
         { id: 'g3', hp: 55, x: -180, y: 0, armed: false, onwren: true },
       ],
-      script: [{ t: 0.5, emit: 'guard', with: 'g1' }, { t: 1, emit: 'guard', with: 'g2' }, { t: 1.5, emit: 'guard', with: 'g3' }],
+      script: [{ t: 0.5, emit: 'shade', with: 'g1' }, { t: 1, emit: 'shade', with: 'g2' }, { t: 1.5, emit: 'shade', with: 'g3' }],
     },
     goal(calls, info) {
       const s = of(calls, 'stun');
-      if (!s.length) return 'the armed Guard was never stunned';
-      if (!uses(info, /(?:^|\s)on\s+guard\b/)) return 'meet each Guard as it arrives: "on guard g: ... end"';
-      if (s.some(c => !c.args[0] || !c.args[0].gun)) return 'you stunned a Guard with empty hands';
+      if (!s.length) return 'the armed Shade was never stunned';
+      if (!uses(info, /(?:^|\s)on\s+(?:shade|guard)\b/)) return 'meet each Shade as it arrives: "on shade g: ... end"';
+      if (s.some(c => !c.args[0] || !c.args[0].gun)) return 'you stunned a Shade with empty hands';
       return s.length === 1 ? true : 'one stun, on the armed one';
     },
   },
   {
     id: 4, act: 2, title: 'Count them, pick one',
     teaches: ['each', 'where', '#', 'nearest'],
-    ask: 'If three are on her, drop the weakest. ?guards is a list. "| where onwren = yes" keeps the ones chasing Wren, and # counts a list. When Wren is hurt and three or more are on her, walk the list with "each" to find the one with the lowest hp, and !shed it. With fewer than three, do nothing.',
+    ask: 'If three are on her, drop the weakest. ?shades is a list. "| where oniris = yes" keeps the ones chasing Iris, and # counts a list. When Iris is hurt and three or more are on her, walk the list with "each" to find the one with the lowest hp, and !shed it. With fewer than three, do nothing.',
     starter:
 `on hurt:
-  let on_her = ?guards | where onwren = yes
+  let on_her = ?shades | where oniris = yes
   ~ #on_her is how many there are
   let weak = on_her | first
   ~ each g in on_her: ... end   walks the list
@@ -212,7 +212,7 @@ end
   {
     id: 5, act: 2, title: 'Read what she cannot',
     teaches: ['.hold', 'text +', 'on call'],
-    ask: 'Tell her what keeps the nearest one asleep. Every sleeper has a .hold: the thing that keeps them here. Wren cannot see it, you can. When she calls with key 1, find the sleeper nearest to her ("?sleepers | nearest @wren | first") and !say its name and its hold. + joins text together.',
+    ask: 'Tell her what keeps the nearest one asleep. Every sleeper has a .hold: the thing that keeps them here. Iris cannot see it, you can. When she calls with key 1, find the sleeper nearest to her ("?sleepers | nearest @iris | first") and !say its name and its hold. + joins text together.',
     starter:
 `on call n:
   let s = ?sleepers | first
@@ -265,10 +265,10 @@ end
   {
     id: 7, act: 3, title: 'Say it once',
     teaches: ['rite', 'give', '&name'],
-    ask: 'One rite, used twice. A rite is a piece of thread with a name; call it with &name. Finish the rite below so it holds the Guards for n seconds, but only when Wren is under 35 hp, and gives back yes or no. Then call that one rite from both places: when she is hurt, and when she calls with key 1. Write !hold only once.',
+    ask: 'One rite, used twice. A rite is a piece of thread with a name; call it with &name. Finish the rite below so it holds the Shades for n seconds, but only when Iris is under 35 hp, and gives back yes or no. Then call that one rite from both places: when she is hurt, and when she calls with key 1. Write !hold only once.',
     starter:
 `rite cover n:
-  ~ if @wren.hp >= 35: give no end
+  ~ if @iris.hp >= 35: give no end
   !hold n
   give yes
 end
@@ -306,19 +306,19 @@ export const SOLUTIONS = {
 !hold 3
 `,
   2: `on hurt:
-  if @wren.hp < 35:
+  if @iris.hp < 35:
     !hold 5
   end
 end
 `,
-  3: `on guard g:
+  3: `on shade g:
   if g.armed:
     !stun g
   end
 end
 `,
   4: `on hurt:
-  let on_her = ?guards | where onwren = yes
+  let on_her = ?shades | where oniris = yes
   if #on_her >= 3:
     let weak = on_her | first
     each g in on_her:
@@ -331,7 +331,7 @@ end
 end
 `,
   5: `on call n:
-  let s = ?sleepers | nearest @wren | first
+  let s = ?sleepers | nearest @iris | first
   !say s.name + " holds on to " + s.hold
 end
 `,
@@ -345,7 +345,7 @@ end
 end
 `,
   7: `rite cover n:
-  if @wren.hp >= 35:
+  if @iris.hp >= 35:
     give no
   end
   !hold n
@@ -371,7 +371,7 @@ export const WORDS = {
   'else': 'inside an if: the block for when no test held',
   'end': 'closes the block that the last open ":" started',
   'each': 'each g in list: ... end runs the block once per item',
-  'in': 'part of each: each g in ?guards',
+  'in': 'part of each: each g in ?shades',
   'while': 'while test: ... end repeats as long as the test holds',
   'on': 'on event x: ... end runs every time that event happens (top of a thread only)',
   'every': 'every 5: ... end runs again every 5 seconds (0.5 at least)',
@@ -391,44 +391,44 @@ export const WORDS = {
   '+': 'adds numbers; joins when either side is text',
   '= != < > <= >=': 'compare two values and give yes or no',
   '[ ]': '[1, 2, 3] makes a list',
-  '|': 'passes a list through a filter: ?guards | where hp < 20',
+  '|': 'passes a list through a filter: ?shades | where hp < 20',
   'where': 'list | where hp < 20 keeps the items whose property passes',
-  'near': 'list | near @wren 150 keeps the items within 150 of that thing',
-  'nearest': 'list | nearest @wren sorts the list, closest to that thing first',
+  'near': 'list | near @iris 150 keeps the items within 150 of that thing',
+  'nearest': 'list | nearest @iris sorts the list, closest to that thing first',
   'take': 'list | take 2 keeps the first 2',
   'first': 'list | first gives the first item, or nil',
   'count': 'list | count gives how many',
   // verbs
-  '!say': '!say t puts a line from Tick on Wren\'s feed (free, 2 a second)',
-  '!hold': '!hold n freezes every Guard for n seconds, 1 to 10 (6 slack a second, double near the Keeper)',
-  '!blind': '!blind n stops stand-ins seeing Wren for n seconds, up to 60 (n/2 slack)',
-  '!door': '!door n holds an exit open at Wren\'s front door for n seconds, up to 90 (30 slack)',
-  '!feed': '!feed fetches a tin for Wren\'s body; it lands 12 seconds later (10 slack)',
+  '!say': '!say t puts a line from Argus on Iris\'s feed (free, 2 a second)',
+  '!hold': '!hold n freezes every Shade for n seconds, 1 to 10 (6 slack a second, double near the Warden)',
+  '!blind': '!blind n stops stand-ins seeing Iris for n seconds, up to 60 (n/2 slack)',
+  '!door': '!door n holds an exit open at Iris\'s front door for n seconds, up to 90 (30 slack)',
+  '!feed': '!feed fetches a tin for Iris\'s body; it lands 12 seconds later (10 slack)',
   '!lamp': '!lamp n puts the camp lamp out for n seconds, up to 30 (10 slack)',
-  '!mark': '!mark x rings a thing in the city on Wren\'s screen for 8 seconds (2 slack)',
-  '!stun': '!stun g stops one Guard for 1.5 seconds and breaks its wind-up (10 slack)',
-  '!bait': '!bait g turns one Guard onto Wren (8 slack)',
-  '!mend': '!mend x gives a woken resident 25 hp, or Wren 20 (15 slack)',
-  '!shed': '!shed g sends away one Guard at half hp or less (30 slack)',
-  '!calm': '!calm takes 30 off Tally\'s attention on Wren (12 slack)',
+  '!mark': '!mark x rings a thing in the city on Iris\'s screen for 8 seconds (2 slack)',
+  '!stun': '!stun g stops one Shade for 1.5 seconds and breaks its wind-up (10 slack)',
+  '!bait': '!bait g turns one Shade onto Iris (8 slack)',
+  '!mend': '!mend x gives a woken resident 25 hp, or Iris 20 (15 slack)',
+  '!shed': '!shed g sends away one Shade at half hp or less (30 slack)',
+  '!calm': '!calm takes 30 off Lethe\'s attention on Iris (12 slack)',
   '!stir': '!stir s adds one doubt to a sleeper, up to 2, once each (25 slack)',
   '!stall': '!stall n pushes a raid back n seconds, up to 20, once per raid (15 slack)',
-  '!knock': '!knock x asks the wall about x (free, but Tally hears it); ?reply is the answer',
+  '!knock': '!knock x asks the wall about x (free, but Lethe hears it); ?reply is the answer',
   '!poke': '!poke 417 makes a deep call: three digits that change what someone is (12 slack when it takes)',
-  '!spill': '!spill @wren lets one random power loose in someone awake, good or bad (12 slack)',
+  '!spill': '!spill @iris lets one random power loose in someone awake, good or bad (12 slack)',
   '!keep': '!keep 417 makes a working deep call permanent: one for each wall down',
   '!drop': '!drop 417 lets go of a kept call',
   '!drag': '!drag d, n slows one Drone to half speed for n seconds, up to 20 (10 slack)',
   // things and queries
-  '@wren': 'Wren: .hp .body .heat .hunted',
-  '@keeper': 'the Keeper, or nil when it is not here: .hp .dist .dir',
-  '?guards': 'list of Guards: .hp .dist .dir .armed .kind .held .onwren',
+  '@iris': 'Iris: .hp .body .heat .hunted',
+  '@warden': 'the Warden, or nil when it is not here: .hp .dist .dir',
+  '?shades': 'list of Shades: .hp .dist .dir .armed .kind .held .oniris',
   '?sleepers': 'list of sleepers: .name .doubt .hold .dist .dir',
   '?woken': 'list of woken residents still inside: .name .hp .steady .dist .dir',
   '?standins': 'list of stand-ins: .dist .dir',
   '?drones': 'list of Drones in the Hall: .dist .dir, measured from the console',
   '?stand': 'the resident being defended right now, or nil',
-  '?wave': 'Guards still to beat in this defence',
+  '?wave': 'Shades still to beat in this defence',
   '?raid': 'seconds until the Drone reaches the camp, or nil when no raid',
   '?door': 'seconds the front-door exit stays open',
   '?slack': 'slack you have left to spend',
@@ -438,33 +438,33 @@ export const WORDS = {
   '?time': 'seconds since the city started',
   '?exit': 'the way out, as a place: use with near, nearest and .dist',
   '?reply': 'what the wall said to the last knock',
-  '?trace': 'how close Tally is to finding you, 0 to 100',
+  '?trace': 'how close Lethe is to finding you, 0 to 100',
   '?walls': 'how many walls are down',
   // properties
   '.hp': 'health',
-  '.body': 'how fed Wren\'s real body is, 0 to 100',
-  '.heat': 'how much of Tally\'s attention is on Wren',
-  '.hunted': 'how many Guards are after Wren',
-  '.dist': 'distance from Wren',
-  '.dir': 'which way from Wren: "north", "east", "south" or "west"',
-  '.armed': 'yes when the Guard carries a pistol',
-  '.kind': '"guard", "caller" or "bulwark"',
-  '.held': 'yes while the Guard is frozen or stunned',
-  '.onwren': 'yes when the Guard is after Wren',
+  '.body': 'how fed Iris\'s real body is, 0 to 100',
+  '.heat': 'how much of Lethe\'s attention is on Iris',
+  '.hunted': 'how many Shades are after Iris',
+  '.dist': 'distance from Iris',
+  '.dir': 'which way from Iris: "north", "east", "south" or "west"',
+  '.armed': 'yes when the Shade carries a pistol',
+  '.kind': '"shade", "caller" or "bulwark"',
+  '.held': 'yes while the Shade is frozen or stunned',
+  '.oniris': 'yes when the Shade is after Iris',
   '.name': 'what they are called',
   '.doubt': 'how far a sleeper is from waking, 0 to 3',
   '.hold': 'what keeps a sleeper asleep: "comfort", "fear", "someone" or "pride"',
   '.steady': 'yes once a woken resident has been defended',
-  '.is': 'what sort of thing it is: "guard", "sleeper", "woken" and so on',
+  '.is': 'what sort of thing it is: "shade", "sleeper", "woken" and so on',
   '.alive': 'yes while it is still there',
   // events
-  'on guard g': 'a Guard has arrived; g is that Guard',
-  'on down g': 'a Guard was beaten',
+  'on shade g': 'a Shade has arrived; g is that Shade',
+  'on down g': 'a Shade was beaten',
   'on wake r': 'a resident woke up',
-  'on steady r': 'a defence was won; r will follow Wren',
+  'on steady r': 'a defence was won; r will follow Iris',
   'on lost r': 'a resident was put back to sleep',
   'on out r': 'a resident got out',
-  'on hurt': 'Wren was hit (once a second at most)',
+  'on hurt': 'Iris was hit (once a second at most)',
   'on raid': 'a Drone has set off for the camp',
-  'on call n': 'Wren pressed 1, 2 or 3 in the city',
+  'on call n': 'Iris pressed 1, 2 or 3 in the city',
 };

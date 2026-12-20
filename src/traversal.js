@@ -1,4 +1,4 @@
-// Wren's action clocks. Distances on the map are pixels, heights are tiles.
+// Iris's action clocks. Distances on the map are pixels, heights are tiles.
 export const LEAP = .58, DODGE = .20;
 export const PUSH = .09; // fraction spent gathering on the supporting shoe
 

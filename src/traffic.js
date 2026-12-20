@@ -1,5 +1,5 @@
-// Traffic on Evergreen's streets. Cars keep to their lane, stop at red lights, and stop for anyone in the road.
-// Nobody is ever run over: Tally would not allow it. Only the 3D view has cars; the flat view has none.
+// Traffic on Elysium's streets. Cars keep to their lane, stop at red lights, and stop for anyone in the road.
+// Nobody is ever run over: Lethe would not allow it. Only the 3D view has cars; the flat view has none.
 import { G } from './state.js';
 import { T, W, H, PW, PH, girth } from './world.js';
 import { mulberry } from './util.js';
@@ -85,7 +85,7 @@ export function updateTraffic(dt) {
     let want = MAX;
     if (block) want = 0;
     if (c.alarm > 0 || c.hurt > 0.5 && G.wt - c.hurtT < 8) want = 0;          // just been hit: it stays put and complains
-    if (c.held > 0) { c.held -= dt; want = 0; if (c.v > 0) c.v = Math.max(0, c.v - 3 * BRAKE * dt); }     // jammed by Tick: stopped dead
+    if (c.held > 0) { c.held -= dt; want = 0; if (c.v > 0) c.v = Math.max(0, c.v - 3 * BRAKE * dt); }     // jammed by Argus: stopped dead
     if (block === 'someone' && c.v > 2.4 * T && c.hornT <= 0) { c.hornT = 4; if (G.realm === 'sim' && Math.hypot(c.x - G.player.x, c.y - G.player.y) < 330) sfx('horn', c); }
     const d = toStopLine(c);
     if (light !== 'green' && d < 2.6 * T + c.v * 0.35 && !(light === 'amber' && d < 0.6 * T)) want = Math.min(want, Math.max(0, (d - 4) * 2.2));
@@ -110,7 +110,7 @@ export function updateTraffic(dt) {
   }
 }
 
-// Tick jams a junction: every car within r of it stops dead for secs, and he writes up to three more into the
+// Argus jams a junction: every car within r of it stops dead for secs, and he writes up to three more into the
 // crossing (one each way across it, one nosed in from the north) so the box is shut whichever way the traffic was.
 // The written ones are taken from cars far from the junction. Returns the cars held.
 export function jamJunction(jx, jy, r, secs) {
@@ -138,7 +138,7 @@ export function jamJunction(jx, jy, r, secs) {
   return held;
 }
 
-// Resolve Wren's own step before the traffic moves too, so a car driving
+// Resolve Iris's own step before the traffic moves too, so a car driving
 // into a stationary player never counts as a running impact.
 export function clearCars(e) {
   if (!G.is3d || e.roof || e.vault) return;

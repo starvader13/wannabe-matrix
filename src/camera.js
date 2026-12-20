@@ -33,7 +33,7 @@ export function zoomStep(cam, wheel, stepped, dt) {
   return cam.want;
 }
 
-// The pad's R3, as in most third-person games: a click swings the camera round behind Wren and levels it, over
+// The pad's R3, as in most third-person games: a click swings the camera round behind Iris and levels it, over
 // `glide` seconds, easing out and in. Any turn of the look stick takes over at once.
 export const CENTRE = { glide: .25, pitch: .26 };
 export function centreStep(cam, pressed, facing, looking, dt) {
@@ -55,7 +55,7 @@ export function distanceStep(cam, pref) {
 }
 
 // Take one bearing per encounter. A step or a recovery can pause the
-// move, but never sends it back the other way. Two Guards trading turns
+// move, but never sends it back the other way. Two Shades trading turns
 // are one encounter: the frame holds while the new partner is already
 // off the sight line, and otherwise keeps turning the same way round.
 // Manual look takes ownership. The encounter ends after a calm spell.
@@ -113,7 +113,7 @@ export function followRun(cam, forward, vx, vy, dt) {
 }
 
 // Three clips only the intersection of these four half-spaces, only
-// on architecture. Open a corridor from the eye up to Wren, keeping
+// on architecture. Open a corridor from the eye up to Iris, keeping
 // the floor under her, the walls ahead and the rest of the building.
 // Probe from her body (not the offset shoulder) and include the near
 // corners of the lens.

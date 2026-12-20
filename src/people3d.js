@@ -102,7 +102,7 @@ function cloneSkinned(src) {
   return clone;
 }
 
-// A private copy of the clips with Wren's sprint built from other settings (the motion lab's draft).
+// A private copy of the clips with Iris's sprint built from other settings (the motion lab's draft).
 export function tunedClips(tune) {
   const drive = buildSprint(P.clips,P.reference,tune);
   return drive ? { ...P.clips, drive } : P.clips;

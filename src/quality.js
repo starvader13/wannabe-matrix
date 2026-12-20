@@ -14,7 +14,7 @@ const TIERS = ['low', 'medium', 'high'], KEY = 'quality', CAP_KEY = 'fpsCap';
 //   msaa             smooth edges from the canvas itself (decided when the page loads). Off on low, and off for Auto
 //                    on iOS or any device short of memory (see settings()): a multisampled canvas costs several
 //                    times its size in memory, and running out is how a phone loses the graphics context
-//   shadow           the sun's shadow map: its size, how soft, how far from Wren it reaches (tiles), drawn every n frames
+//   shadow           the sun's shadow map: its size, how soft, how far from Iris it reaches (tiles), drawn every n frames
 //   smallShadows     do roof clutter and car wheels throw shadows
 //   fog              [near, far] in tiles; draw: how far away people are still drawn
 //   aniso            texture sharpness at a slant

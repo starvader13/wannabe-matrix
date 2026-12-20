@@ -77,7 +77,7 @@ function makeMap() {
   return c;
 }
 
-// The city as Tally stores it: a technical drawing. Shown through the seams.
+// The city as Lethe stores it: a technical drawing. Shown through the seams.
 function makeBlueprint() {
   const c = canvas(PW, PH), x = c.getContext('2d');
   x.fillStyle = '#f2f7f8'; x.fillRect(0, 0, PW, PH);
@@ -194,14 +194,14 @@ function drawFighter(e, wire) {
 
   ctx.save();
   ctx.globalAlpha = fading;
-  // Residents Tally is playing carry a small marker. They all bob in perfect unison.
-  if (e.kind === 'resident' && e.dazed && !wire) {      // awake and lost: no marker from Tally, just a question
+  // Residents Lethe is playing carry a small marker. They all bob in perfect unison.
+  if (e.kind === 'resident' && e.dazed && !wire) {      // awake and lost: no marker from Lethe, just a question
     ctx.fillStyle = e.follow ? '#2f8f5b' : '#d9822b'; ctx.font = `800 13px ${SIGN}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(e.follow ? '››' : '?', e.x + (e.follow ? 0 : Math.sin(G.t * 9 + e.x) * 1.5), e.y - r - 13);
   } else if (e.kind === 'resident' && e.bot && !wire) { // stand-ins carry a hollow square: nobody home
     const my = e.y - r - 13 + Math.sin(G.t * 2) * 1.5;
     ctx.strokeStyle = CYAN; ctx.lineWidth = 1.5; ctx.strokeRect(e.x - 3.5, my - 3.5, 7, 7);
-  } else if (e.kind === 'resident' && !e.awake && !wire && G.stage >= 2) {   // nobody wears a marker until Wren knows what they are
+  } else if (e.kind === 'resident' && !e.awake && !wire && G.stage >= 2) {   // nobody wears a marker until Iris knows what they are
     if (e.cracked && Math.floor(G.t * 8) % 2) { ctx.restore(); return; }      // shaken loose: the marker flickers
     const my = e.y - r - 13 + Math.sin(G.t * 2) * 1.5;
     ctx.fillStyle = e.doubt >= 3 ? '#e0a83a' : 'rgba(90,190,225,0.95)';     // amber: convinced, and can be woken
@@ -242,7 +242,7 @@ export function render() {
     drawHUD(ctx, sw, sh, mini);
     return;
   }
-  const fo = G.watch ? { x: G.watch.camX, y: G.watch.camY } : p;          // Tick's street feed follows its cursor
+  const fo = G.watch ? { x: G.watch.camX, y: G.watch.camY } : p;          // Argus's street feed follows its cursor
   const tx = clamp(fo.x - vw / 2, 0, Math.max(0, PW - vw)), ty = clamp(fo.y - vh / 2, 0, Math.max(0, PH - vh));
   G.cam.x += (tx - G.cam.x) * 0.14; G.cam.y += (ty - G.cam.y) * 0.14;
   const cx = G.cam.x + (Math.random() - 0.5) * G.shake, cy = G.cam.y + (Math.random() - 0.5) * G.shake;
@@ -263,7 +263,7 @@ export function render() {
     ctx.fillStyle = 'rgba(70,50,40,0.11)';
     for (const [ox, oy, rx, ry] of [[0, 0, 300, 120], [210, 40, 200, 95], [-190, 30, 180, 85], [60, -60, 170, 80]]) { ctx.beginPath(); ctx.ellipse(cx + ox, cy + oy, rx, ry, 0, 0, TAU); ctx.fill(); } }
 
-  // Guards taking aim, and bolts in the air.
+  // Shades taking aim, and bolts in the air.
   for (const u of G.ushers) if (u.gun && !u.leaving && !(u.spawnT > 0)) {       // the pistol itself, so you can tell who is armed
     ctx.save(); ctx.translate(u.x, u.y); ctx.rotate(u.facing); ctx.fillStyle = '#2b2b30'; ctx.fillRect(9, 3, 11, 4); ctx.restore();
   }
@@ -294,7 +294,7 @@ export function render() {
   }
   ctx.globalAlpha = 1;
 
-  // Slow motion: colour drains out of the world, clock ticks radiate from Wren, and only Wren keeps full colour.
+  // Slow motion: colour drains out of the world, clock ticks radiate from Iris, and only Iris keeps full colour.
   const amt = clamp((1 - G.ts) / 0.78, 0, 1);
   if (amt > 0.02) {
     screen();
@@ -338,7 +338,7 @@ export function render() {
     screen();
   }
 
-  // Tick's marks on the street, flat: height does not count up here.
+  // Argus's marks on the street, flat: height does not count up here.
   screen();
   const proj = (x, y) => ({ x: (x - cx) * Z, y: (y - cy) * Z, behind: false });
   drawHackWorld(ctx, { proj, poly: pts => { pts.forEach(([x, y], i) => { const q = proj(x, y); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); }); ctx.closePath(); return true; } });

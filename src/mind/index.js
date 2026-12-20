@@ -1,4 +1,4 @@
-// The minds of Evergreen, in one place.
+// The minds of Elysium, in one place.
 export { MIND, KINDS, stir, sees, hears, near, events } from './senses.js';
 export { makeMemory, remember, recall, forget, believe, belief, weight, serialize, restore, CAP } from './memory.js';
 export { BIND, mindOf, takeOver, handBack, directed, tickWorld, mindTick, think, reactions, perform, gossip, planFor, facts, epToken, startReport } from './brain.js';

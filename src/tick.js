@@ -1,9 +1,9 @@
-// Tick, on the line. He sits at the console in the Hall and watches the street Wren is standing in.
-//   his voice    he calls out what she cannot see: a Guard stepping out of someone, a blow from behind, Tally's
+// Argus, on the line. He sits at the console in the Hall and watches the street Iris is standing in.
+//   his voice    he calls out what she cannot see: a Shade stepping out of someone, a blow from behind, Lethe's
 //                attention climbing. One line at a time under the picture, and never while he is down.
 //   keys 1 2 3   standing calls. What each one does is written on his loom; the HUD reads the thread and names them.
 //   key 4        his offer. He reads the moment and proposes one hack with a price in slack: ring the next street
-//                so Tally hunts her there, patch her up, hold a seam open, trip the Keeper. Take it or let it pass.
+//                so Lethe hunts her there, patch her up, hold a seam open, trip the Warden. Take it or let it pass.
 // Slack is the one budget for everything he does, so every call is a choice.
 import { G, feed, listen } from './state.js';
 import { hit } from './input.js';
@@ -30,13 +30,13 @@ export function initTick() {
   G.tickLine = null;
 }
 
-// One line from Tick. key and gap stop him repeating himself; log also writes it to the feed, for lines worth keeping.
+// One line from Argus. key and gap stop him repeating himself; log also writes it to the feed, for lines worth keeping.
 export function tickSay(text, { dur = 5, key = null, gap = 0, log = false } = {}) {
   const k = G.tick || (initTick(), G.tick);
   if (!G.op.unlocked || G.op.down > 0) return false;        // down, he says nothing: the silence is the cost
   if (key) { if (G.t - (k.said.get(key) ?? -999) < gap) return false; k.said.set(key, G.t); }
   G.tickLine = { text, until: G.t + dur, t0: G.t };
-  if (log) feed('Tick: ' + text);
+  if (log) feed('Argus: ' + text);
   return true;
 }
 
@@ -64,11 +64,11 @@ export function callNames() {
   return k.names;
 }
 
-/* ---------- key 4: what Tick can do about this moment ---------- */
+/* ---------- key 4: what Argus can do about this moment ---------- */
 
 const OFFERS = [
-  // The Keeper cannot be held for long. It can be tripped.
-  { id: 'trip', label: 'TRIP THE KEEPER', cost: 40, gap: 22,
+  // The Warden cannot be held for long. It can be tripped.
+  { id: 'trip', label: 'TRIP THE WARDEN', cost: 40, gap: 22,
     when: p => G.registrar && live(G.registrar) && !(G.registrar.spawnT > 0) && dist(G.registrar, p) < 260,
     line: () => 'I cannot hold that thing. I can trip it. Three seconds, and it costs me most of what I have.',
     does: () => { G.hold = Math.max(G.hold, 3); return 'Now. Hit it now.'; } },
@@ -77,12 +77,12 @@ const OFFERS = [
     when: () => G.beat && G.beat.kind === 'run' && G.beat.left < 14 && !G.beat.held,
     line: () => 'It is sewing the seam shut. I can keep a thumb in it for fifteen seconds.',
     does: () => { G.beat.left += 15; G.beat.held = true; return 'Thumb is in. Fifteen more. Run.'; } },
-  // Guards that are hunting her on reports can be sent somewhere else.
+  // Shades that are hunting her on reports can be sent somewhere else.
   { id: 'ring', label: 'RING THE NEXT STREET', cost: 20, gap: 25,
     when: p => { const us = onWren().filter(u => hunts(u, p)); return us.length > 0 && us.every(u => dist(u, p) > 110); },
-    line: () => 'I can ring every phone one street over. Tally will swear you are standing there.',
+    line: () => 'I can ring every phone one street over. Lethe will swear you are standing there.',
     does: p => {
-      // Away from the nearest Guard, a street off: a sighting Tally believes, and a noise the street turns to.
+      // Away from the nearest Shade, a street off: a sighting Lethe believes, and a noise the street turns to.
       const u = onWren().reduce((b, e) => (!b || dist(e, p) < dist(b, p) ? e : b), null);
       const a = u ? Math.atan2(p.y - u.y, p.x - u.x) + 1.2 : 0;
       const w = randomWalkPoint(p.x + Math.cos(a) * 380, p.y + Math.sin(a) * 380, 90), pt = ground(w.x, w.y);
@@ -113,14 +113,14 @@ function scanOffers(k, p) {
 
 function take(k, p) {
   const f = k.offer;
-  if (!ready()) { feed(G.op.down > 0 ? `Tick cannot answer {offer}: he is down for ${Math.ceil(G.op.down)}s.` : 'Tick cannot answer {offer}: the loom is paused ({resume}).', 'warn'); return; }
+  if (!ready()) { feed(G.op.down > 0 ? `Argus cannot answer {offer}: he is down for ${Math.ceil(G.op.down)}s.` : 'Argus cannot answer {offer}: the loom is paused ({resume}).', 'warn'); return; }
   if (!f) { tickSay('Nothing worth your slack right now. I will shout when there is.', { dur: 3, key: 'none', gap: 5 }); return; }
   if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { dur: 3 }); sfx('deny'); return; }
   if (!f.o.when(p)) { k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { dur: 3 }); return; }
   G.op.slack -= f.cost;
   k.offer = null; k.offerT = OFFER_GAP;
   const line = f.o.does(p);
-  G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: 'TICK · ' + f.label, t: 0, life: 1 });
+  G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: 'ARGUS · ' + f.label, t: 0, life: 1 });
   tickSay(line, { dur: 4, log: true });
   sfx('weave');
 }

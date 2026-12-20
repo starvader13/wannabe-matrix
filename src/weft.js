@@ -3,7 +3,9 @@
 const KEYWORDS = new Set(['let', 'if', 'elif', 'else', 'end', 'each', 'while', 'on', 'every', 'rite',
   'give', 'wait', 'stop', 'cut', 'and', 'or', 'not', 'yes', 'no', 'nil']);
 const FILTERS = ['where', 'near', 'nearest', 'take', 'first', 'count'];
-const EVENTS = ['guard', 'down', 'wake', 'steady', 'lost', 'out', 'hurt', 'raid', 'call'];
+const EVENTS = ['shade', 'down', 'wake', 'steady', 'lost', 'out', 'hurt', 'raid', 'call'];
+// Older names still read, so threads saved before the cast was renamed keep running: "on guard g" is "on shade g".
+const EVENT_ALIAS = { guard: 'shade' };
 const EXTRA_EVENTS = ['stand', 'act', 'cracked', 'lesson'];
 const CMP = new Set(['<', '>', '=', '!=', '<=', '>=']);
 const ADD = new Set(['+', '-']);
@@ -331,7 +333,7 @@ function parseTokens(toks) {
       case 'on': {
         atTop('on');
         i++;
-        const ev = expectName();
+        const word = expectName(), ev = EVENT_ALIAS[word] ?? word;
         let param = null;
         if (peek().t === 'name') param = expectName();
         return { k: 'on', ev, param, body: block(line, 'on', col), line };
@@ -968,6 +970,7 @@ export function createMachine(host, opts = {}) {
   }
 
   function emit(event, payload) {
+    event = EVENT_ALIAS[event] ?? event;
     if (busy > 0) { pending.push([event, payload]); return; }
     emitNow(event, payload);
   }

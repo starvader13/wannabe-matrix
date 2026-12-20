@@ -21,7 +21,7 @@ export const ATK = {
   npc:   { wind: 0.5,  rec: 0.55, range: 38, arc: 0.9,  dmg: 8,  knock: 150 },
   usher: { wind: 0.55, rec: 0.32, range: 42, arc: 0.9,  dmg: 8,  knock: 210 },
   usher2: { wind: 0.4, rec: 0.3,  range: 42, arc: 0.9,  dmg: 7,  knock: 170 },   // the second and third blow of a burst
-  snap:  { wind: 0.22, rec: 0.3, range: 46, arc: 0.9,  dmg: 6,  knock: 160, look: 'usher2' },   // a Guard's stop-hit: quick, light, all glint
+  snap:  { wind: 0.22, rec: 0.3, range: 46, arc: 0.9,  dmg: 6,  knock: 160, look: 'usher2' },   // a Shade's stop-hit: quick, light, all glint
   reg:   { wind: 0.42, rec: 0.3,  range: 56, arc: 1.2,  dmg: 13, knock: 300 },
   slam:  { wind: 0.95, rec: 0.6,  range: 96, arc: Math.PI, dmg: 26, knock: 520 },
 };
@@ -38,8 +38,8 @@ export const hooks = { onHit: null, landed: null, parry: null };
 export const TELL = 0.38;
 export const telling = (e, p) => !!e && e.atk.phase === 'windup' && e.target === p && e.atk.t < TELL && e.kind !== 'player';
 
-// A fallen Guard remains live for the story, waves and pursuit.
-// `present`: Wren left standing on the street while Tick helps with a set piece (src/story.js switchControl). She is
+// A fallen Shade remains live for the story, waves and pursuit.
+// `present`: Iris left standing on the street while Argus helps with a set piece (src/story.js switchControl). She is
 // away from the player's hands, not from the street: still there to be hunted and hit.
 export const live = e => !!e && e.alive && !e.dying && !(e.spawnT > 0) && (!e.away || !!e.present);
 export const targetable = e => live(e) && !(e.ko > 0) && !knockedDown(e);
@@ -58,7 +58,7 @@ export function newFighter(kind, x, y, o = {}) {
 export function startAttack(f, kind, angle, hold = 0) {
   if (f.atk.phase !== 'idle' || f.stun > 0 || knockedDown(f)) return false;
   const A = ATK[kind];
-  const sp = f.atkSpeed || 1;        // below 1 = faster: Wren strikes in a flurry while time is slowed
+  const sp = f.atkSpeed || 1;        // below 1 = faster: Iris strikes in a flurry while time is slowed
   f.atk = { phase: 'windup', t: A.wind * sp, total: A.wind * sp, kind, hold };
   if (angle !== undefined) f.facing = angle;
   return true;
@@ -95,7 +95,7 @@ function resolve(f, kind) {
   for (const t of G.ents) {
     if (t === f || !targetable(t) || t.ghost) continue;              // nobody hits someone already down
     if (f.kind !== 'player' && t !== f.target) continue;     // only the player's blows can catch bystanders
-    // Once Wren knows who she is fighting, people in the way of a swing at someone else are passed by.
+    // Once Iris knows who she is fighting, people in the way of a swing at someone else are passed by.
     // A blow meant for one of them still lands, but she pulls it: it rocks them and does no harm.
     const sleeper = f.kind === 'player' && G.stage >= 4 && t.kind === 'resident' && !t.bot && !(t.act.type === 'fight' && t.act.other === f);
     if (sleeper && f.aimT !== t) continue;
@@ -135,7 +135,7 @@ function land(f, t, A, kind, dx, dy) {
   const counter = f.kind === 'player' && (f.counterT > 0 || telling(t, f));
   if (hooks.parry && hooks.parry(f, t, A)) return;
   if (counter) { f.counterT = 0; G.floaters.push({ x: t.x, y: t.y, up: 30, owner: t, text: 'COUNTER', t: 0, life: 0.9 }); }
-  // A Guard with its guard up takes a light blow on the arms: a little harm, no stagger. A kick or a counter goes through.
+  // A Shade with its guard up takes a light blow on the arms: a little harm, no stagger. A kick or a counter goes through.
   const shelled = t.shell > 0 && A.dmg < 14 && !counter;
   const dmg = (shelled ? 0.35 : 1) * A.dmg * (f.dmgMul || 1) * (counter ? 2 : 1) * mod(f, 'fist') / mod(t, 'skin'), d = Math.hypot(dx, dy) || 1, armored = t.kind === 'registrar';
   // A Bulwark only gives ground to a heavy blow.
@@ -170,7 +170,7 @@ function land(f, t, A, kind, dx, dy) {
   }
   if (A.dmg >= 14) G.fx.push({ type: 'ring', x: t.x, y: t.y, r: 8, t: 0, life: 0.25, color: col, owner: t });
   if (f.kind === 'player' || t.kind === 'player') {
-    // The blow that drops a Guard holds the frame long enough to see it land; a heavy one, a beat; a jab, a flicker.
+    // The blow that drops a Shade holds the frame long enough to see it land; a heavy one, a beat; a jab, a flicker.
     const finish = f.kind === 'player' && t.hp <= 0 && (t.kind === 'usher' || t.kind === 'registrar');
     const stop = finish ? 0.26 : counter ? 0.16 : A.dmg >= 14 ? 0.1 : 0.04;
     G.hitstop = Math.max(G.hitstop || 0, stop);
@@ -178,7 +178,7 @@ function land(f, t, A, kind, dx, dy) {
     if (f.kind === 'player' && (finish || f.atk.hold > 0)) G.dip = Math.max(G.dip || 0, finish ? 0.5 : 0.32);
     if (stop >= 0.1) { G.impact = { t: stop, total: stop, x: t.x, y: t.y, big: finish }; sfx(finish ? 'impactBig' : 'impact'); }
     G.shake = Math.max(G.shake, finish ? 11 : A.dmg >= 14 ? 7 : 3);
-    // The view is knocked along the line of the blow: hard for a finisher, a nudge for a jab, a jolt when Wren is the one hit.
+    // The view is knocked along the line of the blow: hard for a finisher, a nudge for a jab, a jolt when Iris is the one hit.
     const kAmp = t.kind === 'player' ? 0.14 : finish ? 0.32 : A.dmg >= 14 ? 0.17 : 0.06;
     G.kick = { x: dx / d, y: dy / d, amp: kAmp, at: performance.now() };
   }

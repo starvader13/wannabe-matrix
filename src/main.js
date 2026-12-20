@@ -52,7 +52,7 @@ initConsole();
 if (G.is3d) initTraffic();
 // Ask the local server, without waiting, whether a model can help people think. Nothing depends on the answer.
 initModel().then(ok => { if (ok && MODEL.on) console.info(`Minds: ${MODEL.name} is helping with conversations and reactions. M switches it off.`); });
-// And whether it keeps what the Guards have learned about Wren from earlier visits (save/hall.json). Nothing waits on it.
+// And whether it keeps what the Shades have learned about Iris from earlier visits (save/hall.json). Nothing waits on it.
 initLearning();
 
 // An enemy sent flying into another enemy hurts them both.
@@ -86,7 +86,7 @@ function separate() {
   }
 }
 
-// A kicked bin finds a Guard.
+// A kicked bin finds a Shade.
 function binHit(g, dx, dy) {
   g.hp -= 14; g.kx += dx * 330; g.ky += dy * 330; g.stun = Math.max(g.stun, 0.8); g.hitFlash = 0.15; g.lastHitBy = G.player; g.lastHitKind = 'round'; interrupt(g);
   G.floaters.push({ x: g.x, y: g.y, up: 24, owner: g, text: 'BIN', t: 0, life: 0.8 }, { x: g.x, y: g.y, up: 10, owner: g, text: '14', t: 0, life: 0.7, tone: 'dmg' });
@@ -139,16 +139,16 @@ function update(dt) {
   G.ts += (tsWant - G.ts) * Math.min(1, dt * (tsWant < G.ts ? 14 : 9));
   const wdt = dt * G.ts;
   G.wt += wdt;
-  if (inSim) tickFight(dt, wdt);                 // the Guards watch what she just did, and keep the fight's books
+  if (inSim) tickFight(dt, wdt);                 // the Shades watch what she just did, and keep the fight's books
 
-  // Evergreen keeps running whether or not you are in it.
+  // Elysium keeps running whether or not you are in it.
   for (const r of G.residents) {
     if (r.dying) { r.dying += wdt * 1.2; if (r.dying >= 1) r.alive = false; continue; }
     updateResident(r, wdt); physics(r, wdt);
   }
-  const held = G.hold > 0;                       // Tick is holding them still from the console
-  // Inside a junction Tick has jammed, they climb through the cars (src/hacks.js): their legs are slowed, never
-  // their hands. A Guard who reaches her in a jam hits as hard and as fast as anywhere else.
+  const held = G.hold > 0;                       // Argus is holding them still from the console
+  // Inside a junction Argus has jammed, they climb through the cars (src/hacks.js): their legs are slowed, never
+  // their hands. A Shade who reaches her in a jam hits as hard and as fast as anywhere else.
   for (const u of G.ushers) { if (!held || u.leaving) inJam(u, updateGuard, wdt); physics(u, wdt); }
   if (G.registrar) { if (!held || G.registrar.leaving) inJam(G.registrar, updateKeeper, wdt); physics(G.registrar, wdt); if (!G.registrar.alive) G.registrar = null; }
   for (const a of G.allies) { updateAlly(a, wdt); physics(a, wdt); }
@@ -245,10 +245,10 @@ function step(now) {
       if (hit('KeyS', 'PadSettings')) openSettings('notes');
       if (hit('ArrowRight','KeyD','PageDown')) G.notesPage++;
       if (hit('ArrowLeft','KeyA','PageUp')) G.notesPage--;
-      // X twice: forget what Tally has learned about how she fights (the save too).
+      // X twice: forget what Lethe has learned about how she fights (the save too).
       if (hit('KeyX')) {
-        if (G.t - (G.forgetAt ?? -9) < 3) { G.forgetAt = -9; resetLearning(); feed('Tally has forgotten how you fight. The Guards start from nothing.', 'good'); }
-        else { G.forgetAt = G.t; feed('Press {wipe} again to wipe what Tally has learned about you.'); }
+        if (G.t - (G.forgetAt ?? -9) < 3) { G.forgetAt = -9; resetLearning(); feed('Lethe has forgotten how you fight. The Shades start from nothing.', 'good'); }
+        else { G.forgetAt = G.t; feed('Press {wipe} again to wipe what Lethe has learned about you.'); }
       }
       if (hit('PadCalm')) calm();                // a pad has no spare button on the street, so the switch lives on this page
     }
@@ -258,8 +258,8 @@ function step(now) {
     if (hit('KeyV')) calm();
     if (hit('Tab')) switchControl();
     // M: let a model help people think, or not. Everyone has a mind of their own either way.
-    if (hit('KeyM')) { const on = toggleModel(); feed(!MODEL.ready ? 'No model is connected. Everyone in Evergreen is thinking for themselves.' : on ? 'Minds: a model is helping people talk and react again.' : 'Minds: everyone is thinking for themselves now. M brings the model back.'); }
-    if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? 'The loom is running again. Tick\'s threads are live.' : 'The loom is paused. No thread will run until you press {loom} again.'); }
+    if (hit('KeyM')) { const on = toggleModel(); feed(!MODEL.ready ? 'No model is connected. Everyone in Elysium is thinking for themselves.' : on ? 'Minds: a model is helping people talk and react again.' : 'Minds: everyone is thinking for themselves now. M brings the model back.'); }
+    if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? 'The loom is running again. Argus\'s threads are live.' : 'The loom is paused. No thread will run until you press {loom} again.'); }
   }
   if (G.over) { if (hit('KeyR')) location.reload(); }
   else if (!G.started) titleInput();

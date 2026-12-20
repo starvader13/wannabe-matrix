@@ -1,4 +1,4 @@
-// Every person in Evergreen has a mind: they notice, remember, talk, and tell Tally.
+// Every person in Elysium has a mind: they notice, remember, talk, and tell Lethe.
 // The fast brain here runs everyone, every frame, offline. Thinking (perceiving, remembering, reacting) happens a few
 // times a second per person, staggered so no frame carries the whole town; moving still happens every frame in agents.js.
 // The model in model.js is only ever asked for an opinion on top of this, and only ever chooses among what is offered.
@@ -56,7 +56,7 @@ export function tickWorld(dt) {
   MIND.now += dt;
   while (events.length && MIND.now - events[0].t > 2) events.shift();
   rebuild(G.ents);
-  // Bullet time is the strangest thing of all to watch: Wren, suddenly far too fast.
+  // Bullet time is the strangest thing of all to watch: Iris, suddenly far too fast.
   const p = G.player;
   if (G.slow && p && G.realm === 'sim' && !p.away) { slowT -= dt; if (slowT <= 0) { slowT = 0.8; stir('bullet', p.x, p.y, { who: p }); } }
   else slowT = 0;
@@ -64,8 +64,8 @@ export function tickWorld(dt) {
 
 /* ---------- thinking ---------- */
 
-// Sol is too deep to wake: Tally holds him so tightly he only ever looks, or looks away. He never reports.
-// Nor does anyone far enough into doubt: Tally no longer has their eyes.
+// Adrian is too deep to wake: Lethe holds him so tightly he only ever looks, or looks away. He never reports.
+// Nor does anyone far enough into doubt: Lethe no longer has their eyes.
 const reporter = a => !a.kin && !slipping(a) && (!!a.bot || (!a.awake && !a.dazed && !a.out));
 // Busy with something that should not be broken off for a glance.
 const BUSY = ['fight', 'flee', 'listen', 'report', 'steal'];
@@ -101,7 +101,7 @@ export function think(a, m = mindOf(a)) {
     if (sal > bestSal) { bestSal = sal; best = { ev, saw }; }
   }
   m.seq = MIND.seq;
-  // Wren herself. Seeing her is remembered; while the Guards are out for her, it is reported.
+  // Iris herself. Seeing her is remembered; while the Shades are out for her, it is reported.
   if (p && G.realm === 'sim' && !p.away && !(p.ko > 0) && sees(a, p)) {
     const b0 = believe(m.mem, 'player', p.x, p.y, now, 0);
     // They remember her doing something odd: eyes follow her as she passes.
@@ -111,10 +111,10 @@ export function think(a, m = mindOf(a)) {
       return;
     }
   }
-  // Something passed on in gossip that Tally should hear about.
+  // Something passed on in gossip that Lethe should hear about.
   if (m.told && reporter(a) && m.repCd <= 0 && free(a)) { const ep = m.told; m.told = null; startReport(a, ep); return; }
   if (best && bestSal >= 0.3 && !a.dazed && !directed(a)) react(a, best.ev, best.saw);
-  // Keep clear of Wren if what you remember of her is bad enough.
+  // Keep clear of Iris if what you remember of her is bad enough.
   const b = belief(m.mem, 'player');
   if (b && b.imp < -0.5 && !a.awake && !a.kin && free(a) && p && !p.away && Math.hypot(p.x - a.x, p.y - a.y) < 90 && a.traits.timid > 0.4 && a.act.type !== 'avoid') {
     BIND.begin(a, 'avoid', p);
@@ -146,12 +146,12 @@ function react(a, ev, saw) {
   const opts = reactions(a, ev, saw);
   m.reactSeq = ev.seq;
   perform(a, opts[0][0], ev);
-  // A moment that matters: someone saw Wren do the impossible. The model may choose differently, if it answers in time.
+  // A moment that matters: someone saw Iris do the impossible. The model may choose differently, if it answers in time.
   const f = facts(a);
   if (f && saw && ev.odd && ev.who === G.player && modelLive() && m.askCd <= 0) {
     m.askCd = 25;
     const seq = ev.seq, allowed = opts.map(o => o[0]);
-    ask('react', { ...f, event: KINDS[ev.kind].say + ', and it was Wren', allowed }, { key: `${a.id}:react:${ev.kind}:${G.stage}`, wait: 2500 }).then(r => {
+    ask('react', { ...f, event: KINDS[ev.kind].say + ', and it was Iris', allowed }, { key: `${a.id}:react:${ev.kind}:${G.stage}`, wait: 2500 }).then(r => {
       // Only while that same reaction to that same moment is still going on. An 'ignore' left them at their day:
       // nothing to swap, and work, a meal or home is never broken off for a late answer.
       if (!r || m.reactSeq !== seq || !live(a) || a.dazed || directed(a) || a.act.seq !== seq || STEADY.includes(a.act.type)) return;
@@ -178,7 +178,7 @@ export function perform(a, what, ev) {
   if (what !== 'ignore' && ev.seq) a.act.seq = ev.seq;        // which moment this act answers, for a late reply to check
 }
 
-// A hand to the ear, a moment of stillness, and Tally knows.
+// A hand to the ear, a moment of stillness, and Lethe knows.
 const LABEL_NEAR = 360, LABEL_GAP = 4;
 let labelT = -99;
 export const resetLabels = () => { labelT = -99; };
@@ -190,22 +190,22 @@ export function startReport(a, ep) {
   // again), and never stacked: in a crowd one is enough to read.
   const what = ep && ep.what + '|' + ep.who;
   if (m.sayWhat === what && G.t - (m.sayT ?? -99) < 30) return;
-  if (G.floaters.some(f => f.text === 'TELLING TALLY' && f.t < f.life && Math.hypot(f.x - a.x, f.y - a.y) < 240)) return;
-  // The hand still goes up for everyone; the word is for what Wren can act on: someone near her, one every few seconds.
+  if (G.floaters.some(f => f.text === 'TELLING LETHE' && f.t < f.life && Math.hypot(f.x - a.x, f.y - a.y) < 240)) return;
+  // The hand still goes up for everyone; the word is for what Iris can act on: someone near her, one every few seconds.
   const p = G.player;
   if (!p || Math.hypot(p.x - a.x, p.y - a.y) > LABEL_NEAR || G.t - labelT < LABEL_GAP) return;
   labelT = G.t;
   m.sayWhat = what; m.sayT = G.t;
-  G.floaters.push({ x: a.x, y: a.y, up: 34, owner: a, text: 'TELLING TALLY', t: 0, life: 1.2 });
+  G.floaters.push({ x: a.x, y: a.y, up: 34, owner: a, text: 'TELLING LETHE', t: 0, life: 1.2 });
 }
-// The feed only hears about it now and then, and only from someone near enough for Wren to have seen the hand go up.
+// The feed only hears about it now and then, and only from someone near enough for Iris to have seen the hand go up.
 let saidT = -99;
 export function finishReport(a) {
   const ep = a.act.about, p = G.player;
   if (!ep || !report(a, ep, BIND.addHeat)) return;
   if (p && G.t - saidT > 10 && Math.hypot(p.x - a.x, p.y - a.y) < 320 && G.stage >= 1) {
     saidT = G.t;
-    feed(ep.what === 'seen' ? `${a.name} told Tally where you are.` : `${a.name} told Tally what they saw you do.`, 'warn');
+    feed(ep.what === 'seen' ? `${a.name} told Lethe where you are.` : `${a.name} told Lethe what they saw you do.`, 'warn');
   }
 }
 
@@ -222,7 +222,7 @@ export function gossip(a, o) {
     const copy = remember(ml.mem, { ...ep, sal: ep.sal * 0.7, src: 'told', by: s.id, fear: (ep.fear || 0) * 0.5 }, now);
     if (ep.who === 'player') {
       believe(ml.mem, 'player', ep.x, ep.y, ep.t, KINDS[ep.what]?.odd ? -0.15 : 0);
-      if (KINDS[ep.what]?.odd && G.stage >= 4) ml.told = copy;        // and it may well reach Tally
+      if (KINDS[ep.what]?.odd && G.stage >= 4) ml.told = copy;        // and it may well reach Lethe
     }
     told.push([s, l, ep]);
   }
@@ -264,17 +264,17 @@ export function planDone(a, type) {
 // What the model may know about a person: fixed tokens only, which the server puts into words. No free text, so nothing
 // a person "remembers" can carry instructions. Someone whose name is not a plain single word is not asked about at all.
 export const NAME = /^[A-Z][a-z]{1,15}$/;
-const nameOf = id => { const e = G.byId.get(id); return e && e.kind === 'usher' ? 'a Guard' : e && NAME.test(e.name) ? e.name : 'someone'; };
+const nameOf = id => { const e = G.byId.get(id); return e && e.kind === 'usher' ? 'a Shade' : e && NAME.test(e.name) ? e.name : 'someone'; };
 export function epToken(ep, now = MIND.now) {
   return {
     what: KINDS[ep.what] || ep.what === 'seen' ? ep.what : 'seen',
-    who: ep.who === 'player' ? 'Wren' : ep.who ? nameOf(ep.who) : 'someone',
+    who: ep.who === 'player' ? 'Iris' : ep.who ? nameOf(ep.who) : 'someone',
     how: ep.src === 'saw' ? 'saw' : ep.src === 'told' ? 'was told about' : 'heard',
     ago: now - ep.t < 20 ? 'just now' : 'a while ago',
   };
 }
 export function facts(a) {
-  if (a.kin || !NAME.test(String(a.name))) return null;          // Sol is written, never improvised
+  if (a.kin || !NAME.test(String(a.name))) return null;          // Adrian is written, never improvised
   const m = mindOf(a), now = MIND.now;
   const eps = m.mem.eps.slice().sort((x, y) => weight(y, now) - weight(x, now)).slice(0, 3);
   return {

@@ -1,7 +1,7 @@
-// Tick's hacks, drawn. Two layers:
+// Argus's hacks, drawn. Two layers:
 //   drawHackWorld  marks standing in the street, in screen pixels, for whichever view is up (the 3D city or the flat
-//                  map hand it their own projection). With Wren: the cameras' cones, Tick's open doors, the jams.
-//                  On the street feed also: everything in Tick's reach, the lit target, the upload, Wren herself.
+//                  map hand it their own projection). With Iris: the cameras' cones, Argus's open doors, the jams.
+//                  On the street feed also: everything in Argus's reach, the lit target, the upload, Iris herself.
 //   drawWatch      the feed's own HUD, in instrument units: scanlines, slack and trace, the three hacks, the controls.
 import { G } from '../state.js';
 import { CAMS, DOORS, HACKS, HK, hackRows, refusal, kindOf, targetsInReach } from '../hacks.js';
@@ -44,14 +44,14 @@ export function drawHackWorld(c, P) {
     if (frozen) tag(c, q.x, q.y - 6, 'LOOPED ' + Math.ceil(cm.frozen) + 's', BLUE);
     else if (hot > 0.05) tag(c, q.x, q.y - 6, 'CAMERA', RED);
   }
-  // Doors Tick has opened: both doorways lit, with the time left.
+  // Doors Argus has opened: both doorways lit, with the time left.
   for (const d of DOORS) {
     if (!(d.open > 0) || !near(d, centre, R)) continue;
     const k = d.open < 3 ? 0.5 + 0.5 * Math.sin(t * 14) : 1;
     let lit = null;
     for (const at of [d.front, d.far]) if (!P.seen || P.seen(at.x, at.y, 1.2)) { frame(c, P, d, at, `rgba(${G_RGB},${0.9 * k})`, 2.2); lit = lit || at; }
     const q = lit && P.proj(lit.x, lit.y, 2.6);
-    if (q && !q.behind) tag(c, q.x, q.y, "TICK'S DOOR " + Math.ceil(d.open) + 's', GREEN);
+    if (q && !q.behind) tag(c, q.x, q.y, "ARGUS'S DOOR " + Math.ceil(d.open) + 's', GREEN);
   }
   // Jammed junctions: a ring of hazard marks on the road.
   for (const j of s.jams) {
@@ -109,7 +109,7 @@ function sightTo(cm, a) {
 const NAME = { cam: 'CAMERA', door: 'DOOR', traffic: 'JUNCTION' };
 function feedMarks(c, P, f) {
   const p = G.player, s = G.hacks, t = G.t;
-  // Tick's reach round Wren, and Wren in her doorway.
+  // Argus's reach round Iris, and Iris in her doorway.
   c.beginPath(); let first = true;
   for (let i = 0; i <= 64; i++) {
     const a = i / 64 * TAU, q = P.proj(p.x + Math.cos(a) * HK.reach, p.y + Math.sin(a) * HK.reach, 0.1);
@@ -120,7 +120,7 @@ function feedMarks(c, P, f) {
   const w = P.proj(p.x, p.y, 2.4);
   if (!w.behind) {
     c.fillStyle = BONE; c.beginPath(); c.moveTo(w.x, w.y + 8); c.lineTo(w.x - 7, w.y - 4); c.lineTo(w.x + 7, w.y - 4); c.closePath(); c.fill();
-    tag(c, w.x, w.y - 18, 'WREN · HIDING', BONE);
+    tag(c, w.x, w.y - 18, 'IRIS · HIDING', BONE);
   }
   // Everything he could take from here, softly; the lit one, hard.
   for (const tg of targetsInReach()) {
@@ -146,7 +146,7 @@ function feedMarks(c, P, f) {
       const k = limit(up.t / up.dur);
       c.strokeStyle = `rgba(${G_RGB},0.25)`; c.lineWidth = 4; c.beginPath(); c.arc(q.x, q.y, 24, 0, TAU); c.stroke();
       c.strokeStyle = GREEN; c.beginPath(); c.arc(q.x, q.y, 24, -Math.PI / 2, -Math.PI / 2 + k * TAU); c.stroke();
-      tag(c, q.x, q.y - 38, up.noticed ? 'UPLOADING · A GUARD IS WATCHING' : 'UPLOADING', up.noticed ? RED : GREEN);
+      tag(c, q.x, q.y - 38, up.noticed ? 'UPLOADING · A SHADE IS WATCHING' : 'UPLOADING', up.noticed ? RED : GREEN);
     }
   }
   // The cursor itself, on the ground.
@@ -169,7 +169,7 @@ export function drawWatch(c, w, h, d) {
   // Top left: whose screen this is.
   const blink = Math.floor(now * 2) % 2 || still;
   if (blink) { c.fillStyle = RED; c.beginPath(); c.arc(26, 26, 5, 0, TAU); c.fill(); }
-  label(c, "TICK  /  STREET FEED  /  WREN'S BLOCK", 40, 27, GREEN, 'left', w * 0.5, 12);
+  label(c, "ARGUS  /  STREET FEED  /  IRIS'S BLOCK", 40, 27, GREEN, 'left', w * 0.5, 12);
   // Top right: what he has, and how loud he has been.
   // On a phone the hacks are the pills under the thumb, so only the two meters are drawn, under the title.
   const op = G.op, mw = d.compact ? 150 : 210, mx = d.touch ? 40 : w - mw - 24, my = d.touch ? 34 : 0;
@@ -189,20 +189,20 @@ export function drawWatch(c, w, h, d) {
     if (r.state === 'cooling') rect(c, mx + 34, y + 36, (mw - 40) * (1 - r.cool / r.coolOf), 2, GREEN);
     y += 52;
   }
-  // A Drone on Tick in the Hall: he cannot see it from here, so the screen says so.
+  // A Drone on Argus in the Hall: he cannot see it from here, so the screen says so.
   if (hall.seen > 0) {
     const k = limit(hall.seen);
     rect(c, w / 2 - 190, 54, 380, 34, `rgba(120,20,10,${0.6 + 0.3 * k})`);
     rect(c, w / 2 - 190, 84, 380 * k, 4, RED);
-    label(c, 'A DRONE HAS SEEN TICK  ·  {feedleave} TO MOVE', w / 2, 71, BONE, 'center', 370, 12);
+    label(c, 'A DRONE HAS SEEN ARGUS  ·  {feedleave} TO MOVE', w / 2, 71, BONE, 'center', 370, 12);
   }
   // Bottom: what just happened (his own line, or a refusal), then the controls.
-  const msg = f.no && now - f.no.t < 2 ? { text: f.no.text, color: RED } : f.line && now - f.line.t < 5 ? { text: 'Tick: ' + f.line.text, color: GREEN } : null;
+  const msg = f.no && now - f.no.t < 2 ? { text: f.no.text, color: RED } : f.line && now - f.line.t < 5 ? { text: 'Argus: ' + f.line.text, color: GREEN } : null;
   const my2 = h - (d.touch ? 24 : 78), mw2 = Math.min(560, w - (d.touch ? 460 : 360));
   if (msg) { rect(c, w / 2 - mw2 / 2, my2 - 14, mw2, 28, 'rgba(8,14,20,0.75)'); text(c, msg.text, w / 2, my2, 14, msg.color, 600, 'center', mw2 - 20); }
   if (!d.touch) {
     rect(c, 0, h - 52, w, 52, 'rgba(8,14,20,0.55)');
-    text(c, '{pan}  Look along the street     {hackgo}  Hack the lit one     {hacks}  By number     {hackcycle}  Next     {feedleave}  Stand up     {wren}  Back to Wren',
+    text(c, '{pan}  Look along the street     {hackgo}  Hack the lit one     {hacks}  By number     {hackcycle}  Next     {feedleave}  Stand up     {wren}  Back to Iris',
       w / 2, h - 26, 13, BONE, 500, 'center', w - 40);
   }
 }

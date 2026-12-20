@@ -1,4 +1,4 @@
-// Recall pistols. Guards carry them; Wren can take one off a beaten Guard.
+// Recall pistols. Shades carry them; Iris can take one off a beaten Shade.
 // Bolts are slow and visible on purpose: the point is to see them coming and step between them.
 import { G, emit } from './state.js';
 import { roomAt } from './world.js';
@@ -20,7 +20,7 @@ export function fire(owner, angle, speed, dmg) {
   emit('noise', 'shot', owner.x, owner.y, { who: owner });         // heard right across the district
 }
 
-// Is a bolt about to hit Wren? A dodge at this moment is a late dodge, and opens time up.
+// Is a bolt about to hit Iris? A dodge at this moment is a late dodge, and opens time up.
 export function boltNear(p) {
   for (const s of G.shots) {
     if (!s.foe || s.stopped) continue;
@@ -39,8 +39,8 @@ export function updateShots(dt, rdt = dt) {
   const p = G.player;
   for (const s of G.shots) {
     s.t += dt;
-    // Stop (F), or Tick's freeze: bolts hang in the air while it lasts, then drop and roll on the pavement.
-    // Once Wren can Stop, a bolt that comes close in bullet time stops by itself, an arm's length from her face.
+    // Stop (F), or Argus's freeze: bolts hang in the air while it lasts, then drop and roll on the pavement.
+    // Once Iris can Stop, a bolt that comes close in bullet time stops by itself, an arm's length from her face.
     const near = s.foe && !s.stopped && G.rank >= 4 && p.perfectT > 0 && Math.hypot(p.x - s.x, p.y - s.y) < 70;
     if (s.foe && !s.stopped && (G.hold > 0 || near)) {
       s.stopped = true; s.vx = s.vy = 0; s.hang = near ? 2.2 : Math.max(1.2, G.hold); s.life = s.t + s.hang + 1.4;

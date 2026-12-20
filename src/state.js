@@ -14,10 +14,10 @@ export const G = {
   freed: [], pending: [], strikes: 0, over: null,
   clues: [], dreamed: false, thought: null, crackIn: 0,
   shots: [], rank: 0, doubt: null, banner: null, help: false, raid: null, allies: [], allyCd: 0,
-  // Tick, the operator: stays in the real world and watches Wren's back.
+  // Argus, the operator: stays in the real world and watches Iris's back.
   control: 'wren', hold: 0, scramble: 0, tempExit: 0,
   op: { unlocked: false, auto: true, x: 96, y: 770, carrying: false, down: 0, fetchT: 0, slack: 60, slackMax: 100, slots: 2 },
-  // Acts inside stage 4, the resident being defended, things Tick has marked, and whether the loom editor is open.
+  // Acts inside stage 4, the resident being defended, things Argus has marked, and whether the loom editor is open.
   act: 1, stand: null, marks: [], code: false,
   on: {},
   // Where a spot on the map lands on screen, and back. The 3D view replaces both.
@@ -51,7 +51,7 @@ export function tally(text, dur = 7) {
   G.tallyLine = { text, until: G.t + dur };
 }
 
-// Tally runs on the minds of sleeping residents: every one you wake slows it down.
+// Lethe runs on the minds of sleeping residents: every one you wake slows it down.
 export const compute = () => 1 - 0.45 * G.glitchLv;
 
 // Everyone who gets out takes a job at the camp, decided by what kind of person they are.
@@ -60,9 +60,9 @@ export const ROLE_DOES = {
   forager: 'the camp crate fills faster',
   lookout: 'Drones in the Hall see less far',
   fighter: 'press {fighter} and they log in to fight beside you',
-  fixer: "Tick's loom takes up slack faster",
+  fixer: "Argus's loom takes up slack faster",
 };
 export const roleCount = role => G.freed.filter(r => r.role === role).length;
 
-// Wren's own thoughts: the only guide she has before anyone explains anything.
+// Iris's own thoughts: the only guide she has before anyone explains anything.
 export function think(text, dur = 8) { G.thought = { text, until: G.t + dur }; feed(text, 'think'); }

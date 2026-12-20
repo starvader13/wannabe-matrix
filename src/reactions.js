@@ -11,7 +11,7 @@ export function react(t, dx, dy, fall, pulled = false) {
   if (fall) t.facing = Math.atan2(-dy,-dx);
 }
 
-// Wren has a shorter floor hold and springs up sooner than a Guard.
+// Iris has a shorter floor hold and springs up sooner than a Shade.
 // Map both beats onto the same captured poses, including when culled.
 export const CRASH_DOWN = .58, CRASH_RISE = .78;
 export function wallImpact(p, nx, ny, fall) {

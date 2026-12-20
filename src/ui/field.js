@@ -66,7 +66,7 @@ export function map(c, w, h, mini, d, scale, create) {
     line(c, x - 3, y - 3, x + 3, y + 3, RED, 2);
     line(c, x + 3, y - 3, x - 3, y + 3, RED, 2);
   }
-  // Where Tally believes Wren is: what someone last reported. The Guards are sent there, not to her.
+  // Where Lethe believes Iris is: what someone last reported. The Shades are sent there, not to her.
   const told = G.stage >= 4 && known('player', 20);
   if (told && G.ushers.some(u => u.target === p && !u.leaving && u.alive) && Math.hypot(told.x - p.x, told.y - p.y) > 40) {
     c.setLineDash([2, 2]); dot(c, told.x * s, told.y * s, 5, RED, 1.2); c.setLineDash([]);
@@ -201,13 +201,13 @@ function residents(c, fl, d) {
     if (there(who) && !arrow(c, who, BONE, who.name)) {
       const warn = st.phase === 'warn', q = over(who, 2.05, who.r + 42);
       ground(c, who.x, who.y, 44, warn ? BONE : RED, warn);
-      tag(c, warn ? st.n + (st.n === 1 ? ' Guard' : ' Guards') + ' coming · ' + Math.ceil(st.t) + 's' : 'Guards left ' + fl.left, q.x, q.y);
+      tag(c, warn ? st.n + (st.n === 1 ? ' Shade' : ' Shades') + ' coming · ' + Math.ceil(st.t) + 's' : 'Shades left ' + fl.left, q.x, q.y);
     }
   }
   for (const m of G.marks) {
     if (!there(m?.ref)) continue;
     c.globalAlpha = d.still ? 1 : limit(m.t / 1.5);
-    // A seam Tick has found is green, named, and counts down; anything else he marks is a plain ring.
+    // A seam Argus has found is green, named, and counts down; anything else he marks is a plain ring.
     const seam = G.beat?.at === m.ref, color = seam ? EXIT : BONE, title = seam ? 'SEAM · ' + Math.ceil(G.beat.left) + 's' : undefined;
     if (!arrow(c, m.ref, color, title)) {
       ground(c, m.ref.x, m.ref.y, (m.ref.r || 10) + 12, color, !seam);

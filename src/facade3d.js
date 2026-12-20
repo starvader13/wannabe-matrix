@@ -1,4 +1,4 @@
-// The walls of Evergreen, built and not painted: openings cut through them, glass set back in the reveal with a room behind
+// The walls of Elysium, built and not painted: openings cut through them, glass set back in the reveal with a room behind
 // it, doors a person fits through, mouldings that catch the low sun. Each building is a handful of merged meshes that share
 // materials with every other building.
 import * as THREE from 'three';

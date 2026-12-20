@@ -1,4 +1,4 @@
-// Under the loom: the walls Tally keeps around itself, and the deep calls behind them.
+// Under the loom: the walls Lethe keeps around itself, and the deep calls behind them.
 //
 // A wall is a small hidden program. Knock on it with a value and it answers. Work out the rule, write a rite
 // that gives the same answers to things you never asked, and the wall comes down.
@@ -98,8 +98,10 @@ export const WHO = ['wren', 'crew', 'guards', 'tick', 'keeper', 'drones'];
 export const WHAT = ['pace', 'size', 'fist', 'weight', 'skin', 'mend', 'clock'];
 const NEEDS = { pace: 1, size: 1, fist: 2, weight: 2, skin: 3, mend: 3, clock: 4 };
 export const HOW = [0.2, 0.4, 0.7, 1.4, 2, 3];              // the two ends stay shut until the root
-const NAMES = { wren: 'Wren', crew: 'the people you woke', guards: 'every Guard', tick: 'Tick', keeper: 'the Keeper', drones: 'the Drones' };
-// Out in the Hall nothing is made of code but the machines, so for Tick a call changes how the console treats him.
+// The ids above are internal (saved calls use them); this is how each is shown.
+export const SHOWN = { wren: 'Iris', crew: 'Crew', guards: 'Shades', tick: 'Argus', keeper: 'Warden', drones: 'Drones' };
+const NAMES = { wren: 'Iris', crew: 'the people you woke', guards: 'every Shade', tick: 'Argus', keeper: 'the Warden', drones: 'the Drones' };
+// Out in the Hall nothing is made of code but the machines, so for Argus a call changes how the console treats him.
 const MEANS = {
   tick: { pace: 'how fast his slack comes back', weight: 'how loud his knocking is', skin: 'how well his line resists being cut', clock: 'how long his calls last' },
   drones: { pace: 'how fast they move', size: 'how far they see' },
@@ -148,14 +150,14 @@ function product(what, test) {
 export function mod(e, what) {
   if (!mods.length) return 1;
   const who = side(e), k = product(what, m => m.ref === e || (!m.ref && m.who === who));
-  return Math.min(4, Math.max(0.15, e.kind === 'registrar' ? Math.sqrt(k) : k));      // the Keeper half resists
+  return Math.min(4, Math.max(0.15, e.kind === 'registrar' ? Math.sqrt(k) : k));      // the Warden half resists
 }
 export const modOf = (who, what) => (mods.length ? Math.min(4, Math.max(0.15, product(what, m => !m.ref && m.who === who))) : 1);
 
 const times = how => 'x' + how;
 export function describe(c) { return `${c.name || NAMES[c.who]} · ${c.what} ${times(c.how)} · ${meaning(c.who, c.what)}`; }
 
-/* ---------- noise: Tally hears every knock ---------- */
+/* ---------- noise: Lethe hears every knock ---------- */
 
 let onTraced = () => {};
 function noise(n) {
@@ -166,9 +168,9 @@ function noise(n) {
   onTraced();
   return true;
 }
-// Tick's own hacks on the street (src/hacks.js) are heard the same way. True if this one got the line cut.
+// Argus's own hacks on the street (src/hacks.js) are heard the same way. True if this one got the line cut.
 export const raiseTrace = n => noise(n);
-const CUT = () => `the line is cut. Tally is listening for another ${Math.ceil(deep.shut)}s: let the city run`;
+const CUT = () => `the line is cut. Lethe is listening for another ${Math.ceil(deep.shut)}s: let the city run`;
 
 /* ---------- knocking, and breaking ---------- */
 
@@ -227,7 +229,7 @@ export function hint() {
   const i = deep.down, w = WALLS[i];
   if (!w) return { no: 'there are no walls left' };
   if (deep.hints[i] >= w.hints.length) return { no: 'nobody knows any more than that' };
-  if (deep.credits <= 0) return { no: 'nobody to ask. Each person Wren frees remembers one thing' };
+  if (deep.credits <= 0) return { no: 'nobody to ask. Each person Iris frees remembers one thing' };
   deep.credits--; deep.hints[i]++; save();
   return { text: w.hints[deep.hints[i] - 1] };
 }
@@ -337,7 +339,7 @@ export function initDeep({ traced, seed } = {}) {
     deep.credits = Math.max(0, d.credits | 0); deep.fails = Math.max(0, d.fails | 0);
   } else seedAll(seed === undefined ? (Math.random() * 2 ** 32) >>> 0 : seed);
 }
-export const wakeDeep = () => wear();                        // the kept ones take hold once Tick is at his desk
+export const wakeDeep = () => wear();                        // the kept ones take hold once Argus is at his desk
 export const scraps = () => { const w = deep.walls[deep.down]; return w ? w.scraps.map(x => ({ x, y: w.answer(x, { slack: 0, door: 0 }) })) : []; };
 export const shapeNow = () => (deep.walls[deep.down] || {}).shape;
 export const shown = show;

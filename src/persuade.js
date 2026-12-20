@@ -1,4 +1,4 @@
-// Pillar A: convince a sleeper, wake them, hold off the Guards Tally sends, walk them out.
+// Pillar A: convince a sleeper, wake them, hold off the Shades Lethe sends, walk them out.
 import { G, feed, listen, emit } from './state.js';
 import { PW, PH, plaza, lineClear } from './world.js';
 import { dist, pick } from './util.js';
@@ -34,7 +34,7 @@ const TELL = {
   ],
 };
 
-// What Wren can say, and what it shakes loose. One is offered per hold; only the one that fits this sleeper lands.
+// What Iris can say, and what it shakes loose. One is offered per hold; only the one that fits this sleeper lands.
 const ARGS = {
   comfort: [
     ['When did the cake last cost you anything? Nothing free is ever yours.', 'It has never cost me anything. Not once. Why did that never bother me?'],
@@ -86,7 +86,7 @@ let wired = false, waveId = 0;
 const exitPoint = () => ({ x: plaza.tower.x - 80, y: plaza.tower.y });
 export function exits() {
   const list = [exitPoint()];
-  if (G.tempExit > 0 && G.player) list.push(G.player.home.door);       // the door Tick is holding open
+  if (G.tempExit > 0 && G.player) list.push(G.player.home.door);       // the door Argus is holding open
   return list;
 }
 
@@ -95,7 +95,7 @@ const maxPatience = a => (relOf(a, G.player) >= 30 ? 3 : 2);
 const sleeper = a => !!a && a.alive && !a.dying && !a.bot && !a.awake && !a.out;
 const dots = (n, of) => '●'.repeat(Math.max(0, n)) + '○'.repeat(Math.max(0, of - n));
 const float = (a, text) => G.floaters.push({ x: a.x, y: a.y, up: 34, owner: a, text, t: 0, life: 1.3 });
-// Sol stays out of reach until the Keeper falls; after that, a lost stand or a raid never puts him back out of reach
+// Adrian stays out of reach until the Warden falls; after that, a lost stand or a raid never puts him back out of reach
 const tooDeep = a => a.kin && !a.cracked && !a.loosened;
 
 function ensure(a, i = 0) {
@@ -130,7 +130,7 @@ export function initPersuade() {
     if (G.stage < 4) return;
     for (const r of G.residents) {
       if (r === u.host || !sleeper(r) || r.away || dist(r, u) > 260 || !lineClear(r, u)) continue;
-      addDoubt(r, 1, 'saw a Guard come apart');
+      addDoubt(r, 1, 'saw a Shade come apart');
     }
   });
   listen('out', a => {
@@ -142,7 +142,7 @@ export function initPersuade() {
     ensure(a);
     if (!a || a.bot) return;
     a.doubt = 1; a.argued = a.shown = false; a.shutT = 20; a.steady = a.stay = false;
-    G.banner = { title: `${a.name.toUpperCase()} WAS PUT BACK TO SLEEP`, text: 'Their doubt is down to one pip. Give them a moment, then start again.', t0: G.t, kicker: 'THE GUARDS GOT THROUGH' };
+    G.banner = { title: `${a.name.toUpperCase()} WAS PUT BACK TO SLEEP`, text: 'Their doubt is down to one pip. Give them a moment, then start again.', t0: G.t, kicker: 'THE SHADES GOT THROUGH' };
     if (G.stand && G.stand.who === a) endStand();
   });
 }
@@ -171,7 +171,7 @@ function say(speaker, pages, onEnd, sub = '') {
   G.dialog = { speaker, sub, pages, idx: 0, options: null, onEnd };
 }
 
-// Something nearby that Tally cannot explain away.
+// Something nearby that Lethe cannot explain away.
 function oddity() {
   const p = G.player;
   if (G.stutter > 0) return ODD.stutter;
@@ -240,7 +240,7 @@ function sleeperMenu(a, conv, line, lead = '') {
     } },
     { label: 'Give 2 coins', disabled: p.coins < 2, note: p.coins < 2 ? 'you are short' : `+18 · ${trust}`, fn() {
       p.coins -= 2; a.money += 2; addRel(a, p, 18); sfx('coin'); checkTrust(a);
-      sleeperMenu(a, conv, 'How thoughtful. Tally will note it down.');
+      sleeperMenu(a, conv, 'How thoughtful. Lethe will note it down.');
     } },
     { label: 'Make your case', disabled: a.argued || a.doubt >= 3, note: a.doubt >= 3 ? 'convinced' : a.argued ? 'already landed' : `one will land · patience ${dots(a.patience, maxPatience(a))}`,
       fn() { caseMenu(a, conv, ''); } },
@@ -249,7 +249,7 @@ function sleeperMenu(a, conv, line, lead = '') {
       addDoubt(a, 1, 'saw it too');
       sleeperMenu(a, conv, odd.line, 'they saw it · ');
     } },
-    { label: `Wake them · Tally will send ${n} Guard${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
+    { label: `Wake them · Lethe will send ${n} Shade${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
       G.dialog = null;
       p.channel = { t: 0, total: a.cracked || G.rank >= 5 ? 0.35 : 1.4, label: 'Waking ' + a.name, anchor: a, done() {
         if (!sleeper(a) || !live(a) || G.stand) return;
@@ -261,15 +261,15 @@ function sleeperMenu(a, conv, line, lead = '') {
   G.dialog = { speaker: a.name, sub: subFor(a, lead), pages: [line], idx: 0, options, onEnd: null };
 }
 
-// Before Wren knows what the town is, talking to people is just talking to people.
+// Before Iris knows what the town is, talking to people is just talking to people.
 function earlyMenu(a) {
   const p = G.player;
   const able = a.doubt >= 2 || a.cracked;
   const early = G.stage < 2;
-  const sub = early ? (a.friend ? 'your oldest friend' : a.kin ? 'your father' : traitName(a)) : a.chose ? 'went back by choice' : a.kin ? 'your father · played by Tally · very deep' : `${traitName(a)} · played by Tally · ${able ? 'restless: has noticed something' : 'deep asleep'}`;
+  const sub = early ? (a.friend ? 'your oldest friend' : a.kin ? 'your father' : traitName(a)) : a.chose ? 'went back by choice' : a.kin ? 'your father · played by Lethe · very deep' : `${traitName(a)} · played by Lethe · ${able ? 'restless: has noticed something' : 'deep asleep'}`;
   const options = [
     { label: 'Chat', fn() { addRel(a, p, 8); a.needs.social = 0; const line = G.stage < 2 && !a.friend ? (a.said2 = a.said2 || lineFor(a)) : lineFor(a); say(a.name, [line], null, sub); if (!a.friend && !a.kin) voice(a, 'small talk', line); } },
-    { label: 'Give 2 coins', disabled: p.coins < 2, fn() { p.coins -= 2; a.money += 2; addRel(a, p, 18); sfx('coin'); say(a.name, ['How thoughtful. Tally will note it down.'], null, sub); } },
+    { label: 'Give 2 coins', disabled: p.coins < 2, fn() { p.coins -= 2; a.money += 2; addRel(a, p, 18); sfx('coin'); say(a.name, ['How thoughtful. Lethe will note it down.'], null, sub); } },
     { label: '· · ·', disabled: true },
     { label: 'Walk away', fn() { G.dialog = null; } },
   ];
@@ -281,21 +281,21 @@ function earlyMenu(a) {
 
 function dazedMenu(a) {
   const inStand = !a.steady;
-  const sub = inStand ? 'awake · keep the Guards off them' : a.stay ? 'steady · waiting here' : 'steady · following you';
+  const sub = inStand ? 'awake · keep the Shades off them' : a.stay ? 'steady · waiting here' : 'steady · following you';
   const tell = { label: 'Tell them what this place is', fn() { const line = 'A game? Then... where am I really? Do not leave me here.'; say(a.name, [line], null, sub); voice(a, 'just told the town is not real', line); } };
   const leave = { label: 'Walk away', fn() { G.dialog = null; } };
   const options = inStand ? [tell, leave] : [
     a.stay ? { label: 'Come with me', note: 'they follow again', fn() { a.stay = false; G.dialog = null; feed(`${a.name} is with you again.`, 'good'); } }
-      : { label: 'Stay here', note: 'they wait on this spot', fn() { a.stay = true; G.dialog = null; feed(`${a.name} will wait here. Tally still knows where they are.`, 'warn'); } },
+      : { label: 'Stay here', note: 'they wait on this spot', fn() { a.stay = true; G.dialog = null; feed(`${a.name} will wait here. Lethe still knows where they are.`, 'warn'); } },
     tell, leave,
   ];
-  const hello = inStand ? lineFor(a) : pick(['I am here. I am right behind you. Do not walk too fast.', 'Which way? Just say which way.', 'It is so loud without Tally. Keep talking, would you?']);
+  const hello = inStand ? lineFor(a) : pick(['I am here. I am right behind you. Do not walk too fast.', 'Which way? Just say which way.', 'It is so loud without Lethe. Keep talking, would you?']);
   G.dialog = { speaker: a.name, sub, pages: [hello], idx: 0, options, onEnd: null };
 }
 
 export function residentMenu(a) {
   const p = G.player;
-  if (a.bot) { const line = lineFor(a); say(a.name, [line], null, 'stand-in · there is no one in there'); voice(a, 'a stand-in made by Tally, hollow', line); return; }
+  if (a.bot) { const line = lineFor(a); say(a.name, [line], null, 'stand-in · there is no one in there'); voice(a, 'a stand-in made by Lethe, hollow', line); return; }
   ensure(a);
   if (a.dazed) { dazedMenu(a); return; }
   if (G.stage >= 4 && a.shutT > 0) { say(a.name, [pick(SHUT_HELLO)], null, `not listening · ${Math.ceil(a.shutT)}s`); return; }
@@ -323,7 +323,7 @@ export function beginStand(a) {
   a.hp = a.maxHp;
   const n = waveSize();
   G.stand = { id: 'w' + (++waveId), who: a, phase: 'warn', t: 4, n, spawned: 0, plain: false };
-  G.banner = { title: `TALLY HEARD · ${n} Guard${n > 1 ? 's' : ''} coming for ${a.name}`, text: `Stay close to ${a.name} and keep the Guards off them. They cannot run yet.`, t0: G.t, kicker: 'DEFEND' };
+  G.banner = { title: `LETHE HEARD · ${n} Shade${n > 1 ? 's' : ''} coming for ${a.name}`, text: `Stay close to ${a.name} and keep the Shades off them. They cannot run yet.`, t0: G.t, kicker: 'DEFEND' };
   sfx('alarm');
   emit('stand', a, n);
 }
@@ -345,13 +345,13 @@ function steadyNow(s) {
   const a = s.who, p = G.player, clean = !a.touched, focus = G.rank >= 1;
   G.stand = null;
   a.steady = a.follow = true; a.stay = false; a.insideT = 0;
-  G.banner = { title: `${a.name.toUpperCase()} IS STEADY`, text: `${a.name} will follow you without being asked. Walk them to the clock tower.`, t0: G.t, kicker: clean ? `CLEAN WAKE · +5 coins${focus ? ' · +30 focus' : ''}` : 'THE GUARDS ARE GONE' };
+  G.banner = { title: `${a.name.toUpperCase()} IS STEADY`, text: `${a.name} will follow you without being asked. Walk them to the clock tower.`, t0: G.t, kicker: clean ? `CLEAN WAKE · +5 coins${focus ? ' · +30 focus' : ''}` : 'THE SHADES ARE GONE' };
   sfx('clear');
   G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 12, t: 0, life: 0.7, color: '#2f8f5b', owner: a });
   if (clean) {
     p.coins += 5; p.focus = Math.min(100, p.focus + 30);
     float(a, 'CLEAN WAKE');
-    feed(`Clean wake: no Guard laid a hand on ${a.name}. +5 coins${focus ? ', +30 focus' : ''}.`, 'good');
+    feed(`Clean wake: no Shade laid a hand on ${a.name}. +5 coins${focus ? ', +30 focus' : ''}.`, 'good');
   } else feed(`${a.name} is steady, and following you.`, 'good');
   emit('steady', a);
 }
@@ -367,12 +367,12 @@ export function updateStand(dt) {
       if (!G.stand || G.stand.who !== r) { r.steady = r.follow = true; r.insideT = 0; }
       continue;
     }
-    // Tally does not forget someone who is awake and still inside.
+    // Lethe does not forget someone who is awake and still inside.
     r.insideT = (r.insideT || 0) + dt;
     if (r.insideT >= 35) {
       r.insideT = 0;
       spawnGuard(r);
-      feed(`Tally sent a Guard for ${r.name}. Every 35s they stay inside, another comes.`, 'bad');
+      feed(`Lethe sent a Shade for ${r.name}. Every 35s they stay inside, another comes.`, 'bad');
     }
   }
   const s = G.stand;
@@ -406,7 +406,7 @@ export function flow() {
   const s = G.stand;
   if (s) {
     const left = (s.n - s.spawned) + waveAlive(s.id);
-    const text = s.phase === 'warn' ? `Guards are coming for ${s.who.name}. Stand by them` : `Keep the Guards off ${s.who.name} · Guards left ${left}`;
+    const text = s.phase === 'warn' ? `Shades are coming for ${s.who.name}. Stand by them` : `Keep the Shades off ${s.who.name} · Shades left ${left}`;
     return { step: 3, who: s.who, left, text };
   }
   const near = list => list.reduce((b, r) => (!b || dist(r, p) < dist(b, p) ? r : b), null);
@@ -417,7 +417,7 @@ export function flow() {
   }
   const asleep = G.residents.filter(r => sleeper(r) && !r.away && r.doubt !== undefined);
   const ready = near(asleep.filter(r => r.doubt >= 3 && !tooDeep(r)));
-  if (ready) return { step: 2, who: ready, left: 0, text: `${ready.name} is convinced. Wake them, and be ready for ${waveSize()} Guard${waveSize() > 1 ? 's' : ''}` + tail };
+  if (ready) return { step: 2, who: ready, left: 0, text: `${ready.name} is convinced. Wake them, and be ready for ${waveSize()} Shade${waveSize() > 1 ? 's' : ''}` + tail };
   const top = Math.max(0, ...asleep.filter(r => !r.kin).map(r => r.doubt));
   const who = near(asleep.filter(r => !r.kin && r.doubt === top && !(r.shutT > 0)));
   return { step: 1, who, left: 0, text: 'Convince a sleeper: talk, make your case, point at what does not add up' + tail };
