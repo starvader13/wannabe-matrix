@@ -37,3 +37,24 @@ test('people keep their own gait', () => {
   assert.deepEqual(character('Ilse', 'resident'), character('Ilse', 'resident'));
   assert.notEqual(character('Ilse', 'resident').stride, character('Tomas', 'resident').stride);
 });
+
+test('far-off bodies that sit frames out take turns, and are paid back the time they missed', async () => {
+  const { init, people } = await import('../tools/anim/headless.mjs');
+  await init([]);
+  const { Body } = people, a = new Body('wren', 'A', 'resident'), b = new Body('wren', 'B', 'resident');
+  const moved = body => { let n = 0; const adv = body.motion.advance.bind(body.motion); body.motion.advance = (dt, ...r) => { n++; body.spent = (body.spent || 0) + dt; return adv(dt, ...r); }; return () => n; };
+  const na = moved(a), nb = moved(b), far = { v: 1.2, yaw: 0, travel: 0, far: true }, near = { v: 1.2, yaw: 0, travel: 0, far: false };
+  a.update(1 / 60, far); b.update(1 / 60, far);                // the first pose is always made
+  const a0 = na(), b0 = nb(); a.spent = b.spent = 0;
+  Body.skip = 3;
+  try {
+    const turns = [];
+    for (let f = 1; f <= 30; f++) { Body.tick = f; const x = na(), y = nb(); a.update(1 / 60, far); b.update(1 / 60, far); turns.push([na() - x, nb() - y]); }
+    assert.equal(na() - a0, 10); assert.equal(nb() - b0, 10);
+    assert.ok(turns.every(([x, y]) => x + y <= 1), 'never both on the same frame: the work is spread out');
+    assert.ok(Math.abs(a.spent - 0.5) < 0.02, `thirty frames of time went by for it: ${a.spent.toFixed(3)} s`);
+    // Someone near, or anyone hit, is never skipped.
+    const n0 = na(); for (let f = 31; f <= 36; f++) { Body.tick = f; a.update(1 / 60, near); } assert.equal(na() - n0, 6);
+    const n1 = na(); for (let f = 37; f <= 42; f++) { Body.tick = f; a.update(1 / 60, { ...far, newHit: true }); } assert.equal(na() - n1, 6);
+  } finally { Body.skip = 1; }
+});

@@ -35,8 +35,9 @@ function materials() {
   if (leafM) return;
   leafM = new THREE.MeshStandardMaterial({ map: sprayTexture(), alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.75, vertexColors: true, envMapIntensity: 0.8 });
   leafM.onBeforeCompile = s => {
-    s.uniforms.uWind = wind;
-    s.vertexShader = 'uniform float uWind;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.uniforms.uWind = wind; s.uniforms.uLeaf = leafSize;
+    s.vertexShader = 'uniform float uWind, uLeaf; attribute vec3 heart;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      transformed = heart + (transformed - heart) * uLeaf;
       float ph = instanceMatrix[3].x * 1.3 + instanceMatrix[3].z * .9;
       transformed += vec3(sin(uWind * 1.1 + ph), 0., cos(uWind * .9 + ph)) * .012 * position.y + vec3(sin(uWind * 3.1 + position.y * 9. + ph), cos(uWind * 2.7 + position.x * 8.), sin(uWind * 2.3 + position.z * 9.)) * .009;`);
     // light the cards by the round of the crown, whichever side of a card is showing
@@ -51,7 +52,7 @@ function materials() {
 
 // Leaves scattered through a set of soft balls [x, y, z, radius].
 function crown(balls, count, size, rng, palette) {
-  const p = [], n = [], uv = [], c = [], mid = balls.reduce((m, b) => m.add(new THREE.Vector3(b[0], b[1], b[2])), new THREE.Vector3()).divideScalar(balls.length);
+  const p = [], n = [], uv = [], c = [], hc = [], mid = balls.reduce((m, b) => m.add(new THREE.Vector3(b[0], b[1], b[2])), new THREE.Vector3()).divideScalar(balls.length);
   const lo = Math.min(...balls.map(b => b[1] - b[3])), hi = Math.max(...balls.map(b => b[1] + b[3])), total = balls.reduce((a, b) => a + b[3] ** 2, 0);
   const e = new THREE.Euler(), v = new THREE.Vector3(), out = new THREE.Vector3(), col = new THREE.Color();
   for (const b of balls) for (let i = 0, m = Math.round(count * b[3] ** 2 / total); i < m; i++) {
@@ -61,13 +62,28 @@ function crown(balls, count, size, rng, palette) {
     e.set(rng() * 6.283, rng() * 6.283, rng() * 6.283);
     col.set(palette[Math.floor(rng() * palette.length)]).multiplyScalar((0.45 + 0.55 * (cy - lo) / (hi - lo)) * (0.35 + 0.65 * ((deep - 0.62) / 0.38)));
     for (const [u, w] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
-      v.set((u - 0.5) * s, (w - 0.5) * s, 0).applyEuler(e); p.push(cx + v.x, cy + v.y, cz + v.z); uv.push(u, w); c.push(col.r, col.g, col.b);
+      v.set((u - 0.5) * s, (w - 0.5) * s, 0).applyEuler(e); p.push(cx + v.x, cy + v.y, cz + v.z); uv.push(u, w); c.push(col.r, col.g, col.b); hc.push(cx, cy, cz);
       v.set(cx + v.x, cy + v.y, cz + v.z).sub(mid).normalize().lerp(out, 0.45).normalize(); n.push(v.x, v.y, v.z);
     }
   }
+  // Deal the cards into a mixed order (the same every time), so drawing only the first part of the list thins
+  // the whole crown evenly instead of taking a bite out of one side.
+  const cards = p.length / 18, order = Array.from({ length: cards }, (_, i) => i), mix = mulberry(cards + 5);
+  for (let i = cards - 1; i > 0; i--) { const j = Math.floor(mix() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
+  const deal = (q, d) => { const out = new Float32Array(q.length), per = 6 * d; order.forEach((from, to) => { for (let k = 0; k < per; k++) out[to * per + k] = q[from * per + k]; }); return out; };
   const g = new THREE.BufferGeometry();
-  for (const [k, q, d] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', c, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(q, d));
+  for (const [k, q, d] of [['position', p, 3], ['normal', n, 3], ['uv', uv, 2], ['color', c, 3], ['heart', hc, 3]]) g.setAttribute(k, new THREE.BufferAttribute(deal(q, d), d));
+  g.userData.cards = cards;
   return g;
+}
+
+// How much of every crown is drawn, 0.3 to 1 (the quality level's `leaves`). Fewer leaves, each a little larger,
+// so a thinned tree keeps its shape and its shade.
+const crowns = [];
+export const leafSize = { value: 1 };
+export function setLeaves(share) {
+  share = Math.min(1, Math.max(0.3, share)); leafSize.value = 1 / Math.sqrt(share);
+  for (const g of crowns) g.setDrawRange(0, Math.max(6, Math.round(g.userData.cards * (g.userData.cards < 40 ? 1 : share))) * 6);
 }
 
 // A trunk and its boughs, as tapering tubes.
@@ -84,6 +100,7 @@ function limbs(list) {
 
 const GREENS = [['#7d9a45', '#6a8a3e', '#8fa64c', '#5f7f3c'], ['#8d9c42', '#a3a349', '#77903f', '#b3a04a'], ['#5f8448', '#6d9150', '#547a42', '#83a058']];
 function put(scene, geo, mat, mats) {
+  if (geo.userData.cards && !crowns.includes(geo)) crowns.push(geo);
   const m = new THREE.InstancedMesh(geo, mat, mats.length); mats.forEach((x, i) => m.setMatrixAt(i, x));
   m.castShadow = m.receiveShadow = true; scene.add(m); return m;
 }

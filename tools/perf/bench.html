@@ -43,7 +43,8 @@ const frames = n => new Promise(done => { const f = () => --n > 0 ? raf(f) : don
 const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
 for (let i = 0; i < 900 && !G.is3d; i++) await frames(2);
 const loadMs = performance.now() - T0;
-R = _debug.renderer; gl = R.getContext(); R.info.autoReset = false;      // three counts the shadow pass before its own reset: count whole frames here instead ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+R = _debug.renderer; gl = R.getContext(); ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+R.info.autoReset = false;      // three counts the shadow pass before its own reset: count whole frames here instead
 { const draw = R.render.bind(R); R.render = (s, c) => { const a = performance.now(); draw(s, c); glTime += performance.now() - a; }; }
 // Who the draw calls belong to, shadow pass and picture apart.
 let tally = null;
@@ -64,6 +65,7 @@ function near(x, y) { for (let r = 0; r < 12 * T; r += T / 2) for (let a = 0; a 
 async function put(x, y, yaw, pitch = 0.26) {
   const s = near(x, y);
   for (const e of foes()) e.away = true;
+  G.realm = 'sim'; G.control = 'wren'; p.away = false; p.hidden = false;
   Object.assign(p, { x: s.x, y: s.y, vx: 0, vy: 0, kx: 0, ky: 0, dodge: null, vault: null, landing: null, roof: false, dropT: 0, dodgeCd: 0, hp: p.maxHp || p.hp });
   cam.yaw = yaw; cam.pitch = pitch; await frames(50);
 }
@@ -81,6 +83,8 @@ const SCENES = {
     rs.forEach((r, i) => { const s = near(p.x + (i % 4 - 1.5) * 1.3 * T, p.y + (2 + Math.floor(i / 4) * 1.6) * T); r.x = s.x; r.y = s.y; });
     await frames(40);
   },
+  // Outside the simulation: the Hall, its rows of cots, the patrol's lamps. A different scene with many lights.
+  hall: async () => { const h = await import('/src/hall.js'); G.realm = 'real'; G.control = 'wren'; p.away = true; h.enterHall(); h.hall.daze = 0; h.hall.grace = 1e9; await frames(90); h.hall.daze = 0; },
 };
 const pct = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return +s[Math.min(s.length - 1, Math.floor(s.length * q))].toFixed(2); };
 const mean = a => a.length ? +(a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : null;
@@ -110,19 +114,24 @@ function memory(scene) {
   const texMB = [...seen.values()].reduce((a, b) => a + b, 0) / 1048576;
   return { texturesMB: +texMB.toFixed(1), shadowMB: +(sm / 1048576).toFixed(1), framebufferMB: +(fb / 1048576).toFixed(1), geometryMB: +(verts * 32 / 1048576).toFixed(1),
     totalMB: +(texMB + (sm + fb + verts * 32) / 1048576).toFixed(1),
-    bigTextures: [...big.values()].sort((a, b) => parseFloat(b) - parseFloat(a)).slice(0, 16), textureCount: seen.size, textures: R.info.memory.textures, geometries: R.info.memory.geometries, programs: R.info.programs.length, meshesVisible: meshes, shadowCasters: casters, skinned, bones,
+    bigTextures: [...big.values()].sort((a, b) => parseFloat(b) - parseFloat(a)).slice(0, 40), textureCount: seen.size, textures: R.info.memory.textures, geometries: R.info.memory.geometries, programs: R.info.programs.length, meshesVisible: meshes, shadowCasters: casters, skinned, bones,
     buffer: buf.x + 'x' + buf.y, msaa: samples, shadowMap: (() => { let s = ''; scene.traverse(o => { if (o.isLight && o.castShadow) s = o.shadow.mapSize.x + (R.shadowMap.enabled ? '' : ' off'); }); return s; })() };
 }
 const { Vector2: THREE_V2 } = await import('three');
 let sceneRef = null; { const draw = R.render; R.render = (s, c) => { sceneRef = s; draw(s, c); }; }
 
+let stepCount = 0; { const draw = R.render; R.render = (s, c) => { stepCount++; draw(s, c); }; }
 window.bench = {
+  gl, steps: () => stepCount, stand: name => SCENES[name](),
+  // What the picture is made of right now, for the checks.
+  look() { const b = new THREE_V2(); R.getDrawingBufferSize(b); let sm = '', fog = ''; sceneRef.traverse(o => { if (o.isLight && o.castShadow) sm = o.shadow.mapSize.x + (R.shadowMap.type === 2 ? ' soft' : ''); }); if (sceneRef.fog) fog = sceneRef.fog.far;
+    return { tier: quality.activeQuality(), buffer: b.x + 'x' + b.y, shadow: sm, fog, programs: R.info.programs.length, textures: R.info.memory.textures, glError: gl.getError(), lost: gl.isContextLost(), env: !!sceneRef.environment }; },
   loadMs: Math.round(loadMs), renderer: (() => { const d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); })(),
-  timerQuery: !!ext, quality: () => quality?.getQuality?.() ?? 'none', scenes: Object.keys(SCENES),
+  timerQuery: !!ext, quality: () => quality?.activeQuality?.() ?? 'none', api: quality, scenes: Object.keys(SCENES),
   // Stand in a view, optionally turning all the way round, and measure n frames.
   async run(name, n = 180, spin = false) {
     await SCENES[name]();
-    if (quality?._settle) await quality._settle();
+    quality?._freeze?.(!Q.get('adapt'));                       // measure the level itself, not Auto's resolution changes
     await frames(30);
     Object.assign(rec, { on: true, gap: [], js: [], gl: [], calls: [], tris: [], gpu: [], last: 0 });
     const y0 = cam.yaw;

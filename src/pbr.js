@@ -39,12 +39,62 @@ export function parseHDR(buf) {
   return { w, h, data: f };
 }
 
+// What the quality level allows (render3d.js sets these before anything is loaded): the sky light's width, the largest
+// surface photograph, which of a surface's extra maps are kept ('all', or 'normal' for relief only), and a progress call.
+export const limits = { env: 2048, surface: 1024, maps: 'all', onLoad: null };
+
+// Halve the sky picture until it is no wider than `max`. Each step averages 2x2, so the light keeps its strength.
+export function fitSky(data, w, h, max) {
+  while (w > max && w % 2 === 0 && h % 2 === 0) {
+    const W2 = w / 2, H2 = h / 2, out = new Float32Array(W2 * H2 * 4);
+    for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
+      const a = (y * 2 * w + x * 2) * 4, b = a + 4, c = a + w * 4, d = c + 4, o = (y * W2 + x) * 4;
+      for (let k = 0; k < 3; k++) out[o + k] = (data[a + k] + data[b + k] + data[c + k] + data[d + k]) / 4;
+      out[o + 3] = 1;
+    }
+    data = out; w = W2; h = H2;
+  }
+  return { data, w, h };
+}
+
+// A picture no larger than `max` on its longer side: itself if it already fits, else a smaller copy on a canvas.
+export function shrink(image, max) {
+  const w = image.width, h = image.height, k = max / Math.max(w, h);
+  if (!(k < 1) || typeof document === 'undefined') return image;
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(image, 0, 0, c.width, c.height);
+  return c;
+}
+
+// Hold every texture under `root` (objects, or a list of them) to a largest size: max(texture, mesh) gives the limit
+// for each. A picture shared by several textures is shrunk once and stays shared. Returns how many were shrunk.
+// Growing them back needs the original files, so that waits for the next load.
+export function capTextures(roots, max) {
+  const bySource = new Map();
+  for (const root of [].concat(roots)) root.traverse(o => {
+    if (!o.isMesh && !o.isSprite) return;
+    for (const m of [].concat(o.material)) for (const k in m) { const t = m[k]; if (!t || !t.isTexture || t.isRenderTargetTexture || t.isDataTexture || !t.image) continue;
+      let e = bySource.get(t.source); if (!e) bySource.set(t.source, e = { users: new Set(), max: Infinity }); e.users.add(t); e.max = Math.min(e.max, max(t, o)); }
+  });
+  let n = 0;
+  for (const [source, e] of bySource) {
+    const img = source.data; if (!img || !(Math.max(img.width, img.height) > e.max)) continue;
+    const small = shrink(img, e.max); if (small === img) continue;
+    for (const t of e.users) t.dispose();                    // the old, larger copy leaves the graphics card
+    source.data = small; for (const t of e.users) t.needsUpdate = true;
+    if (img.close) img.close();
+    n++;
+  }
+  return n;
+}
+
 // Load the .hdr and turn it into light every standard material can use (reflections and soft fill).
 export async function loadEnvironment(renderer, url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const { w, h, data } = parseHDR(await res.arrayBuffer());
-  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
+  const lit = fitSky(data, w, h, limits.env);
+  const t = new THREE.DataTexture(lit.data, lit.w, lit.h, THREE.RGBAFormat, THREE.FloatType);
   t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace;
   t.flipY = true; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   const pm = new THREE.PMREMGenerator(renderer);
@@ -64,19 +114,28 @@ const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = (
 export async function loadSurfaces() {
   await Promise.all(SURF.map(async n => {
     try {
-      const [diff, nor, arm] = await Promise.all(['diff', 'nor', 'arm'].map(k => img(`assets/textures/${n}_${k}.jpg`)));
+      // A level that does not use a map never downloads it; one that wants smaller pictures keeps only the small copy.
+      const want = { diff: true, nor: true, arm: limits.maps === 'all' };
+      const [diff, nor, arm] = await Promise.all(['diff', 'nor', 'arm'].map(k => want[k] ? img(`assets/textures/${n}_${k}.jpg`).then(i => { limits.onLoad?.(); return shrink(i, limits.surface); }) : null));
       IMG[n] = { diff, nor, arm };
     } catch (e) { console.warn('texture missing:', e.message); }
   }));
 }
 
+// One texture for each picture, however many materials use it: copies made for another tiling share its place on the
+// graphics card, and a surface's gloss, metal and shade (all in one picture) are one texture, not three.
+const made = new Map();
 const texOf = (image, srgb, rep) => {
-  const t = new THREE.Texture(image);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  if (rep) t.repeat.set(rep, rep);
-  t.needsUpdate = true;
-  return t;
+  let t = made.get(image);
+  if (!t) {
+    t = new THREE.Texture(image);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.needsUpdate = true; made.set(image, t);
+  }
+  const c = t.clone();
+  if (rep) c.repeat.set(rep, rep);
+  return c;
 };
 
 // A full material for one surface. `size` is how many world units one copy of the photo covers;
@@ -84,12 +143,9 @@ const texOf = (image, srgb, rep) => {
 export function surface(name, { size = 4, color = '#ffffff', normal = 1, rough = 1, flat = '#888888' } = {}) {
   const s = IMG[name];
   if (!s) return new THREE.MeshStandardMaterial({ color: flat, roughness: 0.9 });
-  const rep = 1 / size;
-  const m = new THREE.MeshStandardMaterial({
-    color, map: texOf(s.diff, true, rep), normalMap: texOf(s.nor, false, rep),
-    roughnessMap: texOf(s.arm, false, rep), metalnessMap: texOf(s.arm, false, rep),
-    aoMap: texOf(s.arm, false, rep), roughness: rough, metalness: 1, aoMapIntensity: 0.8,
-  });
+  const rep = 1 / size, arm = s.arm && texOf(s.arm, false, rep);
+  const m = new THREE.MeshStandardMaterial({ color, map: texOf(s.diff, true, rep), normalMap: s.nor && texOf(s.nor, false, rep), roughness: arm ? rough : 0.86 * rough, metalness: arm ? 1 : 0 });
+  if (arm) { m.roughnessMap = m.metalnessMap = m.aoMap = arm; m.aoMapIntensity = 0.8; }
   m.normalScale.set(normal, normal);
   return m;
 }

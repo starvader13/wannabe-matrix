@@ -16,6 +16,7 @@ import { initTraffic, updateTraffic, cars } from './traffic.js';
 import { initModel, toggleModel, MODEL } from './mind/model.js';
 import { tickFight } from './mind/fight.js';
 import { initLearning, resetLearning } from './mind/learn.js';
+import { frameDue } from './quality.js';
 
 const cv = document.getElementById('c');
 gen();
@@ -164,6 +165,8 @@ let last = performance.now();
 // One bad frame must not stop the game: log it once and keep the loop alive.
 let lastErr = '';
 function frame(now) {
+  // A 30 frames-a-second cap (the player's battery switch, or Auto's when 60 cannot be held) lets every other refresh go by.
+  if (!frameDue(now)) { requestAnimationFrame(frame); return; }
   try { step(now); }
   catch (err) { const m = String(err && err.stack || err); if (m !== lastErr) { lastErr = m; console.error(err); } last = now; endFrame(); requestAnimationFrame(frame); }
 }
@@ -182,6 +185,8 @@ function step(now) {
     render(); endFrame(); requestAnimationFrame(frame);
     return;
   }
+  // The graphics context was taken away (a phone short of memory): hold the world still until the picture is back.
+  if (G.gfxLost) { render(); endFrame(); requestAnimationFrame(frame); return; }
   // The game clock runs only while the game is being played: not on the title, the help, the loom editor or the ending.
   if (G.started && !G.code && !G.help && !G.over) G.t += dt;
   if (!G.over) tickFade(dt);

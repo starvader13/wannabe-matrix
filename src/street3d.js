@@ -292,8 +292,12 @@ function dentable(m, u, extra = '') {
   return seeThrough(m, u.uSee);
 }
 
+// What the quality level allows on the street (render3d.js sets these): the second shine on paint, shadows from wheels
+// and trim, how near (tiles) a car shows its seams and seats, and how near its wheels show rims.
+export const detail = { clearcoat: true, smallShadows: true, fine: 17, rims: Infinity };
+
 export function carLook(g, color) {
-  const u = { uDent: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uPush: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uSee: { value: 0 } }, seen = new Map(), by = {}, fine = [];
+  const u = { uDent: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uPush: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uSee: { value: 0 } }, seen = new Map(), by = {}, fine = [], rims = [], small = [];
   g.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = o.receiveShadow = true;
@@ -308,9 +312,11 @@ export function carLook(g, color) {
     }
     o.material = m; o.castShadow = /Paint|Tyre|Trim/.test(m.name); if (m.name === 'Glass') o.renderOrder = 2;
     if (/Interior|Seam|Chrome|Plate/.test(m.name)) fine.push(o);
+    else if (/^Wheel/.test(o.parent?.name || '') && /Rim|Trim/.test(m.name)) rims.push(o);
+    if (/Tyre|Trim/.test(m.name)) small.push(o);
   });
   by.Headlight?.emissive.set('#fff2d0'); by.Taillight?.emissive.set('#ff1206');
-  return { u, by, fine };
+  return { u, by, fine, rims, small };
 }
 
 let blobT;
@@ -322,10 +328,14 @@ export function carShade(c) {                                 // the soft dark u
 
 // What the fight has done to it: dents, a rocking body, an alarm.
 export function carDamage(v, c, dt) {
-  const near = Math.abs(c.x - G.player.x) < 17 * T && Math.abs(c.y - G.player.y) < 17 * T;      // seams and seats are for close up
+  const gap = Math.max(Math.abs(c.x - G.player.x), Math.abs(c.y - G.player.y)) / T, near = gap < detail.fine;      // seams and seats are for close up
   if (near !== v.near) { v.near = near; for (const o of v.fine) o.visible = near; }
+  const rims = gap < detail.rims;
+  if (rims !== v.rimsOn) { v.rimsOn = rims; for (const o of v.rims) o.visible = rims; }
+  if (v.smallOn !== detail.smallShadows) { v.smallOn = detail.smallShadows; for (const o of v.small) o.castShadow = v.smallOn; }
+  if (v.coat !== detail.clearcoat) { v.coat = detail.clearcoat; const m = v.by.Paint; if (m?.isMeshPhysicalMaterial) { m.clearcoat = v.coat ? 1 : 0; m.needsUpdate = true; } }
   // Its hole opens only while it stands between the eye and Wren.
-  const hit = near && sight.on && carBlocks(c);
+  const hit = gap < 17 && sight.on && carBlocks(c);
   if (hit || v.u.uSee.value) { own.see = v.u.uSee.value; own.dwell = v.dwell || 0; seeStep(own, hit, sight.air, sight.dt); v.u.uSee.value = own.see; v.dwell = own.dwell; } else v.dwell = 0;
   for (let i = 0; i < 3; i++) {
     const d = c.dents && c.dents[i], D = v.u.uDent.value[i];

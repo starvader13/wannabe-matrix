@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { T, W, H, BW, BH, PW, PH, tiles, GRASS, buildings, parkSpots, plaza, addSolid, addBox } from './world.js';
 import { mulberry, TAU } from './util.js';
 import { cars, lightFor } from './traffic.js';
-import { paintWall, surface, worldUV } from './pbr.js';
+import { paintWall, surface, worldUV, limits, shrink } from './pbr.js';
 import { plantBoxes } from './foliage.js';
 import { G } from './state.js';
 import { addThing } from './things.js';
@@ -182,7 +182,9 @@ function bayMaterial(kind) {
   const src = z.getImageData(0, 0, w, h), dst = z.createImageData(w, h), at = (i, j) => src.data[(((j + h) % h) * w + (i + w) % w) * 4];
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const dx = (at(i - 1, j) - at(i + 1, j)) / 70, dy = (at(i, j + 1) - at(i, j - 1)) / 70, l = Math.hypot(dx, dy, 1), k = (j * w + i) * 4; dst.data[k] = (dx / l + 1) * 127.5; dst.data[k + 1] = (dy / l + 1) * 127.5; dst.data[k + 2] = (1 / l + 1) * 127.5; dst.data[k + 3] = 255; }
   z.putImageData(dst, 0, 0);
-  const t = (c, srgb) => { const q = tex(c, true); if (!srgb) q.colorSpace = THREE.NoColorSpace; q.repeat.set(1 / BAYS, 1 / ROWS); return q; };
+  // Lower levels keep a smaller copy: these walls are only ever seen from across town.
+  const K = (limits.skyline || 128) / 128;
+  const t = (c, srgb) => { const q = tex(shrink(c, Math.max(w, h) * K), true); if (!srgb) q.colorSpace = THREE.NoColorSpace; q.repeat.set(1 / BAYS, 1 / ROWS); return q; };
   return new THREE.MeshStandardMaterial({ map: t(C, true), emissiveMap: t(E, true), emissive: 0xffffff, emissiveIntensity: 0.5, roughnessMap: t(R), normalMap: t(Z), roughness: 1, metalness: 0, envMapIntensity: 1.3 });
 }
 

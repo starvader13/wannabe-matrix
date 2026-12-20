@@ -12,7 +12,7 @@ import { launch } from './cdp.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..'), out = join(root, 'out');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]?.startsWith('--') || process.argv[i + 1] === undefined ? true : process.argv[i + 1]; };
 const label = arg('label', 'run'), port = +arg('port', 5183), shots = !!arg('shots', false), capped = !!arg('capped', false);
-const levels = String(arg('levels', 'none')).split(','), scenes = String(arg('scenes', 'door,plaza,avenue,crowd')).split(',');
+const levels = String(arg('levels', 'none')).split(','), scenes = String(arg('scenes', 'door,plaza,avenue,crowd,hall')).split(',');
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 export const PROFILES = {
   desktop: { w: 1440, h: 900, dpr: 2, cpu: 1 },
@@ -64,3 +64,4 @@ for (const prof of profiles) {
 writeFileSync(join(out, `bench-${label}.json`), JSON.stringify({ meta, rows }, null, 1));
 writeFileSync(join(out, `bench-${label}.md`), md.join('\n'));
 console.log(`\nwrote out/bench-${label}.md`);
+process.exit(0);

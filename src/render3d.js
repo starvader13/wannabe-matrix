@@ -9,8 +9,11 @@ import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, b
 import { look, locked, down, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHeight, leapDistance } from './traversal.js';
 import { DROP, canSprint } from './player.js';
-import { dressStreet, aimLens, watchProps, seeProps } from './street3d.js';
-import { plantTrees, wind } from './foliage.js';
+import { dressStreet, aimLens, watchProps, seeProps, detail as streetDetail } from './street3d.js';
+import { plantTrees, wind, setLeaves } from './foliage.js';
+import { settings, onQuality, frameTime, noteGPU, contextLost } from './quality.js';
+import { setRooms } from './facade3d.js';
+import { loading } from './loading.js';
 import { buildBuildings, buildKerbs, buildSkyline, buildSky, buildStreet, buildCars, KERB } from './city3d.js';
 import { clamp, mulberry, TAU, angDiff } from './util.js';
 import { knockedDown } from './reactions.js';
@@ -20,7 +23,7 @@ import { drawHUD } from './ui.js';
 import { hall, HW, HH, ROWS, CONE, droneRange } from './hall.js';
 import { miniMap } from './render.js';
 import { step } from './audio.js';
-import { loadEnvironment, loadSurfaces, surface, worldUV } from './pbr.js';
+import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, SURF } from './pbr.js';
 import { strikes, mix, smooth } from './anim/motion.js';
 import { clearance, cutWalls, frameFight, followRun } from './camera.js';
 import { makeFeel, feel, sprintBoom } from './feel.js';
@@ -29,9 +32,9 @@ import { boltNear } from './guns.js';
 import { rush } from './audio.js';
 import { cars } from './traffic.js';
 import { surface as strikeSurface } from './anim/contact.js';
-import { loadPeople, Body, hasModel, residentModel } from './people3d.js';
+import { loadPeople, Body, hasModel, residentModel, peopleRoots, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
-import { dressBody, flashMaterial, groundPeople } from './people_material.js';
+import { dressBody, flashMaterial, groundPeople, peopleDetail } from './people_material.js';
 
 const S = 1 / T;                                   // pixels -> units: one tile is one unit
 const CYAN = '#2aa7c9', CORAL = '#e0604a';
@@ -66,66 +69,147 @@ function tex(c, repeat) {
 
 /* ---------- setting up ---------- */
 
-// Quality steps down by itself if frames run slow: fewer pixels first, then softer, smaller shadows.
-const PIX = [2.6e6, 1.7e6, 1.1e6, 0.7e6];
-let quality = 0, slowT = 0, lastF = 0;
+// The quality level in force (quality.js). Auto keeps the frame rate by drawing fewer pixels first; a change of
+// level is put on here, while the game runs: shadows, haze, leaves, glass, how much of the street is fussed over.
+const PIX = 2.6e6;                                    // the lettering's own budget: it stays crisp whatever the 3D picture does
+let Q = settings(), lastF = 0, lastDpr = 0, lost = false, SH_R = Q.shadow.reach, shadowDue = 0;
 function watchSpeed() {
   const t = performance.now(), ms = lastF ? t - lastF : 16; lastF = t;
-  if (ms > 200) return;                                   // a hidden tab or a load hitch, not a slow machine
-  slowT = ms > 24 ? slowT + ms : Math.max(0, slowT - ms * 0.5);
-  if (slowT > 1500 && quality < PIX.length - 1) {
-    quality++; slowT = 0; resize();
-    if (quality >= 1 && sun.shadow.mapSize.x > 2048) { sun.shadow.mapSize.set(2048, 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.needsUpdate = true; }
-    console.info('[quality] lowered to step', quality);
-  }
+  frameTime(ms);                                         // hitches and hidden tabs are told apart in there
 }
 
 function resize() {
-  const dpr = Math.min(2, window.devicePixelRatio || 1, Math.max(0.7, Math.sqrt(PIX[quality] / (innerWidth * innerHeight))));
+  const fit = Math.min(Q.dprMax, window.devicePixelRatio || 1, Math.sqrt(Q.pixels / (innerWidth * innerHeight)));
+  const dpr = Math.max(0.5, fit * Q.scale);
   // Keep lettering crisp when the 3D buffer steps down. Do not
   // invalidate the cached text plates on every quality change.
-  const ink = Math.min(2,window.devicePixelRatio || 1,Math.max(1,Math.sqrt(PIX[0]/(innerWidth*innerHeight))));
+  const ink = Math.min(2,window.devicePixelRatio || 1,Math.max(1,Math.sqrt(PIX/(innerWidth*innerHeight))));
   const w = Math.round(innerWidth*ink), h = Math.round(innerHeight*ink);
   if (hud.width !== w || hud.height !== h) { hud.width = w; hud.height = h; }
   G.dpr = ink; G.Z = clamp(innerHeight / 600, 1.1, 2.2);
-  renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false);
+  const size = dpr + ':' + innerWidth + 'x' + innerHeight;
+  if (size !== lastDpr) { lastDpr = size; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight, false); }
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+}
+
+// The largest texture a mesh may keep at this level: people have their own limit, and a phone's is tighter still.
+function textureLimit(t, o) {
+  const tight = Q.budget.tight && Q.tier !== 'high';
+  return o.isSkinnedMesh ? Q.tex.people : Math.min(tight ? 1024 : 4096, Q.tier === 'low' ? 1024 : 4096);
+}
+const everyTexture = (root, f) => root.traverse(o => { if (o.isMesh || o.isSprite) for (const m of [].concat(o.material)) for (const k in m) if (m[k] && m[k].isTexture) f(m[k]); });
+// Put the level's look on the city. Runs once it is built, and again whenever the level changes.
+function setLook() {
+  if (!city || !renderer.capabilities) return;
+  const sh = Q.shadow, type = sh.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap, sc = sun.shadow.camera;
+  SH_R = sh.reach; sc.left = -SH_R; sc.right = SH_R; sc.top = SH_R; sc.bottom = -SH_R; sc.updateProjectionMatrix();
+  if (sun.shadow.mapSize.x !== sh.size) { sun.shadow.mapSize.set(sh.size, sh.size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  // A coarser map needs a little more room to keep flat ground from shading itself.
+  sun.shadow.normalBias = Math.min(0.07, 0.026 * (SH_R * 2 / sh.size) / (80 / 4096));
+  const retype = renderer.shadowMap.type !== type;
+  renderer.shadowMap.type = type; renderer.shadowMap.autoUpdate = sh.every <= 1; renderer.shadowMap.needsUpdate = true; shadowDue = 0;
+  city.fog.near = Q.fog[0]; city.fog.far = Q.fog[1];
+  const aniso = Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy());
+  const seen = new Set();
+  city.traverse(o => {
+    if (!o.isMesh) return;
+    if (o.userData.tag?.startsWith('roof')) o.castShadow = Q.smallShadows;
+    for (const m of [].concat(o.material)) {
+      if (seen.has(m)) continue; seen.add(m);
+      if (m.isMeshPhysicalMaterial && !/^(Paint)$/.test(m.name)) { m.userData.coat ??= m.clearcoat; const c = Q.clearcoat ? m.userData.coat : 0; if (c !== m.clearcoat) { m.clearcoat = c; m.needsUpdate = true; } }
+      if (retype) m.needsUpdate = true;
+    }
+  });
+  // (thin road lines seen at a slant need sharpness most: they keep it at every level)
+  for (const root of [city, ...peopleRoots()]) everyTexture(root, t => { const a = Math.min(t.userData.keen ? 8 : aniso, t.userData.aniso ??= t.anisotropy); if (t.anisotropy !== a) { t.anisotropy = a; if (t.version > 0) t.needsUpdate = true; } });
+  capTextures([city, ...peopleRoots()], textureLimit);
+  setLeaves(Q.leaves); setRooms(Q.rooms);
+  Object.assign(streetDetail, { clearcoat: Q.clearcoat, smallShadows: Q.smallShadows, fine: Q.carDetail, rims: Q.tier === 'high' ? Infinity : Q.carDetail * 1.8 });
+  Object.assign(peopleDetail, { shadow: Q.people.shadow, lod: Q.people.lod });
+  Body.skip = Q.people.skip;
+}
+function applyQuality(q, what) {
+  Q = q; if (!renderer) return;
+  resize();
+  if (what === 'tier') { setLook(); console.info('[quality]', Q.tier); }
 }
 
 export async function initRender(hudCanvas) {
   hud = hudCanvas; ctx = hud.getContext('2d');
   glc = document.getElementById('gl');
-  renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: Q.msaa, powerPreference: 'high-performance' });
+  // Now the graphics chip has a name, Auto can settle its level before anything is loaded or built for the wrong one.
+  const gl = renderer.getContext?.(), dbg = gl?.getExtension('WEBGL_debug_renderer_info');
+  if (gl) { noteGPU(String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '')); Q = settings(); }
+  onQuality(applyQuality);
+  watchContext();
+  Object.assign(limits, { skyline: Q.tex.skyline, env: Q.env, surface: Math.min(Q.tex.surface, Q.budget.tight && Q.tier !== 'high' ? 512 : 4096), maps: Q.tex.maps });
+  // Everything fetched below ticks the loading bar: the sky, three pictures for each surface, every model and person.
+  const total = 1 + SURF.length * (limits.maps === 'all' ? 3 : 2) + MODELS.length + EXTRA.length + PEOPLE.length + 1;
+  let got = 0; const tick = () => loading.progress(0.04 + 0.8 * ++got / total), tk = p => p.then(v => (tick(), v), e => { tick(); throw e; });
+  limits.onLoad = tick; loading.progress(0.04, 'Loading Evergreen');
   renderer.localClippingEnabled = true;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
   camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 900);
 
   // Photographed surfaces and the sky's light. The city still builds, flatter, if either is missing.
-  const [env] = await Promise.all([loadEnvironment(renderer, 'assets/hdri/venice_sunset_2k.hdr').catch(e => (console.warn('sky light:', e.message), null)), loadSurfaces()]);
+  const loader = new GLTFLoader(), ticking = { loadAsync: path => tk(loader.loadAsync(path)) };
+  // All of it is asked for at once: on a phone's connection the waits overlap instead of queueing.
+  const [env, , models, extra] = await Promise.all([
+    tk(loadEnvironment(renderer, 'assets/hdri/venice_sunset_2k.hdr')).catch(e => (console.warn('sky light:', e.message), null)), loadSurfaces(),
+    Promise.all(MODELS.map(n => ticking.loadAsync(`assets/models/${n}.glb`))),
+    Promise.all(EXTRA.map(n => ticking.loadAsync(`assets/models/${n}.glb`).then(g => g.scene, () => null))),
+    // Motion-captured people, if they have been converted into assets/people. Otherwise the jointed figures stay.
+    loadPeople(ticking).catch(err => console.warn('people:', err.message)),
+  ]);
   envMap = env;
-  const loader = new GLTFLoader();
-  const got = await Promise.all(MODELS.map(n => loader.loadAsync(`assets/models/${n}.glb`)));
   MODELS.forEach((n, i) => {
-    M[n] = got[i].scene;
+    M[n] = models[i].scene;
     M[n].traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   });
-  const extra = await Promise.all(EXTRA.map(n => loader.loadAsync(`assets/models/${n}.glb`).then(g => g.scene, () => null)));
   EXTRA.forEach((n, i) => { if (extra[i]) { M[n] = extra[i]; M[n].traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); } });
   wireMat = new THREE.MeshBasicMaterial({ color: CYAN, wireframe: true, transparent: true, opacity: 0.8 });
-  // Motion-captured people, if they have been converted into assets/people. Otherwise the jointed figures stay.
-  await loadPeople(loader).catch(err => console.warn('people:', err.message));
 
+  loading.progress(0.86, 'Building the city'); await loading.breath();       // let the bar be seen before the long step
   buildCity();                                   // the Hall is built the first time it is shown: its cots are not laid out yet
+  setLook();
   mini = miniMap();
   resize();
+  loading.progress(0.95, 'Almost there'); await loading.breath();
   addEventListener('resize', resize);
   glc.style.display = 'block';
+  loading.done();
   G.is3d = true;
   G.toScreen = (x, y, h = 0) => project(x, y, h);
   G.floorOf = e => floorOf(e);                  // the floor someone is drawn on (a roof, a kerb), for HUD tags
   G.toWorld = unproject;
   const p = G.player; if (p) focus.set(p.x * S, 0, p.y * S);
+}
+
+// A phone short of memory can take the graphics context away. The game waits (main.js holds the clock while
+// G.gfxLost is set), and when the context comes back everything is sent to the card again. The sky's light is the
+// one thing made on the card itself, so that is made again here; Auto also steps down a level so it does not recur.
+function watchContext() {
+  if (!glc.addEventListener) return;
+  glc.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = G.gfxLost = true; console.warn('[graphics] context lost'); });
+  glc.addEventListener('webglcontextrestored', async () => {
+    const old = envMap;
+    contextLost();
+    envMap = await loadEnvironment(renderer, 'assets/hdri/venice_sunset_2k.hdr').catch(() => null);
+    for (const sc of [city, hallS]) if (sc && sc.environment) sc.environment = envMap;
+    old?.dispose();
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    renderer.shadowMap.needsUpdate = true; shadowDue = 0; warmed = false; lastDpr = 0; resize();
+    lost = G.gfxLost = false; lastF = 0; console.info('[graphics] context restored');
+  });
+}
+function lostNotice() {
+  const sw = innerWidth, sh = innerHeight;
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); ctx.clearRect(0, 0, sw, sh);
+  ctx.fillStyle = 'rgba(10,14,16,0.82)'; ctx.fillRect(0, 0, sw, sh);
+  ctx.fillStyle = '#d9e8ee'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${Math.round(15 * G.Z / 1.4)}px ${SIGN}`;
+  ctx.fillText('RESTORING THE PICTURE', sw / 2, sh / 2); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
 }
 
 // World position -> CSS pixels on screen.
@@ -291,7 +375,7 @@ function buildCity() {
   };
   flatGround(900, 900, PW * S / 2, PH * S / 2, -0.01, asphalt);
   const paint = flatGround(PW * S, PH * S, PW * S / 2, PH * S / 2, 0.004, new THREE.MeshStandardMaterial({ map: tex(paintGround()), transparent: true, roughness: 0.7, depthWrite: false }));
-  { const P = paint.geometry.attributes.position, uv = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { uv[i * 2] = P.getX(i) / 15; uv[i * 2 + 1] = 1 - P.getZ(i) / 13; } paint.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); paint.material.map.wrapS = paint.material.map.wrapT = THREE.RepeatWrapping; }
+  { const P = paint.geometry.attributes.position, uv = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { uv[i * 2] = P.getX(i) / 15; uv[i * 2 + 1] = 1 - P.getZ(i) / 13; } paint.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); paint.material.map.wrapS = paint.material.map.wrapT = THREE.RepeatWrapping; paint.material.map.userData.keen = true; }
   buildKerbs(city);
   const patch = (kinds, mat, y) => {                 // one merged mesh of tile squares
     const v = [];
@@ -787,7 +871,7 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   A.g.position.set(x,(o.y || 0)+A.height,z);
   s.ground = town && !e.roof && !vt && !air && s.drop == null ? floorAt : null;
   s.reset = reset;
-  s.far = !me && camera.position.distanceToSquared(A.g.position) > 14*14;
+  s.far = !me && camera.position.distanceToSquared(A.g.position) > Q.people.far**2;
   s.gaitClock = me && G.slow && !wr && !dg?.leap ? .62 : 1;
   s.travelSpeed = me && !carried && !k ? actual : null;
   s.v = wr ? 4.8 : vt ? 3.4 : dg?.leap ? 4 : A.v;
@@ -1356,7 +1440,6 @@ function overlayCity(list, heights) {
 const F = makeFeel();
 const cam = { yaw: -1.1, pitch: 0.26, want: 5.4, cur: 5.4, lastT: 0, cf: 0, fx: 0, fz: 0, foe: null, bt: 0, bf: 0, btOn: false, btSide: 1, dive: 0 };
 const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-const SH_R = 40;                                    // half the width of the sun's shadow box
 
 function solidCity(x, y, z) {
   if (y < 0.15) return true;
@@ -1610,6 +1693,9 @@ function sprintAir(p, dt) {
 const SUN_DIR = new THREE.Vector3(-0.62, 0.5, 0.6).normalize();
 const SUN_X = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIR).normalize(), SUN_Y = new THREE.Vector3().crossVectors(SUN_DIR, SUN_X);
 function placeSun() {
+  // On the low level the shadow map is redrawn every other frame. The sun stays where it was in between, so the
+  // map and the light that reads it always agree.
+  if (Q.shadow.every > 1) { if (shadowDue-- > 0) return; shadowDue = Q.shadow.every - 1; renderer.shadowMap.needsUpdate = true; }
   // Centre the shadows a little ahead of Wren, where the camera is looking.
   const texel = SH_R * 2 / sun.shadow.mapSize.x, f = v3.copy(focus); f.x += Math.cos(cam.yaw) * SH_R * 0.45; f.z += Math.sin(cam.yaw) * SH_R * 0.45;
   const r = Math.round(f.dot(SUN_X) / texel) * texel, u = Math.round(f.dot(SUN_Y) / texel) * texel, d = f.dot(SUN_DIR);
@@ -1666,7 +1752,7 @@ function drawCity(sw, sh) {
   windowPlanes.setFromProjectionMatrix(clipMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   const list = [];
   for (const e of G.ents) {
-    if (!e.alive || e.away || Math.abs(e.x-fxm) >= 34*T || Math.abs(e.y-fym) >= 34*T) continue;
+    if (!e.alive || e.away || Math.abs(e.x-fxm) >= Q.draw*T || Math.abs(e.y-fym) >= Q.draw*T) continue;
     if (!warmed || visibleActor(e)) { list.push(e); continue; }
     // Keep foot contact on the animation clock for threats in earshot,
     // even behind the listener. No meshes, shadows or labels to submit.
@@ -2046,7 +2132,8 @@ export function render() {
     drawHUD(ctx,innerWidth,innerHeight,mini);
     return;
   }
-  frameNo++; watchSpeed();
+  if (lost) { lastF = 0; lostNotice(); return; }
+  frameNo++; Body.tick = frameNo; watchSpeed();
   if (G.started && !G.code && !G.help && !G.over && look.tryAgain) look.tryAgain();   // a click that came too soon after Esc
   const sw = innerWidth, sh = innerHeight;
   // A new realm, or a new body to follow: drop the old fight framing and cut straight to whoever is in control.
