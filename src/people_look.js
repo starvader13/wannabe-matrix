@@ -8,6 +8,16 @@ const DYES = [
 const HAIR = ['#30232a', '#422a21', '#aa7650', '#603427', '#211c21', '#927264', '#635653'];
 const SKIN = ['#ffecdf', '#d89874', '#f5c29c', '#e8b38f', '#bb785d', '#f7cbad'];
 const looks = new Map();
+// The six authored sleepers are dressed by hand, in colours no one else wears, so each one is known on sight
+// (src/script/rescues.js).
+const OWN = {
+  Cass: { model: 'res2', top: '#c8553d', pants: '#374452' },
+  Nico: { model: 'res1', top: '#efe6cf', pants: '#535362', hair: '#422a21' },
+  Ines: { model: 'res4', top: '#6d4a7a', pants: '#363053', hair: '#c9c4ba' },
+  Bas: { model: 'res3', top: '#2f9e8f', pants: '#303841' },
+  Elias: { model: 'res1', top: '#8a8577', pants: '#403a35', hair: '#635653' },
+  Mira: { model: 'res2', top: '#9fb7c9', pants: '#4c4659', hair: '#211c21' },
+};
 
 // This salt gives all 30 current names distinct (body, dye) pairs; tests/people.test.mjs checks it.
 export function nameHash(name) {
@@ -63,6 +73,7 @@ export function appearance(e, hall = false) {
       look.scale = .928 + .01 * (h >>> 28);
       look.build = .91 + .014 * ((h >>> 19) & 15);
       look.head = .968 + .01 * ((h >>> 23) & 7);
+      if (OWN[name]) Object.assign(look, OWN[name]);
   }
   if (hall) look.build *= .90;
   states[state] = look;

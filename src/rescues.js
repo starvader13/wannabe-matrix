@@ -1,0 +1,131 @@
+// The street side of the six authored rescues (story treatment §5): what happens around the conversations that
+// src/persuade.js runs. Tobiah walking beside Ines, Bas waiting at the arcade, Mira walking with Iris to a camera,
+// the lines each one says on the way out, the scenes that wait for the camp, and Argus noticing when a line goes
+// quiet. Story flags written here live in G.story: rescued (authored ids, in the order they walked out) and silent
+// (names of the people whose line went quiet). Lines are in src/script/rescues.js.
+import { G, feed, listen, think } from './state.js';
+import { places } from './world.js';
+import { dist } from './util.js';
+import { live, newFighter } from './combat.js';
+import { order, possess } from './agents.js';
+import { addDoubt, sayAs, cameraBy } from './persuade.js';
+import { hall } from './hall.js';
+import { tickSay } from './tick.js';
+import { SLEEPERS, IDS, pagesOf, silentLine } from './script/rescues.js';
+
+const story = () => (G.story ??= {});
+const sleeping = a => !!a && a.alive && !a.dying && !a.awake && !a.out && !a.bot;
+export const authored = id => G.residents.find(r => r.authored === id && !r.bot) || G.freed.find(r => r.authored === id) || null;
+// The district is Lethe's to lose only once all six are out. A short test game (G.goal under six) keeps the count.
+export const sixOut = () => G.goal < IDS.length || IDS.every(id => authored(id)?.out);
+
+const scenes = [], camp = [];         // lines waiting for a quiet moment: on the street, and at the camp
+let wired = false, tobiahT = 0, campT = 0;
+
+export function initRescues() {
+  scenes.length = camp.length = 0; tobiahT = 0; campT = 0;
+  if (wired) return;
+  wired = true;
+  listen('out', a => {
+    if (!a || !a.authored) return;
+    const st = story(), S = SLEEPERS[a.authored];
+    st.rescued ??= [];
+    if (!st.rescued.includes(a.authored)) st.rescued.push(a.authored);
+    if (a.authored === 'ines') { const t = G.residents.find(r => r.tobiah); if (t) t.alive = false; }       // he was only ever for her
+    if (a.authored === 'ines' && st.inesLie) camp.push({ lines: S.outLie, sub: 'at the camp · Charon has told her' });
+    else if (a.authored === 'elias') camp.push({ lines: S.camp, sub: 'at the camp · face to face' });
+    else scenes.push({ lines: S.out, after: S.after || null });
+  });
+  // A line went quiet for good: Argus says so, and the cabinet will remember the name.
+  listen('silent', t => {
+    if (!t || t.bot || t.authored) return;
+    const st = story();
+    (st.silent ??= []).push(t.name);
+    const n = hall.cots.findIndex(c => c.res === t) + 1;
+    if (n > 0) tickSay(silentLine(n), { dur: 6, log: true });
+  });
+}
+
+function play(list, sub, onEnd = null) {
+  const pages = pagesOf('', list);
+  G.dialog = { speaker: pages[0][0], speakers: pages.map(p => p[0]), sub, pages: pages.map(p => p[1]), idx: 0, options: null, onEnd };
+}
+
+// Lethe still plays Tobiah for Ines every afternoon: a stand-in at her elbow, with nobody inside.
+function tobiah(ines, dt) {
+  let t = G.residents.find(r => r.tobiah && live(r));
+  if (!t) {
+    if ((tobiahT -= dt) > 0) return;
+    tobiahT = 40;
+    t = newFighter('resident', ines.x + 18, ines.y, {
+      id: 'tobiah', name: 'Tobiah', hp: 70, maxHp: 70, r: 9.5, speed: ines.speed, color: '#5d6b7a', hair: '#c9c4ba', skin: ines.skin,
+      traits: { kind: 0.5, greedy: 0, temper: 0.05, timid: 0 }, needs: { food: 0, fun: 0, social: 0 },
+      money: 0, home: ines.home, work: ines.work, rel: new Map(), awake: false, bot: true, tobiah: true, lag: 0, path: null, sawT: 1e9,
+    });
+    t.act = { type: 'idle', t: 1 };
+    G.residents.push(t); G.ents.push(t); G.byId.set(t.id, t);
+  }
+  if (t.away) return;
+  if (dist(t, ines) > 70 && t.act.type !== 'follow') order(t, 'follow', ines);
+  if (t.act.type === 'follow') t.act.t = 20;
+  // The first time Iris comes near her, Lethe steps a Shade out of him. Ines does not look up.
+  const p = G.player;
+  if (!ines.tobiahWorn && !G.stand && !G.dialog && G.realm === 'sim' && live(p) && !p.away && dist(p, ines) < 150 && dist(t, ines) < 220) {
+    ines.tobiahWorn = true;
+    possess(t, p);
+    think(SLEEPERS.ines.possessed, 7);
+  }
+}
+
+// Bas walks to the arcade when challenged, and waits there for Iris's run.
+function bas(a) {
+  if (!a.challenged || a.shown || !a.arcade || a.stun > 0) return;
+  const d = dist(a, a.arcade.door);
+  if (d > 60) { if (a.act.type !== 'goto') order(a, 'goto', a.arcade); }
+  else a.act = { type: 'watch', other: a.arcade.door, t: 2, age: 0, phase: 'do' };
+}
+
+// Iris played Lantern Run. With Bas watching, it says the same thing to both of them: his mark.
+export function arcadeRun(b) {
+  const a = authored('bas'), S = SLEEPERS.bas;
+  if (!a || !sleeping(a) || !a.challenged || a.shown || !b || dist(a, b.door) > 160 || G.stage < 4) return false;
+  a.shown = true;
+  feed(S.score, 'good');
+  addDoubt(a, 1, 'saw the score');
+  sayAs(a, S.scored, 'the scoreboard · ');
+  return true;
+}
+
+// Mira walks with Iris while she is asked to. Once she is under a camera, Iris is told.
+function mira(a, dt) {
+  if (!(a.escort > 0)) return;
+  a.escort -= dt;
+  if (a.escort <= 0 || a.argusSpoke) { a.escort = 0; return; }
+  if (a.act.type !== 'follow') order(a, 'follow', G.player);
+  if (a.act.type === 'follow') a.act.t = 5;
+  const cam = cameraBy(a);
+  if (cam && a.underCam !== cam) { a.underCam = cam; feed('Mira is under a camera. Talk to her there.', 'good'); }
+}
+
+export function updateRescues(dt) {
+  // Cass: Lethe took Iris out of her memory, and the friendship went with it.
+  const cass = G.residents.find(r => r.authored === 'cass' && !r.bot);
+  if (cass && cass.forgot && !cass.wiped) { cass.wiped = true; cass.rel.set('player', 0); cass.trusted = false; }
+  if (G.stage === 4 && G.realm === 'sim') {
+    const ines = authored('ines');
+    if (sleeping(ines) && !ines.away) tobiah(ines, dt);
+    const b = authored('bas'); if (sleeping(b)) bas(b);
+    const m = authored('mira'); if (sleeping(m)) mira(m, dt);
+  }
+  if (G.dialog || G.fade) return;
+  if (scenes.length) {
+    const s = scenes.shift();
+    play(s.lines, 'out', s.after ? () => tickSay(s.after, { dur: 7, log: true }) : null);
+    return;
+  }
+  // The camp scenes wait until Iris is in the Hall to see them.
+  if (G.realm === 'real' && G.control === 'wren' && camp.length) {
+    campT += dt;
+    if (campT > 1.5) { campT = 0; const s = camp.shift(); play(s.lines, s.sub); }
+  } else campT = 0;
+}

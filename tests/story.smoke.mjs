@@ -36,6 +36,8 @@ const { operator } = await import(S + 'weft_host.js');
 const { dist } = await import(S + 'util.js');
 const { capture, clean } = await import(S + 'checkpoint.js');
 const { seatOf } = await import(S + 'climax.js');
+const { SLEEPERS, IDS, THINK } = await import(S + 'script/rescues.js');
+const { CAMS } = await import(S + 'hacks.js');
 
 // Checkpoints: at every step of the story what would be saved is written out as text and read back, and must be the
 // same story. SNAPS=file keeps them all, for tests/resume.smoke.mjs to carry on from.
@@ -165,7 +167,9 @@ function quiet() {
   }
 }
 // Charon's and Adrian's story scenes are read through, as a player would, so the town can go on.
-const readScenes = () => { while (G.dialog && !G.dialog.options && /^(Charon|Adrian)$/.test(G.dialog.speaker)) { const d = G.dialog; G.dialog = null; if (d.onEnd) d.onEnd(); } };
+// The six's lines on the way out, and their camp scenes, are read the same way (and kept, to check them).
+const scenesRead = [];
+const readScenes = () => { while (G.dialog && !G.dialog.options && /^(Charon|Adrian|Cass|Nico|Ines|Bas|Elias|Mira|Argus|Lethe|Iris.*)$/.test(G.dialog.speaker)) { const d = G.dialog; scenesRead.push(...d.pages); G.dialog = null; if (d.onEnd) d.onEnd(); } };
 const calm = () => { readScenes(); G.heat.clear(); p.body = 90; hall.grace = 99; };
 // Send everyone else home, so E means the thing in front of Iris.
 function shoo(spot, keep, r = 80) {
@@ -177,13 +181,15 @@ function shoo(spot, keep, r = 80) {
   }
 }
 function choose(re) {
+  adv();                                     // a conversation may have a page or two before its choices
   assert(G.dialog && G.dialog.options, 'a menu should be open for ' + re);
   const i = G.dialog.options.findIndex(o => re.test(o.label));
   assert(i >= 0, 'no option ' + re + ' among: ' + G.dialog.options.map(o => o.label).join(' | '));
   assert(!G.dialog.options[i].disabled, `option ${re} is greyed out (${G.dialog.options[i].note})`);
   press('Digit' + (i + 1)); frame();
 }
-const option = re => G.dialog.options.find(o => re.test(o.label));
+const option = re => { adv(); return G.dialog.options.find(o => re.test(o.label)); };
+const pages = () => (G.dialog ? G.dialog.pages.join(' | ') : '');
 
 // A quiet corner in sight of the clock tower, away from Charon and the way out, where Iris does her talking.
 const corner = (() => {
@@ -353,7 +359,7 @@ if (!G.bodyOff) {
 
 /* ---------- the loop: convince, wake, defend, walk out ---------- */
 
-const sleepers = () => G.residents.filter(r => !r.bot && !r.awake && !r.kin && !r.chose && live(r) && !(r.shutT > 0));
+const sleepers = () => G.residents.filter(r => !r.bot && !r.awake && !r.kin && !r.chose && !r.authored && live(r) && !(r.shutT > 0));
 let misses = 0, landed = 0;
 
 function argue(a) {
@@ -458,10 +464,11 @@ function walkOut(a, how) {
 }
 
 function freeOne(a, k) {
-  const was = a.doubt, d0 = k < 3 ? convince(a) : (pe.addDoubt(a, 3 - a.doubt, 'was talked round'), was);
-  if (k >= 3) { shoo(corner, a); put(a, corner); a.act = { type: 'idle', t: 9 }; }
-  const n = wakeUp(a);
-  defend(a);
+  const was = a.doubt, d0 = a.authored ? (named(a), was) : k < 3 ? convince(a) : (pe.addDoubt(a, 3 - a.doubt, 'was talked round'), was);
+  if (k >= 3 || a.authored) { shoo(corner, a); put(a, corner); a.act = { type: 'idle', t: 9 }; }
+  const lie = a.authored === 'ines' && G.story.inesLie;
+  const n = lie ? wakeLetGo(a) : wakeUp(a);
+  if (!lie) defend(a);
   if (k === 0) {
     // lose them, find them again
     put(p, { x: home.door.x, y: home.door.y + 6 });
@@ -479,12 +486,163 @@ function freeOne(a, k) {
   const role = ag.traitName(a);
   walkOut(a, k === 1 ? 'door' : 'tower');
   assert(a.out && G.freed.includes(a) && !G.residents.includes(a));
+  if (a.authored) outScene(a);
   say(`   ${G.freed.length}. ${a.name} is out · started at doubt ${d0} · wave of ${n} · ${role} · act ${G.act} rank ${G.rank}`);
   quiet(); run(0.5, calm);
 }
 
-// 1: someone who has already noticed something
-say('A. the loop');
+/* ---------- the six named sleepers, each through their own rescue (src/script/rescues.js) ---------- */
+
+const named6 = id => G.residents.find(r => r.authored === id && !r.bot && !r.out);
+// In an order that changes with the seed. Mira needs Argus, who is met after the first rescue; and the first rescue
+// carries the checks on a dawdling follower, so it is not Ines when Lethe lets her go.
+const order6 = IDS.slice().sort(() => Math.random() - 0.5);
+while (order6[0] === 'mira' || order6[0] === 'ines') order6.push(order6.shift());
+const nextNamed = () => { const id = order6.find(id => named6(id)); return id ? named6(id) : null; };
+const lieToInes = SEED % 2 === 1;
+// Somewhere to talk: the quiet corner by the tower (the clock is in sight), or a spot by a building's door.
+function talkAt(a, spot) {
+  G.dialog = null;
+  if (spot) { shoo(spot, a); put(a, spot); a.act = { type: 'idle', t: 9 }; put(p, beside(a, 20)); frame(); press('KeyE'); frame(); assert.equal(G.dialog && G.dialog.speaker, a.name); }
+  else converse(a);
+  adv();
+}
+const doorSpot = b => beside({ x: b.door.x, y: b.door.y }, 30);
+const S_ = a => SLEEPERS[a.authored];
+
+// Marks can also land outside a conversation (someone seen walking out, a Shade coming apart), so every check is
+// relative: what each step adds, and every page heard along the way.
+function named(a) {
+  const S = S_(a), id = a.authored, heard = [];
+  const hear = () => { if (G.dialog) heard.push(...G.dialog.pages); };
+  const pick1 = (re, d) => { const d0 = a.doubt; choose(re); hear(); if (d) assert.equal(a.doubt, Math.min(3, d0 + d), `${re} adds ${d}`); };
+  const arg = texts => { choose(/^Make your case/); const o = G.dialog.options.find(o => texts.has(o.label)); pick1(new RegExp('^' + o.label.replace(/[.?*+()[\]]/g, '\\$&')), 1); };
+  const due = (a.marksDue || []).length > 0 || a.doubt >= 3;      // then the marks (or a ready line) speak first
+  talkAt(a); hear();
+  assert.match(G.dialog.sub, new RegExp(S.full), 'the sub names them in full');
+  const hello = due || heard.includes(S.hello);
+  if (id === 'cass') {
+    assert(due || (heard.includes(S.hello) && heard.includes(S.think) && G.dialog.speakers.includes(THINK)), 'Cass does not know her; Iris thinks of the coffee');
+    if (a.doubt < 3) assert(option(/^Make your case/).disabled && option(/^Make your case/).note === S.noCase, 'nothing to argue with Cass');
+    assert(!a.trusted && (a.rel.get('player') || 0) < 30, 'the wipe took the friendship with it');
+    talkAt(a, doorSpot(world.places.cafe[0])); hear(); p.coins = Math.max(p.coins, 2);
+    if (a.doubt < 3) { pick1(/^Buy her a coffee/, 1); assert(a.trusted && heard.includes(S.coffee), 'a coffee, at the café: she trusts you'); }
+    if (a.doubt < 3) { talkAt(a); hear(); pick1(/^Point at it/, 1); assert(heard.includes(S.sky)); }
+    assert(heard.includes(S.marks[3]), 'the dare');
+  } else if (id === 'nico') {
+    assert(hello);
+    if (a.doubt < 3) { choose(/^Make your case/); pick1(/Who is paying/, 1); }
+    if (a.doubt < 3) { talkAt(a); hear(); pick1(/^Point at it/, 1); }
+    assert(heard.includes(S.marks[2]), 'the milk');
+    assert(heard.includes(S.marks[3][0][1]) && heard.includes(S.marks[3][1][1]), 'he knows why it is ten past four');
+  } else if (id === 'ines') {
+    // Tobiah is at her elbow. The first time Iris comes near, a Shade steps out of him.
+    G.dialog = null;
+    const t = G.residents.find(r => r.tobiah && live(r)); assert(t, 'Lethe plays Tobiah beside her');
+    shoo(corner, a); put(a, corner); a.act = { type: 'idle', t: 9 }; put(t, beside(a, 30)); put(p, beside(a, 110)); a.tobiahWorn = false;
+    const mark = fed.length; frame(); frame();
+    assert(G.ushers.some(u => u.host === t), 'a Shade stepped out of Tobiah'); assert(said(new RegExp(S.possessed), mark));
+    assert(until(() => !foes().length, 40, i => { calm(); fightAll(i); }), 'and was beaten'); quiet(); run(0.5, calm);
+    talkAt(a); hear(); assert(hello);
+    if (a.doubt < 3) { choose(/^Make your case/); pick1(/What colour are his eyes/, 1); assert(heard.includes(S.arg[1])); }
+    if (a.doubt < 3) { talkAt(a); hear(); pick1(/^Point at it/, 1); }
+    assert(heard.includes(S.marks[3]), 'she asks'); assert(option(/Tell her the truth/) && option(/waiting outside/));
+    assert.equal(option(/^Tell her/).label, S.truth.label);
+    choose(lieToInes ? /waiting outside/ : /Tell her the truth/); hear();
+    assert.equal(G.story.inesLie, lieToInes);
+    assert(heard.includes((lieToInes ? S.lie : S.truth).lines[1][1]));
+    if (lieToInes) assert.match(option(/^Wake her/).label, /Lethe will send no one/);
+  } else if (id === 'bas') {
+    assert(hello);
+    if (a.doubt < 3) { choose(/^Make your case/); pick1(/When did you last lose/, 1); }
+    if (a.doubt < 3) {
+      talkAt(a); p.coins = Math.max(p.coins, 4); choose(/Challenge him at Lantern Run/); assert(pages().includes(S.challenge)); adv(); G.dialog = null;
+      assert(a.challenged && a.arcade, 'he heads for the arcade');
+      const arc = a.arcade, mark = fed.length;
+      assert(until(() => dist(a, arc.door) < 70, 40, i => { calm(); if (i % 30 === 0 && dist(a, arc.door) > 70 && a.act.type !== 'goto') put(a, beside(arc.door, 40)); }), 'Bas waits at the arcade');
+      shoo(arc.door, a, 50); put(p, { x: arc.door.x, y: arc.door.y + 8 }); frame();
+      assert.match(G.hint.text, /Lantern Run/); press('KeyE'); frame();
+      assert(until(() => G.dialog, 4), 'a run while he watches'); hear();
+      assert(said(/^NEW HIGH SCORE\. For both of you\.$/, mark)); assert(a.shown && a.doubt === 3);
+      assert(heard.includes(S.scored), 'that is not how a score works');
+    }
+    assert(heard.includes(S.marks[3]), 'it just says so');
+  } else if (id === 'elias') {
+    assert(hello); assert.equal(a.patience, 4);
+    pick1(/^Chat/); assert(heard.includes(S.chat[0]) && !a.trusted, 'he trusted the last one');
+    const right = new Set(pe.ARGS.pride.map(x => x[0]));
+    if (a.doubt < 2) {
+      choose(/^Make your case/);
+      const wrong = G.dialog.options.findIndex((o, j) => j < 4 && !right.has(o.label)), before = a.patience;
+      press('Digit' + (wrong + 1)); frame();
+      assert(before - a.patience >= 2, 'a miss costs him twice the patience');
+      if (a.shutT > 0) { G.dialog = null; assert(until(() => !(a.shutT > 0), 50, calm)); talkAt(a); hear(); }
+      else { G.dialog = null; talkAt(a); hear(); }
+      arg(right);
+    }
+    if (a.doubt < 2) { talkAt(a); hear(); pick1(/^Point at it/, 1); }
+    assert.equal(a.doubt, 2);
+    assert(heard.includes(S.marks[1]) && heard.includes(S.marks[2]), 'the woman by the lamp; being taken');
+    assert(!pe.addDoubt(a, 1, 'saw something') && a.doubt === 2, 'nothing but her word will do');
+    talkAt(a); hear(); assert.equal(option(/^Make your case/).note, S.capNote);
+    pick1(/Promise him the door back in/, 1); assert(G.story.eliasPromise);
+    assert(heard.includes(S.promise.lines[1][1]));
+  } else if (id === 'mira') {
+    assert(due || (heard.includes(S.hello) && heard.includes(S.think)));
+    assert(heard.includes(S.before), 'Argus, before she says anything clever');
+    if (a.doubt < 1) arg(new Set(pe.ARGS.fear.map(x => x[0])));
+    assert.equal(a.doubt, 1);
+    talkAt(a); assert(option(/^Point at it/).disabled && option(/^Point at it/).note === S.capNote, 'Iris alone adds one mark at most');
+    // Walk her to a camera: she follows.
+    choose(/Walk her to a camera/); adv(); G.dialog = null;
+    const cam = CAMS.find(c => dist(c, a) > 200) || CAMS[0];
+    const spot = beside(cam, 50), d0 = dist(a, spot);
+    put(p, spot); run(3, calm);
+    assert(dist(a, spot) < d0 - 40, 'Mira walks with her');
+    shoo(cam, a, 60); put(a, beside(cam, 40)); a.act = { type: 'idle', t: 9 }; put(p, beside(a, 20)); frame(); press('KeyE'); frame(); adv();
+    assert.equal(G.dialog.speaker, 'Mira');
+    choose(/Stand her under the camera/);
+    for (let i = 0; i < 12 && !G.dialog.options; i++) { hear(); press('KeyE'); frame(); }
+    hear();
+    for (const [, line] of S.camera) assert(heard.includes(line), 'heard: ' + line);
+    assert.equal(a.doubt, 3, 'Argus talked her round');
+  }
+  G.dialog = null;
+  assert.equal(a.doubt, 3, a.name + ' is convinced');
+}
+
+// Ines, told he is waiting: Lethe lets her go, and nobody comes.
+function wakeLetGo(a) {
+  converse(a); choose(/^Wake her · Lethe will send no one/);
+  assert(until(() => a.dazed, 3)); frame();
+  assert(!G.stand && a.steady && a.follow && a.letGo, 'awake, steady, and no wave');
+  assert.match(G.banner.title, /IS AWAKE$/);
+  return 0;
+}
+
+// What they say on the way out (or, for Elias and an Ines who was lied to, later at the camp).
+function outScene(a) {
+  const S = S_(a);
+  assert.equal(G.story.rescued[G.story.rescued.length - 1], a.authored, 'rescued, in order');
+  const camp = a.authored === 'elias' || (a.authored === 'ines' && G.story.inesLie);
+  if (camp) { run(0.2); assert(!G.dialog || !S.out || G.dialog.pages[0] !== S.out[0][1], 'saved for the camp'); return; }
+  assert(until(() => G.dialog, 1), 'a word on the way out');
+  for (const [, line] of S.out) assert(G.dialog.pages.includes(line), 'out: ' + line);
+  const after = fed.length; readScenes();
+  if (S.after) { run(0.2); assert(said(new RegExp(S.after.slice(0, 20)), after), 'Argus, after his mother'); }
+}
+
+// Before Argus has been met, Mira's camera is out of reach.
+function miraBeforeArgus() {
+  const m = named6('mira');
+  converse(m); assert(!pages().includes(SLEEPERS.mira.before), 'no Argus yet');
+  const o = option(/camera/); assert(o && o.disabled && /not met Argus/.test(o.note), 'the camera waits for Argus');
+  G.dialog = null; m.greeted = false;
+  say('   Mira waits for Argus:', o.note);
+}
+
+// 1: one of the six
+say('A. the loop · the six in the order', order6.join(', '), '· Ines is', lieToInes ? 'told he is waiting' : 'told the truth');
 const pick = d => sleepers().find(r => r.doubt === d) || sleepers().sort((x, y) => y.doubt - x.doubt)[0];
 function free(d, k) {
   for (let go = 0; go < 5; go++) {
@@ -497,7 +655,9 @@ function free(d, k) {
   }
   throw new Error('nobody could be freed');
 }
-free(2, 0);
+miraBeforeArgus();
+freeOne(nextNamed(), 0);
+G.story.metArgus = true;           // the Argus meeting after rescue 1 belongs to the spine build: here the flag stands in for it
 keep('4b');
 assert.equal(G.rank, 1); assert(!G.raid, 'Drone raids are switched off');
 assert(seen.out === 1 && seen.steady === 1);
@@ -537,11 +697,12 @@ function steadyTheDoubter() {
   say('D. the doubter stays');
 }
 
-for (let k = 3; G.freed.length < G.goal && k < 30; k++) {
-  if (G.stage !== 4) break;
+for (let k = 3; G.stage === 4 && k < 30; k++) {
   run(0.2, calm); steadyTheDoubter();
-  free(2, k);
+  const a = nextNamed();
+  if (a) freeOne(a, k); else free(2, k);
 }
+if (GOAL >= 6) { assert.deepEqual(G.story.rescued.slice().sort(), IDS.slice().sort(), 'all six are out'); assert.deepEqual(G.story.rescued, order6); }
 run(1, calm);
 say('E. freed', G.freed.length, '· acts', seen.acts.join(','), '· slots', G.op.slots, '· guards seen:', [...seen.variants].join(', '), '· threads', operator.machine.status().map(s => s.state).join(','));
 if (GOAL >= 8) {
@@ -606,6 +767,12 @@ if (worn && live(sol)) {
 put(p, exit); shoo(p); G.oda.hidden = true; frame();
 assert.equal(G.hint.kind, 'exit'); press('KeyE'); frame(); run(5, calm);
 assert.equal(G.realm, 'real');
+// The scenes kept for the camp play once Iris is in the Hall: Elias to Charon, and Ines if she was told he waits.
+if (GOAL >= 6) {
+  const want = [SLEEPERS.elias.camp[2][1], ...(G.story.inesLie ? [SLEEPERS.ines.outLie[0][1]] : [])];
+  assert(until(() => want.every(l => scenesRead.includes(l)), 6, calm), 'the camp scenes played');
+  say('   at the camp:', want.join(' / '));
+}
 put(hall.me, { x: hall.cabinet.x, y: hall.cabinet.y + 55 }); hall.grace = 99; frame();
 assert.equal(G.hint.kind, 'cabinet'); press('KeyE'); frame(); adv();
 assert.equal(G.dialog.speaker, 'Lethe');

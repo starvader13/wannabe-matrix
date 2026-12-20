@@ -42,7 +42,7 @@ const inView = (() => {
   throw new Error('no open view on the plaza');
 })();
 const put = (e, s) => { e.x = s.x; e.y = s.y; e.kx = e.ky = 0; e.path = null; };
-const sleepers = () => G.residents.filter(r => !r.bot && !r.kin && !r.friend);
+const sleepers = () => G.residents.filter(r => !r.bot && !r.kin && !r.friend && !r.authored);      // Lethe never wears the six named sleepers
 function sleeper(i, doubt = 0) { const r = sleepers()[i]; Object.assign(r, { away: false, awake: false, dazed: false, stun: 0, lag: 0, doubt, cracked: false, inStep: null, steered: 0 }); r.act = { type: 'idle', t: 99 }; M.mindOf(r); return r; }
 function reset(keep = []) {
   G.stage = 4; G.stand = null; G.beat = null; G.heat.clear(); G.scramble = 0; G.hold = 0; G.realm = 'sim'; G.dialog = null; G.registrar = null;

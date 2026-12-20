@@ -19,6 +19,7 @@ import { checkpoint, STEPS } from './checkpoint.js';
 import { restoreFreed } from './agents.js';
 import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
 import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
+import { initRescues, updateRescues, arcadeRun, sixOut } from './rescues.js';
 
 /* Story stages
    0  A perfect day: Lethe offers to play for you.
@@ -438,7 +439,7 @@ function interact() {
     p.channel = { t: 0, total: 2.5, label: 'Working a shift', done() { p.coins += 5; sfx('coin'); feed('You worked a shift. +5 coins.'); p.shifts = (p.shifts || 0) + 1; if (p.shifts >= 3) notice('work'); } };
   } else if (b.type === 'arcade') {
     if (p.coins < 2) { feed('A game costs 2 coins. You are short.'); return; }
-    p.channel = { t: 0, total: 2.2, label: 'Playing Lantern Run', done() { p.coins -= 2; sfx('perfect'); feed('Lantern Run. A new high score!', 'good'); p.plays = (p.plays || 0) + 1; if (p.plays >= 2) notice('score'); } };
+    p.channel = { t: 0, total: 2.2, label: 'Playing Lantern Run', done() { p.coins -= 2; sfx('perfect'); if (!arcadeRun(b)) feed('Lantern Run. A new high score!', 'good'); p.plays = (p.plays || 0) + 1; if (p.plays >= 2) notice('score'); } };
   } else if (b === p.home) {
     p.channel = { t: 0, total: 2, label: 'Resting', done() { p.hp = p.maxHp; feed('You rested at home.'); } };
   }
@@ -548,10 +549,10 @@ export function initStory() {
     checkpoint();
     if (a.kin) { adrianOut(a); return; }
     const lines = OUT_LINES[a.hold] || OUT_LINES.comfort;
-    feed(`${a.name}: "${lines[G.freed.length % lines.length]}"`, 'good');
+    if (!a.authored) feed(`${a.name}: "${lines[G.freed.length % lines.length]}"`, 'good');      // the six have their own (src/rescues.js)
     if (G.freed.length === 1) tickBriefT = 5;
   });
-  initPersuade();
+  initPersuade(); initRescues();
   initGrip(); initTick(); initArc({ banner }); initClimax();
   initOperator({ hall, sfx, exit: exitPoint, traced: () => {
     G.op.owed = 2; G.stutter = Math.max(G.stutter, 0.8); sfx('glitch');
@@ -665,6 +666,7 @@ export function updateStory(dt) {
   updateStandIns(dt);
   updateOperator(dt);
   updateStand(dt);
+  updateRescues(dt);
   // Catch your breath: health comes back when nothing is hunting you nearby.
   const pl = G.player;
   if (G.realm === 'sim' && !(pl.ko > 0) && pl.hp < pl.maxHp && !G.ents.some(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && dist(e, pl) < 320)) pl.hp = Math.min(pl.maxHp, pl.hp + 7 * dt);
@@ -734,7 +736,7 @@ export function updateStory(dt) {
   } else if (G.stage === 4) {
     const text = beatText() || flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.objective = /\d\s*\/\s*\d/.test(text) ? text : `${text}  (freed ${G.woken}/${G.goal})`;
-    if (G.freed.length >= G.goal) setStage(5);
+    if (G.freed.length >= G.goal && sixOut()) setStage(5);         // the step needs all six named sleepers
   }
 
   // Seams: patches where the city shows its blueprint. More of them as Lethe loses minds.
