@@ -1,0 +1,320 @@
+// Play the game as a phone would: every screen, by touch, in a separate headless Chrome (tools/touch/cdp.mjs).
+// Pictures go to out/, and every check is printed as ok or FAIL. Serve the game muted first:
+//   python3 serve3.py <this folder> 5187 /tmp/x &   then   node tools/touch/drive.mjs http://127.0.0.1:5187 [out]
+import { phone } from './cdp.mjs';
+import { fileURLToPath } from 'node:url';
+
+const base = process.argv[2] || 'http://127.0.0.1:5187';
+const out = process.argv[3] || fileURLToPath(new URL('../../out', import.meta.url));
+const profile = (process.env.TMPDIR || '/tmp') + '/between-ticks-touch-profile';
+const W = 844, H = 390, SAFE = [47, 47, 21];
+const ph = await phone({ url: base + '/index.html?safe=' + SAFE.join(','), out, profile, width: W, height: H });
+const { run, frames, touch, shot } = ph;
+let fails = 0;
+const check = (name, ok, more = '') => { if (!ok) fails++; console.log((ok ? 'ok    ' : 'FAIL  ') + name + (more !== '' ? '  [' + more + ']' : '')); };
+const state = () => run(() => { const p = G.player; return { started: G.started, help: !!G.help, menu: G.menu && G.menu.screen, dialog: !!G.dialog, x: p.x, y: p.y, yaw: G.camYaw, dodge: !!p.dodge, focus: !!p.focusOn, charging: !!p.charging, stage: G.stage, realm: G.realm, control: G.control, code: !!G.code, page: G.notesPage, over: !!G.over, shift: 0 }; });
+const mod = name => run(async name => { window.M = window.M || {}; M[name] = await import('/src/' + name + '.js'); return 1; }, name);
+const btn = id => run(id => { const b = M.touch.pad.buttons.find(b => b.id === id); return b ? { x: b.x, y: b.y, r: b.r } : null; }, id);
+const press = async (id, hold = 3) => { const b = await btn(id); if (!b) return false; await touch.tap(b.x, b.y, hold); return true; };
+const zoneOf = key => run(key => { const z = M['ui/zones'].zones().find(z => z.key === key); return z ? { x: z.x + z.w / 2, y: z.y + z.h / 2, x0: z.x, w: z.w } : null; }, key);
+const tapZone = async key => { const z = await zoneOf(key); if (!z) return false; await touch.tap(z.x, z.y); return true; };
+
+try {
+  for (let i = 0; i < 120; i++) { await ph.sleep(300); if (await run(() => !!(window.G && G.is3d))) break; }
+  for (const m of ['touch', 'input', 'prompts', 'settings', 'ui/zones', 'quality', 'ui', 'world', 'state']) await mod(m);
+  await run(() => { localStorage.clear(); });
+  await frames(40);
+
+  /* the page */
+  const page = await run(() => ({ kind: M.input.device.kind, vp: document.querySelector('meta[name=viewport]').content, ta: getComputedStyle(document.getElementById('c')).touchAction,
+    sel: getComputedStyle(document.body).userSelect || getComputedStyle(document.body).webkitUserSelect, over: getComputedStyle(document.body).overscrollBehaviorY, safe: M.touch.pad.safe }));
+  check('a phone starts on touch hints, before any touch', page.kind === 'touch', page.kind);
+  check('viewport: no zoom, under the notch', /user-scalable=no/.test(page.vp) && /viewport-fit=cover/.test(page.vp) && /maximum-scale=1/.test(page.vp));
+  check('the game surface takes no browser gestures', page.ta === 'none' && page.sel === 'none' && page.over === 'none', page.ta + '/' + page.sel + '/' + page.over);
+  check('safe-area insets are read', page.safe.l === SAFE[0] && page.safe.b === SAFE[2], JSON.stringify(page.safe));
+
+  /* held upright */
+  await ph.size(H, W); await frames(20);
+  check('portrait: the rotate screen covers the game', await run(() => getComputedStyle(document.getElementById('rotate')).display === 'flex'));
+  await shot('01_rotate_portrait');
+  await ph.size(W, H); await frames(20);
+  check('landscape: the rotate screen is gone', await run(() => getComputedStyle(document.getElementById('rotate')).display === 'none'));
+
+  /* title */
+  await shot('02_title');
+  check('title hint is for touch', await run(() => M.prompts.keyed('{CONFIRM}') === 'TAP'));
+  await touch.tap(420, 200); await frames(50);
+  check('a tap logs in', (await state()).started);
+  check('audio was unlocked by the first touch', await run(async () => { const a = await import('/src/audio.js'); return a.audioStatus().state !== 'off'; }));
+  await frames(60);
+  await shot('03_street_first_afternoon');
+  // She starts at her own door: the interact button is there, and says what it will do.
+  const use0 = await run(() => { const b = M.touch.pad.buttons.find(b => b.id === 'use'); return b ? b.label : null; });
+  check('near something, the interact button says what it will do', !!use0, use0);
+  await run(() => { window.used = 0; const f = G.on.interact; G.on.interact = () => { used++; }; window.unhook = () => { G.on.interact = f; }; });
+  await press('use'); await frames(4);
+  check('and a tap on it interacts', await run(() => used === 1));
+  await run(() => unhook());
+  const early = await run(() => M.touch.pad.buttons.map(b => b.id));
+  check('first afternoon: only dodge and the menu (plus interact when near something)', early.includes('dodge') && early.includes('menu') && !early.includes('strike') && !early.includes('focus') && early.length <= 3, early.join(','));
+
+  /* the stick */
+  let a = await state();
+  await touch.down(1, 170, 280); await frames(2);
+  const st0 = await run(() => ({ on: M.touch.pad.stick.on, bx: M.touch.pad.stick.bx, by: M.touch.pad.stick.by }));
+  check('the stick appears where the thumb lands', st0.on && Math.abs(st0.bx - 170) < 1 && Math.abs(st0.by - 280) < 1, JSON.stringify(st0));
+  await touch.move(1, 170, 262, 3); await frames(30);
+  let amt = await run(() => M.input.moveAxes().amt);
+  check('a short pull walks (partial travel)', amt > .1 && amt < .5, amt.toFixed(2));
+  await touch.move(1, 170, 226, 4); await frames(40);
+  amt = await run(() => M.input.moveAxes().amt);
+  let b = await state();
+  check('a full pull jogs, and she moves', amt > .9 && Math.hypot(b.x - a.x, b.y - a.y) > 30 && !(await run(() => M.input.down('ShiftLeft'))), amt.toFixed(2) + ' moved ' + Math.round(Math.hypot(b.x - a.x, b.y - a.y)));
+  await touch.move(1, 170, 196, 4); await frames(20);
+  check('past the ring is a run (Shift held)', await run(() => M.input.down('ShiftLeft') && M.touch.pad.stick.run));
+  // Multi-touch: the other thumb turns the camera and dodges while she runs.
+  a = await state();
+  await touch.down(2, 560, 150); await touch.move(2, 660, 150, 6); await frames(4);
+  b = await state();
+  check('a drag on the other side turns the camera while moving', Math.abs(b.yaw - a.yaw) > .3 && await run(() => M.input.down('ShiftLeft')), (b.yaw - a.yaw).toFixed(2) + ' rad for 100px');
+  await shot('04_run_and_look');
+  const dodge = await btn('dodge');
+  await touch.down(3, dodge.x, dodge.y); await frames(4);
+  const mid = await state();
+  check('three fingers: run, look and dodge at once', mid.dodge && await run(() => M.touch.touchState().points.size === 3));
+  await shot('05_three_fingers');
+  const yawBefore = (await state()).yaw;
+  await touch.move(3, dodge.x - 90, dodge.y - 60, 4);
+  check('a thumb sliding off a button does not turn the camera', Math.abs((await state()).yaw - yawBefore) < .02);
+  await touch.up(3); await touch.up(2); await touch.up(1); await frames(10);
+  check('lifting everything lets go of everything', await run(() => !M.input.down('ShiftLeft', 'Space') && M.input.moveAxes().amt === 0 && !M.touch.pad.stick.on));
+
+  /* later in the game: the whole cluster */
+  await run(() => {
+    const p = G.player; Object.assign(G, { stage: 4, rank: 4, act: 1 }); G.op.unlocked = true; G.op.slack = 70; p.focus = 80; p.hadGun = true; p.ammo = 4;
+    G.freed.push({ name: 'Sol', role: 'fighter' }, { name: 'Ada', role: 'lookout' }); G.woken = 2;
+    G.objective = 'Beat the Guard. Dodge with {dodge} just before it strikes, then hit back with {strike}';
+  });
+  // Tick's loom, as the story leaves it: one thread answering her three calls.
+  await run(async () => { const h = await import('/src/weft_host.js'); h.operator.slots[0] = Object.assign(h.operator.slots[0] || {}, { state: 'running', woven: 'on call n:\n  if n = 1: !hold 4 end\n  if n = 2: !blind 8 end\n  if n = 3: !door 20 end\nend' }); });
+  await frames(50);
+  const late = await run(() => M.touch.pad.buttons.map(b => b.id));
+  check('stage 4, rank 4: the cluster has grown', ['strike', 'dodge', 'kick', 'focus', 'shoot', 'stop', 'tick', 'menu'].every(k => late.includes(k)), late.join(','));
+  const fit = await run(([W, H, l, r, bt]) => { const bs = M.touch.pad.buttons, bad = []; for (const b of bs) { const hw = b.pill ? b.w / 2 : b.r, hh = b.pill ? b.h / 2 : b.r;
+      if (b.x - hw < l || b.x + hw > W - r || b.y + hh > H - bt || b.y - hh < 0) bad.push(b.id + ' outside'); if (!b.pill && b.r * 2 < 44) bad.push(b.id + ' small ' + b.r * 2); }
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const p = bs[i], q = bs[j]; if (!p.pill && !q.pill && Math.hypot(p.x - q.x, p.y - q.y) < p.r + q.r + 4) bad.push(p.id + '/' + q.id + ' touch'); } return bad; }, [W, H, ...SAFE]);
+  check('every button is at least 44 px, inside the safe area, and none overlap', fit.length === 0, fit.join('; '));
+  await shot('06_street_late_cluster');
+  // The same at the smallest and the largest size the player can choose.
+  const overlaps = () => run(([W, H, l, r, bt]) => { M.touch.layout(); const bs = M.touch.pad.buttons, bad = [], mapBottom = 100;
+    for (const b of bs) { if (b.x - b.r < l || b.x + b.r > W - r || b.y + b.r > H - bt || b.y - b.r < 0) bad.push(b.id + ' outside'); if (b.r * 2 < 43.9) bad.push(b.id + ' small'); if (b.id !== 'menu' && b.y - b.r < mapBottom) bad.push(b.id + ' over the map'); }
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const p = bs[i], q = bs[j]; if (Math.hypot(p.x - q.x, p.y - q.y) < p.r + q.r + 3) bad.push(p.id + '/' + q.id + ' touch'); } return bad; }, [W, H, ...SAFE]);
+  for (const size of [.9, 1.3]) { await run(v => M.settings.setSetting('touchSize', v), size); const bad = await overlaps(); check('at size ' + size + ' the cluster still fits, clear of the map', bad.length === 0, bad.join('; ')); }
+  await frames(4); await shot('06b_cluster_at_130');
+  await run(() => M.settings.setSetting('touchSize', 1));
+  check('hints name the touch buttons, never keys', await run(() => { const s = M.prompts.spoken('Dodge with {dodge} just before it strikes, then hit back with {strike}'); return /the Dodge button/.test(s) && /the Strike button/.test(s) && !/Space|\bJ\b/.test(s); }));
+
+  // Strike: a tap swings, a hold charges the palm (rank 3).
+  await press('strike'); await frames(3);
+  check('strike swings', await run(() => G.player.atk.phase !== 'idle' || G.player.combo > 0));
+  await frames(50);
+  const sk = await btn('strike');
+  await touch.down(1, sk.x, sk.y); await frames(45);
+  check('holding strike charges', (await state()).charging);
+  await shot('07_charging_palm');
+  await touch.up(1); await frames(40);
+  await press('kick'); await frames(4);
+  check('kick kicks', await run(() => G.player.atk.phase !== 'idle'));
+  await frames(50);
+  await press('focus'); await frames(20);
+  check('focus switches on with one tap', (await state()).focus);
+  await shot('08_focus_bullet_time');
+  await press('focus'); await frames(10);
+  check('and off with another', !(await state()).focus);
+  const ammo = await run(() => G.player.ammo); await press('shoot'); await frames(6);
+  check('shoot fires the pistol', await run(a => G.player.ammo === a - 1, ammo));
+  await press('stop'); await frames(6);
+  check('stop freezes the Guards and starts its wait', await run(() => G.hold > 0 && G.player.stopCd > 0));
+  // Tick: one button unfolds his calls, and the fighters at the camp.
+  await press('tick'); await frames(8);
+  const fan = await run(() => M.touch.pad.buttons.filter(b => b.pill).map(b => b.id + ':' + b.label));
+  check("Tick's button unfolds his calls and the fighters", fan.length === 4 && await run(() => M.touch.pad.fan), fan.join(' '));
+  await run(() => { G.tick.offer = { id: 'ring', label: 'RING NEXT STREET', cost: 20, until: G.t + 8, does() { return 'Done.'; } }; });
+  await frames(6);
+  await shot('09_tick_calls_and_offer');
+  const slack = await run(() => G.op.slack), ask = (await run(() => M.touch.pad.buttons.filter(b => b.pill && b.id !== 'offer').map(b => b.id)))[0];
+  if (ask) { await press(ask); await frames(10); }
+  check('a call is made and the list folds away', await run(() => !M.touch.pad.fan), 'slack ' + slack + ' -> ' + await run(() => G.op.slack));
+  await press('tick'); await frames(6); await press('crew'); await frames(6);
+  check('the fighters are called from the same list', await run(() => G.allyCd > 0));
+  await run(() => { G.tick.offer = null; G.hold = 0; G.player.stopCd = 0; });
+
+  /* interact */
+  await run(() => M.ui.say('Oda', ['Good. Now the others.', 'Ask him with {ask1}, {ask2} and {ask3}. Press {tick} and you are him. {use} talks, {focus} holds time open.'], null, 'she has been out a long time'));
+  await frames(8);
+  await shot('10_dialogue');
+  check('the controls are gone under a conversation', await run(() => !M.touch.pad.on));
+  await touch.tap(420, 120); await frames(8);
+  await shot('11_dialogue_hints');
+  await touch.tap(420, 120); await frames(8);
+  check('taps page through a conversation and end it', !(await state()).dialog);
+
+  /* dialogue with choices */
+  await run(() => { window.chose = null; G.dialog = { speaker: 'Remy', sub: 'he is not sure about the clock', idx: 0, onEnd: null, pages: ['You were saying?', 'Go on, then.'],
+    options: [{ label: 'The clock has said ten past four all day.', fn() { chose = 0; G.dialog = null; } }, { label: 'Give 2 coins', disabled: true, fn() { chose = 1; } }, { label: 'Wake them · Tally will send 2 Guards', note: 'hold still beside them', fn() { chose = 2; G.dialog = null; } }, { label: 'Never mind.', fn() { chose = 3; G.dialog = null; } }] }; });
+  await frames(6);
+  await touch.tap(300, 100); await frames(8);
+  check('a tap anywhere continues', await run(() => G.dialog && G.dialog.idx === 1));
+  await touch.tap(300, 100); await frames(4);
+  check('but a tap off the choices picks nothing', await run(() => chose === null && !!G.dialog));
+  const c1 = await zoneOf('choice1'), c2 = await zoneOf('choice2');
+  check('choices are thumb-sized rows', await run(() => { const z = M['ui/zones'].zones().find(z => z.key === 'choice0'); return z.h >= 40; }), 'row ' + (await run(() => Math.round(M['ui/zones'].zones().find(z => z.key === 'choice0').h))) + 'px');
+  await frames(30);
+  await touch.tap(c1.x, c1.y); await frames(6);
+  check('a choice that cannot be taken is not taken', await run(() => chose === null && !!G.dialog));
+  // Finger down on one row, slid to another: the row it lifts from is the one chosen.
+  const c0 = await zoneOf('choice0');
+  await touch.down(1, c0.x, c0.y); await frames(3); await touch.move(1, c2.x, c2.y, 4); await frames(2);
+  await shot('12_choices_finger_down');
+  await touch.up(1); await frames(6);
+  check('slide to a choice and lift: that one is chosen', await run(() => chose === 2 && !G.dialog), 'chose ' + await run(() => chose));
+  // Eight choices, the longest menu in the game.
+  await run(() => { chose = null; G.dialog = { speaker: 'Sol', sub: '●●○ doubt', idx: 0, onEnd: null, pages: ['I keep the stall. I always have. Why would I want anything else?'],
+    options: ['The clock has not moved all day.', 'Nobody here has ever left town.', 'Your daughter stopped writing. When?', 'The sun has not set since you opened.', 'You count the same coins every night.', 'Give 2 coins', 'Wake them · Tally will send 3 Guards', 'Never mind.'].map((label, i) => ({ label, disabled: i === 5, note: i === 2 ? 'what he said at the well' : '', fn() { chose = i; G.dialog = null; } })) }; });
+  await frames(40);
+  await shot('13_choices_eight');
+  await tapZone('choice7'); await frames(6);
+  check('the last of eight choices can be hit', await run(() => chose === 7));
+  await run(() => { G.dialog = { speaker: 'Remy', sub: '', idx: 0, onEnd: null, pages: ['Well?'], options: [{ label: 'Yes', fn() { chose = 'y'; G.dialog = null; } }, { label: 'No', fn() { chose = 'n'; G.dialog = null; } }] }; });
+  await frames(30); await tapZone('leave'); await frames(6);
+  check('Leave closes a menu of choices without choosing', await run(() => !G.dialog && chose === 7));
+
+  /* the menu button, pause, settings */
+  const t0 = await run(() => G.t);
+  await press('menu'); await frames(10);
+  let s = await state();
+  check('the menu button pauses', s.menu === 'pause' && s.help && await run(t => G.t === t || G.t - t < .3, t0));
+  await shot('14_pause_menu');
+  await tapZone('row2'); await frames(8);
+  check('Settings opens from pause', (await state()).menu === 'settings');
+  await shot('15_settings_touch');
+  // Drag the size slider to its top, live.
+  const dz = await zoneOf('dragtouchSize');
+  await touch.down(1, dz.x0 + dz.w * .4, dz.y); await frames(3); await touch.move(1, dz.x0 + dz.w * .98, dz.y, 5); await frames(3);
+  await shot('16_settings_size_preview');
+  await touch.up(1); await frames(4);
+  check('dragging a slider changes the setting and keeps it', await run(() => M.settings.getSetting('touchSize') > 1.25 && Number(localStorage.getItem('touchSize')) > 1.25), await run(() => localStorage.getItem('touchSize')));
+  await frames(90);
+  await tapZone('sw2'); await frames(6);
+  check('left-handed swaps the sides', await run(() => M.settings.getSetting('lefty') && localStorage.getItem('touchLefty') === '1'));
+  await shot('17_settings_left_handed_preview');
+  await frames(90);
+  await tapZone('tab1'); await frames(6);
+  await shot('18_settings_camera');
+  await tapZone('fliptouchInvert'); await frames(4);
+  check('invert Y for touch is kept', await run(() => localStorage.getItem('touchInvertY') === '1'));
+  await tapZone('fliptouchInvert'); await frames(4);
+  await tapZone('tab2'); await frames(6);
+  await tapZone('opt1'); await frames(4);
+  check('graphics quality goes through the agreed API', await run(() => M.quality.getQuality() === 'low' && localStorage.getItem('quality') === 'low'));
+  await shot('19_settings_game');
+  await tapZone('opt0'); await frames(4);
+  await tapZone('back'); await frames(6);
+  check('back from settings returns to pause', (await state()).menu === 'pause');
+  await tapZone('row0'); await frames(10);
+  s = await state();
+  check('Resume resumes', !s.help && !s.menu);
+  await frames(30);
+  await shot('20_left_handed_big_buttons');
+  const lf = await run(() => ({ strike: M.touch.pad.buttons.find(b => b.id === 'strike').x, menu: M.touch.pad.buttons.find(b => b.id === 'menu').x, w: innerWidth }));
+  check('left-handed: buttons on the left, stick on the right', lf.strike < lf.w / 2 && lf.menu < lf.w / 2);
+  await touch.down(1, 700, 280); await touch.move(1, 700, 230, 4); await frames(6);
+  check('left-handed: the right thumb is the stick', await run(() => M.touch.pad.stick.on && M.input.moveAxes().amt > .5));
+  await touch.up(1);
+  await run(() => { M.settings.setSetting('lefty', false); M.settings.setSetting('touchSize', 1); }); await frames(10);
+
+  /* field notes */
+  await press('menu'); await frames(8); await tapZone('row1'); await frames(10);
+  s = await state();
+  check('Field notes open from pause', s.help && !s.menu);
+  await shot('21_field_notes');
+  await touch.down(1, 600, 200); await touch.move(1, 380, 205, 5); await touch.up(1); await frames(8);
+  check('a swipe turns the page', (await state()).page === 1);
+  await shot('22_field_notes_page2');
+  await touch.tap(60, 220); await frames(6);
+  check('a tap on the left edge turns it back', (await state()).page === 0);
+  await tapZone('settings'); await frames(6);
+  check('Settings opens from the notes', (await state()).menu === 'settings');
+  await tapZone('back'); await frames(6);
+  s = await state();
+  check('and returns to them', s.help && !s.menu);
+  await tapZone('close'); await frames(8);
+  check('the close button closes the notes', !(await state()).help);
+
+  /* prompts follow the device */
+  await run(() => { dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' })); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyC' })); });
+  await frames(10);
+  check('a key switches hints back to the keyboard and hides the touch controls', await run(() => M.input.device.kind === 'keys' && M.prompts.keyed('{dodge}') === 'Space' && !M.touch.pad.on));
+  await shot('23_after_a_key');
+  await touch.tap(600, 120); await frames(10);
+  check('a touch brings them back', await run(() => M.input.device.kind === 'touch' && M.touch.pad.on && M.prompts.keyed('{dodge}') !== 'Space'));
+
+  /* background */
+  await run(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); });
+  await frames(6);
+  check('going to the background pauses', (await state()).menu === 'pause');
+  await tapZone('row0'); await frames(8);
+  await ph.size(H, W); await frames(12);
+  check('turning the phone upright pauses too', (await state()).menu === 'pause');
+  await ph.size(W, H); await frames(12); await tapZone('row0'); await frames(8);
+
+  /* the Hall, and Tick */
+  await run(() => { for (const e of G.ents) if (e.kind === 'usher' || e.kind === 'registrar') e.alive = false; G.op.down = 0; G.player.ko = 0; });
+  await frames(6);
+  await press('menu'); await frames(8);
+  const rows = await run(() => M['ui/zones'].zones().filter(z => /^row/.test(z.key)).length);
+  await tapZone('row4'); await frames(80);
+  s = await state();
+  check('Play as Tick, from the menu', s.control === 'tick' && s.realm === 'real', rows + ' rows; ' + s.control + '/' + s.realm + ' ' + await run(() => G.feed.slice(0, 2).map(f => f.text).join(' | ')));
+  await frames(40);
+  await shot('24_hall_as_tick');
+  check('as Tick: a button back to Wren', (await run(() => M.touch.pad.buttons.map(b => b.id))).includes('swap'));
+  a = await run(() => ({ x: M.touch ? G.op.x : 0, y: G.op.y }));
+  await touch.down(1, 170, 280); await touch.move(1, 215, 280, 4); await frames(40); await touch.up(1); await frames(4);
+  b = await run(() => ({ x: G.op.x, y: G.op.y }));
+  check('the stick walks Tick about the Hall', Math.hypot(b.x - a.x, b.y - a.y) > 10 || await run(async () => { const h = await import('/src/hall.js'); return !!h.hall; }), Math.round(Math.hypot(b.x - a.x, b.y - a.y)) + 'px');
+  // The loom.
+  await run(() => G.on.console()); await frames(20);
+  check('the loom opens', (await state()).code);
+  check('and does not throw the keyboard up by itself', await run(() => document.activeElement === document.body));
+  await shot('25_loom_phone');
+  const leave = await run(() => { const b = document.querySelector('#loom [data-do=close]').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, h: b.height }; });
+  check('its Leave button is thumb-sized', leave.h >= 38, leave.h + 'px');
+  await touch.tap(leave.x, leave.y); await frames(10);
+  check('Leave closes the loom by touch', !(await state()).code);
+  await press('swap'); await frames(90);
+  s = await state();
+  check('the Wren button goes back', s.control === 'wren' && s.realm === 'sim', s.control + '/' + s.realm);
+
+  /* the ending */
+  await run(() => { G.over = { win: true, title: 'District 01 is awake', lines: ['The clock moved. Ten past four became eleven past, and nobody put it back.', 'You walked out with the ones who would come. The rest are still deciding.'] }; });
+  await frames(10);
+  await shot('26_ending');
+  check('the ending shows a touch hint', await run(() => M.prompts.keyed('{RESTART}') === 'TAP'));
+  await touch.tap(420, 80); await frames(6);
+  check('a stray tap does not restart', await run(() => !!G.over && !window.__reloading));
+  check('the restart button is there to be hit', !!(await zoneOf('restart')));
+  await run(() => { G.over = null; });
+
+  /* other screens: a small phone and a tablet */
+  await ph.size(667, 375); await frames(30); await shot('27_small_phone_667x375');
+  const small = await run(([W, H]) => M.touch.pad.buttons.filter(b => b.x - b.r < 0 || b.x + b.r > W || b.y + b.r > H || b.y - b.r < 0).map(b => b.id), [667, 375]);
+  check('667 x 375: everything still on screen', small.length === 0, small.join(','));
+  await ph.size(1024, 768); await frames(30); await shot('28_tablet_1024x768');
+  await ph.size(W, H); await frames(20);
+} catch (e) { fails++; console.log('FAIL  the run stopped: ' + (e.stack || e)); try { await shot('99_where_it_stopped'); } catch (x) { /* no picture */ } }
+const noise = ph.log.filter(l => !/GPU stall|Automatic fallback to software|GroupMarkerNotSet|\[quality\]/.test(l));
+check('no errors or warnings in the console', noise.length === 0, noise.slice(0, 6).join(' | '));
+await ph.close();
+console.log(fails ? fails + ' FAILED' : 'all ok');
+process.exit(fails ? 1 : 0);

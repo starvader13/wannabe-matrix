@@ -495,7 +495,7 @@ test('another source plugs in the same way: keys held, a stick, a turn of the ca
   assert.equal(moveAxes().amt, 1);
   other.clear();
   look.dx = look.dy = 0; touch.turn(.26, 0); assert.ok(Math.abs(look.dx * LOOK_X - .26) < 1e-12);
-  useDevice('touch'); assert.equal(keyed('{dodge}'), GLYPH.A, 'until touch has its own labels it reads as the pad');
+  useDevice('touch'); assert.equal(keyed('{dodge}'), GLYPH.TDODGE, 'touch has its own labels now: the picture on its own button');
   touch.clear(); useDevice('keys'); look.dx = 0;
   assert.deepEqual(moveAxes(), { mx: 0, my: 0, amt: 0 });
 });
