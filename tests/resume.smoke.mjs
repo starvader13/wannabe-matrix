@@ -1,0 +1,161 @@
+// Carry on from every checkpoint of the story smoke, each in a fresh city: node tests/resume.smoke.mjs
+// It plays tests/story.smoke.mjs once (SEED=n, default 7) keeping its checkpoints, then for each one starts a new
+// process on another roll of the dice, resumes from it, checks the story is where it was, and plays the step on.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SEED = Number(process.env.SEED || 7) | 0;
+const self = fileURLToPath(import.meta.url);
+
+if (!process.env.CHILD) {
+  const dir = mkdtempSync(join(tmpdir(), 'bt-resume-')), file = join(dir, 'snaps.json');
+  try {
+    execFileSync(process.execPath, [join(self, '../story.smoke.mjs')], { env: { ...process.env, SEED: String(SEED), SNAPS: file }, stdio: 'pipe' });
+    const snaps = JSON.parse(readFileSync(file, 'utf8'));
+    for (const name of Object.keys(snaps)) {
+      let out;
+      try { out = execFileSync(process.execPath, [self], { env: { ...process.env, CHILD: name, SNAPS: file, SEED: String(SEED * 31 + name.length + 5) }, stdio: 'pipe' }).toString().trim(); }
+      catch (err) { console.log(`resume ${name} FAILED\n` + String(err.stderr || err).trim()); process.exit(1); }
+      console.log(out.split('\n').pop());
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  console.log('ok');
+  process.exit(0);
+}
+
+/* ---------- one checkpoint, in a fresh city ---------- */
+
+const mem = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
+let seed = SEED;
+Math.random = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const errors = [];
+console.error = (...a) => { errors.push(a.map(x => (x && x.stack) || String(x)).join(' ')); };
+
+const name = process.env.CHILD, snap = JSON.parse(readFileSync(process.env.SNAPS, 'utf8'))[name];
+const S = new URL('../src/', import.meta.url).href;
+const { G } = await import(S + 'state.js');
+const world = await import(S + 'world.js');
+const { pressed, endFrame } = await import(S + 'input.js');
+const { makePlayer, updatePlayer } = await import(S + 'player.js');
+const ag = await import(S + 'agents.js');
+const { physics, live } = await import(S + 'combat.js');
+const { updateShots } = await import(S + 'guns.js');
+const { initStory, updateStory, tickFade } = await import(S + 'story.js');
+const { updateDialog } = await import(S + 'ui.js');
+const { hall, initHall, updateHall } = await import(S + 'hall.js');
+const { initConsole } = await import(S + 'console.js');
+const { dist } = await import(S + 'util.js');
+const { clean, capture, SAVE_KEY, peek } = await import(S + 'checkpoint.js');
+
+world.gen(); G.view.w = 1000; G.view.h = 600;
+const home = world.places.home[0];
+G.player = makePlayer(home.door.x, home.door.y + 6, home);
+G.ents.push(G.player); G.byId.set('player', G.player);
+ag.spawnResidents(30); ag.spawnOda(); initHall(); initStory(); initConsole();
+// As the title's Continue does it: read from storage, then resume.
+mem.set(SAVE_KEY, JSON.stringify(snap));
+const { save } = peek();
+assert(save, 'the checkpoint is offered');
+G.on.resume(save); G.started = true;
+const p = G.player;
+
+function frame(dt = 1 / 30) {
+  G.t += dt;
+  tickFade(dt);
+  if (G.hitstop > 0) { G.hitstop -= dt; return; }
+  if (G.over) { endFrame(); return; }
+  if (G.dialog) updateDialog();
+  else {
+    const wdt = dt;
+    if (G.realm === 'sim') { updatePlayer(dt); physics(p, dt); } else updateHall(dt);
+    for (const r of G.residents) { if (r.dying) { r.dying += wdt; if (r.dying >= 1) r.alive = false; continue; } ag.updateResident(r, wdt); physics(r, wdt); }
+    for (const u of G.ushers) { ag.updateGuard(u, wdt); physics(u, wdt); }
+    if (G.registrar) { ag.updateKeeper(G.registrar, wdt); physics(G.registrar, wdt); if (!G.registrar.alive) G.registrar = null; }
+    updateShots(wdt); ag.updateTally(wdt); updateStory(dt);
+    G.residents = G.residents.filter(r => r.alive); G.ushers = G.ushers.filter(u => u.alive); G.ents = G.ents.filter(e => e.alive);
+  }
+  for (const e of G.ents) if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) throw new Error('NaN position on ' + e.id);
+  endFrame();
+}
+const until = (cond, secs, each) => { for (let i = 0; i < secs * 30 && !cond(); i++) { if (each) each(i); frame(); } return !!cond(); };
+const press = code => pressed.add(code);
+const put = (e, s) => { e.x = s.x; e.y = s.y; e.kx = e.ky = 0; e.path = null; };
+const readScenes = () => { while (G.dialog && !G.dialog.options) { const d = G.dialog; G.dialog = null; if (d.onEnd) d.onEnd(); } };
+const fed = () => G.feed.map(f => f.text).join(' | ');
+function fight(target, i) {
+  readScenes(); p.hp = Math.max(p.hp, 60);
+  if (!target || !live(target)) return;
+  if (dist(p, target) > 44) put(p, { x: target.x + 22, y: target.y });
+  if (i % 4 === 0) press('KeyJ');
+}
+
+/* ---------- the story is where it was ---------- */
+
+assert.equal(G.stage, snap.stage, 'the step');
+assert.deepEqual(G.freed.map(r => r.id), snap.freed.map(f => f.id), 'who is out');
+assert.deepEqual(G.freed.map(r => r.role), snap.freed.map(f => f.role), 'and their jobs at the camp');
+assert(G.freed.every(r => !G.residents.includes(r)), 'nobody who is out is still on the street');
+assert.equal(G.rank, snap.rank); assert.equal(G.act, snap.act); assert.equal(p.coins, snap.wren.coins);
+assert.deepEqual(G.clues, snap.clues); assert.equal(G.dreamed, snap.dreamed);
+assert.equal(p.hp, p.maxHp, 'full health'); assert(!G.ushers.length, 'nothing is after her');
+assert.equal(G.realm, snap.stage === 2 ? 'real' : 'sim', 'the Hall for step 2, the street otherwise');
+if (G.realm === 'sim') assert(world.walkPx(p.x, p.y), 'she stands somewhere she can stand');
+// The checkpoint written now is the same story.
+const again = clean(JSON.parse(JSON.stringify(capture())));
+for (const k of ['stage', 'freed', 'rank', 'act', 'clues', 'dreamed', 'goal']) assert.deepEqual(again[k], snap[k], k + ' is written back unchanged');
+
+/* ---------- and it plays on ---------- */
+
+let note = '';
+if (G.stage === 0) {
+  if (snap.clues.length >= 4) { assert(until(() => G.stage === 1, 10), 'enough noticed: the street stutters'); note = 'stuttered'; }
+} else if (G.stage === 1) {
+  if (G.dreamed) {
+    assert(!G.oda.hidden, 'Oda is by the lamp');
+    put(p, { x: G.oda.x + 20, y: G.oda.y }); frame();
+    assert.equal(G.hint && G.hint.kind, 'oda'); press('KeyE'); frame(); readScenes();
+    assert(until(() => G.stage === 2, 5), 'Oda takes her out'); note = 'Oda took her out';
+  } else note = 'the seam is waiting';
+} else if (G.stage === 2) {
+  hall.grace = 99;
+  put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame();
+  assert.equal(G.hint && G.hint.kind, 'cot'); press('KeyE'); frame();
+  assert(until(() => G.stage === 3 && G.realm === 'sim', 5), 'back in, and Oda\'s lesson'); note = 'back in from the Hall';
+} else if (G.stage === 3) {
+  assert(until(() => G.ushers.length > 0, 5), 'the Guard is sent again');
+  assert(until(() => G.stage === 4, 60, i => fight(G.ushers.find(u => live(u) && !u.leaving), i)), 'and beaten');
+  note = 'the Guard beaten';
+} else if (G.stage === 4) {
+  assert(G.op.unlocked, "Tick's console is open");
+  if (G.freed.length) assert(until(() => G.freed.every(r => r.standIn), 3), 'stand-ins walk the street for everyone out');
+  assert(!/stand-in where/.test(fed()), 'quietly');
+  until(() => false, 10, () => { readScenes(); p.hp = p.maxHp; });
+  assert.equal(G.stage, 4); assert.equal(G.freed.length, snap.freed.length);
+  note = `freed ${G.freed.length}/${G.goal}, loom running`;
+} else if (G.stage === 5) {
+  const K = G.registrar;
+  assert(K && K.alive, 'the Keeper walks in again');
+  assert(until(() => G.stage === 6, 90, i => { K.hp = Math.min(K.hp, 40); fight(K, i); }), 'and comes apart');
+  note = 'the Keeper beaten';
+}
+if (G.stage === 6) {
+  G.ushers.forEach(u => { u.leaving = true; }); readScenes(); G.dialog = null;
+  const tower = world.plaza.tower, ex = { x: tower.x - 58, y: tower.y };
+  for (const r of G.residents) if (dist(r, ex) < 120) put(r, r.home.door);           // clear the way out
+  G.oda.hidden = true; G.hitstop = 0;
+  until(() => G.hint && G.hint.kind === 'exit', 2, () => put(p, ex));
+  assert.equal(G.hint && G.hint.kind, 'exit', JSON.stringify({ d: dist(p, ex), stage: G.stage, roof: p.roof, auto: p.auto, ko: p.ko, x: p.x, ex }));  press('KeyE');
+  assert(until(() => G.realm === 'real', 6, () => { readScenes(); p.hp = p.maxHp; }), 'logged out');
+  put(hall.me, { x: hall.cabinet.x, y: hall.cabinet.y + 55 }); hall.grace = 99; frame();
+  assert.equal(G.hint && G.hint.kind, 'cabinet'); press('KeyE'); frame();
+  for (let i = 0; i < 14 && G.dialog && !(G.dialog.options && G.dialog.idx === G.dialog.pages.length - 1); i++) { press('KeyE'); frame(); }
+  const i = G.dialog.options.findIndex(o => /Pull the breaker/.test(o.label)); press('Digit' + (i + 1)); frame();
+  assert(G.over && G.over.win, 'the ending'); note += (note ? ', ' : '') + 'the ending reached';
+}
+assert.deepEqual(errors, [], 'nothing was written to console.error');
+console.log(`resume ${name}: stage ${snap.stage} · freed ${snap.freed.length} · ${note || 'as it was'}`);

@@ -317,6 +317,8 @@ test('the title, a conversation, its choices and the field notes are all worked 
   assert.deepEqual([...tap(gp, 'A')], ['Enter']);
   assert.deepEqual([...tap(gp, 'START')], ['Enter']);
   assert.equal(tap(gp, 'X').size, 0);
+  // With a checkpoint: up and down choose between Continue and New game, B backs out of the question.
+  assert.deepEqual([...tap(gp, 'DD')], ['NavDown']); assert.deepEqual([...tap(gp, 'DU')], ['NavUp']); assert.deepEqual([...tap(gp, 'B')], ['Escape']);
   G.started = true;
 
   // Pages turn with A; the last page offers choices.

@@ -15,6 +15,8 @@ import { initGrip, updateGrip, look } from './grip.js';
 import { initTick, updateTick } from './tick.js';
 import { initArc, updateArc, beatText, keeperArrives, keeperFell } from './arc.js';
 import { slipping } from './mind/tally.js';
+import { checkpoint, STEPS } from './checkpoint.js';
+import { restoreFreed } from './agents.js';
 
 /* Story stages
    0  A perfect day: Tally offers to play for you.
@@ -58,7 +60,7 @@ const LEADS = [
 function notice(id) {
   if (G.stage !== 0 || G.clues.includes(id)) return;
   G.clues.push(id);
-  think(CLUES[id]); sfx('tick');
+  think(CLUES[id]); sfx('tick'); checkpoint();
   if (G.clues.length === 2) { const f = G.residents.find(r => r.friend); if (f) f.forgot = true; }    // Tally tidies up your friend
   if (G.clues.length === NEED) G.crackIn = 7;
 }
@@ -121,6 +123,7 @@ const exitPoint = () => ({ x: plaza.tower.x - 80, y: plaza.tower.y });
 function setStage(s) {
   G.stage = s;
   const p = G.player;
+  checkpoint();                                   // every step of the story is a checkpoint
   if (s === 0) {
     tally('Good afternoon, Wren. Another lovely day. Do whatever you like. Or press {tally}, and I will do it for you.', 14);
     think('Another lovely day. Exactly like yesterday. Exactly like every day you can remember.', 9);
@@ -183,7 +186,7 @@ function swap(to) {
 // The first waking is an accident, and it does not last. Tally tucks you back in and calls it a dream.
 function dreamEnd() {
   const p = G.player;
-  G.dreamed = true;
+  G.dreamed = true; checkpoint();
   p.x = p.home.door.x; p.y = p.home.door.y; p.kx = p.ky = 0; p.hp = p.maxHp; p.stun = 0; p.ko = 0;
   G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
   G.oda.hidden = false;
@@ -275,7 +278,7 @@ function updateBanners() {
 const rankAt = r => Math.min(RANK_AT[r], G.goal);     // a shorter goal pulls the later ranks in with it
 function updateRank() {
   while (G.rank < RANKS.length - 1 && G.freed.length >= rankAt(G.rank + 1)) {     // never lost, even if someone is dragged back
-    G.rank++;
+    G.rank++; checkpoint();
     const r = RANKS[G.rank];
     banner({ title: r[0], text: r[1], kicker: 'RANK   /   ' + G.rank + ' OF 6' });
   }
@@ -532,6 +535,7 @@ export function initStory() {
   // Everyone who walks out says something, and the first one brings Oda back to tell you about Tick.
   listen('out', a => {
     deep.credits++; save();                                    // everyone who gets out remembers something about the walls
+    checkpoint();
     if (a.kin) { solOut = true; return; }
     const lines = OUT_LINES[a.hold] || OUT_LINES.comfort;
     feed(`${a.name}: "${lines[G.freed.length % lines.length]}"`, 'good');
@@ -550,7 +554,53 @@ export function initStory() {
     G.stutter = Math.max(G.stutter, 1.6); sfx('glitch');
     tally(n < 5 ? 'Something of mine just stopped working. I am sure it is nothing.' : 'You are in my hands now, Tick. Please be careful with them. I have had to be.', 10);
   });
+  listen('seam', pulled => { if (pulled) checkpoint(); });
+  G.on.capture = snap => { snap.visits = hall.visits; snap.brief = tickBriefT > 0; };
+  G.on.resume = resumeStory;
   setStage(0);
+}
+
+/* ---------- carrying on from a checkpoint ---------- */
+
+// Called once, on a fresh city, straight after initStory. The step's speeches are not given again; Wren starts
+// somewhere safe for the step, at full health, and whatever she was fighting is gone (a step that is a fight
+// starts it over, fresh). See src/checkpoint.js for what is kept.
+export function resumeStory(s) {
+  const p = G.player, op = G.op;
+  G.t = s.t; G.goal = s.goal; G.dreamed = s.dreamed; G.strikes = s.strikes; G.usherKills = s.kills;
+  G.clues = s.clues.filter(id => CLUES[id]);
+  G.tips = Object.fromEntries(s.tips.map(k => [k, true]));
+  Object.assign(p, s.wren);
+  const friend = G.residents.find(r => r.friend); if (friend && s.forgot) friend.forgot = true;
+  // Everyone who walked out is out again: off the street, at the camp in their old job, a stand-in in their place.
+  for (const f of s.freed) { const a = G.byId.get(f.id); if (a && a.kind === 'resident' && !a.bot && !a.out) restoreFreed(a, f.role); }
+  const sol = G.residents.find(r => r.kin);
+  if (sol && s.sol) { sol.cracked = s.sol.cracked; sol.loosened = s.sol.loosened; if (sol.cracked) sol.doubt = 3; }
+  G.woken = G.freed.length; G.glitchLv = Math.min(1, G.woken / G.goal);
+  G.rank = Math.max(s.rank, 0); G.act = s.act;
+  const a = G.arc;
+  Object.assign(a, { counts: s.arc.counts, runs: s.arc.runs, clean: s.arc.clean, splinters: s.arc.splinters, keeper: 0, done: new Set(s.arc.done), queue: s.arc.queue.slice(), wait: 12 });
+  hall.visits = Math.max(hall.visits, s.visits);
+  if (s.brief) tickBriefT = 5;
+  // Safe ground: her own front door, full health, nothing on her.
+  p.x = p.home.door.x; p.y = p.home.door.y + 6; p.kx = p.ky = 0; p.hp = p.maxHp; p.body = 90;
+  G.heat.delete('player');
+  G.stage = s.stage;
+  if (s.stage >= 2 || G.dreamed) G.oda.hidden = false;
+  if (s.stage >= 3) { G.unlocked = true; p.focus = 100; }
+  if (s.stage >= 4) {
+    op.unlocked = true; op.auto = s.op.auto; op.slack = Math.min(op.slackMax, s.op.slack); op.slots = 1 + G.act;
+    startLoom();
+  }
+  if (s.stage === 0 && G.clues.length >= NEED) G.crackIn = 3;
+  else if (s.stage === 2) { G.objective = ''; swap('real'); }          // she wakes on her cot in the Hall
+  else if (s.stage === 3) { G.objective = 'Beat the Guard. Dodge with {dodge} just before it strikes, then hit back with {strike}'; retryGuard = 1; }
+  else if (s.stage === 4) G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
+  else if (s.stage === 5) setStage(5);                                // the Keeper walks in again, fresh, lighter for every seam pulled
+  else if (s.stage === 6) { a.keeper = 3; G.objective = 'Log out. Tally\'s cabinet is in the corner of the Hall'; }
+  G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
+  G.tallyLine = null; G.thought = null; G.dialog = null; G.feed.length = 0;     // the first afternoon's greeting is not for now
+  feed(`Back where you left off: ${STEPS[s.stage]}.`, 'good');
 }
 
 function updateBody(dt) {

@@ -1,0 +1,24 @@
+// The real main loop on the title, with a checkpoint already kept: run by tests/checkpoint.test.mjs in its own process.
+import assert from 'node:assert/strict';
+const mem = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
+mem.set('bt.story', JSON.stringify({ v: 1, stage: 4, t: 600, goal: 6, dreamed: true, rank: 1, act: 1, freed: [{ id: 'r3', role: 'fighter' }], wren: { coins: 21 }, clues: ['clock'] }));
+const { G, step, pressed } = await import('../../tools/anim/scene.mjs');
+const { title } = await import('../../src/checkpoint.js');
+const key = code => { pressed.add(code); step(); };
+step();
+assert.equal(G.started, false); assert.ok(title.save, 'Continue is offered');
+key('Mouse0'); assert.equal(G.started, false, 'a stray click does not start anything');
+key('ArrowDown'); assert.equal(title.sel, 1);
+key('Enter'); assert.ok(title.confirm, 'New game asks first'); assert.equal(title.sel, 1);
+key('Enter'); assert.ok(!title.confirm, 'Keep my save'); assert.equal(G.started, false);
+assert.equal(title.sel, 1, 'back on New game'); key('Enter'); assert.ok(title.confirm);
+key('Escape'); assert.ok(!title.confirm, 'Esc backs out of the question'); assert.ok(mem.get('bt.story'), 'the save is untouched');
+key('ArrowUp'); assert.equal(title.sel, 0);
+key('Enter');
+assert.equal(G.started, true); assert.equal(G.stage, 4); assert.equal(G.player.coins, 21); assert.deepEqual(G.freed.map(r => r.id), ['r3']);
+assert.ok(G.op.unlocked); assert.ok(Math.abs(G.t - 600) < 1, 'the play time carries on');
+assert.equal(JSON.parse(mem.get('bt.story')).stage, 4, 'and the checkpoint is written again at once');
+for (let i = 0; i < 120; i++) step();
+assert.equal(G.stage, 4);
+console.log('ok');

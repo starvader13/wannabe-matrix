@@ -21,6 +21,7 @@ import { tickFight } from './mind/fight.js';
 import { initLearning, resetLearning } from './mind/learn.js';
 import { frameDue } from './quality.js';
 import { loading } from './loading.js';
+import { initCheckpoint, updateCheckpoint, readTitle, title, titleRows, chooseRow, takePicked, writeNow, forget } from './checkpoint.js';
 
 const cv = document.getElementById('c');
 gen();
@@ -166,7 +167,34 @@ function update(dt) {
 }
 
 try { G.calm = localStorage.getItem('calmCamera') === '1'; } catch (e) {}
+// The title offers Continue when a checkpoint is kept. After a reload the game itself asked for (the picture never
+// came back), it carries straight on from the checkpoint without asking.
+initCheckpoint();
+readTitle();
+let resumeNow = false;
+try { resumeNow = sessionStorage.getItem('bt.resume') === '1'; sessionStorage.removeItem('bt.resume'); } catch (e) {}
+function begin(how) {
+  if (how === 'continue' && title.save) G.on.resume(title.save);
+  else forget();                                  // a new story: the old checkpoint goes
+  G.started = true; sfx('ui');
+  writeNow(false);
+}
 if (location.search.includes('skipintro')) G.started = true;   // for automated screenshots
+else if (resumeNow && title.save) begin('continue');
+// The title: Enter or a click starts a new game when there is nothing to continue. With a checkpoint there are two rows,
+// worked by the arrows, the pad or a tap on either one; New game asks again before it throws the save away.
+function titleInput() {
+  const rows = titleRows(), n = rows.length;
+  let pick = takePicked();
+  if (n > 1) {
+    if (hit('ArrowUp', 'KeyW', 'NavUp', 'ArrowDown', 'KeyS', 'NavDown')) { title.sel = (title.sel + 1) % n; sfx('ui'); }
+    if (hit('Escape', 'Backspace') && title.confirm) { title.confirm = false; title.sel = 1; sfx('ui'); }
+    if (hit('Enter', 'Space', 'NavOk')) pick = title.sel;
+  } else if (hit('Enter', 'Space', 'NavOk', 'Mouse0')) pick = 0;
+  if (pick == null) return;
+  const go = chooseRow(pick);
+  if (go) begin(go); else sfx('ui');
+}
 let last = performance.now();
 // One bad frame must not stop the game: log it once and keep the loop alive.
 let lastErr = '';
@@ -231,11 +259,12 @@ function step(now) {
     if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? 'The loom is running again. Tick\'s threads are live.' : 'The loom is paused. No thread will run until you press {loom} again.'); }
   }
   if (G.over) { if (hit('KeyR')) location.reload(); }
-  else if (!G.started) { if (hit('Enter', 'Space', 'Mouse0')) { G.started = true; sfx('ui'); } }
+  else if (!G.started) titleInput();
   else if (G.help) { if (!inMenu && !G.menu && hit('Escape', 'Enter')) G.help = false; ageEffects(dt); }
   else if (G.code) { if (hit('PadBack')) closeConsole(); ageEffects(dt); }             // the loom editor is open: the world waits, its sparks do not
   else if (G.dialog) { updateDialog(); ageEffects(dt); }
   else update(dt);
+  updateCheckpoint(dt);
   look(dt);
   updateAudio(dt, cars);
   render();

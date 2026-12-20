@@ -34,6 +34,20 @@ const { initConsole, consoleOpen } = await import(S + 'console.js');
 const pe = await import(S + 'persuade.js');
 const { operator } = await import(S + 'weft_host.js');
 const { dist } = await import(S + 'util.js');
+const { capture, clean } = await import(S + 'checkpoint.js');
+
+// Checkpoints: at every step of the story what would be saved is written out as text and read back, and must be the
+// same story. SNAPS=file keeps them all, for tests/resume.smoke.mjs to carry on from.
+const snaps = {};
+function keep(name) {
+  const s = capture(), text = JSON.stringify(s), back = clean(JSON.parse(text));
+  assert(back, 'a checkpoint reads back at ' + name);
+  assert(text.length < 3000, `a checkpoint is small (${text.length} bytes at ${name})`);
+  for (const k of ['stage', 'goal', 'dreamed', 'rank', 'act', 'strikes', 'kills', 't', 'clues', 'freed', 'wren', 'arc', 'tips', 'visits', 'sol'])
+    assert.deepEqual(back[k], s[k], `${k} survives the round trip at ${name}`);
+  assert.equal(back.stage, G.stage); assert.equal(back.freed.length, G.freed.length);
+  snaps[name] = back;
+}
 
 /* ---------- boot, as main.js does it ---------- */
 
@@ -224,8 +238,10 @@ assert.match(meet(friend), /have we met/);
 put(p, { x: tower.x, y: tower.y + 60 }); shoo(p); frame();
 assert.match(G.hint.text, /clock/); press('KeyE'); frame();
 say('0. clues', G.clues.join(','), '| crack in', G.crackIn);
+keep('0');
 assert(G.clues.length >= 4 && G.crackIn > 0);
 run(8); assert.equal(G.stage, 1);
+keep('1');
 
 /* ---------- 1: the seam, the dream, the stranger ---------- */
 
@@ -237,10 +253,12 @@ put(hall.me, { x: hall.camp.x + 20, y: hall.camp.y - 20 }); frame(); press('KeyE
 assert.equal(G.dialog.speaker, 'A woman by a lamp'); adv(); G.dialog = null;
 run(34);
 assert.equal(G.realm, 'sim'); assert(G.dreamed); assert.equal(G.strikes, 0); assert(!G.oda.hidden);
+keep('1b');
 put(p, { x: G.oda.x + 20, y: G.oda.y }); shoo(p); frame();
 assert.equal(G.hint.kind, 'oda'); press('KeyE'); frame(); adv(); run(1.5);
 say('1. after the stranger: realm', G.realm, 'stage', G.stage);
 assert.equal(G.realm, 'real'); assert.equal(G.stage, 2);
+keep('2');
 
 /* ---------- 2: the Hall ---------- */
 
@@ -253,6 +271,7 @@ assert(!(G.hint && G.hint.kind === 'console'), 'no console for Wren before Tick 
 put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame(); assert.equal(G.hint.kind, 'cot');
 press('KeyE'); frame(); run(2);
 assert.equal(G.realm, 'sim'); assert.equal(G.stage, 3);
+keep('3');
 
 /* ---------- 3: the first Guard, beaten with her own hands ---------- */
 
@@ -265,6 +284,7 @@ quiet(); run(1, calm);
 /* ---------- 4: the loom is running ---------- */
 
 assert(G.op.unlocked);
+keep('4');
 assert.deepEqual(operator.slots.slice(0, 2).map(s => s.state), ['running', 'running'], 'both starters woven at stage 4');
 assert.deepEqual(operator.machine.status().map(s => s.state), ['running', 'running']);
 assert.equal(G.act, 1); assert.equal(G.op.slots, 2);
@@ -474,6 +494,7 @@ function free(d, k) {
   throw new Error('nobody could be freed');
 }
 free(2, 0);
+keep('4b');
 assert.equal(G.rank, 1); assert(!G.raid, 'Drone raids are switched off');
 assert(seen.out === 1 && seen.steady === 1);
 
@@ -496,6 +517,7 @@ assert(seen.out === 1 && seen.steady === 1);
 // 2 and 3: harder cases, all through the menu
 free(1, 1);
 free(0, 2);
+keep('4c');
 say('   arguments that landed:', landed, 'that missed:', misses, '| floaters seen:', ['+1 doubt', 'CLEAN WAKE', 'BRACED'].filter(t => floated.includes(t)).join(', '));
 assert(floated.includes('+1 doubt'));
 
@@ -528,6 +550,7 @@ assert.deepEqual(operator.machine.status().slice(0, 2).map(s => s.state), ['runn
 /* ---------- 5: the Keeper ---------- */
 
 assert.equal(G.stage, 5);
+keep('5');
 const K = G.registrar, sol = G.byId.get('r0'), worn = K && K.host === sol;
 assert(K && sol.kin); assert.equal(worn, !!sol.away, 'the Keeper wears Sol if he is there to be worn');
 assert(until(() => G.stage === 6, 90, i => {
@@ -535,6 +558,7 @@ assert(until(() => G.stage === 6, 90, i => {
   if (live(K)) { if (dist(p, K) > 50) goTo(K, 26); if (i % 4 === 0) press('KeyJ'); }
 }), 'the Keeper comes apart');
 say('F. stage', G.stage, '| Sol back', !sol.away, 'cracked', !!sol.cracked, 'doubt', sol.doubt, '|', G.objective);
+keep('6');
 if (worn) { assert(!sol.away && sol.cracked); assert.equal(sol.doubt, 3, 'Sol is convinced once the Keeper is gone'); }
 quiet();
 run(20, i => { calm(); p.hp = 100; if (foes().length) fightAll(i); });
@@ -558,4 +582,6 @@ say('H. ending:', G.over.title, '· freed', G.freed.length, '·', Math.round(G.t
 const faults = operator.log.filter(l => l.tone === 'fault');
 assert.deepEqual(faults, [], 'no thread faulted');
 assert.deepEqual(errors, [], 'nothing was written to console.error');
+if (process.env.SNAPS) (await import('node:fs')).writeFileSync(process.env.SNAPS, JSON.stringify(snaps));
+say('checkpoints read back at', Object.keys(snaps).join(' '));
 say('ok');

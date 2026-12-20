@@ -8,6 +8,7 @@ import { onTouch, pick } from '../prompts.js';
 import { getSetting, setSetting, range } from '../settings.js';
 import { getQuality, setQuality, QUALITY_LEVELS, reloadReason, getFpsCap, setFpsCap } from '../quality.js';
 import { resetLearning } from '../mind/learn.js';
+import { forget } from '../checkpoint.js';
 import { layout, fingers, canFullscreen, isFullscreen, goFullscreen, leaveFullscreen } from '../touch.js';
 import { drawTouch } from './touchpad.js';
 import { zone } from './zones.js';
@@ -88,7 +89,10 @@ function settingsRows(tab) {
     { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
     { name: 'Battery saver', kind: 'switch', get: () => getFpsCap() === 30, set: v => setFpsCap(v ? 30 : 0), note: 'holds the game at 30 frames a second' },
   ];
+  // (Kept after the wipe row: tests/touch.test.mjs finds that row by its place.)
+  const del = { name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } };
   if (G.stage >= 3) rows.push({ name: 'Wipe what Tally has learned', kind: 'action', note: 'the Guards forget how you fight', confirm: true, go() { resetLearning(); feed('Tally has forgotten how you fight. The Guards start from nothing.', 'good'); } });
+  rows.push(del);
   return rows;
 }
 const value = r => r.get ? r.get() : r.key ? getSetting(r.key) : null;
@@ -108,7 +112,7 @@ function act(r, m) {
   if (r.kind === 'choice') { const i = r.options.indexOf(r.get()); return r.set(r.options[(i + 1) % r.options.length]); }
   if (r.kind === 'action') {
     // Anything that cannot be undone is asked for twice.
-    if (r.confirm && !(performance.now() < m.armed)) { m.armed = performance.now() + 3000; return; }
+    if (r.confirm && !(performance.now() < m.armed && m.armedRow === r.name)) { m.armed = performance.now() + 3000; m.armedRow = r.name; return; }
     m.armed = 0; return r.go();
   }
   if (r.go) r.go();
@@ -196,12 +200,12 @@ function drawSettings(c, w, h, fg, dim) {
   }
   const top = 108, step = Math.min(56, (h - top - 8) / Math.max(4, rows.length));
   rows.forEach((r, i) => {
-    const y = top + i * step, mid = y + step / 2, v = value(r);
+    const y = top + i * step, mid = y + step / 2, v = value(r), armed = r.kind === 'action' && now < m.armed && m.armedRow === r.name;
     if (previewing && r.key !== m.changed) return;          // only the control being changed stays, over the real buttons
     if (!previewing) marker(c, y, step - 2, w, i === sel, false);
     else { c.beginPath(); rr(c, -14, y + 3, w + 28, step - 6, 6); c.fillStyle = '#080b0cf2'; c.fill(); }      // its own plate, so it reads over the buttons it is changing
     text(c, r.name, 8, r.note && !previewing ? mid - 9 : mid, 17, fg, 500, 'left', w * .42);
-    if (r.note && !previewing) text(c, r.kind === 'action' && now < m.armed ? pick('Press again to wipe it', 'Press again to wipe it', 'Tap again to wipe it') : r.note, 8, mid + 11, 13, r.kind === 'action' && now < m.armed ? RED : dim, 400, 'left', w * .46);
+    if (r.note && !previewing) text(c, armed ? pick('Press again to ', 'Press again to ', 'Tap again to ') + (r.verb || 'wipe').toLowerCase() + ' it' : r.note, 8, mid + 11, 13, armed ? RED : dim, 400, 'left', w * .46);
     const x0 = w * .48, x1 = w - 8;
     if (r.kind === 'slider' || r.kind === 'look') {
       const g = range(r.key), look = r.kind === 'look', tw = x1 - x0 - (look ? 196 : 70);
@@ -224,7 +228,7 @@ function drawSettings(c, w, h, fg, dim) {
         zone(c, x, y, cw, step, { key: 'opt' + j, tap() { r.set(o); click(); } });
       });
     } else if (r.kind === 'action') {
-      label(c, now < m.armed ? 'SURE?' : 'WIPE', x1, mid + 1, now < m.armed ? RED : fg, 'right', 120, 13);
+      label(c, armed ? 'SURE?' : r.verb || 'WIPE', x1, mid + 1, armed ? RED : fg, 'right', 120, 13);
       zone(c, -12, y, w + 24, step, { key: 'act' + i, tap() { act(r, m); click(); } });
     }
     if (!previewing) line(c, 0, y + step - 1, w, y + step - 1, '#fff5dc22');

@@ -12,6 +12,7 @@ import { view, onView, watchView } from './view.js';
 import { zoneAt } from './ui/zones.js';
 import { callNames } from './tick.js';
 import { openPause } from './ui/menu.js';
+import { hasChoice } from './checkpoint.js';
 
 // The feel, in one place. Lengths in screen pixels at size 1, times in seconds.
 export const TOUCH = {
@@ -291,7 +292,12 @@ export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
   }
   if (pt.role === 'ui') offRows();
   if (pt.role !== 'ui' || cancelled || ctx !== pt.ctx) return;
-  if (ctx === 'title') { if (quick || pt.far < 40) { src.tap('Enter'); goFullscreen(); } return; }
+  if (ctx === 'title') {
+    // With a checkpoint the title has two rows, and only a row takes a tap (a stray one must not start anything).
+    if (hasChoice()) { const z = zoneAt(x, y, 6); if (z && z.tap && z.key === pt.zone) { z.tap(); buzz(6); goFullscreen(); } return; }
+    if (quick || pt.far < 40) { src.tap('Enter'); goFullscreen(); }
+    return;
+  }
   const z = zoneAt(x, y, pt.list ? 2 : 6);
   // A row is taken where the finger lifts, if it began on a row of the same list (or on that very thing).
   if (z && z.tap && (pt.list ? !!z.over : z.key === pt.zone) && !(pt.rect && pt.rect.drag)) { z.tap(); buzz(6); return; }
@@ -447,8 +453,8 @@ export function initTouch(canvas, first) {
   document.addEventListener('dblclick', e => { if (!e.target.closest || !e.target.closest('#loom')) stop(e); }, { passive: false });
   document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('#loom')) stop(e); });
 
-  // The mouse can click the same rows a finger can (the settings, the pause menu).
-  canvas.addEventListener('mousedown', e => { if (G.menu && e.button === 0 && now() - (look.touchT ?? -1e9) > 900) { points.delete('mouse'); const pt = uiDown('mouse', e.clientX - view.x, e.clientY - view.y); if (pt) pt.mouse = true; } });
+  // The mouse can click the same rows a finger can (the settings, the pause menu, Continue and New game).
+  canvas.addEventListener('mousedown', e => { if ((G.menu || (!G.started && hasChoice())) && e.button === 0 && now() - (look.touchT ?? -1e9) > 900) { points.delete('mouse'); const pt = uiDown('mouse', e.clientX - view.x, e.clientY - view.y); if (pt) pt.mouse = true; } });
   addEventListener('mousemove', e => { if (points.has('mouse')) touchMove('mouse', e.clientX - view.x, e.clientY - view.y); });
   addEventListener('mouseup', e => { if (points.has('mouse')) uiUp('mouse', e.clientX - view.x, e.clientY - view.y); });
 

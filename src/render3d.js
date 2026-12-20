@@ -6,6 +6,7 @@ import { mod } from './deep.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { G } from './state.js';
 import { view, onView } from './view.js';
+import { writeNow } from './checkpoint.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid } from './world.js';
 import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHeight, leapDistance } from './traversal.js';
@@ -208,7 +209,13 @@ function watchContext() {
   // is next looked at; past it the notice offers a reload, and any tap or key takes it.
   const back = () => { if (lost) lostAt = performance.now(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) back(); }); addEventListener('pageshow', back);
-  const again = () => { if (lost && G.gfxStuck) { G.gfxStuck = false; try { location.reload(); } catch (e) { /* stays on the notice */ } } };
+  // The story is written to its checkpoint first, and the page told to carry straight on from it after the reload.
+  const again = () => {
+    if (!(lost && G.gfxStuck)) return;
+    G.gfxStuck = false;
+    if (G.started && !G.over) { writeNow(false); try { sessionStorage.setItem('bt.resume', '1'); } catch (e) { /* the title will offer Continue */ } }
+    try { location.reload(); } catch (e) { /* stays on the notice */ }
+  };
   addEventListener('pointerup', again, true); addEventListener('keydown', again, true);
   glc.addEventListener('webglcontextrestored', async () => {
     const old = envMap;
@@ -231,7 +238,7 @@ function lostNotice() {
   else {
     const z = G.Z / 1.4;
     ctx.fillText('THE PICTURE DID NOT COME BACK', sw / 2, sh / 2 - 26 * z);
-    ctx.font = `400 ${Math.round(15 * z)}px ${SIGN}`; ctx.fillText('The game has to be loaded again.', sw / 2, sh / 2 + 2 * z);
+    ctx.font = `400 ${Math.round(15 * z)}px ${SIGN}`; ctx.fillText(G.started && !G.over ? 'The game has to be loaded again. It carries on from your last checkpoint.' : 'The game has to be loaded again.', sw / 2, sh / 2 + 2 * z);
     const label = (matchMedia?.('(pointer: coarse)').matches ? 'TAP' : 'PRESS ANY KEY') + ' TO RELOAD';
     ctx.font = `700 ${Math.round(14 * z)}px ${SIGN}`; const tw = ctx.measureText(label).width + 36 * z;
     ctx.fillRect(sw / 2 - tw / 2, sh / 2 + 22 * z, tw, 40 * z); ctx.fillStyle = '#0a0e10'; ctx.fillText(label, sw / 2, sh / 2 + 43 * z);
