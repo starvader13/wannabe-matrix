@@ -168,6 +168,18 @@ test('winded on the pad: the trigger must be let go and squeezed again; the stic
   gp.axes[1] = 0;
 });
 
+test('Stick dead zone: a worn stick that drifts can be quietened from Settings, both sticks together', async () => {
+  const { setSetting, forgetSettings } = await import('../src/settings.js');
+  const { gp } = street();
+  gp.axes[0] = 1; poll(); endFrame();                                         // a real push claims the pad first
+  gp.axes[0] = .28; poll();
+  const moving = moveAxes().amt; endFrame();
+  setSetting('padDead', .3); poll();
+  const still = moveAxes().amt; endFrame();
+  setSetting('padDead', PAD.dead); forgetSettings(); gp.axes[0] = 0; poll(); endFrame();
+  assert.ok(moving > 0 && still === 0, 'a 0.28 drift moves her at the default and not at 30%: ' + [moving, still]);
+});
+
 test('R3 re-centres the camera behind her, as in most games; the distance is a setting; held, it still calls the fighters', async () => {
   const { ZOOM, nextZoom, zoomStep, centreStep, distanceStep, CENTRE } = await import('../src/camera.js');
   // A click swings the camera round behind her and levels it, gliding, never a cut; any look takes over at once.

@@ -12,7 +12,7 @@ const world = await import(S + 'world.js');
 const { pressed, endFrame, useDevice } = await import(S + 'input.js');
 const { makePlayer } = await import(S + 'player.js');
 const ag = await import(S + 'agents.js');
-const { initStory, switchControl, watchOverHer } = await import(S + 'story.js');
+const { initStory, switchControl, watchOverHer, updateStory } = await import(S + 'story.js');
 const { initHall, hall } = await import(S + 'hall.js');
 const { initConsole } = await import(S + 'console.js');
 const M = await import(S + 'mind/index.js');
@@ -300,18 +300,38 @@ test('Tick can help in a set piece: the count and the seam go on while he plays,
     assert.equal(G.control, 'tick', kind + ': Tick takes over');
     assert.equal(p.hidden, false, kind + ': a doorway does not hide her from the set piece');
     const left = G.beat.left ?? (24 - G.beat.t);
-    for (let i = 0; i < 60; i++) { G.t += 1 / 30; arc.updateArc(1 / 30); }
+    // Through the story's own frame (in the Hall it returns early: the set piece must still be run).
+    for (let i = 0; i < 60; i++) { G.t += 1 / 30; updateStory(1 / 30); }
+    assert.equal(G.control, 'tick');
     assert(G.beat && G.beat.kind === kind, kind + ': it goes on while Tick plays');
     assert((G.beat.left ?? (24 - G.beat.t)) < left - 1.5, kind + ': and its clock keeps running');
+    // A Guard out on the street keeps after her: she is left standing there, not gone.
+    const far = guard(p.x + 400, p.y); far.target = p;
+    for (let i = 0; i < 10; i++) ag.updateGuard(far, 1 / 30);
+    assert(!far.leaving, kind + ': a Guard does not give up on her because Tick is playing');
+    far.alive = false;
     // One of them reaches her body: Tick pulls you straight back.
-    const u = guard(p.x + 60, p.y); watchOverHer();
+    const u = guard(p.x + 60, p.y); updateStory(1 / 30);
     assert.equal(G.control, 'wren', kind + ': pulled back to Wren'); assert.equal(p.away, false);
     assert(G.feed.some(f => /pulls you back/.test(f.text)));
     u.alive = false;
   }
+  // From further off: a gun raised at her, or a hit that has already landed, pulls you back just the same.
+  for (const how of ['aim', 'hurt', 'ko']) {
+    reset(); G.act = 3; hall.grace = 99; G.beat = null; near(H.CAMS[0], 200);
+    arc.startBeat('count'); for (const u of G.ushers) u.alive = false; G.ushers = []; G.ents = G.ents.filter(e => e.alive);
+    switchControl(); assert.equal(G.control, 'tick');
+    let g = null;
+    if (how === 'aim') { g = guard(p.x + 400, p.y); g.target = p; g.aimT = 0.6; }
+    if (how === 'hurt') p.hp -= 9;
+    if (how === 'ko') p.ko = 2.4;
+    updateStory(1 / 30);
+    assert.equal(G.control, 'wren', how + ': pulled back to Wren');
+    if (g) g.alive = false; p.ko = 0; p.hp = p.maxHp;
+  }
   // Outside a set piece, ducking into a doorway still hides her, as before.
   reset(); G.act = 3; hall.grace = 99; G.beat = null; near(H.CAMS[0], 200);
-  switchControl(); assert.equal(G.control, 'tick'); assert.equal(p.hidden, true);
+  switchControl(); assert.equal(G.control, 'tick'); assert.equal(p.hidden, true); assert(!p.present);
   switchControl(); assert.equal(G.control, 'wren');
 });
 

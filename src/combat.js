@@ -39,7 +39,9 @@ export const TELL = 0.38;
 export const telling = (e, p) => !!e && e.atk.phase === 'windup' && e.target === p && e.atk.t < TELL && e.kind !== 'player';
 
 // A fallen Guard remains live for the story, waves and pursuit.
-export const live = e => !!e && e.alive && !e.dying && !(e.spawnT > 0) && !e.away;
+// `present`: Wren left standing on the street while Tick helps with a set piece (src/story.js switchControl). She is
+// away from the player's hands, not from the street: still there to be hunted and hit.
+export const live = e => !!e && e.alive && !e.dying && !(e.spawnT > 0) && (!e.away || !!e.present);
 export const targetable = e => live(e) && !(e.ko > 0) && !knockedDown(e);
 
 export function newFighter(kind, x, y, o = {}) {

@@ -7,6 +7,7 @@ const TABLE = {
   touchSens: ['lookTouch', 1, .3, 2.5], touchInvert: ['touchInvertY', false],
   vibrate: ['padRumble', true],                       // the pad's rumble and the phone's buzz are one switch
   rumble: ['padRumbleLevel', 1, 0, 1],
+  padDead: ['padDeadZone', .15, .05, .3],               // a worn stick drifts: raise it (src/pad.js PAD.dead is the default)
   camDist: ['cameraDistance', 5.4, 3.3, 8.2],          // how far back the camera stands (src/camera.js ZOOM.stops)                // how hard the pad rumbles (src/pad.js PAD.rumble is 100%)
   touchSize: ['touchSize', 1, .9, 1.3], touchOpacity: ['touchOpacity', .8, .3, 1],
   lefty: ['touchLefty', false], touchLabels: ['touchLabels', false],      // labels: keep the names under the buttons for good

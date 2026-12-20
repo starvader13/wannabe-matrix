@@ -46,7 +46,7 @@ export function hunt(u, o, dt) {
   if (h.clock >= h.next) {
     h.next = h.clock + 0.2;
     const d = Math.hypot(o.x - u.x, o.y - u.y);
-    if (!o.away && (d < 72 || sees(u, o, SIGHT))) {
+    if ((!o.away || o.present) && (d < 72 || sees(u, o, SIGHT))) {
       h.seenT = MIND.now; h.lostT = 0; h.mode = 'chase';
       h.kx = o.x; h.ky = o.y; h.kt = MIND.now;
       tell('player', o.x, o.y, MIND.now, u.id, true);                 // every other Guard hears it at once

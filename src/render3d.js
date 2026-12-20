@@ -1504,6 +1504,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
     zoomStep(cam, look.wheel, false, dt);                     // the wheel
     // A click of the pad's right stick: back round behind whoever is being played (Wren, or Tick in the Hall).
     const who = G.realm === 'real' ? hall.me : G.player;
+    if (hit('PadCenter')) look.t = performance.now();         // a re-centre is the player's own framing: a fight shot waits
     centreStep(cam, hit('PadCenter'), who ? who.facing : NaN, !!(look.dx || look.dy || down('ArrowLeft', 'ArrowRight')), dt);
   }
   look.dx = look.dy = look.wheel = 0;

@@ -144,8 +144,15 @@ function titleBase(c, w, h) {
 }
 
 // A row that is not the one Enter would take: an empty key, the same words, quieter.
-function quiet(c, x, y, action, fg) {
+// A row that is not chosen: its key box holds the way to it, so it never reads as an empty checkbox. `dir` is
+// 1 (the row is below the chosen one: down reaches it), -1 (above) or 0 (on glass: a tap, so a plain arrow).
+function quiet(c, x, y, action, fg, dir = 0) {
   c.strokeStyle = fg; c.lineWidth = 1.5; c.strokeRect(x + .75, y - 16.25, 36.5, 32.5);
+  const cx = x + 19, cy = y;
+  c.beginPath();
+  if (dir) { const d = 4 * dir; c.moveTo(cx - 6, cy - d); c.lineTo(cx, cy + d); c.lineTo(cx + 6, cy - d); }
+  else { c.moveTo(cx - 3, cy - 6); c.lineTo(cx + 3, cy); c.lineTo(cx - 3, cy + 6); }
+  c.lineWidth = 2; c.lineCap = c.lineJoin = 'round'; c.stroke();
   label(c, action, x + 56, y + 1, fg, 'left', 220, 15);
 }
 // Continue / New game (and, once New game is chosen, the question). Keys and the pad move the filled key between
@@ -161,7 +168,7 @@ function titleChoice(c, w, h) {
   rows.forEach((r, i) => {
     // On glass the first row is filled, except in the question, where the safe answer is.
     const y = i ? (touch ? 54 : 68) : 0, on = touch && !saved.confirm ? i === 0 : i === saved.sel, fg = r.danger ? RED : BONE;
-    if (on) prompt(c, 0, y, '{CONFIRM}', r.name, fg, INK, RED); else quiet(c, 0, y, r.name, r.danger ? RED : '#fff5dcb8');
+    if (on) prompt(c, 0, y, '{CONFIRM}', r.name, fg, INK, RED); else quiet(c, 0, y, r.name, r.danger ? RED : '#fff5dcb8', touch && !saved.confirm ? 0 : Math.sign(i - saved.sel));
     if (r.note) text(c, r.note, 0, y + (touch ? 26 : 30), 13, r.danger ? '#ffb4a6' : '#e1d6bf', 500, 'left', 420);
     zone(c, -10, y - 24, 400, r.note ? 62 : 48, { key: 'title' + (saved.confirm ? 'q' : '') + i, tap() { pickRow(i); } });
   });

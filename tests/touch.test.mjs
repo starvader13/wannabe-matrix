@@ -612,7 +612,7 @@ test('the ready threads a phone weaves all read as Weft, and say what keys 1 2 3
 
 test('settings are kept, each within its range, and older visits are honoured', () => {
   street();
-  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist'].sort());
+  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead'].sort());
   assert.equal(getSetting('touchSens'), 1); assert.equal(getSetting('vibrate'), true); assert.equal(getSetting('lefty'), false); assert.equal(getSetting('touchOpacity'), .8);
   setSetting('touchSens', 1.7); setSetting('touchInvert', true); setSetting('lefty', true); setSetting('touchSize', 1.2); setSetting('touchOpacity', .5); setSetting('mouseSens', .6); setSetting('padSens', 2); setSetting('vibrate', false);
   assert.deepEqual([mem.get('lookTouch'), mem.get('touchInvertY'), mem.get('touchLefty'), mem.get('touchSize'), mem.get('touchOpacity'), mem.get('lookMouse'), mem.get('lookPad'), mem.get('padRumble')], ['1.7', '1', '1', '1.2', '0.5', '0.6', '2', '0']);
@@ -628,6 +628,19 @@ test('settings are kept, each within its range, and older visits are honoured', 
   setSetting('mouseSens', 2); setSetting('mouseInvert', true); look.dx = look.dy = 0;
   send('mousemove', { movementX: 10, movementY: 10 }); assert.deepEqual([look.dx, look.dy], [20, -20]);
   globalThis.document.pointerLockElement = null; look.dx = look.dy = 0;
+});
+
+test('the phone buzz follows Vibration strength: shorter at a lower setting, none at zero', async () => {
+  const T = await import('../src/touch.js'); const { device } = await import('../src/input.js');
+  const was = device.kind, got = []; device.kind = 'touch'; G.calm = false;
+  const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { vibrate: ms => (got.push(ms), true) } });
+  try {
+    mem.clear(); forgetSettings(); setSetting('vibrate', true);
+    setSetting('rumble', 1); T.buzz(16); setSetting('rumble', .5); T.buzz(16); setSetting('rumble', 0);
+    assert.equal(T.buzz(16), false);
+    assert.deepEqual(got, [16, 8]);
+  } finally { device.kind = was; if (nav) Object.defineProperty(globalThis, 'navigator', nav); else delete globalThis.navigator; mem.clear(); forgetSettings(); }
 });
 
 test('graphics quality goes through the agreed API and is kept', () => {
@@ -666,7 +679,7 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   tapKey('opt3'); assert.equal(getQuality(), 'high'); tapKey('opt0'); assert.equal(getQuality(), 'auto');
   tapKey('sw1'); assert.equal(getSetting('vibrate'), false); tapKey('sw1');
   // Changed on purpose (run9): Rumble strength now sits under Vibration, so Calm camera is the fourth row.
-  draw(); const r = zones().find(z => z.key === 'dragrumble'); assert.ok(r, 'a Rumble strength slider');
+  draw(); const r = zones().find(z => z.key === 'dragrumble'); assert.ok(r, 'a Vibration strength slider');
   touchDown(1, r.x + r.w * .5, r.y + r.h / 2, clock); touchMove(1, r.x, r.y + r.h / 2, clock); touchUp(1, r.x, r.y, clock + 300);
   assert.equal(getSetting('rumble'), 0); assert.equal(mem.get('padRumbleLevel'), '0'); setSetting('rumble', 1); G.menu.preview = 0;
   tapKey('sw3'); assert.equal(G.calm, true, 'calm camera'); tapKey('sw3'); assert.equal(G.calm, false);

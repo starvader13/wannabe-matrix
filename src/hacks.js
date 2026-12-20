@@ -201,7 +201,7 @@ function say(text, key) {
 export function camSees(c, p = G.player) {
   // Away (in the Hall, or Tick playing) she is out of shot; but in a set piece Tick is helping with, she is standing
   // in a doorway on the street, where a camera can still see her (src/story.js switchControl).
-  if (!p || (p.away && !(G.control === 'tick' && G.beat)) || p.hidden || c.frozen > 0 || G.scramble > 0) return false;
+  if (!p || (p.away && !p.present) || p.hidden || c.frozen > 0 || G.scramble > 0) return false;
   const d = dist(c, p);
   if (d > (p.roof ? 140 : HK.camRange)) return false;
   const a = Math.atan2(p.y - c.y, p.x - c.x), off = Math.atan2(Math.sin(a - c.look), Math.cos(a - c.look));

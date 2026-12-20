@@ -14,6 +14,7 @@ import { drawTouch } from './touchpad.js';
 import { zone } from './zones.js';
 import { BONE, RED, ICE, MUTED, DARK, FACE, limit, text, rect, line, label, tally, safe } from './paint.js';
 import { drawIcon, rr } from './glyphs.js';
+import { padState } from '../pad.js';
 
 const queue = [];                                   // keys to press once the menu has closed (T, Tab, O)
 export const menuKeys = () => queue.splice(0);
@@ -65,7 +66,7 @@ function pauseRows() {
 // PROGRESS holds the two rows that throw something away, so they sit apart from everyday settings and the
 // GAME tab keeps phone-sized rows (44px and up even at 375px tall).
 const TABS = ['TOUCH', 'CAMERA', 'GAME', 'PROGRESS'];
-const STEP = { touchSize: .05, touchOpacity: .05 };
+const STEP = { touchSize: .05, touchOpacity: .05, padDead: .01 };
 const slider = (name, key, show, preview = false) => ({ name, key, kind: 'slider', show, preview });
 const DIST = { 3.3: 'Close', 5.4: 'Normal', 8.2: 'Far' };            // src/camera.js ZOOM.stops
 const toggle = (name, key, note, preview = false) => ({ name, key, kind: 'switch', note, preview });
@@ -82,7 +83,10 @@ function settingsRows(tab) {
     { name: 'Touch', kind: 'look', key: 'touchSens', flip: 'touchInvert', show: times },
     { name: 'Mouse', kind: 'look', key: 'mouseSens', flip: 'mouseInvert', show: times },
     { name: 'Controller', kind: 'look', key: 'padSens', flip: 'padInvert', show: times },
-    { name: 'Camera distance', kind: 'choice', options: ['Close', 'Normal', 'Far'], note: 'the mouse wheel still zooms; R3 re-centres',
+    // Only for someone who has a controller: a phone or a keyboard has no stick to drift.
+    ...(padState().id || device.kind === 'pad' ? [slider('Stick dead zone', 'padDead', percent)] : []),
+    { name: 'Camera distance', kind: 'choice', options: ['Close', 'Normal', 'Far'],
+      get note() { return device.kind === 'pad' ? 'how far back it stands; R3 swings it behind her' : device.kind === 'touch' ? 'how far back the camera stands' : 'how far back it stands; the wheel zooms too'; },
       get: () => DIST[getSetting('camDist')] || 'Normal', set: v => setSetting('camDist', +Object.keys(DIST).find(k => DIST[k] === v)) },
   ];
   if (tab === 3) {
@@ -96,7 +100,7 @@ function settingsRows(tab) {
     { name: 'Graphics', kind: 'choice', options: QUALITY_LEVELS, get: getQuality, set: setQuality,
       get note() { const why = reloadReason(); return why === 'textures' ? 'reload the page for sharper textures' : why === 'edges' ? 'reload the page for smoother edges' : 'Auto steps down by itself if frames run slow'; } },
     toggle('Vibration', 'vibrate', 'the phone buzzes and the controller rumbles on a hit'),
-    slider('Rumble strength', 'rumble', percent),
+    slider('Vibration strength', 'rumble', percent),
     { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
     { name: 'Battery saver', kind: 'switch', get: () => getFpsCap() === 30, set: v => setFpsCap(v ? 30 : 0), note: 'holds the game at 30 frames a second' },
   ];

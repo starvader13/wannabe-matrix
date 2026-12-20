@@ -32,7 +32,7 @@ export const PAD = {
   flick: .6, flickOff: .4,                    // menus: the stick counts as a direction here, and lets go here
   latchOff: .25,                              // a clicked-in (L3) sprint ends once the stick has rested this long
   // Rumble, as [strong, weak, ms], through the pad's dual-rumble actuator. Every magnitude is scaled by the
-  // player's Rumble strength (Settings, 0 to 100%); Vibration off silences it. Never the only cue for anything.
+  // player's Vibration strength (Settings, 0 to 100%); Vibration off silences it. Never the only cue for anything.
   rumble: {
     light: [0, .3, 80],                       // a blow landed or taken
     heavy: [.8, 0, 200],                      // a heavy blow: a counter, a finisher, a big hit taken [estimate]
@@ -177,8 +177,10 @@ export function pollPad(now = performance.now()) {
   if (!gp) { feel(null); return; }
 
   const ctx = context();
-  const raw = radial(gp.axes[0] || 0, gp.axes[1] || 0, PAD.dead), mv = radial(gp.axes[0] || 0, gp.axes[1] || 0, PAD.dead, PAD.outer, PAD.curve);
-  const lk = radial(gp.axes[2] || 0, gp.axes[3] || 0, PAD.lookDead, PAD.outer, PAD.lookCurve);
+  // Settings › Camera › Stick dead zone moves both sticks' dead zones together, keeping the look stick's extra margin.
+  const dz = getSetting('padDead'), ld = PAD.lookDead + (dz - PAD.dead);
+  const raw = radial(gp.axes[0] || 0, gp.axes[1] || 0, dz), mv = radial(gp.axes[0] || 0, gp.axes[1] || 0, dz, PAD.outer, PAD.curve);
+  const lk = radial(gp.axes[2] || 0, gp.axes[3] || 0, ld, PAD.outer, PAD.lookCurve);
   let any = raw.len > .35 || lk.len > .2;
 
   for (let i = 0; i < N + 4; i++) {
@@ -235,7 +237,7 @@ const flipped = () => getSetting('padInvert');
 let buzzUntil = 0, buzzAt = 0;
 export function rumble(gp, strong, weak, ms) {
   const a = gp && (gp.vibrationActuator || gp.hapticActuators?.[0]);
-  const g = getSetting('rumble');                                  // the player's Rumble strength, 0 to 1
+  const g = getSetting('rumble');                                  // the player's Vibration strength, 0 to 1
   if (!a || G.calm || device.kind !== 'pad' || !getSetting('vibrate') || !(g > 0)) return false;
   strong = Math.min(1, strong * g); weak = Math.min(1, weak * g);
   const now = lastT, level = Math.max(strong, weak);              // the frame's own clock

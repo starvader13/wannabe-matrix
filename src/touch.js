@@ -212,8 +212,10 @@ function buttonAt(x, y) {
 
 // A short buzz under the thumb, where the phone can and the player has not switched it off.
 export function buzz(ms) {
-  if (device.kind !== 'touch' || G.calm || !getSetting('vibrate')) return false;
-  try { return !!globalThis.navigator?.vibrate?.(ms); } catch (e) { return false; }
+  // A phone cannot buzz softer, only shorter: Vibration strength (the pad's rumble setting) scales the length.
+  const k = getSetting('rumble');
+  if (device.kind !== 'touch' || G.calm || !getSetting('vibrate') || !(k > 0)) return false;
+  try { return !!globalThis.navigator?.vibrate?.(Math.max(2, Math.round(ms * k))); } catch (e) { return false; }
 }
 
 function pressButton(b, pt) {

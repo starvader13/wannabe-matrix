@@ -213,7 +213,7 @@ export function startBeat(kind) { if (kind === 'count') startCount(G.arc); else 
 export function updateArc(dt) {
   const a = G.arc, p = G.player;
   // Playing Tick at the console, the count and the seam go on without her (src/story.js switchControl).
-  const tickHelps = G.control === 'tick' && G.realm === 'real' && G.stage === 4 && G.beat && p && p.away && !p.hidden;
+  const tickHelps = G.control === 'tick' && G.realm === 'real' && G.stage === 4 && G.beat && p && p.present;
   if (!tickHelps && (!a || G.realm !== 'sim' || !p || p.away)) { if (G.beat && (G.realm !== 'sim' || G.stage !== 4)) { if (G.beat.kind === 'run') endRun(G.beat); G.beat = null; } return; }
   if (G.stage === 5) { updateKeeper(); return; }
   if (G.stage !== 4) return;

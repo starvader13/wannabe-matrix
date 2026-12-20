@@ -167,7 +167,7 @@ function swap(to) {
   closeConsole();
   if (to === 'real') {
     resetAction(p);                                     // nothing she was halfway through waits for her return
-    G.realm = 'real'; p.away = true; p.auto = false; p.focusOn = false; p.perfectT = 0; p.channel = null; G.bleed = 0;
+    G.realm = 'real'; p.away = true; p.present = false; p.auto = false; p.focusOn = false; p.perfectT = 0; p.channel = null; G.bleed = 0;
     G.heat.delete('player');
     enterHall();
     if (G.stage === 1 && G.dreamed) setStage(2);
@@ -175,7 +175,7 @@ function swap(to) {
     else feed('The Hall. Cold floor. Your own hands.');
   } else {
     resetAction(p);
-    G.realm = 'sim'; G.control = 'wren'; p.away = false; p.hidden = false;
+    G.realm = 'sim'; G.control = 'wren'; p.away = false; p.hidden = false; p.present = false;
     G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
     G.hint = null;
     if (G.stage === 1 && !G.dreamed) dreamEnd();
@@ -208,7 +208,7 @@ function takenBack(line, quiet = false) {
   if (G.stage === 1 && !G.dreamed) { if (G.realm === 'real') swap('sim'); if (!quiet) sfx('ko'); return; }      // the 'dream' ends
   // The very first waking is forgiven. With the side rules off the count stops at three: nothing happens at three.
   if (G.stage > 2 && (SIDE || G.strikes < 3)) G.strikes++;
-  if (G.control === 'tick') { G.op.x = hall.me.x; G.op.y = hall.me.y; G.control = 'wren'; p.hidden = false; closeFeed(); }
+  if (G.control === 'tick') { G.op.x = hall.me.x; G.op.y = hall.me.y; G.control = 'wren'; p.hidden = false; p.present = false; closeFeed(); }
   const names = resettleDazed();
   p.body = 45; p.focus = 0; p.focusOn = false; p.hp = p.maxHp; p.channel = null; p.auto = false; p.ko = 0; p.stun = 0;
   p.x = p.home.door.x; p.y = p.home.door.y; p.kx = p.ky = 0;
@@ -244,7 +244,7 @@ export function switchControl() {
   // In a set piece (a count, a seam) it goes on without her: a doorway does not hide her from a head count, and the
   // seam's clock keeps running. Tick is there to help: loop the camera that has her, jam the street the Guards use.
   const piece = helpable();
-  p.away = true; p.hidden = !piece; p.auto = false; p.channel = null; p.focusOn = false; p.perfectT = 0;
+  p.away = true; p.hidden = !piece; p.present = piece; p.leftHp = p.hp; p.auto = false; p.channel = null; p.focusOn = false; p.perfectT = 0;
   G.control = 'tick'; G.realm = 'real'; G.hint = null;
   hall.me.x = op.x; hall.me.y = op.y; hall.daze = 0; hall.seen = 0; hall.grace = 1.5;
   // At his desk with a hack in hand, he is straight onto the street feed: the quick way to help her.
@@ -266,7 +266,10 @@ export const helpable = () => !!(G.beat && G.stage === 4 && (G.beat.kind === 'co
 // Playing Tick while one of them reaches her body: he pulls you straight back, as an operator would.
 export function watchOverHer() {
   const p = G.player;
-  if (G.control !== 'tick' || !p || !p.away || G.fade || G.over || !onHer(p)) return;
+  if (G.control !== 'tick' || !p || !p.away || G.fade || G.over) return;
+  // Close, a gun on her, or already hurt (a shot from further off, a blow): her own hands are needed at once.
+  const aimed = G.ushers.some(u => u.target === p && !u.leaving && u.aimT > 0);
+  if (!onHer(p) && !aimed && !(p.ko > 0) && !(p.hp < (p.leftHp ?? p.hp))) return;
   backToWren();
   p.iframes = Math.max(p.iframes || 0, 0.4);
   feed('Tick pulls you back: one of them is on her.', 'bad');
@@ -278,7 +281,7 @@ function backToWren() {
   closeFeed();
   resetAction(p);
   G.op.x = hall.me.x; G.op.y = hall.me.y;
-  G.control = 'wren'; G.realm = 'sim'; p.away = false; p.hidden = false; G.hint = null;
+  G.control = 'wren'; G.realm = 'sim'; p.away = false; p.hidden = false; p.present = false; G.hint = null;
   G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
   feed('You are Wren again.');
   sfx('ui');
@@ -705,6 +708,7 @@ export function updateStory(dt) {
   updateBody(dt);
   if (real) {
     if (G.stage === 1 && !G.dreamed && hall.outT > 32) takenBack('');       // half a minute, and Tally has you again
+    if (p.present) updateArc(dt);                // Tick is helping with a set piece: it goes on in the street
     return;
   }
   // Tally traced Tick's knocking back to her: the Guards come once she is out in the open again.
