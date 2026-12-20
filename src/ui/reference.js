@@ -81,7 +81,7 @@ function contents(step) {
       ['Playing him', pick('{tick} to be Tick, {wren} to return.', '{tick} to be Tick, {wren} to return.', 'Open the menu and choose Play as Tick to be him; {wren} brings you back.') + ' Carry tins to Wren\'s cot. Mind the Drone: caught, he is silent for 45 seconds.'],
       ['The console', pick(null, null, 'By the lamp: {use} opens it. Threads act on Evergreen while you fight. A phone picks what each thread does from ready ones; a tablet or a computer can also write its own. Slack refills as you spend it. The menu can pause the loom.')
         || 'By the lamp. {use} to read and write short threads of Weft that act on Evergreen while you fight. Slack refills as you spend it. As Tick, {loom} pauses the loom.' + pick('', ' Writing a thread takes a keyboard.')],
-      ['The walls', 'Tally built five walls round itself. Knock on one from the console shell, work out its rule, write a key, and break it. Too much noise and Tally traces you.'],
+      ['The walls', pick(null, null, 'Learn Weft in BOOK. In WALL, knock to see how Tally answers. Build a key that gives the same replies, then tap Break. Too much noise and Tally traces you.') || 'Tally built five walls round itself. Knock on one from the console shell, work out its rule, write a key, and break it. Too much noise and Tally traces you.'],
       ['Deep calls', 'Behind the walls, three-digit numbers change what people are. Find the pattern and you can build your own powers, for Wren, the crew, Tick, or against the Guards.'],
     ];
     rescue.push(...loom, ...hackNotes());

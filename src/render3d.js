@@ -1,6 +1,7 @@
 // The 3D view. The game itself still runs on a flat map (x, y in pixels, 32 to a tile);
 // this file only decides how that is shown: x stays x, the map's y becomes depth, and height is new.
 // Models come from assets/models, which tools/build_models.py makes with Blender.
+import { loadAsset } from './assets.js';
 import * as THREE from 'three';
 import { mod } from './deep.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
@@ -168,7 +169,7 @@ export async function initRender(hudCanvas) {
   camera = new THREE.PerspectiveCamera(58, view.w / view.h, 0.1, 900);
 
   // Photographed surfaces and the sky's light. The city still builds, flatter, if either is missing.
-  const loader = new GLTFLoader(), ticking = { loadAsync: path => tk(loader.loadAsync(path)) };
+  const loader = new GLTFLoader(), ticking = { loadAsync: path => tk(loadAsset(path, url => loader.loadAsync(url))) };
   // All of it is asked for at once: on a phone's connection the waits overlap instead of queueing.
   const [env, , models, extra] = await Promise.all([
     tk(loadEnvironment(renderer, 'assets/hdri/venice_sunset_2k.hdr')).catch(e => (console.warn('sky light:', e.message), null)), loadSurfaces(),

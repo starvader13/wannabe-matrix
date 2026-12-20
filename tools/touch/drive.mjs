@@ -21,6 +21,14 @@ const tapZone = async key => { const z = await zoneOf(key); if (!z) return false
 
 try {
   for (let i = 0; i < 120; i++) { await ph.sleep(300); if (await run(() => !!(window.G && G.is3d))) break; }
+  const load = await run(() => {
+    const assets = performance.getEntriesByType('resource').filter(r => /^\/assets(-lite)?\//.test(new URL(r.name).pathname));
+    return { ready: Math.round(performance.getEntriesByName('evergreen-ready')[0]?.startTime),
+      files: assets.length, bytes: assets.reduce((n, r) => n + r.encodedBodySize, 0),
+      originals: assets.filter(r => new URL(r.name).pathname.startsWith('/assets/')).length };
+  });
+  check('cold 3D load uses lite assets and manifest', await run(() => !!G.is3d) && load.ready > 0 &&
+    [49, 57].includes(load.files) && !load.originals, load.ready + ' ms · ' + load.bytes + ' bytes · ' + load.files + ' files');
   for (const m of ['touch', 'input', 'prompts', 'settings', 'ui/zones', 'quality', 'ui', 'world', 'state']) await mod(m);
   await run(() => { localStorage.clear(); });
   await frames(40);
@@ -344,6 +352,105 @@ try {
   check('one tap weaves a ready thread onto the chosen thread', wv.woven && wv.live, JSON.stringify(wv));
   await run(() => document.querySelector('#loom .lp-ready').scrollTo(0, 0)); await frames(4);
   await shot('25b_loom_phone_woven');
+  // Use real touch events even on the DOM overlay. Find each choice by
+  // its visible label, including values below the fold in long number lists.
+  await mod('weft_host'); await mod('deep');
+  const loomTap = async (attr, value) => {
+    const point = await run((attr, value) => {
+      const nodes = document.querySelectorAll('#loom.short button[data-' + attr + ']');
+      const b = [...nodes].find(n => n.offsetParent && (attr === 'choice' ? n.textContent : n.dataset[attr]) === value);
+      if (!b || b.disabled) throw Error('Missing or disabled ' + attr + ' ' + value);
+      b.scrollIntoView({ block: 'nearest' });
+      const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      if (r.width < 44 || r.height < 44 || document.elementFromPoint(x, y)?.closest('button') !== b)
+        throw Error('Unreachable or small ' + attr + ' ' + value + ' ' + JSON.stringify(r));
+      return { x, y };
+    }, attr, String(value));
+    await touch.tap(point.x, point.y, 2);
+  };
+  const action = id => loomTap('tap', id), choose = value => loomTap('choice', value);
+  const fits = () => run(() => {
+    const body = document.querySelector('#loom .lm-phone');
+    const panels = [body, ...body.querySelectorAll('.lt-paper,.lt-source,.lt-choices,.lt-pad')];
+    return panels.every(n => n.scrollWidth <= n.clientWidth + 1) && !document.activeElement.matches('textarea,input') &&
+      [...document.querySelectorAll('#loom button')].every(b => !b.offsetParent || b.offsetHeight >= 44 && b.offsetWidth >= 44);
+  });
+  await run(() => {
+    window.beats = []; window.woven = M.weft_host.operator.slots[1].woven;
+    M.state.listen('lesson', id => beats.push('book' + id));
+    M.state.listen('wallDown', id => beats.push('wall' + id));
+  });
+  await loomTap('page', 'book');
+  await shot('25c_book');
+  await choose(1); await action('practice');
+  check('BOOK explains a short hold without giving the reward', await run(() =>
+    !M.weft_host.operator.done.size && document.querySelector('.lt-reply.bad')?.textContent.includes('held for 1')));
+  await shot('25d_book_try_again');
+  const lessons = [[3], ['<', 'end'], ['g.armed'], ['onwren = yes', '>= 3', '<'],
+    ['nearest @wren | first', 's.hold'], ['> 8', '?raid'], ['>=', '&cover 4', '&cover 6']];
+  for (const [i, answers] of lessons.entries()) {
+    if (i === 1) { await ph.size(667, 375); await frames(10); await shot('25e_book_loose_end_667'); }
+    if (i === 3) await shot('25f_book_loop_667');
+    for (const answer of answers) await choose(answer);
+    check('lesson ' + (i + 1) + ' fits with thumb-sized tiles', await fits());
+    await action('practice');
+    check('lesson ' + (i + 1) + ' passed by touch', await run(n => M.weft_host.operator.done.has(n) && beats.at(-1) === 'book' + n, i + 1));
+    if (i === 6) await shot('25g_book_passed_667');
+    // Open the later acts just as the combat checks above open the late moves.
+    if (i === 2 || i === 4) await run(a => { G.act = a; }, i === 2 ? 2 : 3);
+    await action('next');
+  }
+  check('the last reward lifts the cap without replacing the live thread', await run(() =>
+    G.op.slackMax === 120 && M.weft_host.operator.slots[1].woven === woven && beats.length === 7));
+
+  await loomTap('page', 'wall');
+  const digit = n => loomTap('digit', n);
+  const knock = async n => { await digit(n); await action('knock'); };
+  // Solve the Porch from the replies alone. The first wrap gives the modulus.
+  const replies = [];
+  for (let n = 0; n <= 10; n++) {
+    for (const ch of String(n)) await digit(ch);
+    await action('knock');
+    replies.push(await run(() => M.deep.deep.knocks.at(-1).y));
+    if (replies.at(-1) < replies.at(-2)) break;
+  }
+  const offset = replies[0], step = replies[1] - offset, clock = replies.at(-2) + step - replies.at(-1);
+  check('the wall answers knocks and raises trace', await run(() => M.deep.deep.trace > 0) && clock >= 17, replies.join(','));
+  await shot('25h_wall_knocks_667');
+  await action('key'); await choose(step); await choose(offset === 2 ? 3 : 2); await choose(clock);
+  await action('break');
+  check('the wall rejects a wrong key and shows a counterexample', await run(() =>
+    M.deep.deep.fails === 1 && document.querySelector('.lt-reply.bad')?.textContent.includes('wall wanted')));
+  await shot('25i_wall_holds_667');
+  await loomTap('gap', 1); await choose(offset);
+  check('667 x 375: the key fits, without a keyboard', await fits());
+  await action('break'); await ph.sleep(800);
+  check('a corrected key opens deep calls', await run(() => M.deep.deep.down === 1 && beats.at(-1) === 'wall1'));
+  await shot('25j_wall_down_667');
+  await ph.size(W, H); await frames(10);
+  // Later walls roll different constants per visit. Use the test solutions
+  // as input data only. All four still have to pass the live Weft challenges.
+  for (let i = 1; i < 5; i++) {
+    await action('next');
+    if (i === 2) {
+      await digit(4); await action('comma'); await knock(9);
+      check('a list can be knocked by touch', await run(() => M.deep.deep.knocks.at(-1).x.join() === '4,9'));
+      await shot('25k_wall_list');
+    } else if (i === 4) await action('knock');
+    else await knock(1);
+    await action('key');
+    const { solve, kind } = await run(i => { const w = M.deep.deep.walls[i]; return { solve: w.solve, kind: w.kind }; }, i);
+    const nums = solve.match(/\d+/g).map(Number);
+    const answers = i === 2 ? [['Alternate + −', 'Sum above first', 'High − low'][kind], nums.at(-1)]
+      : i === 3 ? [nums[0], nums[1], nums[3]] : nums;
+    for (const answer of answers) await choose(answer);
+    check('wall ' + (i + 1) + ' fits with thumb-sized tiles', await fits());
+    if (i === 4) await shot('25l_wall_root');
+    await action('break'); await ph.sleep(800);
+    check('wall ' + (i + 1) + ' fell by touch', await run(n => M.deep.deep.down === n && beats.at(-1) === 'wall' + n, i + 1));
+  }
+  await action('calls'); await shot('25m_deep_calls');
+  check('the loom sent one story event per puzzle', await run(() => beats.length === 12 && !document.activeElement.matches('textarea,input')));
   const leave = await run(() => { const b = document.querySelector('#loom [data-do=close]').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, h: b.height }; });
   check('its Leave button is thumb-sized', leave.h >= 44, leave.h + 'px');
   await touch.tap(leave.x, leave.y); await frames(10);

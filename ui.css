@@ -234,3 +234,67 @@ canvas { position: fixed; left: var(--view-x, 0px); top: var(--view-y, 0px); dis
   #loom.typing.in-cmd .lm-tabs, #loom.typing.in-cmd .lm-edit, #loom.typing.in-cmd .lm-status, #loom.typing.in-cmd .lm-acts { display: none; }
   #loom.typing.in-cmd .lm-shell { height: auto; flex: 1; min-height: 0; border-top: 0; }
 }
+
+/* The short loom keeps the instructions on the left and the active gap under
+   the right thumb. Long programs and knock histories scroll independently. */
+#loom .lp-nav, #loom.short .lm-sub, #loom.short .lm-head kbd { display: none; }
+#loom.short .lm-head { gap: 8px; justify-content: space-between; padding: 5px 12px; }
+#loom.short .lm-title { white-space: nowrap; }
+#loom.short .lp-nav { display: flex; gap: 4px; }
+#loom.short button { min-height: 44px; min-width: 44px; }
+#loom.short .lm-head button { padding: 2px clamp(9px, 2vw, 22px); font-size: 13px; }
+#loom.short .lp-nav button { border-color: transparent; letter-spacing: .08em; font-weight: 600; color: var(--amber-dim); }
+#loom.short .lp-nav [aria-pressed=true] { color: var(--amber-hi); background: var(--slate-3); box-shadow: inset 0 -3px #78daef; }
+#loom.short button:active:not(:disabled) { background: #284355; color: white; border-color: #78daef; }
+#loom.short .lp-thread, #loom.short .lp-cut { flex-shrink: 0; }
+#loom.short .lm-chips { overflow: hidden; }
+#loom.short .lm-phone.puzzles { grid-template-columns: minmax(0, 43%) minmax(0, 1fr); grid-template-rows: 100%; font-size: 14px; }
+#loom .lt-sheet, #loom .lt-game { display: flex; min-height: 0; flex-direction: column; }
+#loom .lt-sheet { border-right: 1px solid var(--rule); }
+#loom .lt-sheet:only-child { grid-column: 1 / -1; max-width: 520px; justify-self: center; width: 100%; border: none; }
+#loom .lt-paper, #loom .lt-source, #loom .lt-choices, #loom .lt-pad {
+  overflow: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+#loom .lt-paper, #loom .lt-source { flex: 1; padding: 12px 16px; overflow-wrap: anywhere; }
+#loom .puzzles h3 { font: 700 18px/23px "Helvetica Neue", Arial, sans-serif; color: var(--amber-hi); margin: 5px 0 7px; }
+#loom .puzzles h4 { font-size: 12px; letter-spacing: .1em; }
+#loom .puzzles p { margin: 7px 0 12px; font: 15px/20px "Helvetica Neue", Arial, sans-serif; }
+#loom .puzzles p.lt-note { color: var(--amber-dim); }
+#loom .puzzles strong { color: #86dfbc; }
+#loom .puzzles .lm-walls { margin: 0 0 9px; }
+#loom .puzzles .lm-walls i { height: 14px; }
+#loom .puzzles .lm-knocks { margin-top: 4px; }
+#loom .puzzles .lm-call { gap: 6px; align-items: center; }
+#loom .puzzles .lm-call span { min-width: 0; }
+#loom .lt-paper pre { white-space: pre-wrap; font: inherit; }
+#loom .lt-reply { padding: 6px 9px; margin-bottom: 9px; color: #92edb2; background: #10231f; border-left: 2px solid currentColor; white-space: pre-line; }
+#loom .lt-reply.bad { background: #2b1f1e; color: var(--coral); }
+#loom .lt-game { background: var(--slate-2); }
+#loom .lt-source { font: inherit; line-height: 22px; white-space: pre-wrap; margin: 0; color: var(--amber-hi); }
+#loom .puzzles button { padding-inline: 9px; font-weight: 600; }
+#loom .lt-source button { vertical-align: middle; margin: 2px 0; background: #142b2a; border-color: #579b83; color: #99edc4; }
+#loom .lt-source button[aria-pressed=true] { color: #bbf4ff; background: #133343; border: 2px solid #78daef; }
+#loom .lt-actions, #loom .lt-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+#loom .lt-actions button, #loom .lt-choices button { flex: 1 0 auto; }
+#loom .lt-sheet > .lt-actions, #loom .lt-tray { padding: 8px 12px; border-top: 1px solid var(--rule); }
+#loom .lt-tray { background: var(--slate-3); }
+#loom .lt-tray h4 { color: #9be0ee; margin: 0 0 6px; }
+#loom .lt-choices { max-height: 98px; }
+#loom .lt-choices.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
+#loom .lt-choices button, #loom .lt-digits button { background: var(--slate); color: var(--amber-hi); }
+#loom .lt-choices [aria-pressed=true] { color: #92edb2; border-color: currentColor; }
+#loom .lt-pad { padding: 10px 16px; gap: 9px; }
+#loom .lt-display { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; justify-content: space-between; margin: auto 0 0; padding: 8px 12px; background: var(--slate); border-left: 2px solid #78daef; }
+#loom .lt-display b { font-size: 20px; line-height: 24px; color: #bbf4ff; }
+#loom .lt-digits { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; font-size: 18px; }
+#loom .lt-pad .lt-actions { margin-bottom: auto; }
+#loom .lt-pad .lt-actions .lm-main { flex-grow: 3; }
+@media (max-width: 760px) {
+  #loom.short .lm-title::before, #loom.short .lm-chips { display: none; }
+  #loom.short .lm-foot { justify-content: space-between; }
+  #loom.short .lm-head button { padding-inline: 8px; }
+  #loom .lt-paper, #loom .lt-source, #loom .lt-pad { padding: 9px 12px; }
+}
+@media (max-width: 600px) {
+  #loom.short .lm-title { display: none; }
+  #loom.short .lm-bar { width: 50px; }
+}

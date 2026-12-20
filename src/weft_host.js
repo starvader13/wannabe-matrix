@@ -739,8 +739,10 @@ export function runKey(src, test) {
   if (typeof got === 'number' && Math.abs(got - Math.round(got)) < 1e-6) got = Math.round(got);
   return { y: got };
 }
-export function breakWall(src) {
-  D.deep.keySrc = String(src); D.save();
+export function breakWall(src, { saveKey = true } = {}) {
+  // The tap controls have their own draft. A miss there must not overwrite
+  // a half-written key from the full editor on the same device.
+  if (saveKey) { D.deep.keySrc = String(src); D.save(); }
   const r = D.tryKey(t => runKey(String(src), t));
   if (r.ok) { note(`${r.wall.name} is down`, 'info'); if (typeof state.emit === 'function') state.emit('wallDown', r.n); }
   return r;

@@ -1,5 +1,6 @@
 // Sound: recorded effects (assets/audio, Kenney, CC0), placed by distance from Wren,
 // plus a city that hums, cars that pass, and music that follows what is happening — all made here.
+import { loadAsset } from './assets.js';
 import { G } from './state.js';
 
 let ac = null, master, sfxBus, ambBus, musBus, comp, slowLP, slowWas = false;
@@ -53,7 +54,11 @@ export function initAudio() {
   for (const list of Object.values(SETS)) for (const n of list) {
     if (BUF[n]) continue;
     BUF[n] = null;
-    fetch(`assets/audio/${n}.ogg`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).then(d => { BUF[n] = d; }, () => {});
+    loadAsset(`assets/audio/${n}.ogg`, async url => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(url);
+      return ac.decodeAudioData(await r.arrayBuffer());
+    }).then(d => { BUF[n] = d; }, () => {});
   }
   startAmbience(); startMusic();
   // A hidden tab stops the frames that drive the wind and the engines, so their loops would hang on.

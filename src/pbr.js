@@ -1,5 +1,6 @@
 // Real-world materials: photographed surfaces and the sky light, from assets/textures and assets/hdri
 // (Poly Haven, CC0 — see assets/textures/SOURCES.txt).
+import { loadAsset } from './assets.js';
 import * as THREE from 'three';
 
 /* ---------- the sky light: a Radiance .hdr file ---------- */
@@ -102,9 +103,11 @@ export function textureMB(roots) {
 
 // Load the .hdr and turn it into light every standard material can use (reflections and soft fill).
 export async function loadEnvironment(renderer, url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  const { w, h, data } = parseHDR(await res.arrayBuffer());
+  const { w, h, data } = await loadAsset(url, async path => {
+    const res = await fetch(path);
+    if (!res.ok) throw new Error(`${path}: ${res.status}`);
+    return parseHDR(await res.arrayBuffer());
+  });
   const lit = fitSky(data, w, h, limits.env);
   const t = new THREE.DataTexture(lit.data, lit.w, lit.h, THREE.RGBAFormat, THREE.FloatType);
   t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace;
@@ -128,7 +131,7 @@ export async function loadSurfaces() {
     try {
       // A level that does not use a map never downloads it; one that wants smaller pictures keeps only the small copy.
       const want = { diff: true, nor: true, arm: limits.maps === 'all' };
-      const [diff, nor, arm] = await Promise.all(['diff', 'nor', 'arm'].map(k => want[k] ? img(`assets/textures/${n}_${k}.jpg`).then(i => { limits.onLoad?.(); return shrink(i, limits.surface); }) : null));
+      const [diff, nor, arm] = await Promise.all(['diff', 'nor', 'arm'].map(k => want[k] ? loadAsset(`assets/textures/${n}_${k}.jpg`, img).then(i => { limits.onLoad?.(); return shrink(i, limits.surface); }) : null));
       IMG[n] = { diff, nor, arm };
     } catch (e) { console.warn('texture missing:', e.message); }
   }));

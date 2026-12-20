@@ -29,6 +29,7 @@ export const loading = {
   // The picture is ready: fade out and go.
   done() {
     gone = true; if (!root) return;
+    globalThis.performance?.mark?.('evergreen-ready');
     const el = root; root = null; bar.style.transform = 'scaleX(1)'; el.style.opacity = '0'; el.style.pointerEvents = 'none';
     setTimeout(() => el.remove(), 500);
   },
