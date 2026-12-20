@@ -123,6 +123,42 @@ canvas { position: fixed; left: 0; top: 0; display: block; width: 100%; height: 
 #loom .lm-acts [hidden] { display: none; }
 #loom .lm-shell { height: 232px; display: flex; flex-direction: column; border-top: 1px solid var(--rule); background: #050a0e; }
 #loom .lm-out { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 4px; color: #a9d9b7; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* The short loom, on a phone: no editor and no shell. Three threads down the side, ready threads to put on them. */
+#loom .lm-phone { display: none; }
+#loom.short .lm-left, #loom.short .lm-right, #loom.short .lm-keys { display: none; }
+#loom.short .lm-body { display: block; }
+#loom.short .lm-phone { display: grid; grid-template-columns: minmax(190px, 30%) minmax(0, 1fr); height: 100%; }
+#loom.short .lm-head { padding: 6px 12px 6px 16px; align-items: center; }
+#loom.short .lm-foot { padding: 6px 16px; }
+#loom .lp-threads { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-right: 1px solid var(--rule); min-height: 0; overflow: auto; }
+#loom .lm-phone h4, #loom .lm-phone h5 { margin: 0 0 2px; font: inherit; font-weight: 700; letter-spacing: 0.16em; color: var(--amber-dim); }
+#loom .lm-phone h5 { margin: 10px 0 0; letter-spacing: 0.08em; font-weight: 400; }
+#loom .lm-phone h5:first-of-type { margin-top: 2px; }
+#loom .lp-thread { display: grid; grid-template-columns: 22px 1fr; column-gap: 8px; align-items: center; text-align: left; min-height: 46px; padding: 4px 10px; }
+#loom .lp-thread b { grid-row: span 2; font-size: 18px; font-weight: 700; color: var(--amber-dim); }
+#loom .lp-thread span { color: var(--amber-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#loom .lp-thread i { grid-column: 2; font-style: normal; color: var(--amber-dim); }
+#loom .lp-thread i:empty { display: none; }
+#loom .lp-thread i.running { color: var(--sage); } #loom .lp-thread i.cut { color: var(--coral); }
+#loom .lp-thread.on { border-color: var(--amber-hi); background: var(--slate-3); box-shadow: inset 3px 0 0 var(--amber-hi); }
+#loom .lp-thread.on b { color: var(--amber-hi); }
+#loom .lp-thread:disabled span { color: var(--amber-faint); }
+#loom .lp-cut { margin-top: 2px; color: var(--coral); }
+#loom .lp-note { margin: 14px 0 0; color: var(--amber-dim); line-height: 18px; }
+#loom .lp-ready { min-height: 0; overflow: auto; padding: 10px 14px 14px; background: var(--slate-2); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y; }
+#loom .lp-own { margin: 4px 0 0; color: var(--coral); }
+#loom .lp-card { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 9px 10px 9px 12px; border: 1px solid var(--rule); background: var(--slate); }
+#loom .lp-card > div { flex: 1; min-width: 0; }
+#loom .lp-card b { color: var(--amber-hi); font-size: 15px; }
+#loom .lp-card p { margin: 4px 0 0; color: var(--amber-dim); line-height: 18px; }
+#loom .lp-card.live { border-color: var(--sage); box-shadow: inset 3px 0 0 var(--sage); }
+#loom .lp-card em { font-style: normal; font-weight: 700; letter-spacing: 0.12em; color: var(--sage); white-space: nowrap; }
+#loom .lp-card button { min-width: 92px; min-height: 44px; }
+#loom .lp-card button.lp-sure { border-color: var(--coral); color: var(--coral); }
+#loom .lp-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; color: var(--amber); }
+#loom .lp-keys span { white-space: nowrap; }
+#loom .lp-keys i { display: inline-block; min-width: 18px; margin-right: 6px; text-align: center; font-style: normal; font-weight: 700; color: #1b222b; background: var(--amber); }
+#loom .lp-keys s { margin-left: 6px; text-decoration: none; color: var(--amber-dim); }
 #loom .lm-out .in { color: var(--amber-hi); }
 #loom .lm-out .dim { color: var(--amber-faint); }
 #loom .lm-out .answer, #loom .lm-out .good { color: #7cf0a0; }

@@ -108,6 +108,7 @@ function build() {
         <label class="lm-prompt"><b>&gt;</b><input data-k="cmd" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="Shell" placeholder="knock 5"></label>
       </div>
     </div>
+    <div class="lm-phone" data-k="phone"></div>
     <div class="lm-right">
       <div class="lm-tabs" data-k="tabs">
         <button data-tab="start">START</button><button data-tab="wall">WALL</button><button data-tab="calls">CALLS</button><button data-tab="book">BOOK</button><button data-tab="words">WORDS</button><button data-tab="log">LOG</button>
@@ -137,6 +138,72 @@ function focus(node) {
   if (soft() && document.activeElement !== el.ta && document.activeElement !== el.cmd) return;
   node.focus();
 }
+// A phone has no room to write a thread, and no keyboard worth writing one on. Its loom is a short one: pick what
+// each thread does from ready ones (weft_book.js). Tablets and computers get the whole editor. ?loom=short or
+// ?loom=full forces either, for testing.
+export function shortLoom() {
+  const q = /[?&]loom=(short|full)/.exec(globalThis.location?.search || '');
+  if (q) return q[1] === 'short';
+  return soft() && Math.min(globalThis.innerWidth || 9999, globalThis.innerHeight || 9999) < 520;
+}
+let armed = '';          // the ready thread that was tapped once over a thread the player wrote: a second tap replaces it
+const same = (a, b) => String(a || '').trim() === String(b || '').trim();
+const readyOn = i => { const text = wovenText(i) ?? slotSrc(i); return (B.READY || []).find(r => same(r.src, text)) || null; };
+// What keys 1 2 3 would do under this thread, and what each costs in slack.
+const KEYNAME = { hold: 'Hold', blind: 'Static', door: 'Door' };
+function keysOf(src) {
+  return [1, 2, 3].map(n => {
+    const m = new RegExp('\\bn\\s*=\\s*' + n + '\\s*:\\s*!(\\w+)\\s*([\\d.]+)?').exec(src);
+    if (!m) return null;
+    const v = m[1], a = Number(m[2]) || 0, cost = v === 'hold' ? 6 * a : v === 'blind' ? a / 2 : 30;
+    return { n, name: (KEYNAME[v] || v) + (a ? ' ' + a + 's' : ''), cost: Math.ceil(cost) };
+  }).filter(Boolean);
+}
+function phoneHtml() {
+  const n = slotCount(), on = readyOn(cur), st = slotState(cur), mine = !on && slotSrc(cur).trim();
+  let html = '<div class="lp-threads"><h4>THREADS</h4>';
+  for (let i = 0; i < 3; i++) {
+    if (i >= n) { html += `<button disabled class="lp-thread"><b>${i + 1}</b><span>opens in act ${i}</span></button>`; continue; }
+    const r = readyOn(i), s = slotState(i), text = slotSrc(i).trim();
+    html += `<button data-slot="${i}" class="lp-thread${i === cur ? ' on' : ''}"><b>${i + 1}</b><span>${esc(r ? r.title : text ? 'Your own thread' : 'Empty')}</span><i class="${s}">${s === 'running' ? 'running' : s === 'cut' ? 'cut' : s === 'empty' ? '' : 'not woven'}</i></button>`;
+  }
+  html += `<button data-do="cut" class="lp-cut"${st === 'running' ? '' : ' disabled'}>Cut thread ${cur + 1}</button>`;
+  html += '</div>';
+  html += `<div class="lp-ready"><h4>PUT ON THREAD ${cur + 1}</h4>`;
+  if (mine) html += `<p class="lp-own">Thread ${cur + 1} holds a thread you wrote${st === 'running' ? ', and it is running' : ''}. Picking a ready one replaces it.</p>`;
+  for (const kind of ['calls', 'watch']) {
+    html += `<h5>${kind === 'calls' ? 'ANSWERS HER CALLS · what she can ask for, and its cost in slack' : 'WATCHES OVER HER · acts by itself'}</h5>`;
+    for (const r of (B.READY || []).filter(r => r.kind === kind)) {
+      const live = on === r && st === 'running', keys = keysOf(r.src);
+      html += `<div class="lp-card${live ? ' live' : ''}"><div><b>${esc(r.title)}</b>`
+        + (keys.length ? `<div class="lp-keys">${keys.map(k => `<span><i>${k.n}</i>${esc(k.name)}<s>${k.cost}</s></span>`).join('')}</div>` : '')
+        + `<p>${esc(r.does)}</p></div>`
+        + (live ? '<em>ON THE LOOM</em>' : `<button data-ready="${r.id}" class="${armed === r.id ? 'lp-sure' : 'lm-main'}">${armed === r.id ? 'Replace mine' : 'Weave'}</button>`) + '</div>';
+    }
+  }
+  return html + '<p class="lp-note">Threads run by themselves while you are Wren. Writing your own takes a keyboard: open the loom on a tablet or a computer.</p></div>';
+}
+let phoneKey = '';
+function drawPhone() {
+  const html = phoneHtml();
+  if (html === phoneKey) return;
+  const keep = el.phone.querySelector('.lp-ready')?.scrollTop || 0;
+  phoneKey = html; el.phone.innerHTML = html;
+  const list = el.phone.querySelector('.lp-ready'); if (list) list.scrollTop = keep;
+}
+function weaveReady(id) {
+  const r = (B.READY || []).find(r => r.id === id);
+  if (!r || !open || !readable) return;
+  // Something the player wrote is never thrown away by one stray tap.
+  if (!readyOn(cur) && slotSrc(cur).trim() && armed !== id) { armed = id; drawPhone(); return; }
+  armed = '';
+  let res;
+  try { res = H.installSlot(cur, r.src); } catch (e) { res = { ok: false }; }
+  if (res && res.ok) { el.ta.value = r.src; dirty[cur] = false; err = null; play('weave'); }
+  else play('deny');
+  drawAll();
+}
+
 // With the on-screen keyboard up, what is left of the screen goes to the field being typed in.
 function fit() {
   const vv = globalThis.visualViewport, root = el && el.root;
@@ -164,6 +231,7 @@ export function initConsole() {
     if (!b || b.disabled) return;
     if (b.dataset.do) act(b.dataset.do);
     else if (b.dataset.tab) setTab(b.dataset.tab);
+    else if (b.dataset.ready) weaveReady(b.dataset.ready);
     else if (b.dataset.slot) switchSlot(+b.dataset.slot);
     else if (b.dataset.run) { shellLine(b.dataset.run); focus(el.cmd); }
   });
@@ -198,9 +266,12 @@ export function openConsole(opts = {}) {
   const { root, ta } = el;
   root.classList.add('open');
   root.classList.toggle('unread', !readable);
+  root.classList.toggle('short', readable && shortLoom());
+  armed = '';
   ta.readOnly = !readable;
   if (readable) {
     if (cur !== KEYFILE && cur >= slotCount()) cur = 0;
+    if (shortLoom() && cur === KEYFILE) cur = Math.min(1, slotCount() - 1);      // the key page is for writing: not on a phone
     ta.value = slotSrc(cur);
     setStatus('');
     if (!el.out.childElementCount) greet();
@@ -215,7 +286,7 @@ export function openConsole(opts = {}) {
   focus(readable ? el.cmd : ta);
   el.out.scrollTop = el.out.scrollHeight;
   clearInterval(timer);
-  timer = setInterval(() => { if (open) { drawFoot(); if ((tab === 'log' || tab === 'start') && readable) drawPane(); } }, 300);
+  timer = setInterval(() => { if (open) { drawFoot(); if ((tab === 'log' || tab === 'start') && readable) drawPane(); if (readable && el.root.classList.contains('short')) drawPhone(); } }, 300);
 }
 
 export function closeConsole() {
@@ -336,7 +407,7 @@ function liveCheck() {
 function switchSlot(i) {
   if (!open || !readable || i === cur || i < 0 || (i !== KEYFILE && i >= slotCount())) return;
   stash();
-  cur = i; err = null;
+  cur = i; err = null; armed = '';
   el.ta.value = dirty[i] ? drafts[i] : slotSrc(i);
   el.ta.scrollTop = 0;
   el.ta.setSelectionRange(0, 0);
@@ -729,8 +800,9 @@ function drawAll() {
   el.bPractice.hidden = el.bCut.hidden = key;
   if (key && D.deep.down >= D.WALLS.length) el.root.querySelector('.lm-main').disabled = true;
   el.sub.textContent = readable
-    ? `Tick's console · act ${G.act || 1} · the city is held still while you write`
+    ? `Tick's console · act ${G.act || 1} · the city is held still while you ${el.root.classList.contains('short') ? 'choose' : 'write'}`
     : 'marks, nothing more';
   if (readable) el.sub.textContent += D.deep.down ? ` · clearance ${D.deep.down} of 5` : '';
   drawSlots(); drawGutter(); drawTabs(); drawPane(); drawFoot();
+  if (readable && el.root.classList.contains('short')) drawPhone();
 }

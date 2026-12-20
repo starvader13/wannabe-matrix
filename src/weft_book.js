@@ -20,6 +20,52 @@ end
 `,
 ];
 
+// Ready threads: whole threads that can be put on the loom as they are. A phone has no room to write Weft, so its
+// loom offers these instead (src/console.js). `watch` threads act by themselves; `calls` threads answer keys 1 2 3.
+// They use only the verbs Tick starts with.
+export const READY = [
+  { id: 'stand', kind: 'watch', title: 'Keep her standing', does: 'Freezes the Guards when she is badly hurt and hunted, calls out each Guard that comes, feeds her body, and puts the camp lamp out in a raid.', src: STARTERS[0] },
+  { id: 'quiet', kind: 'watch', title: 'Quiet watch', does: 'Only calls out Guards and feeds her body. Spends almost nothing, so the slack is saved for what she asks for.',
+    src: `~ a quiet watch: warn her and feed her, nothing more
+on guard g: !say "one coming, " + g.dir end
+every 5:
+  if @wren.body < 30: !feed end
+end
+` },
+  { id: 'guard', kind: 'watch', title: 'Hard hold', does: 'Steps in sooner and for longer: an eight second freeze as soon as she is under half health and hunted. Costly.',
+    src: `~ a hard hold: step in early, and for longer
+on hurt:
+  if @wren.hp < 50 and @wren.hunted > 0: !hold 8 end
+end
+on raid: wait 14 !lamp 30 end
+` },
+  { id: 'calls', kind: 'calls', title: "Tick's calls", does: 'A bit of everything: a freeze to get clear, a long blind spot, and her front door as a way out.', src: STARTERS[1] },
+  { id: 'fight', kind: 'calls', title: 'Calls for a fight', does: 'Two freezes, a long one to finish a fight and a short cheap one to break a wind-up, and a short blind spot.',
+    src: `~ calls for a fight
+on call n:
+  if n = 1: !hold 10 end
+  if n = 2: !hold 3 end
+  if n = 3: !blind 20 end
+end
+` },
+  { id: 'slip', kind: 'calls', title: 'Calls for slipping away', does: 'A full minute nobody can report her, the longest way out, and a short freeze to get through a doorway.',
+    src: `~ calls for slipping away
+on call n:
+  if n = 1: !blind 60 end
+  if n = 2: !door 90 end
+  if n = 3: !hold 3 end
+end
+` },
+  { id: 'lean', kind: 'calls', title: 'Lean calls', does: 'Smaller and cheaper versions of all three, for when the slack keeps running out.',
+    src: `~ lean calls: less of each, for less
+on call n:
+  if n = 1: !hold 3 end
+  if n = 2: !blind 12 end
+  if n = 3: !door 30 end
+end
+` },
+];
+
 const of = (calls, verb) => calls.filter(c => c.verb === verb);
 const bare = src => String(src || '').replace(/"(?:\\.|[^"\\])*"/g, '""').replace(/~.*$/gm, '');
 // the lesson is about a feature: a thread that gets the result some other way has not learned it yet
