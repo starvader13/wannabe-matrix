@@ -685,11 +685,11 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   G.menu.sel = -1; key('ArrowRight'); assert.equal(G.menu.tab, 1, 'on the tab row, left and right change tab');
   key('Escape'); assert.equal(G.menu.screen, 'pause'); key('Escape'); assert.ok(!G.help);
   // Wiping what Tally has learned is asked for twice.
-  G.stage = 4; openSettings('notes'); G.menu.tab = 2; G.menu.sel = 5; G.feed.length = 0;   // the wipe row, after Graphics, Vibration, Rumble strength, Calm camera and Battery saver
+  G.stage = 4; openSettings('notes'); G.menu.tab = 3; G.menu.sel = 0; G.feed.length = 0;   // Changed on purpose: the wipe row now heads the PROGRESS tab
   key('Enter'); assert.equal(G.feed.length, 0, 'once: armed, nothing wiped'); key('Enter'); assert.ok(/forgotten/.test(G.feed[0].text));
   // The row after it deletes the story checkpoint, also asked twice.
   mem.set('bt.story', '{"v":1,"stage":4}');
-  key('Enter'); key('ArrowDown'); assert.equal(G.menu.sel, 5); key('Enter'); assert.ok(mem.has('bt.story'), 'once: armed, nothing deleted');
+  key('Enter'); key('ArrowDown'); assert.equal(G.menu.sel, 1); key('Enter'); assert.ok(mem.has('bt.story'), 'once: armed, nothing deleted');
   key('Enter'); assert.ok(!mem.has('bt.story'), 'deleted');
   key('Escape'); assert.ok(G.help && !G.menu, 'opened from the notes, it goes back to them');
   G.help = false;

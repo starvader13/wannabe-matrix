@@ -62,7 +62,9 @@ function pauseRows() {
   return rows;
 }
 
-const TABS = ['TOUCH', 'CAMERA', 'GAME'];
+// PROGRESS holds the two rows that throw something away, so they sit apart from everyday settings and the
+// GAME tab keeps phone-sized rows (44px and up even at 375px tall).
+const TABS = ['TOUCH', 'CAMERA', 'GAME', 'PROGRESS'];
 const STEP = { touchSize: .05, touchOpacity: .05 };
 const slider = (name, key, show, preview = false) => ({ name, key, kind: 'slider', show, preview });
 const toggle = (name, key, note, preview = false) => ({ name, key, kind: 'switch', note, preview });
@@ -80,7 +82,13 @@ function settingsRows(tab) {
     { name: 'Mouse', kind: 'look', key: 'mouseSens', flip: 'mouseInvert', show: times },
     { name: 'Controller', kind: 'look', key: 'padSens', flip: 'padInvert', show: times },
   ];
-  const rows = [
+  if (tab === 3) {
+    const rows = [];
+    if (G.stage >= 3) rows.push({ name: 'Wipe what Tally has learned', kind: 'action', note: 'the Guards forget how you fight', confirm: true, go() { resetLearning(); feed('Tally has forgotten how you fight. The Guards start from nothing.', 'good'); } });
+    rows.push({ name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } });
+    return rows;
+  }
+  return [
     // Raising the level sharpens shadows at once; textures keep their loaded size until the page is reloaded.
     { name: 'Graphics', kind: 'choice', options: QUALITY_LEVELS, get: getQuality, set: setQuality,
       get note() { const why = reloadReason(); return why === 'textures' ? 'reload the page for sharper textures' : why === 'edges' ? 'reload the page for smoother edges' : 'Auto steps down by itself if frames run slow'; } },
@@ -89,11 +97,6 @@ function settingsRows(tab) {
     { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
     { name: 'Battery saver', kind: 'switch', get: () => getFpsCap() === 30, set: v => setFpsCap(v ? 30 : 0), note: 'holds the game at 30 frames a second' },
   ];
-  // (Kept after the wipe row: tests/touch.test.mjs finds that row by its place.)
-  const del = { name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } };
-  if (G.stage >= 3) rows.push({ name: 'Wipe what Tally has learned', kind: 'action', note: 'the Guards forget how you fight', confirm: true, go() { resetLearning(); feed('Tally has forgotten how you fight. The Guards start from nothing.', 'good'); } });
-  rows.push(del);
-  return rows;
 }
 const value = r => r.get ? r.get() : r.key ? getSetting(r.key) : null;
 function change(r, v) {
@@ -188,7 +191,7 @@ function drawSettings(c, w, h, fg, dim) {
   if (!previewing) {
     head(c, w, 'Settings', fg);
     // Tabs. Only the device in hand is not obvious, so every tab is always there.
-    const tw = Math.min(150, w / 3);
+    const tw = Math.min(150, w / TABS.length);
     TABS.forEach((name, i) => {
       const x = i * tw;
       if (sel === -1 && i === m.tab) rect(c, x, 64, tw - 6, 36, '#fff5dc1c');
@@ -196,7 +199,7 @@ function drawSettings(c, w, h, fg, dim) {
       if (i === m.tab) rect(c, x, 99, tw - 6, 3, RED);
       zone(c, x, 62, tw, 42, { key: 'tab' + i, tap() { m.tab = i; m.sel = limit(m.sel, -1, settingsRows(i).length - 1); m.armed = 0; click(); } });
     });
-    if (!onTouch()) label(c, '{NAV}  CHOOSE      ← →  CHANGE', w, 83, dim, 'right', w - 3 * tw - 10, 11);
+    if (!onTouch()) label(c, '{NAV}  CHOOSE      ← →  CHANGE', w, 83, dim, 'right', w - TABS.length * tw - 10, 11);
   }
   const top = 108, step = Math.min(56, (h - top - 8) / Math.max(4, rows.length));
   rows.forEach((r, i) => {
