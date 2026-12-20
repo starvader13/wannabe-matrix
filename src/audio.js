@@ -23,9 +23,24 @@ const SETS = {
   up: ['maximize_003', 'maximize_006'],
 };
 
+// Ask for the sound back whenever it is not running. A phone stops it for more than one reason: 'suspended' until
+// the first touch, and on iOS 'interrupted' after a call, Siri, or a spell in the background. Either way the answer
+// is the same, and it may be refused until the next touch, so every touch asks again (src/touch.js).
+function wake() {
+  if (!ac || ac.state === 'running' || ac.state === 'closed') return;
+  try { const r = ac.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* not yet: the next touch asks again */ }
+}
+let watching = false;
 export function initAudio() {
-  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  if (ac) { wake(); return; }
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; return; }
+  wake();                                          // inside the very touch that made it: iOS gives no second chance if that touch is cancelled
+  if (!watching && typeof document !== 'undefined' && document.addEventListener) {
+    watching = true;
+    // Back from another app or a call: ask at once, and again when the system says the state changed.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+    if (typeof addEventListener === 'function') { addEventListener('pageshow', wake); addEventListener('focus', wake); }
+  }
   comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
   // Muted captures should still exercise mixing, even after a tab switch.
   const volume = new URLSearchParams(globalThis.location?.search).has('mute') ? 0 : .9;
@@ -135,7 +150,7 @@ export function rush(level, speed, left, right, atL, atR, held) {
   air.r.pn.pan.setTargetAtTime(place(atR).pan > 0 ? 0.7 : -0.7, now, 0.05);
 }
 
-const ready = () => { if (!ac) return false; if (ac.state === 'suspended') ac.resume(); return true; };
+const ready = () => { if (!ac) return false; wake(); return true; };
 
 /* ---------- the effects the game asks for ---------- */
 
@@ -298,4 +313,6 @@ export function updateAudio(dt, cars = []) {
 }
 
 // For checking from the browser console: is sound running, and how many recordings have loaded.
+// For tests: start again with no context.
+export const _resetAudio = () => { ac = null; };
 export const audioStatus = () => ({ state: ac ? ac.state : 'off', loaded: Object.values(BUF).filter(Boolean).length, of: Object.keys(BUF).length, fight: +fightLv.toFixed(2) });
