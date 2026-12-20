@@ -8,6 +8,7 @@ import { FIGHT } from './fight.js';
 import { BOUNDS, TACTICS, HABITS, defaults, cleanPlaybook, blend, balance } from './playbook.js';
 import { serialize, restore, makeModel, topHabits } from './wren.js';
 import { MODEL } from './model.js';
+import { pick } from '../prompts.js';
 
 export const HALL = {
   ready: false,           // the server keeps a save for us
@@ -187,6 +188,6 @@ export function learnedNotes() {
   if (off.length) rows.push(['Gave up on', off.slice(0, 4).join(', ') + '. You beat them.']);
   if (HALL.focus) rows.push(['Next', 'The coach wants ' + NICE[HALL.focus] + ' tried on you.']);
   rows.push(['Change', 'They learn habits, not skill. Change how you fight and they are a step behind until they catch up.']);
-  rows.push(['Forget', '{wipe} twice on this page wipes everything Tally has learned about you.']);
+  rows.push(['Forget', pick('{wipe} twice on this page wipes', '{wipe} twice on this page wipes', 'Settings, under Game, can wipe') + ' everything Tally has learned about you.']);
   return rows;
 }

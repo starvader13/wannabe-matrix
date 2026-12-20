@@ -1,0 +1,390 @@
+// The touch screen. Fingers come in as a source (src/input.js), exactly as the gamepad does: a thumb on the stick
+// side is the stick, a drag on the other side turns the camera, and the buttons drawn under the other thumb hold
+// the keyboard's own codes. Nothing else in the game knows there is no keyboard.
+// What is on screen depends on where the player is and what she can do yet: two buttons on the first afternoon,
+// the whole cluster once Guards come, Tick's calls behind one button. Menus and conversations are touched directly:
+// whatever draws a row says where it is (src/ui/zones.js) and a finger on it is that row.
+import { G, roleCount } from './state.js';
+import { addSource, device, useDevice, look, onForget } from './input.js';
+import { context } from './pad.js';
+import { getSetting, lookScale, lookFlip } from './settings.js';
+import { zoneAt } from './ui/zones.js';
+import { callNames } from './tick.js';
+import { openPause } from './ui/menu.js';
+
+// The feel, in one place. Lengths in screen pixels at size 1, times in seconds.
+export const TOUCH = {
+  stick: 56, dead: .14,                       // the stick's ring, and the slack at its centre
+  run: 1.34, runOff: 1.1,                     // pushed this far past the ring she runs; back inside this, she stops running
+  follow: 1.8,                                // pulled further than this, the ring is dragged along under the thumb
+  yaw: .0058, pitch: .0038,                   // radians of camera for each pixel dragged
+  tap: 14, tapFor: .4, swipe: 54,             // a tap moves less than this and is shorter than this; a swipe travels this far
+  grow: 10,                                   // a thumb is not a point: a near miss still presses
+  fanFor: 5,                                  // Tick's calls fold away again after this long untouched
+};
+
+// Offsets from the corner under the acting thumb: [from the side, from the bottom, radius].
+// The strike is under the thumb, three more a short reach from it, and the rest in an outer arc. Nothing sits
+// low and far in: that strip is where Tally and Tick are read.
+const SPOT = {
+  strike: [50, 54, 36], dodge: [130, 42, 29], kick: [118, 116, 29], focus: [42, 138, 29],
+  use: [196, 128, 29], stop: [150, 186, 25], shoot: [84, 208, 25], tick: [26, 216, 25],
+  swap: [50, 54, 30],
+};
+const PILL = [150, 44];                       // Tick's calls and his offer: wide enough to read what they do
+
+const src = addSource('touch');
+const points = new Map();                     // finger id -> what that finger is doing
+// What is on screen now: read by src/ui/touchpad.js to draw it.
+export const pad = {
+  on: false, w: 0, h: 0, size: 1, place: 1, lefty: false, ctx: 'title', fan: false, fanT: 0, corner: 0,
+  safe: { l: 0, r: 0, t: 0, b: 0 },
+  stick: { on: false, bx: 0, by: 0, x: 0, y: 0, len: 0, run: false, r: TOUCH.stick, restX: 0, restY: 0 },
+  buttons: [],
+};
+let onFirst = null, lastT = 0, lastCtx = '', seen = null, wired = false;
+export const touchState = () => ({ source: src, points, pad });
+
+/* ---------- what is on screen ---------- */
+
+// The cluster is laid out at the size the player chose, or as large as this screen has room for under the map,
+// whichever is smaller: a short phone cannot hold it at 130%. The buttons nearest the thumb may still grow a little
+// past that, because there is slack between them.
+function spot(name) {
+  const [ox, oy, r] = SPOT[name], s = pad.place, sf = pad.safe;
+  const x = pad.lefty ? sf.l + 8 + ox * s : pad.w - sf.r - 8 - ox * s;
+  return { x, y: pad.h - sf.b - 8 - oy * s, r: Math.max(22, r * (r >= 29 ? Math.min(pad.size, s * 1.12) : s)) };       // never under 44 across
+}
+function button(id, icon, at, more) {
+  const b = Object.assign({ id, icon, x: at.x, y: at.y, r: at.r, w: at.w, h: at.h, mode: 'hold', down: false, t: 0 }, more);
+  for (const pt of points.values()) if (pt.role === 'button' && pt.id === id) { b.down = true; b.t = pt.t; }
+  pad.buttons.push(b);
+  return b;
+}
+// A row to the stick side of Tick's button: the first of n is level with it, the rest below, all kept on screen.
+function pill(row, n, wide = 1) {
+  const t = spot('tick'), s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, dir = pad.lefty ? 1 : -1, pitch = h + 6 * s;
+  const top = Math.min(t.y, pad.h - pad.safe.b - 8 - (n - 1) * pitch - h / 2);
+  return { x: t.x + dir * (t.r + 10 * s + w / 2), y: top + row * pitch, r: h / 2, w, h };
+}
+const playing = ctx => ctx === 'play' || ctx === 'hall' || ctx === 'tick';
+
+// Decide which buttons there are, and where. Run every frame: cheap, and never out of step with the game.
+export function layout(ctx = context(), force = false) {
+  const p = G.player, s = pad.size = getSetting('touchSize');
+  pad.lefty = getSetting('lefty'); pad.ctx = ctx;
+  pad.buttons.length = 0;
+  const st = pad.stick, sf = pad.safe, ms = Math.max(1, Math.min(s, 1.15));
+  pad.place = Math.min(s, Math.max(.7, (pad.h - sf.b - sf.t - 120) / 233));
+  pad.corner = 44 * ms + 16;
+  st.r = TOUCH.stick * s;
+  st.restX = pad.lefty ? pad.w - sf.r - 112 * s : sf.l + 112 * s; st.restY = pad.h - sf.b - 104 * s;
+  pad.on = (force || device.kind === 'touch') && playing(ctx) && !G.padLost && !!p;
+  if (!pad.on) return;
+  // The menu button is always there, in the corner over the acting thumb.
+  button('menu', 'TMENU', { x: pad.lefty ? sf.l + 8 + 22 * ms : pad.w - sf.r - 8 - 22 * ms, y: sf.t + 8 + 22 * ms, r: 22 * ms }, { mode: 'fn' });
+  if (G.fade || p.ko > 0) return;
+  const hint = G.hint && typeof G.hint.text === 'string' && G.hint.text.startsWith('E  ') ? G.hint.text.slice(3).split(' · ')[0] : null;
+  if (ctx !== 'play') {
+    // The Hall: there is nothing to fight. As Tick, one more button takes you back to Wren.
+    if (hint) button('use', 'TUSE', spot(ctx === 'tick' ? 'dodge' : 'strike'), { code: 'KeyE', mode: 'tap', label: hint, big: ctx !== 'tick' });
+    if (ctx === 'tick') button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', label: hint ? null : 'Back to Wren' });
+    return;
+  }
+  const fights = G.stage >= 3;
+  // Before anyone comes for her there is only the dodge, so it sits where the thumb rests.
+  button('dodge', p.roof ? 'TLEAP' : 'TDODGE', spot(fights ? 'dodge' : 'strike'), { code: 'Space', big: !fights });
+  if (fights) {
+    const charge = G.rank >= 3 && p.charging ? Math.min(1, p.holdT / .6) : 0;
+    button('strike', 'TSTRIKE', spot('strike'), { code: 'KeyJ', big: true, charge });
+    button('kick', 'TKICK', spot('kick'), { code: 'KeyK' });
+  }
+  if (G.rank >= 1) button('focus', 'TFOCUS', spot('focus'), { code: 'KeyQ', mode: 'tap', lit: !!p.focusOn, dim: !p.focusOn && p.focus <= 15, level: p.focus / 100 });
+  if (hint) button('use', 'TUSE', spot('use'), { code: 'KeyE', mode: 'tap', label: hint });
+  if (p.hadGun) button('shoot', 'TSHOOT', spot('shoot'), { code: 'KeyL', mode: 'tap', count: p.ammo, dim: !(p.ammo > 0) });
+  if (G.rank >= 4) button('stop', 'TSTOP', spot('stop'), { code: 'KeyF', mode: 'tap', wait: p.stopCd > 0 ? p.stopCd / 40 : 0, secs: p.stopCd });
+  // Help from outside: one button, and what can be asked for unfolds beside it (Tick's three calls, the fighters
+  // at the camp). Two taps, so nothing costly is spent by a stray thumb. Tick's offer is on a clock, so that one
+  // shows by itself.
+  const op = G.op, late = G.stage >= 4, names = late && op.unlocked ? callNames().filter(k => k.label) : [];
+  const crew = late && roleCount('fighter') > 0, offer = late && op.unlocked && G.tick && G.tick.offer;
+  if (!names.length && !crew) pad.fan = false;
+  if (names.length || crew) button('tick', 'TTICK', spot('tick'), { mode: 'fn', lit: pad.fan });
+  const n = (offer ? 1 : 0) + (pad.fan ? names.length + (crew ? 1 : 0) : 0);
+  let row = 0;
+  if (offer) button('offer', 'TTICK', pill(row++, n, 1.32), { code: 'Digit4', mode: 'tap', pill: true, label: offer.label, cost: offer.cost, dim: offer.cost > op.slack, left: Math.max(0, Math.min(1, (offer.until - G.t) / 9)), urgent: true });
+  if (pad.fan) {
+    const can = op.auto && !(op.down > 0), busy = { hold: G.hold, blind: G.scramble, door: G.tempExit };
+    for (const k of names) {
+      const on = busy[k.verb] > 0;
+      button('ask' + k.n, null, pill(row++, n), { code: 'Digit' + k.n, mode: 'tap', pill: true, n: k.n, label: k.label.replace(/ [\d.]+s$/, ''),
+        cost: on ? null : k.cost != null ? Math.ceil(k.cost) : null, secs: on ? busy[k.verb] : 0, dim: !on && !(can && (k.cost ?? 0) <= op.slack) });
+    }
+    if (crew) button('crew', 'TCREW', pill(row++, n), { code: 'KeyG', mode: 'tap', pill: true, label: 'FIGHTERS', secs: G.allyCd > 0 ? G.allyCd : 0, dim: G.allyCd > 0 });
+  }
+}
+
+function buttonAt(x, y) {
+  let best = null, bd = Infinity;
+  const g = TOUCH.grow * pad.size;
+  for (const b of pad.buttons) {
+    let d;
+    if (b.pill) { if (Math.abs(x - b.x) > b.w / 2 + g * .6 || Math.abs(y - b.y) > b.h / 2 + g * .3) continue; d = Math.hypot(x - b.x, y - b.y) * .5; }
+    else { d = Math.hypot(x - b.x, y - b.y); if (d > b.r + g) continue; }
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+
+/* ---------- fingers ---------- */
+
+// A short buzz under the thumb, where the phone can and the player has not switched it off.
+export function buzz(ms) {
+  if (device.kind !== 'touch' || G.calm || !getSetting('vibrate')) return false;
+  try { return !!globalThis.navigator?.vibrate?.(ms); } catch (e) { return false; }
+}
+
+function pressButton(b, pt) {
+  pt.role = 'button'; pt.id = b.id; pt.code = b.code; pt.mode = b.mode; pt.t = 0; pt.fired = false;
+  b.down = true;
+  if (b.id === 'menu') return;                               // opens on the way up, so the same finger cannot also pick a row
+  if (b.id === 'tick') { pad.fan = !pad.fan; pad.fanT = 0; buzz(8); return; }
+  if (b.mode === 'hold') src.press(b.code);
+  else if (b.mode === 'tap') { src.tap(b.code); buzz(8); if (b.pill) pad.fan = false; }
+}
+function stickTo(pt) {
+  const st = pad.stick, s = pad.size, R = st.r;
+  let dx = pt.x - st.bx, dy = pt.y - st.by, d = Math.hypot(dx, dy);
+  // Pulled a long way: the ring comes along, so the thumb never runs out of stick.
+  if (d > R * TOUCH.follow) { const k = (d - R * TOUCH.follow) / d; st.bx += dx * k; st.by += dy * k; dx = pt.x - st.bx; dy = pt.y - st.by; d = R * TOUCH.follow; }
+  st.x = dx; st.y = dy;
+  const t = d / R, len = t <= TOUCH.dead ? 0 : Math.min(1, (t - TOUCH.dead) / (1 - TOUCH.dead));
+  st.len = len;
+  src.move.x = len && d ? dx / d * len : 0; src.move.y = len && d ? dy / d * len : 0;
+  const was = st.run;
+  st.run = t > (st.run ? TOUCH.runOff : TOUCH.run);
+  if (st.run && !was) buzz(6);
+}
+function dropStick() {
+  const st = pad.stick;
+  st.on = false; st.x = st.y = st.len = 0; st.run = false; src.move.x = src.move.y = 0; src.release('ShiftLeft');
+}
+
+export function touchDown(id, x, y, now = performance.now()) {
+  if (points.has(id)) touchUp(id, x, y, now, true);
+  const first = device.kind !== 'touch';
+  useDevice('touch'); look.touchT = now;
+  if (onFirst) onFirst();
+  const ctx = context(), pt = { id0: id, role: 'ui', ctx, x, y, x0: x, y0: y, t0: now, t: 0, far: 0 };
+  points.set(id, pt);
+  if (ctx === 'lost') { src.tap('PadResume'); pt.role = 'none'; return pt; }
+  if (playing(ctx)) {
+    if (first) layout(ctx);                                  // the very first touch: the buttons are not there yet
+    const b = buttonAt(x, y);
+    if (pad.fan && !(b && (b.pill || b.id === 'tick'))) pad.fan = false;     // a touch anywhere else folds Tick's calls away
+    if (b) { pressButton(b, pt); return pt; }
+    const stickSide = pad.lefty ? x > pad.w / 2 : x < pad.w / 2;
+    const st = pad.stick, sf = pad.safe;
+    if (stickSide && !st.on) {
+      // The ring appears under the thumb, kept whole on the screen.
+      const m = st.r + 6;
+      st.on = true; pt.role = 'stick';
+      st.bx = Math.min(pad.w - sf.r - m, Math.max(sf.l + m, x)); st.by = Math.min(pad.h - sf.b - m, Math.max(sf.t + m, y));
+      stickTo(pt);
+    } else pt.role = 'look';
+    return pt;
+  }
+  // A menu, a conversation, the notes: whatever was drawn there.
+  const z = zoneAt(x, y, 6);
+  if (z) { pt.zone = z.key; pt.list = !!z.over; pt.rect = z; if (z.over) z.over(); if (z.drag) z.drag(Math.min(1, Math.max(0, (x - z.x) / z.w))); }
+  return pt;
+}
+
+export function touchMove(id, x, y, now = performance.now()) {
+  const pt = points.get(id);
+  if (!pt) return;
+  const dx = x - pt.x, dy = y - pt.y;
+  pt.x = x; pt.y = y; pt.far = Math.max(pt.far, Math.hypot(x - pt.x0, y - pt.y0));
+  look.touchT = now;
+  if (pt.role === 'stick') stickTo(pt);
+  else if (pt.role === 'look') {
+    if (playing(context())) src.turn(dx * TOUCH.yaw * lookScale('touch'), dy * TOUCH.pitch * lookScale('touch') * lookFlip('touch'));
+  } else if (pt.role === 'ui') {
+    if (pt.rect && pt.rect.drag) { const z = pt.rect; z.drag(Math.min(1, Math.max(0, (x - z.x) / z.w))); return; }
+    // A finger sliding down a list marks whatever it is over, as a held mouse does in a menu.
+    if (pt.list) { const z = zoneAt(x, y, 2); offRows(); if (z && z.over) z.over(); }
+  }
+}
+
+export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
+  const pt = points.get(id);
+  if (!pt) return;
+  points.delete(id);
+  look.touchT = now;
+  if (onFirst && !cancelled) onFirst();                       // a finger lifting is what a phone accepts as leave to play sound
+  const ctx = context(), quick = (now - pt.t0) / 1000 < TOUCH.tapFor && pt.far < TOUCH.tap;
+  if (pt.role === 'stick') return dropStick();
+  if (pt.role === 'button') {
+    if (pt.mode === 'hold') src.release(pt.code);
+    if (pt.id === 'menu' && !cancelled && ctx === pt.ctx) { openPause(); buzz(8); }
+    return;
+  }
+  if (pt.role === 'ui') offRows();
+  if (pt.role !== 'ui' || cancelled || ctx !== pt.ctx) return;
+  if (ctx === 'title') { if (quick || pt.far < 40) { src.tap('Enter'); goFullscreen(); } return; }
+  const z = zoneAt(x, y, pt.list ? 2 : 6);
+  // A row is taken where the finger lifts, if it began on a row of the same list (or on that very thing).
+  if (z && z.tap && (pt.list ? !!z.over : z.key === pt.zone) && !(pt.rect && pt.rect.drag)) { z.tap(); buzz(6); return; }
+  if (pt.zone != null) return;
+  if (ctx === 'dialog') { const d = G.dialog; if (quick && d && !(d.options && d.idx === d.pages.length - 1)) src.tap('NavOk'); return; }
+  if (ctx === 'help' && !G.menu) {
+    // The field notes: swipe to turn the page, or tap either edge.
+    const sx = x - pt.x0;
+    if (Math.abs(sx) > TOUCH.swipe && Math.abs(sx) > Math.abs(y - pt.y0) * 1.3) src.tap(sx < 0 ? 'PageDown' : 'PageUp');
+    else if (quick && x > pad.w * .72) src.tap('PageDown');
+    else if (quick && x < pad.w * .28) src.tap('PageUp');
+  }
+}
+
+// No finger is resting on a row any more.
+function offRows() { if (G.dialog) G.dialog.touching = false; if (G.menu) G.menu.touch = -1; }
+// Every finger off, everything let go: the screen changed under them, or the page lost them.
+export function touchClear() {
+  points.clear(); dropStick(); src.clear();
+}
+
+// Once a frame, before the game reads its keys.
+export function pollTouch(now = performance.now()) {
+  const dt = Math.min(.05, Math.max(0, (now - lastT) / 1000));
+  lastT = now;
+  if (typeof innerWidth === 'number') { pad.w = innerWidth; pad.h = innerHeight; }
+  const ctx = context();
+  // A press belongs to the screen it was made on: when the screen changes, held buttons and the stick let go.
+  if (ctx !== lastCtx) {
+    lastCtx = ctx;
+    for (const pt of points.values()) { if (pt.role === 'button' && pt.mode === 'hold') src.release(pt.code); if (pt.role !== 'ui' || pt.ctx !== ctx) pt.role = 'none'; }
+    dropStick(); pad.fan = false;
+  }
+  layout(ctx);
+  for (const pt of points.values()) {
+    pt.t += dt;
+    if (pt.role !== 'button') continue;
+    const b = pad.buttons.find(b => b.id === pt.id);
+    // Its button is no longer on screen (the gun ran dry, the conversation began): let go of it.
+    if (!b) { if (pt.mode === 'hold') src.release(pt.code); pt.role = 'none'; continue; }
+    b.down = true; b.t = pt.t;
+  }
+  // Sprint is the stick pushed out past its ring.
+  src.set('ShiftLeft', pad.on && pad.stick.on && pad.stick.run);
+  if (!pad.on && pad.stick.on) dropStick();
+  if (pad.fan) { pad.fanT += dt; if (pad.fanT > TOUCH.fanFor) pad.fan = false; }
+  feel();
+}
+
+// The moments a hand should feel, watched for here so no blow has to know about phones.
+function feel() {
+  const p = G.player, on = pad.on && !G.help && !G.dialog && !G.code && G.started && !G.over;
+  const now = { stop: G.hitstop || 0, hp: p ? p.hp : 0, slow: !!G.slow, ko: !!(p && p.ko > 0), realm: G.realm };
+  const was = seen; seen = now;
+  if (!on || !was || was.realm !== now.realm) return;
+  if (now.ko && !was.ko) buzz(90);
+  else if (now.hp < was.hp - .5) buzz(32);
+  else if (now.stop > was.stop + .01) buzz(Math.round(10 + now.stop * 120));
+  else if (now.slow && !was.slow) buzz(18);
+}
+
+/* ---------- the page ---------- */
+
+// Notches and the home bar: how far in from each edge is safe to draw. ?safe=left,right,bottom pretends, for testing.
+function readSafe() {
+  const q = /[?&]safe=([\d.,]+)/.exec(globalThis.location?.search || '');
+  if (q) { const [l = 0, r = l, b = 0, t = 0] = q[1].split(',').map(Number); Object.assign(pad.safe, { l, r, b, t }); return; }
+  const probe = document.getElementById('safe');
+  if (!probe || typeof getComputedStyle !== 'function') return;
+  const cs = getComputedStyle(probe), n = v => parseFloat(v) || 0;
+  Object.assign(pad.safe, { l: n(cs.paddingLeft), r: n(cs.paddingRight), t: n(cs.paddingTop), b: n(cs.paddingBottom) });
+}
+// A phone or a tablet: its main pointer is a finger.
+export const fingers = () => !!(globalThis.matchMedia?.('(pointer: coarse)').matches && (globalThis.navigator?.maxTouchPoints || 0) > 0);
+export const canFullscreen = () => { const d = globalThis.document?.documentElement; return !!(d && (d.requestFullscreen || d.webkitRequestFullscreen)); };
+export const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+// Fill the screen and hold it on its side, where the browser allows either. Must be called from inside a touch.
+export function goFullscreen(force = false) {
+  if (!force && !fingers()) return;
+  try {
+    const d = document.documentElement, ask = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (!ask || isFullscreen()) return lockLandscape();
+    const r = ask.call(d, { navigationUI: 'hide' });
+    if (r && r.then) r.then(lockLandscape, () => {}); else lockLandscape();
+  } catch (e) { /* not allowed here */ }
+}
+export function leaveFullscreen() { try { (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); } catch (e) { /* was not in it */ } }
+function lockLandscape() { try { const r = screen.orientation?.lock?.('landscape'); if (r && r.catch) r.catch(() => {}); } catch (e) { /* this browser will not */ } }
+
+export function initTouch(canvas, first) {
+  onFirst = first;
+  if (wired || typeof document === 'undefined' || !canvas || !canvas.addEventListener) return;
+  wired = true;
+  pad.w = innerWidth; pad.h = innerHeight;
+  readSafe();
+  addEventListener('resize', () => { pad.w = innerWidth; pad.h = innerHeight; readSafe(); });
+  if (fingers()) { useDevice('touch'); document.documentElement.classList.add('touch'); }
+
+  const finger = e => e.pointerType !== 'mouse';
+  canvas.addEventListener('pointerdown', e => {
+    if (!finger(e)) return;
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* already gone */ }
+    touchDown(e.pointerId, e.clientX, e.clientY);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!finger(e) || !points.has(e.pointerId)) return;
+    // Phones report several positions between frames; turning the camera by the sum is the same as by each.
+    touchMove(e.pointerId, e.clientX, e.clientY);
+  });
+  const up = cancelled => e => { if (finger(e) && points.has(e.pointerId)) { e.preventDefault(); touchUp(e.pointerId, e.clientX, e.clientY, performance.now(), cancelled); } };
+  canvas.addEventListener('pointerup', up(false));
+  canvas.addEventListener('pointercancel', up(true));
+  canvas.addEventListener('lostpointercapture', e => { if (points.has(e.pointerId)) touchUp(e.pointerId, e.clientX, e.clientY, performance.now(), true); });
+  // The browser's own gestures have no place over the game: no scroll, no pinch, no double-tap zoom, no callout.
+  const stop = e => { if (e.cancelable) e.preventDefault(); };
+  for (const type of ['touchstart', 'touchmove', 'touchend']) canvas.addEventListener(type, stop, { passive: false });
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, stop, { passive: false });
+  document.addEventListener('dblclick', e => { if (!e.target.closest || !e.target.closest('#loom')) stop(e); }, { passive: false });
+  document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('#loom')) stop(e); });
+
+  // The mouse can click the same rows a finger can (the settings, the pause menu).
+  canvas.addEventListener('mousedown', e => { if (G.menu && e.button === 0 && now() - (look.touchT ?? -1e9) > 900) { points.delete('mouse'); const pt = uiDown('mouse', e.clientX, e.clientY); if (pt) pt.mouse = true; } });
+  addEventListener('mousemove', e => { if (points.has('mouse')) touchMove('mouse', e.clientX, e.clientY); });
+  addEventListener('mouseup', e => { if (points.has('mouse')) uiUp('mouse', e.clientX, e.clientY); });
+
+  // Leaving the game (another app, another tab, the phone turned upright) pauses it, and lets go of everything.
+  onForget(touchClear);                                      // (the window lost: src/input.js lets go of the keys, this of the fingers)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) openPause(true); });
+  addEventListener('pagehide', () => openPause(true));
+  const tall = globalThis.matchMedia?.('(orientation: portrait)');
+  const turned = () => { readSafe(); if (tall.matches && fingers()) { touchClear(); openPause(true); } };
+  if (tall) { if (tall.addEventListener) tall.addEventListener('change', turned); else tall.addListener?.(turned); }
+}
+const now = () => performance.now();
+// A mouse press on a menu row: the same path as a finger, without becoming "touch" (the hints stay the keyboard's).
+function uiDown(id, x, y) {
+  const z = zoneAt(x, y, 0);
+  if (!z) return null;
+  const pt = { role: 'ui', ctx: context(), x, y, x0: x, y0: y, t0: now(), t: 0, far: 0, zone: z.key, list: !!z.over, rect: z };
+  points.set(id, pt);
+  if (z.over) z.over();
+  if (z.drag) z.drag(Math.min(1, Math.max(0, (x - z.x) / z.w)));
+  return pt;
+}
+function uiUp(id, x, y) {
+  const pt = points.get(id);
+  points.delete(id);
+  offRows();
+  if (!pt || context() !== pt.ctx || (pt.rect && pt.rect.drag)) return;
+  const z = zoneAt(x, y, 0);
+  if (z && z.tap && (pt.list ? !!z.over : z.key === pt.zone)) z.tap();
+}
+
+// For tests: forget every finger and start clean.
+export function resetTouch() { touchClear(); pad.fan = false; pad.on = false; seen = null; lastT = 0; lastCtx = ''; Object.assign(pad.safe, { l: 0, r: 0, t: 0, b: 0 }); }

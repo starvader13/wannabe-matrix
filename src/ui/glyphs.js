@@ -52,6 +52,13 @@ export function drawGlyph(c, ch, x, y, size, color, edge = false) {
   const name = glyphName(ch), w = glyphWidth(ch, size), cx = x + w / 2, cut = ink(color), style = LETTER[device.style] ? device.style : 'xbox';
   const rim = () => { if (edge) { c.strokeStyle = 'rgba(10,12,12,0.62)'; c.lineWidth = 2.4; c.stroke(); } c.fillStyle = color; c.fill(); };
   c.lineJoin = 'round'; c.lineCap = 'round';
+  if (ICONS[name]) {
+    // A touch button: the same picture that is under the thumb, on a disc. The stick and the drag are drawn bare.
+    const r = .7 * size, bare = name === 'TS' || name === 'TRUN' || name === 'TLOOK';
+    if (bare) { if (edge) drawIcon(c, name, cx, y, r * 1.2, 'rgba(10,12,12,0.62)', 2.4); return drawIcon(c, name, cx, y, r * 1.2, color); }
+    c.beginPath(); c.arc(cx, y, r, 0, TAU); rim();
+    return drawIcon(c, name, cx, y, r, cut, 0, color);
+  }
   if (name in FACE) {
     const r = .64 * size;
     c.beginPath(); c.arc(cx, y, r, 0, TAU); rim();
@@ -103,4 +110,86 @@ export function drawGlyph(c, ch, x, y, size, color, edge = false) {
     letter(c, name[0], cx, y, size * .62, cut);
     if (click) { c.fillStyle = color; wedge(c, cx, y + r + size * .16, 0, 1, size * .2); }
   }
+}
+
+// A rounded box (older phones have no roundRect).
+export function rr(c, x, y, w, h, r) {
+  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+// The pictures on the touch buttons. Each is drawn about (0, 0) in a circle of radius 1, in one colour.
+const ICONS = {
+  TDODGE(c) { c.beginPath(); for (const x of [-.4, .04]) { c.moveTo(x, -.36); c.lineTo(x + .36, 0); c.lineTo(x, .36); } c.stroke(); },
+  // A leap, where the dodge button means one (on a roof): an arc and where it lands.
+  TLEAP(c) { c.beginPath(); c.moveTo(-.44, .3); c.quadraticCurveTo(-.05, -.72, .36, .22); c.moveTo(.1, .2); c.lineTo(.38, .26); c.lineTo(.42, -.04); c.stroke(); },
+  // A fist, seen from the front: four knuckles over the block of the hand, the thumb across it.
+  TSTRIKE(c, w, cut) {
+    c.beginPath(); rr(c, -.4, -.16, .8, .56, .14); c.fill();
+    c.beginPath(); for (const x of [-.29, -.097, .097, .29]) { c.moveTo(x + .1, -.18); c.arc(x, -.18, .1, 0, TAU); } c.fill();
+    if (cut) { c.strokeStyle = cut; c.lineWidth = w * .8; c.beginPath(); c.moveTo(-.4, .1); c.lineTo(.08, .1); c.lineTo(.16, .22); c.stroke(); }
+  },
+  // A boot, swinging: the shaft, the foot, and the air it moves.
+  TKICK(c, w) {
+    c.beginPath(); c.moveTo(-.2, -.46); c.lineTo(.1, -.46); c.lineTo(.1, -.02); c.lineTo(.42, .1); c.quadraticCurveTo(.5, .14, .5, .24); c.lineTo(.5, .36); c.lineTo(-.2, .36); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(-.52, -.2); c.lineTo(-.36, -.2); c.moveTo(-.56, .04); c.lineTo(-.36, .04); c.moveTo(-.52, .28); c.lineTo(-.36, .28); c.lineWidth = w * .7; c.stroke();
+  },
+  TUSE(c) { c.beginPath(); c.arc(0, 0, .4, 0, TAU); c.stroke(); c.beginPath(); c.arc(0, 0, .15, 0, TAU); c.fill(); },
+  // The dial the whole game is built round: its strokes, and the hand held between two of them.
+  TFOCUS(c, w) {
+    c.beginPath();
+    for (let i = 0; i < 12; i++) { const a = i * TAU / 12, r = i % 3 ? .4 : .3; c.moveTo(Math.sin(a) * .52, -Math.cos(a) * .52); c.lineTo(Math.sin(a) * r, -Math.cos(a) * r); }
+    c.lineWidth = w * .62; c.stroke();
+    c.beginPath(); c.moveTo(0, .06); c.lineTo(.13, -.3); c.lineWidth = w; c.stroke();
+    c.beginPath(); c.arc(0, .06, .07, 0, TAU); c.fill();
+  },
+  TSHOOT(c) {
+    c.beginPath(); c.arc(0, 0, .3, 0, TAU);
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(x * .16, y * .16); c.lineTo(x * .5, y * .5); }
+    c.stroke();
+  },
+  // A raised hand, flat: everything stops.
+  TSTOP(c, w) {
+    c.beginPath(); for (let i = 0; i < 8; i++) { const a = (i + .5) * TAU / 8; c[i ? 'lineTo' : 'moveTo'](Math.cos(a) * .48, Math.sin(a) * .48); } c.closePath(); c.stroke();
+    c.beginPath(); rr(c, -.26, -.09, .52, .18, .05); c.fill();
+  },
+  TCREW(c) {
+    for (const [x, y] of [[-.32, .04], [.32, .04], [0, -.1]]) {
+      c.beginPath(); c.arc(x, y - .2, .11, 0, TAU); c.fill();
+      c.beginPath(); rr(c, x - .12, y - .04, .24, .4, .08); c.fill();
+    }
+  },
+  // Tick on the line: a point and the signal coming off it.
+  TTICK(c) {
+    c.beginPath(); c.arc(-.26, .26, .11, 0, TAU); c.fill();
+    c.beginPath(); c.arc(-.26, .26, .36, -1.42, -.15); c.stroke();
+    c.beginPath(); c.arc(-.26, .26, .64, -1.42, -.15); c.stroke();
+  },
+  TMENU(c) { c.beginPath(); for (const y of [-.26, 0, .26]) { c.moveTo(-.36, y); c.lineTo(.36, y); } c.stroke(); },
+  TSWAP(c) {
+    c.beginPath(); c.moveTo(-.4, -.17); c.lineTo(.36, -.17); c.moveTo(.16, -.36); c.lineTo(.38, -.17); c.lineTo(.16, .02);
+    c.moveTo(.4, .2); c.lineTo(-.36, .2); c.moveTo(-.16, .01); c.lineTo(-.38, .2); c.lineTo(-.16, .39); c.stroke();
+  },
+  TX(c) { c.beginPath(); c.moveTo(-.28, -.28); c.lineTo(.28, .28); c.moveTo(.28, -.28); c.lineTo(-.28, .28); c.stroke(); },
+  // The stick: a ring and the cap inside it. Pushed past the ring, it is a run.
+  TS(c) { c.beginPath(); c.arc(0, 0, .52, 0, TAU); c.stroke(); c.beginPath(); c.arc(0, 0, .24, 0, TAU); c.fill(); },
+  TRUN(c) {
+    c.beginPath(); c.arc(0, .14, .42, 0, TAU); c.stroke(); c.beginPath(); c.arc(0, -.26, .2, 0, TAU); c.fill();
+    c.beginPath(); c.moveTo(-.2, -.56); c.lineTo(0, -.74); c.lineTo(.2, -.56); c.stroke();
+  },
+  // A fingertip and the two ways it slides.
+  TLOOK(c) {
+    c.beginPath(); c.arc(0, 0, .17, 0, TAU); c.fill();
+    c.beginPath(); c.moveTo(-.3, 0); c.lineTo(-.6, 0); c.moveTo(-.46, -.15); c.lineTo(-.62, 0); c.lineTo(-.46, .15);
+    c.moveTo(.3, 0); c.lineTo(.6, 0); c.moveTo(.46, -.15); c.lineTo(.62, 0); c.lineTo(.46, .15); c.stroke();
+  },
+};
+export const hasIcon = name => !!ICONS[name];
+// One picture, centred on (x, y) inside a circle of radius r. cut: the colour behind it, for lines cut into a solid shape.
+export function drawIcon(c, name, x, y, r, color, extra = 0, cut = null) {
+  const draw = ICONS[name];
+  if (!draw) return;
+  const w = Math.max(1.3 / r, .15) + extra / r;
+  c.save(); c.translate(x, y); c.scale(r, r);
+  c.lineJoin = 'round'; c.lineCap = 'round'; c.lineWidth = w; c.strokeStyle = c.fillStyle = color;
+  draw(c, w, cut);
+  c.restore();
 }
