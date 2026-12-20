@@ -58,8 +58,8 @@ const MAP = {
   menu: { A: 'NavOk', B: 'Escape', START: 'KeyH', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown', DL: 'NavLeft', DR: 'NavRight', SL: 'NavLeft', SR: 'NavRight', LB: 'PageUp', RB: 'PageDown' },
   help: { VIEW: 'PadSettings', B: 'Escape', START: 'Escape', LB: 'PageUp', RB: 'PageDown', DL: 'PageUp', DR: 'PageDown', SL: 'PageUp', SR: 'PageDown', X: 'KeyX', Y: 'PadCalm' },
   dialog: { A: 'NavOk', B: 'Escape', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
-  hall: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab', R3: 'PadZoom' },
-  tick: { A: 'KeyE', B: 'KeyE', X: 'KeyF', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO', R3: 'PadZoom' },
+  hall: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab', R3: 'PadCenter' },
+  tick: { A: 'KeyE', B: 'KeyE', X: 'KeyF', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO', R3: 'PadCenter' },
   // Tick's street feed: the stick moves the cursor, A takes the lit target, the D-pad picks a hack by number.
   feed: { A: 'HackGo', B: 'FeedLeave', LB: 'HackPrev', RB: 'HackNext', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
   play: {
@@ -68,11 +68,12 @@ const MAP = {
   },
 };
 // On the street two buttons do one thing tapped and another held. (A held button cannot be pressed by accident.)
-// R3: a click steps the camera in or out (src/camera.js ZOOM, the wheel's own distances); held, it calls the fighters.
+// R3: a click re-centres the camera behind her, as in most third-person games (src/camera.js centreStep); held, it
+// calls the fighters. How far back the camera stands is a setting (Settings › Camera › Camera distance).
 // (L3 is the run latch, so the two stick clicks never share a job.)
-const HELD = { VIEW: { tap: 'KeyT', hold: 'Tab' }, R3: { tap: 'PadZoom', hold: 'KeyG' } };
+const HELD = { VIEW: { tap: 'KeyT', hold: 'Tab' }, R3: { tap: 'PadCenter', hold: 'KeyG' } };
 const REPEATS = new Set(['NavUp', 'NavDown', 'NavLeft', 'NavRight', 'PageUp', 'PageDown']);
-const TAPS = new Set(['PadResume', 'PadZoom']);              // pressed and let go at once, never held
+const TAPS = new Set(['PadResume', 'PadCenter']);              // pressed and let go at once, never held
 
 export function context() {
   if (G.padLost) return 'lost';

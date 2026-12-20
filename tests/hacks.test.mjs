@@ -12,7 +12,7 @@ const world = await import(S + 'world.js');
 const { pressed, endFrame, useDevice } = await import(S + 'input.js');
 const { makePlayer } = await import(S + 'player.js');
 const ag = await import(S + 'agents.js');
-const { initStory, switchControl } = await import(S + 'story.js');
+const { initStory, switchControl, watchOverHer } = await import(S + 'story.js');
 const { initHall, hall } = await import(S + 'hall.js');
 const { initConsole } = await import(S + 'console.js');
 const M = await import(S + 'mind/index.js');
@@ -204,6 +204,11 @@ test('stop traffic: the cars stop dead, more are written into the crossing, and 
   assert.equal(H.jamPace(u), H.HK.jamPace);
   assert.equal(H.jamPace(v), 1);
   assert.equal(H.jamPace(p), 1);
+  // Only their legs (owner, 2026-12-20: closer to the Matrix): the update sees half the speed and the whole frame.
+  u.speed = 100; let seen = null;
+  H.inJam(u, (e, dt) => { seen = [e.speed, dt]; }, 1 / 60);
+  assert.deepEqual(seen, [100 * H.HK.jamPace, 1 / 60]);
+  assert.equal(u.speed, 100, 'and the pace is given back');
   assert.equal(H.refusal('traffic', j) !== null, true, 'one jam at a time on a junction');
   run(H.HACKS.traffic.lasts, () => TR.updateTraffic(1 / 30));
   assert.equal(G.hacks.jams.length, 0, 'the jam clears');
@@ -282,6 +287,32 @@ test('the street feed: Tab at the desk opens it; keys pick and fire; F stands hi
   const c2 = H.nearest(p.x, p.y, 'traffic');
   assert.equal(H.fire('traffic', c2), null); hall.seen = 0.8; H.updateHacks(0.05); assert.equal(G.hacks.up, null, 'a Drone on Tick breaks the upload'); hall.seen = 0;
   switchControl(); assert.equal(G.watch, null, 'going back to Wren closes the feed');
+});
+
+test('Tick can help in a set piece: the count and the seam go on while he plays, she stays seen, and he pulls her back when one is on her', () => {
+  for (const kind of ['run', 'count']) {
+    reset(); G.act = 3; hall.grace = 99; G.beat = null;
+    for (const e of G.ents) if (e.kind === 'usher') e.alive = false;
+    near(H.CAMS[0], 200);
+    assert.equal(arc.startBeat(kind).kind, kind);
+    for (const u of G.ushers) u.alive = false; G.ushers = []; G.ents = G.ents.filter(e => e.alive);
+    switchControl();
+    assert.equal(G.control, 'tick', kind + ': Tick takes over');
+    assert.equal(p.hidden, false, kind + ': a doorway does not hide her from the set piece');
+    const left = G.beat.left ?? (24 - G.beat.t);
+    for (let i = 0; i < 60; i++) { G.t += 1 / 30; arc.updateArc(1 / 30); }
+    assert(G.beat && G.beat.kind === kind, kind + ': it goes on while Tick plays');
+    assert((G.beat.left ?? (24 - G.beat.t)) < left - 1.5, kind + ': and its clock keeps running');
+    // One of them reaches her body: Tick pulls you straight back.
+    const u = guard(p.x + 60, p.y); watchOverHer();
+    assert.equal(G.control, 'wren', kind + ': pulled back to Wren'); assert.equal(p.away, false);
+    assert(G.feed.some(f => /pulls you back/.test(f.text)));
+    u.alive = false;
+  }
+  // Outside a set piece, ducking into a doorway still hides her, as before.
+  reset(); G.act = 3; hall.grace = 99; G.beat = null; near(H.CAMS[0], 200);
+  switchControl(); assert.equal(G.control, 'tick'); assert.equal(p.hidden, true);
+  switchControl(); assert.equal(G.control, 'wren');
 });
 
 test('every device has its words for the feed, and the pad and the touch screen have a page for it', async () => {

@@ -199,7 +199,9 @@ function say(text, key) {
 // Does this camera see her now? The same eyes as everyone: a cone, a range, no seeing through buildings,
 // and a roof only from close by. A looped camera sees nothing; nor does any camera through Tick's static.
 export function camSees(c, p = G.player) {
-  if (!p || p.away || p.hidden || c.frozen > 0 || G.scramble > 0) return false;
+  // Away (in the Hall, or Tick playing) she is out of shot; but in a set piece Tick is helping with, she is standing
+  // in a doorway on the street, where a camera can still see her (src/story.js switchControl).
+  if (!p || (p.away && !(G.control === 'tick' && G.beat)) || p.hidden || c.frozen > 0 || G.scramble > 0) return false;
   const d = dist(c, p);
   if (d > (p.roof ? 140 : HK.camRange)) return false;
   const a = Math.atan2(p.y - c.y, p.x - c.x), off = Math.atan2(Math.sin(a - c.look), Math.cos(a - c.look));
@@ -258,6 +260,16 @@ export function slip(p = G.player) {
 }
 
 /* ---------- the jam ---------- */
+
+// One frame of a Guard's (or the Keeper's) own update with its walking pace cut by the jam: only `speed` is
+// scaled, so chasing and circling slow down while wind-ups, blows and cooldowns keep their own clock.
+export function inJam(e, update, dt) {
+  const k = jamPace(e);
+  if (k === 1) return update(e, dt);
+  const s = e.speed;
+  e.speed = s * k;
+  try { return update(e, dt); } finally { e.speed = s; }
+}
 
 // How fast someone of Tally's moves this frame: climbing through stopped cars is slow work. Wren goes over them.
 export function jamPace(e) {

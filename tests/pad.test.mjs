@@ -168,8 +168,21 @@ test('winded on the pad: the trigger must be let go and squeezed again; the stic
   gp.axes[1] = 0;
 });
 
-test('R3 steps the camera through the wheel\'s distances, gliding there; held, it still calls the fighters', async () => {
-  const { ZOOM, nextZoom, zoomStep } = await import('../src/camera.js');
+test('R3 re-centres the camera behind her, as in most games; the distance is a setting; held, it still calls the fighters', async () => {
+  const { ZOOM, nextZoom, zoomStep, centreStep, distanceStep, CENTRE } = await import('../src/camera.js');
+  // A click swings the camera round behind her and levels it, gliding, never a cut; any look takes over at once.
+  const c = { yaw: 0, pitch: 1 }, face = 2.5;
+  centreStep(c, true, face, false, 1 / 60);
+  assert.ok(c.ctr && c.yaw > 0 && c.yaw < .2, 'one frame in: ' + c.yaw);
+  let n = 1; while (c.ctr && n < 100) { centreStep(c, false, face, false, 1 / 60); n++; }
+  assert.ok(Math.abs(c.yaw - face) < 1e-9 && Math.abs(c.pitch - CENTRE.pitch) < 1e-9 && Math.abs(n - CENTRE.glide * 60) <= 1, 'behind her in ' + n + ' frames');
+  const d = { yaw: 3, pitch: .5 }; centreStep(d, true, -3, false, 1 / 60);
+  assert.ok(d.ctr.yaw1 > 3 && d.ctr.yaw1 - 3 < .3, 'the short way round across the seam: ' + d.ctr.yaw1);
+  centreStep(d, false, -3, true, 1 / 60); assert.equal(d.ctr, null, 'the look stick takes over');
+  // The distance setting: the first frame takes it as it is, a change later glides there.
+  const z = { want: ZOOM.def, cur: ZOOM.def, zoomTo: null };
+  distanceStep(z, 8.2); assert.ok(z.want === 8.2 && z.zoomTo === null);
+  distanceStep(z, 3.3); assert.ok(z.zoomTo === 3.3 && z.want === 8.2);
   // The stops are on the wheel's own grid, from the default.
   for (const z of ZOOM.stops) assert.ok(Math.abs(Math.round((z - ZOOM.def) / ZOOM.step) * ZOOM.step - (z - ZOOM.def)) < 1e-9 && z >= ZOOM.min && z <= ZOOM.max);
   assert.deepEqual([nextZoom(5.4), nextZoom(8.2), nextZoom(3.3), nextZoom(6.5), nextZoom(12)], [8.2, 3.3, 5.4, 8.2, 3.3]);
@@ -183,12 +196,12 @@ test('R3 steps the camera through the wheel\'s distances, gliding there; held, i
   // A second click mid-glide goes on to the next stop from where it was going; the wheel takes over at once.
   zoomStep(cam, 0, true, 1 / 60); zoomStep(cam, 0, true, 1 / 60); assert.equal(cam.zoomTo, 5.4);
   const was = cam.want; zoomStep(cam, -1, false, 1 / 60); assert.ok(cam.zoomTo === null && Math.abs(cam.want - (was - ZOOM.step)) < 1e-9);
-  // From the pad: a click of R3 on the street, in the Hall and as Tick is one PadZoom, never held.
+  // From the pad: a click of R3 on the street, in the Hall and as Tick is one PadCenter, never held.
   const { gp } = street();
-  assert.deepEqual([...tap(gp, 'R3')], ['PadZoom']);
-  assert.ok(!down('PadZoom'));
-  G.realm = 'real'; G.control = 'wren'; assert.deepEqual([...tap(gp, 'R3')], ['PadZoom']);
-  G.control = 'tick'; assert.deepEqual([...tap(gp, 'R3')], ['PadZoom']);
+  assert.deepEqual([...tap(gp, 'R3')], ['PadCenter']);
+  assert.ok(!down('PadCenter'));
+  G.realm = 'real'; G.control = 'wren'; assert.deepEqual([...tap(gp, 'R3')], ['PadCenter']);
+  G.control = 'tick'; assert.deepEqual([...tap(gp, 'R3')], ['PadCenter']);
   G.realm = 'sim'; G.control = 'wren';
   // L3 is still the run latch, and View still Tally and Tick.
   gp.axes[1] = -1; tap(gp, 'L3'); assert.ok(padState().latch); tap(gp, 'L3'); gp.axes[1] = 0; poll(30);
@@ -294,8 +307,8 @@ test('View is Tally tapped and Tick held; the fighter call is a held click of th
   for (let i = 0; i < 40; i++) { for (const c of poll()) all.add(c); endFrame(); }
   assert.deepEqual([...all], ['Tab'], 'held, it switches to Tick, once');
   lift(gp, 'VIEW'); assert.equal(poll().size, 0, 'and letting go after a hold is not also a tap'); endFrame();
-  // Changed on purpose (owner, run9): a click of the right stick now steps the zoom. It still calls nobody.
-  assert.deepEqual([...tap(gp, 'R3')], ['PadZoom'], 'a click is zoom, and calls nobody');
+  // Owner, 2026-12-20: keep the controller's usual meaning. A click of the right stick re-centres; it calls nobody.
+  assert.deepEqual([...tap(gp, 'R3')], ['PadCenter'], 'a click re-centres, and calls nobody');
   push(gp, 'R3'); all = new Set();
   for (let i = 0; i < 40; i++) { for (const c of poll()) all.add(c); endFrame(); }
   assert.deepEqual([...all], ['KeyG']);

@@ -11,8 +11,9 @@ export function clearance(solid, x, y, z, yaw, pitch, distance) {
 }
 
 // How far back the camera stands, in tiles. The wheel moves it in steps of `step` between `min` and `max`. A pad
-// has no wheel: R3 steps through `stops`, three of the wheel's own distances (close, the default, far), and the
-// camera glides there over `glide` seconds, easing out and in (never a cut). A turn of the wheel takes over at once.
+// has no wheel: Settings › Camera › Camera distance picks one of `stops`, three of the wheel's own distances (close,
+// the default, far), and the camera glides there over `glide` seconds, easing out and in (never a cut). A turn of
+// the wheel takes over at once.
 export const ZOOM = { step: .7, min: 2.4, max: 13, def: 5.4, stops: [3.3, 5.4, 8.2], glide: .35 };
 // The next stop out from where the camera is now, and from the farthest, back round to the closest.
 export function nextZoom(want) {
@@ -30,6 +31,27 @@ export function zoomStep(cam, wheel, stepped, dt) {
     if (u >= 1) cam.zoomTo = null;
   }
   return cam.want;
+}
+
+// The pad's R3, as in most third-person games: a click swings the camera round behind Wren and levels it, over
+// `glide` seconds, easing out and in. Any turn of the look stick takes over at once.
+export const CENTRE = { glide: .25, pitch: .26 };
+export function centreStep(cam, pressed, facing, looking, dt) {
+  if (pressed && Number.isFinite(facing)) { cam.ctr = { yaw0: cam.yaw, yaw1: cam.yaw + angDiff(facing, cam.yaw), p0: cam.pitch, t: 0 }; }
+  const c = cam.ctr;
+  if (!c) return;
+  if (looking) { cam.ctr = null; return; }
+  c.t = Math.min(1, c.t + dt / CENTRE.glide);
+  const e = c.t * c.t * (3 - 2 * c.t);
+  cam.yaw = c.yaw0 + (c.yaw1 - c.yaw0) * e; cam.pitch = c.p0 + (CENTRE.pitch - c.p0) * e;
+  if (c.t >= 1) cam.ctr = null;
+}
+// The chosen camera distance (a setting): the first frame takes it as it is, a change later glides there.
+export function distanceStep(cam, pref) {
+  if (!Number.isFinite(pref) || pref === cam.pref) return;
+  if (cam.pref == null) cam.want = cam.cur = pref;
+  else { cam.zoomTo = pref; cam.zoomFrom = cam.want; cam.zoomT = 0; }
+  cam.pref = pref;
 }
 
 // Take one bearing per encounter. A step or a recovery can pause the

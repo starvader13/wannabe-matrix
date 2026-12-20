@@ -12,7 +12,7 @@ import { hall, enterHall } from './hall.js';
 import { sfx } from './audio.js';
 import { resetAction } from './player.js';
 import { initGrip, updateGrip, look } from './grip.js';
-import { initTick, updateTick } from './tick.js';
+import { initTick, updateTick, tickSay } from './tick.js';
 import { initArc, updateArc, beatText, keeperArrives, keeperFell } from './arc.js';
 import { slipping } from './mind/tally.js';
 import { checkpoint, STEPS } from './checkpoint.js';
@@ -238,17 +238,39 @@ export function switchControl() {
   if (op.down > 0) { feed(`Tick is down for another ${Math.ceil(op.down)} seconds.`, 'warn'); return; }
   if (p.ko > 0 || p.reaction?.fall) return;
   // She can duck out of sight round a corner even with them about; not in front of one, and not at arm's length.
-  if (G.ents.some(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && (dist(e, p) < 110 || (dist(e, p) < 230 && lineClear(e, p))))) { feed('You cannot hide with them this close. Break their line of sight first.', 'warn'); return; }
+  if (onHer(p)) { feed('You cannot hide with them this close. Break their line of sight first.', 'warn'); return; }
   if (p.channel && p.channel.anchor) { G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: 'BROKEN OFF', t: 0, life: 0.9 }); sfx('deny'); }
   resetAction(p);
-  p.away = true; p.hidden = true; p.auto = false; p.channel = null; p.focusOn = false; p.perfectT = 0;
+  // In a set piece (a count, a seam) it goes on without her: a doorway does not hide her from a head count, and the
+  // seam's clock keeps running. Tick is there to help: loop the camera that has her, jam the street the Guards use.
+  const piece = helpable();
+  p.away = true; p.hidden = !piece; p.auto = false; p.channel = null; p.focusOn = false; p.perfectT = 0;
   G.control = 'tick'; G.realm = 'real'; G.hint = null;
   hall.me.x = op.x; hall.me.y = op.y; hall.daze = 0; hall.seen = 0; hall.grace = 1.5;
   // At his desk with a hack in hand, he is straight onto the street feed: the quick way to help her.
   const desk = Math.hypot(hall.me.x - hall.console.x, hall.me.y - hall.console.y) < 70;
   if (desk && openFeed()) feed('Wren ducks into a doorway and holds still. You are Tick, at the console, watching her street.');
   else feed('Wren ducks into a doorway and holds still. You are Tick now.');
+  if (piece) feed(G.beat.kind === 'count' ? 'The count is still on, and she can still be seen. Loop the camera that has her.' : 'The seam is still closing. Every second here is a second she is not running.', 'warn');
   sfx('ui');
+}
+
+// A Guard or the Keeper at arm's length, or close and looking straight at her.
+function onHer(p) {
+  return G.ents.some(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving &&
+    (dist(e, p) < 110 || (dist(e, p) < 230 && lineClear(e, p))));
+}
+// A set piece Tick can help with from the console (the count and the seam; not the Keeper, who is a fight).
+export const helpable = () => !!(G.beat && G.stage === 4 && (G.beat.kind === 'count' || G.beat.kind === 'run'));
+
+// Playing Tick while one of them reaches her body: he pulls you straight back, as an operator would.
+export function watchOverHer() {
+  const p = G.player;
+  if (G.control !== 'tick' || !p || !p.away || G.fade || G.over || !onHer(p)) return;
+  backToWren();
+  p.iframes = Math.max(p.iframes || 0, 0.4);
+  feed('Tick pulls you back: one of them is on her.', 'bad');
+  tickSay('They are on you. Go. Go!', { dur: 3 });
 }
 
 function backToWren() {
@@ -662,6 +684,7 @@ export function tickFade(dt) {
 export function updateStory(dt) {
   const p = G.player, real = G.realm === 'real';
   G.woken = G.freed.length;
+  watchOverHer();
   updateHacks(dt);
   updateStandIns(dt);
   updateOperator(dt);

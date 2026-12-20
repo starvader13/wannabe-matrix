@@ -28,7 +28,9 @@ export const DROP = .42; // flat view, where buildings have no measured height
 // winded; set again, they hold off pressing run until her breath is back, which makes that the fresh press.
 // up/down: seconds for the run to build to a sprint and to ease back to a jog (never a step in speed).
 export const DODGE_BUFFER = .2;   // seconds an early dodge press is held for
-export const STAMINA = { drain: 14, jog: 12, rest: 22, wait: .6, back: 30, late: 25, up: .7, down: .5, fight: .22 };
+// climb: what going up a wall costs (vaults are free, as in the free-running games; a climb is real work). A climb
+// needs that much breath, and is refused while she is winded.
+export const STAMINA = { drain: 14, jog: 12, rest: 22, wait: .6, back: 30, late: 25, up: .7, down: .5, fight: .22, climb: 20 };
 const ease = u => u*u*(3-2*u);
 // Once a frame, whatever else she is doing: breath comes back, and a pace she can no longer be holding goes.
 // (A dodge, a vault or a wall carries the pace she went in with; the locomotion below moves it otherwise.)
@@ -669,7 +671,11 @@ export function updatePlayer(dt) {
       p.atk.phase === 'idle' && !p.charging && down('ShiftLeft','ShiftRight') &&
       againstWall(p,pushingWall(p,dx,dy));
     p.climbT = wall ? p.climbT + dt : 0;
-    if (p.climbT >= .26) {
+    if (p.climbT >= .26 && (p.winded || p.stamina < STAMINA.climb)) {
+      p.climbT = 0;
+      if (!(p.noBreathT > G.t)) { p.noBreathT = G.t + 1.2; say(p, 'NO BREATH', .8, 'wind'); sfx('deny'); }
+    } else if (p.climbT >= .26) {
+      p.stamina -= STAMINA.climb; p.restT = 0;
       if (p.reaction?.wall) p.reaction = null;
       p.climbT = 0; p.roof = true; p.channel = null;
       p.x += dx * (p.r + 14); p.y += dy * (p.r + 14);

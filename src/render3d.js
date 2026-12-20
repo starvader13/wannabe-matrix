@@ -28,7 +28,8 @@ import { miniMap } from './render.js';
 import { step } from './audio.js';
 import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, textureMB, SURF } from './pbr.js';
 import { strikes, mix, smooth } from './anim/motion.js';
-import { clearance, cutWalls, frameFight, followRun, zoomStep } from './camera.js';
+import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep } from './camera.js';
+import { getSetting } from './settings.js';
 import { makeFeel, feel, sprintBoom } from './feel.js';
 import { TUNE } from './anim/tune.js';
 import { boltNear } from './guns.js';
@@ -1499,7 +1500,11 @@ function aim(tx, ty, h, snap, solid = solidCity) {
     if (down('ArrowLeft')) cam.yaw -= 2.3 * dt;
     if (down('ArrowRight')) cam.yaw += 2.3 * dt;
     if (down('ArrowLeft', 'ArrowRight')) look.t = performance.now();
-    zoomStep(cam, look.wheel, hit('PadZoom'), dt);            // the wheel, or a click of the pad's right stick
+    distanceStep(cam, getSetting('camDist'));                // Settings › Camera › Camera distance
+    zoomStep(cam, look.wheel, false, dt);                     // the wheel
+    // A click of the pad's right stick: back round behind whoever is being played (Wren, or Tick in the Hall).
+    const who = G.realm === 'real' ? hall.me : G.player;
+    centreStep(cam, hit('PadCenter'), who ? who.facing : NaN, !!(look.dx || look.dy || down('ArrowLeft', 'ArrowRight')), dt);
   }
   look.dx = look.dy = look.wheel = 0;
   cam.pitch = clamp(cam.pitch, -0.2, 1.3);

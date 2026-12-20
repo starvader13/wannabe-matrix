@@ -67,6 +67,7 @@ function pauseRows() {
 const TABS = ['TOUCH', 'CAMERA', 'GAME', 'PROGRESS'];
 const STEP = { touchSize: .05, touchOpacity: .05 };
 const slider = (name, key, show, preview = false) => ({ name, key, kind: 'slider', show, preview });
+const DIST = { 3.3: 'Close', 5.4: 'Normal', 8.2: 'Far' };            // src/camera.js ZOOM.stops
 const toggle = (name, key, note, preview = false) => ({ name, key, kind: 'switch', note, preview });
 const times = v => v.toFixed(1) + '×', percent = v => Math.round(v * 100) + '%';
 function settingsRows(tab) {
@@ -81,6 +82,8 @@ function settingsRows(tab) {
     { name: 'Touch', kind: 'look', key: 'touchSens', flip: 'touchInvert', show: times },
     { name: 'Mouse', kind: 'look', key: 'mouseSens', flip: 'mouseInvert', show: times },
     { name: 'Controller', kind: 'look', key: 'padSens', flip: 'padInvert', show: times },
+    { name: 'Camera distance', kind: 'choice', options: ['Close', 'Normal', 'Far'], note: 'the mouse wheel still zooms; R3 re-centres',
+      get: () => DIST[getSetting('camDist')] || 'Normal', set: v => setSetting('camDist', +Object.keys(DIST).find(k => DIST[k] === v)) },
   ];
   if (tab === 3) {
     const rows = [];

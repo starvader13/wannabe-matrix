@@ -100,7 +100,7 @@ test('winded: a re-press made too early does not count; one made after the breat
   assert.equal(G.feed.filter(f=>/press it again/.test(f.text)).length, 1);
 });
 
-test('held Shift still vaults and climbs while winded and spent: the free run never needs breath', () => {
+test('held Shift still vaults while winded and spent: a vault never needs breath', () => {
   const p=street(); p.stamina=0; p.winded=p.spent=true; p.restT=-99;
   keys.add('KeyW'); keys.add('ShiftLeft');
   addThing('planter',971,420,9,7,0,[addBox(971,420,9,7)]);
@@ -108,6 +108,29 @@ test('held Shift still vaults and climbs while winded and spent: the free run ne
   for (let i=0;i<96;i++) { frame(); vaulted ||= !!p.vault; }
   assert.ok(vaulted && p.y>430 && !p.reaction, 'over the planter, winded, y '+p.y);
 
+});
+
+test('a climb costs breath: 20 a wall, and none at all while she is winded or short of it (owner, 2026-12-20)', () => {
+  const wall = () => {
+    const p=street(); G.t=0;
+    // A row of building tiles just ahead of her: W (down the map, with this camera) and Shift push her into its face.
+    const ty=Math.floor(p.y/T)+2; for (let x=0;x<W;x++) tiles[ty*W+x]=BUILD;
+    p.y=ty*T-p.r-2;
+    keys.add('KeyW'); keys.add('ShiftLeft');
+    return p;
+  };
+  let p=wall(); p.stamina=100;
+  for (let i=0;i<60 && !p.roof;i++) { frame(); G.t+=1/60; }
+  assert.ok(p.roof, 'up the wall with breath to spare');
+  assert.ok(Math.abs(p.stamina-(100-STAMINA.climb))<2, 'and it cost a climb: '+p.stamina);
+  // Breath comes back while she stands pushing, so it is held where the case puts it.
+  for (const [st,winded] of [[STAMINA.climb-1,false],[10,true]]) {
+    p=wall(); p.winded=p.spent=winded;
+    for (let i=0;i<90;i++) { p.stamina=st; frame(); G.t+=1/60; }
+    assert.ok(!p.roof, 'stays on the street at '+st+(winded?' winded':''));
+    assert.ok(G.floaters.some(f=>f.text==='NO BREATH'), 'and says why');
+    assert.equal(G.floaters.filter(f=>f.text==='NO BREATH').length, 1, 'once, not every frame');
+  }
 });
 
 test('breath returns faster standing than jogging, and only a real street sprint spends it', () => {
