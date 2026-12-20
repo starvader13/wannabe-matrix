@@ -119,11 +119,18 @@ if (G.stage === 0) {
   if (G.dreamed) {
     assert(!G.oda.hidden, 'Charon is by the lamp');
     put(p, { x: G.oda.x + 20, y: G.oda.y }); frame();
-    assert.equal(G.hint && G.hint.kind, 'oda'); press('KeyE'); frame(); readScenes();
+    assert.equal(G.hint && G.hint.kind, 'oda'); press('KeyE'); frame();
+    // The choice at the tower: read through, then push the minute hand.
+    for (let i = 0; i < 14 && !(G.dialog.options && G.dialog.idx === G.dialog.pages.length - 1); i++) { press('KeyE'); frame(); }
+    press('Digit' + (1 + G.dialog.options.findIndex(o => /Push the hand/.test(o.label)))); frame(); readScenes();
     assert(until(() => G.stage === 2, 5), 'Charon takes her out'); note = 'Charon took her out';
   } else note = 'the seam is waiting';
 } else if (G.stage === 2) {
   hall.grace = 99;
+  if (!G.story.toldHall) {                         // the cot waits for Charon's speech at the lamp
+    put(hall.me, { x: hall.camp.x + 20, y: hall.camp.y - 20 }); frame(); press('KeyE'); frame(); readScenes();
+    assert(G.story.toldHall, 'Charon has told her');
+  }
   put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame();
   assert.equal(G.hint && G.hint.kind, 'cot'); press('KeyE'); frame();
   assert(until(() => G.stage === 3 && G.realm === 'sim', 5), 'back in, and Charon\'s lesson'); note = 'back in from the Hall';

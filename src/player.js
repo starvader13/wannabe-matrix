@@ -181,6 +181,15 @@ function stepIn(p, dt) {
 // When Lethe plays for you, Iris becomes one more resident on a loop of errands.
 function autopilot(p, dt) {
   p.autoT += dt;
+  if (p.autoLock > 0) p.autoLock -= dt;
+  // Lethe is taking her somewhere in particular (her father's table, at the tower choice), and she waits there.
+  if (p.autoTo) {
+    const to = p.autoTo, d = Math.hypot(to.x - p.x, to.y - p.y);
+    if (d > 20) { if (!p.path || !p.path.length) p.path = findPath(p.x, p.y, to.x, to.y); if (p.path) followPath(p, dt, p.speed * 0.62); }
+    else if (d > 1) moveEntity(p, (to.x - p.x) * Math.min(1, dt * 3), (to.y - p.y) * Math.min(1, dt * 3));
+    else if (to.facing != null) p.facing = to.facing;
+    return;
+  }
   if (p.autoWait > 0) {
     p.autoWait -= dt;
     return;
@@ -350,7 +359,7 @@ export function updatePlayer(dt) {
     p.auto = true; p.autoT = 0; p.autoWait = 0; p.path = null; G.on.autopilotOn(); return;
   }
   if (p.auto) {
-    if (moving || (anyPressed() && !hit('KeyT'))) { p.auto = false; p.path = null; G.on.autopilotOff(p.autoT); }
+    if (!(p.autoLock > 0) && (moving || (anyPressed() && !hit('KeyT')))) { p.auto = false; p.path = null; G.on.autopilotOff(p.autoT); }
     else {
       const bx = p.x, by = p.y;
       autopilot(p, dt);

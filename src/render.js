@@ -6,6 +6,7 @@ import { ATK, blowLook } from './combat.js';
 import { drawHUD } from './ui.js';
 import { drawHall } from './hall.js';
 import { drawHackWorld } from './ui/feed.js';
+import { minuteHand } from './script/spine.js';
 
 const CYAN = '#2aa7c9', CORAL = '#e0604a';
 const HOME_TINT = ['#f4b6a6', '#f6d58e', '#a9d3d0', '#c9b6e4', '#f2c1d8', '#b8d4f0'];
@@ -222,7 +223,7 @@ function drawClock() {
   // The clock always reads late afternoon. As the district wakes, a second set of hands drifts away from the first.
   const hand = (ang, len, col, wd) => { ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len); ctx.stroke(); };
   const sec = Math.floor(G.t * G.ts * 2) / 2 * 0.2;
-  hand(0.9, 10, '#3a2e2a', 2.5); hand(sec - 1.57, 15, '#3a2e2a', 1.5);
+  hand(0.9, 10, '#3a2e2a', 2.5); hand(minuteHand(G, performance.now() / 1000) - Math.PI / 2, 14, '#2a201d', 2); hand(sec - 1.57, 15, '#3a2e2a', 1.5);
   if (G.glitchLv > 0.05 || G.stage >= 1) hand(sec * 1.7 + 1 + G.glitchLv * 3, 15, CYAN, 1.5);
 }
 

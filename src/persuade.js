@@ -1,5 +1,5 @@
 // Pillar A: convince a sleeper, wake them, hold off the Shades Lethe sends, walk them out.
-import { G, feed, listen, emit } from './state.js';
+import { G, feed, listen, emit, think } from './state.js';
 import { PW, PH, plaza, places, lineClear } from './world.js';
 import { dist, pick } from './util.js';
 import { live } from './combat.js';
@@ -8,6 +8,7 @@ import { SLEEPERS, IDS, THINK, pagesOf, stillAsleep } from './script/rescues.js'
 import { CAMS } from './hacks.js';
 import { sfx } from './audio.js';
 import { voice } from './mind/talk.js';
+import { TOO_DEEP, TOO_DEEP_IRIS, ARGUS_BLOCK } from './script/spine.js';
 
 const HOLD = { greedy: 'comfort', timid: 'fear', kind: 'someone', 'hot-tempered': 'pride' };
 const HOLDS = ['comfort', 'fear', 'someone', 'pride'];
@@ -208,7 +209,8 @@ function oddity() {
 }
 
 function wakeBlock(a) {
-  if (tooDeep(a)) return 'too deep, for now';
+  if (tooDeep(a)) return TOO_DEEP;
+  if (G.stage === 4 && G.freed.length >= 1 && !G.story?.metArgus) return ARGUS_BLOCK;       // after the first rescue, Argus first
   if (a.doubt < 3) return 'needs ●●●';
   if (inesAsks(a)) return 'she asked you something';
   if (G.stand) return `finish with ${G.stand.who.name} first`;
@@ -380,14 +382,14 @@ function earlyMenu(a) {
   const S = auth(a), who = S && !a.friend ? S.who : traitName(a);
   const sub = early ? (a.friend ? 'your oldest friend' : a.kin ? 'your father' : who) : a.chose ? 'went back by choice' : a.kin ? 'your father · played by Lethe · very deep' : `${who} · played by Lethe · ${able ? 'restless: has noticed something' : 'deep asleep'}`;
   const options = [
-    { label: 'Chat', fn() { addRel(a, p, 8); a.needs.social = 0; const line = G.stage < 2 && !a.friend ? (a.said2 = a.said2 || lineFor(a)) : lineFor(a); say(a.name, [line], null, sub); if (!a.friend && !a.kin) voice(a, 'small talk', line); } },
+    { label: 'Chat', fn() { addRel(a, p, 8); a.needs.social = 0; const line = G.stage < 2 && !a.friend && !a.kin ? (a.said2 = a.said2 || lineFor(a)) : lineFor(a); say(a.name, [line], null, sub); if (!a.friend && !a.kin) voice(a, 'small talk', line); } },
     { label: 'Give 2 coins', disabled: p.coins < 2, fn() { p.coins -= 2; a.money += 2; addRel(a, p, 18); sfx('coin'); say(a.name, ['How thoughtful. Lethe will note it down.'], null, sub); } },
     { label: '· · ·', disabled: true },
     { label: 'Walk away', fn() { G.dialog = null; } },
   ];
   // Early on, everyone says exactly what they said last time. Word for word.
-  const hello = early && !a.friend ? (a.said = a.said || lineFor(a)) : lineFor(a);
-  if (early) { if (a.friend && a.forgot) G.on.clue('friend'); else if (a.met && !a.friend) G.on.clue('echo'); a.met = true; }
+  const hello = early && !a.friend && !a.kin ? (a.said = a.said || lineFor(a)) : lineFor(a);       // Adrian has his three, in turn
+  if (early) { if (a.friend && a.forgot) G.on.clue('friend'); else if (a.kin) G.on.clue('father'); else if (a.met && !a.friend) G.on.clue('echo'); a.met = true; }
   G.dialog = { speaker: a.name, sub, pages: [hello], idx: 0, options, onEnd: null };
 }
 
@@ -424,6 +426,7 @@ export function residentMenu(a) {
     else if (!a.greeted) { a.greeted = true; open = S.think ? [hello, [THINK, S.think]] : hello; }
     if (a.authored === 'mira' && story().metArgus && !a.heardArgus && !a.argusSpoke) { a.heardArgus = true; open = [...pagesOf(a.name, open), ['Argus', S.before]]; }
   }
+  if (tooDeep(a)) think(TOO_DEEP_IRIS, 6);
   sleeperMenu(a, { hello, chatted: false, tried: new Set(), order: null }, open);
 }
 

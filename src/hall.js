@@ -1,9 +1,11 @@
 import { modOf } from './deep.js';
-import { G, feed, roleCount } from './state.js';
+import { G, feed, roleCount, think } from './state.js';
 import { down, hit, moveAxes } from './input.js';
 import { clamp, TAU, angDiff } from './util.js';
 import { sfx } from './audio.js';
-import { say } from './ui.js';
+import { say, scene } from './ui.js';
+import { checkpoint } from './checkpoint.js';
+import { HALL_WOMAN, HALL_SPEECH, HALL_AGAIN, TIN_PAGE, COT_DARK, FATHER_COT, FATHER_COT_IRIS, CAMP_PAIRS } from './script/spine.js';
 
 // The Hall: the real room where everyone in Elysium is actually lying.
 // Dark, cold, quiet. Out here Iris is weak, cannot fight, and has to eat.
@@ -79,7 +81,11 @@ function findHint(m) {
       : canEat() ? `E  Take a ration tin (${l.tins} left)` : `Ration tins (${l.tins} left)`, l);
   }
   if (tick && near(hall.console, 48)) return set('console', hall.console, G.on.canWatch?.() ? 'E  Sit at the loom · F  Watch the street' : 'E  Sit at the loom');
-  if (!tick && G.stage >= 4 && near(hall.console, 48)) return set('console', hall.console, 'E  Look at the console');
+  if (!tick && G.stage >= 4 && near(hall.console, 48)) {
+    if (argusDue()) return set('argus', hall.console, 'E  Talk to Argus');
+    if (G.story?.metArgus) G.on.switchTip?.();
+    return set('console', hall.console, 'E  Look at the console');
+  }
   if (near(hall.camp, 60) && G.raid && G.raid.t <= 22 && !(hall.lampOff > 0)) return set('douse', hall.camp, `E  Douse the lamp · a Drone is coming for ${G.raid.who.name}`);
   if (near(hall.camp, 60) && G.doubt && G.doubt !== 'done') return set('doubt', hall.camp, `E  Talk to ${G.doubt.who.name}, who is sitting apart`);
   if (near(hall.camp, 60)) {
@@ -88,11 +94,28 @@ function findHint(m) {
   }
   if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, "E  Open Lethe's cabinet");
   if (!tick && near(hall.tap, 50)) return set('tap', hall.tap, 'E  Drink');
+  if (near(hall.myCot, 52) && !tick && cotDark()) return set('dark', hall.myCot, COT_DARK);
   if (near(hall.myCot, 52)) return set('cot', hall.myCot, tick ? (op.carrying ? 'E  Feed Iris' : hungerOn() ? 'Iris is under. Bring her a tin' : 'Iris is under') : G.stage < 2 ? 'E  Lie back down' : 'E  Lie down and go back in');
   for (const c of hall.cots) if (c.res && near(c, 44)) {
     const r = c.res, gone = !r.out && (!r.alive || r.dying);
+    if (r.kin && !r.out && !gone && !tick) return set('father', c, 'E  Adrian Hale · your father');
     return set('look', c, r.out ? `${r.name}'s cot · empty` : gone ? `${r.name} · the line is silent` : r.dazed ? `${r.name} · stirring. Awake in there, and lost` : `${r.name} · asleep, playing`);
   }
+}
+
+// After the first rescue Argus wants to meet her, at his console, before anyone else is woken (src/persuade.js).
+export const argusDue = () => G.stage >= 4 && G.freed.length >= 1 && !G.story?.metArgus;
+// Her cot stays dark in the Hall until Charon has told her where she is.
+const cotDark = () => G.stage === 2 && !G.story?.toldHall;
+
+// Charon at the lamp, the first time Iris stands up for good: where she is, who signed her in, the tin, her father.
+// It is read through to the end before the cot will take her back.
+function hallSpeech() {
+  const p = G.player;
+  scene(HALL_SPEECH, () => { (G.story ??= {}).toldHall = true; checkpoint(); }, { locked: true, onPage(d) {
+    if (d.idx !== TIN_PAGE || d.ate) return;
+    d.ate = true; hall.ateOnce = true; p.body = Math.min(100, p.body + 45); sfx('coin');
+  } });
 }
 
 function eat(source) {
@@ -124,16 +147,12 @@ function interact() {
   if (h.kind === 'locker' && h.ref.tins > 0) { if (eat('locker')) h.ref.tins--; }
   else if (h.kind === 'console') G.on.console();
   else if (h.kind === 'cabinet') G.on.cabinet();
+  else if (h.kind === 'argus') G.on.meetArgus();
+  else if (h.kind === 'father') think(FATHER_COT_IRIS, 8);
   else if (h.kind === 'camp') {
     if (hall.crate > 0 && G.stage > 2 && canEat()) { if (eat('crate')) hall.crate--; }
-    else if (G.stage < 2) say('A woman by a lamp', ['Not yet. Back to your cot, quickly. It has seen you.']);
-    else if (G.stage === 2) say('Charon', [
-      'It was not a dream. This is where you are. Where all of you are.',
-      'In there is a game called Elysium. Everyone logged in years ago, let Lethe play for them, and never logged out. Lethe does its thinking on them now. On you, until today.',
-      'Slowly. Your legs have not carried you in years.',
-      'There are tins in the wall lockers. Eat. Keep out of the Drone\'s light: it puts wanderers back to bed.',
-      'When you can stand it, your cot takes you back in. That is where the others are, and they cannot walk out on their own.',
-    ]);
+    else if (G.stage < 2) say('A woman by a lamp', [HALL_WOMAN]);
+    else if (G.stage === 2) { if (G.story?.toldHall) say('Charon', [HALL_AGAIN]); else hallSpeech(); }
     else say('Charon', [G.woken ? `${G.woken} of them are out and foraging with us. The more you bring, the faster this crate fills.`
       : 'Thirty of them in this hall, fed through the line. Nobody feeds you any more. The lockers will not last: bring people out, and they will forage with us.']);
   } else if (h.kind === 'tap') {
@@ -152,11 +171,31 @@ const CHATTER = [
   ['Who filled the crate this morning?', 'I did. Found a store room past the east door.'],
   ['Does it hate us, do you think? Lethe?', 'No. That is the worst part. It thinks it is helping.'],
 ];
+// Who is at the camp, by the ids the named talk uses (src/script/spine.js CAMP_PAIRS): Charon always, Argus when he
+// is at his desk, and the people Iris brought out by their authored ids.
+function atCamp() {
+  const by = new Map([['charon', 'Charon']]);
+  if (G.op.unlocked && G.op.down <= 0 && !isTick()) by.set('argus', 'Argus');
+  for (const r of G.freed) if (r.authored) by.set(r.authored, r.name);
+  return by;
+}
 function chatter(dt) {
   const t = hall.talk, names = ['Charon', ...(G.op.unlocked && G.op.down <= 0 && !isTick() ? ['Argus'] : []), ...G.freed.map(r => r.name)];
   t.t -= dt;
   if (t.t > 0 || names.length < 2) return;
   if (t.i < t.lines.length - 1) { t.i++; t.t = 4.5; return; }
+  // A named pair whose two speakers are both here comes first, once; after that it is one of the camp's lines.
+  const here = atCamp(), heard = t.heard || (t.heard = new Set());
+  // A speaker is an id, or a list of ids tried in turn, where '*' is anyone else at the camp.
+  const who = (ids, not) => { for (const id of [].concat(ids)) { if (id === '*') return [...here.values()].find(n => n !== not) || null; if (here.has(id)) return here.get(id); } return null; };
+  const named = CAMP_PAIRS.map((pr, i) => { const a = who(pr[0][0]), b = a && who(pr[1][0], a); return a && b ? [a, pr[0][1], b, pr[1][1], i] : null; }).filter(Boolean);
+  const fresh = named.filter(n => !heard.has(n[4]));
+  const take = fresh.length ? fresh[0] : named.length && Math.random() < 0.35 ? named[Math.floor(Math.random() * named.length)] : null;
+  if (take) {
+    heard.add(take[4]);
+    t.lines = [`${take[0]}: ${take[1]}`, `${take[2]}: ${take[3]}`, '']; t.i = 0; t.t = 4.5;
+    return;
+  }
   const a = names[Math.floor(Math.random() * names.length)]; let b = a;
   while (b === a) b = names[Math.floor(Math.random() * names.length)];
   const pair = CHATTER[Math.floor(Math.random() * CHATTER.length)];
@@ -187,7 +226,7 @@ export function updateHall(dt) {
 
   if (hall.daze > 0) hall.daze -= dt;
   hall.outT += dt;
-  if (!tick && G.stage === 2 && !hall.nudged && hall.outT > 40 && !hall.ateOnce) { hall.nudged = true; feed('Someone by the far lamp is waving you over.'); }
+  if (!tick && G.stage === 2 && !hall.nudged && hall.outT > 40 && !G.story?.toldHall) { hall.nudged = true; feed('Someone by the far lamp is waving you over.'); }
   if (hall.wardens.length < 2 && G.woken >= 3) { hall.wardens.push(warden(PATH_B)); feed('A second Drone has started its rounds.', 'bad'); }
   if (hall.grace > 0) hall.grace -= dt;
   let spotted = false;
@@ -284,7 +323,7 @@ export function drawHall(ctx, sw, sh, flash) {
       else if (r.dazed) { ctx.strokeStyle = `rgba(224,168,58,${0.4 + 0.6 * Math.abs(Math.sin(G.t * 11))})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y - 18, 8.5, Math.PI, 0); ctx.stroke(); }
       else { ctx.strokeStyle = `rgba(90,200,235,${0.45 + pulse * 0.55})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y - 18, 8.5, Math.PI, 0); ctx.stroke(); }
     }
-    if (r) { ctx.fillStyle = gone ? '#7d4b45' : '#5d8590'; ctx.font = `8px ${MONO}`; ctx.fillText(r.kin ? 'ADRIAN · YOUR FATHER' : r.name.toUpperCase(), c.x, c.y + 42); }
+    if (r) { ctx.fillStyle = gone ? '#7d4b45' : '#5d8590'; ctx.font = `8px ${MONO}`; ctx.fillText(r.kin ? FATHER_COT : r.name.toUpperCase(), c.x, c.y + 42); }
   }
 
   for (const l of hall.lockers) {

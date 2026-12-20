@@ -15,6 +15,7 @@ import { inStep, steered } from './grip.js';
 import { SLEEPERS, IDS, SLOT, knockedLine } from './script/rescues.js';
 import { MIND, stir, near, sees } from './mind/senses.js';
 import { pull, dayPart } from './mind/schedule.js';
+import { FRIEND, CASS_BEFORE, CASS_AFTER, ADRIAN_GREET, adrianLine } from './script/spine.js';
 import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from './mind/fight.js';
 
 // Slots 1 to 6 are the six authored sleepers (src/script/rescues.js SLOT); everyone else is a name in the street.
@@ -103,11 +104,12 @@ export function describe(a) {
 }
 
 export function lineFor(a) {
-  if (a.friend && !a.awake && !a.bot && G.stage < 2) return a.forgot ? 'Sorry, have we met? Lovely afternoon, is it not?' : 'Iris! Same table tomorrow? You still owe me a coffee from the day it rained.';
+  if (a.friend && !a.awake && !a.bot && G.stage < 2) return a.forgot ? CASS_AFTER : CASS_BEFORE;
   if (a.chose && !a.awake) return 'I know what this is, Iris. I chose it. Please leave me be.';
   const S = a.authored && !a.awake && !a.bot && SLEEPERS[a.authored];
   if (S && (G.stage >= 2 || S.early)) return S.hello;          // the six are themselves from the first afternoon
-  if (a.kin && !a.awake) return pick(['Iris! There you are. Lethe says you have been keeping odd hours.', 'I only logged in to wait for you, you know. And then it was so nice here.', 'Sit down, love. You look thin. Let Lethe sort out lunch.']);
+  // Adrian keeps a chair for a daughter who is always late: three lines in turn, until the district starts to wake.
+  if (a.kin && !a.awake) return (G.stage >= 4 && adrianLine(G.freed.length)) || ADRIAN_GREET[(a.greets = (a.greets ?? -1) + 1) % ADRIAN_GREET.length];
   if (a.doubt >= 2 && !a.awake && !a.bot) return pick(['Did the clock just... no. Never mind. Lovely afternoon.', 'I keep thinking I have forgotten something important.', 'Have you noticed the same cloud goes past every day?']);
   if (a.bot) return pick(LINES.bot);
   if (a.dazed) return pick(LINES.dazed);
@@ -131,11 +133,13 @@ export function spawnResidents(n) {
     G.residents.push(a); G.ents.push(a); G.byId.set(a.id, a);
   }
   G.pop = n;
-  // Iris's oldest friend. Lethe will tidy their memory once Iris starts noticing things.
-  G.residents[1].friend = true; G.residents[1].rel.set('player', 70);
-  // Adrian, Iris's father: asleep in the third row, and far too deep to wake.
+  // Cass, Iris's oldest friend. Lethe will tidy her memory once Iris starts noticing things.
+  G.residents[1].friend = true; G.residents[1].rel.set('player', 70); G.residents[1].name = FRIEND;
+  // Adrian, Iris's father: asleep in the third row, and far too deep to wake. In Elysium he keeps the window table at
+  // the café, every afternoon, with two cups: he starts the day in his chair.
   const sol = G.residents[0];
   sol.name = 'Adrian'; sol.kin = true; sol.traits = { kind: 0.9, greedy: 0.1, temper: 0.1, timid: 0.3 };
+  sol.seat = cafeSeat(); sol.x = sol.seat.x; sol.y = sol.seat.y; sol.facing = sol.seat.facing;
   // The six who are close to waking: authored people, always in the same slots (src/script/rescues.js).
   const TRAIT = { kind: 'kind', greedy: 'greedy', 'hot-tempered': 'temper', timid: 'timid' };
   for (const id of IDS) {
@@ -146,6 +150,22 @@ export function spawnResidents(n) {
   }
   const cafe = places.cafe[0], nico = G.residents[SLOT.nico];
   if (cafe && nico) nico.work = cafe;                         // he ran the café out there, and he runs it in here
+}
+
+// The window table outside the first café, along its front: his chair, the table, and the empty chair across it,
+// nearer the door, kept for her. None of it is solid: a Shade chasing someone past it is never caught on a table leg.
+export function cafeSeat() {
+  const d = places.cafe[0].door, y = d.y - 0.05 * T, seat = { x: d.x + 1.6 * T, y, facing: Math.PI };
+  seat.table = { x: d.x + 1.05 * T, y };
+  seat.hers = { x: d.x + 0.5 * T, y, facing: 0 };
+  G.cafeSeat = seat;
+  return seat;
+}
+function sitDown(a) {
+  const s = a.seat, here = dist(a, s) < 6;
+  a.target = null; a.path = here ? [] : findPath(a.x, a.y, s.x, s.y, true);
+  if (!a.path) { a.act = { type: 'idle', t: 2 }; return; }
+  a.act = { type: 'use', phase: here ? 'do' : 'travel', t: 25, other: null, age: 0, rp: 0, dur: 25, what: 'at the café window table, with two cups', seat: s };
 }
 
 export function spawnOda() {
@@ -180,6 +200,7 @@ function enemyOf(a) {
 // the day's plan adds a nudge to whatever is next on it, and something worth telling makes company more attractive.
 function decide(a) {
   if (directed(a)) { a.act = { type: 'idle', t: 0.5 }; return; }          // a script has this body: wait for it
+  if (a.seat && !a.awake && !a.dazed) { sitDown(a); return; }     // Adrian goes back to his table
   const n = a.needs, e = eff(a), plan = planFor(a);
   const opts = [
     ['wander', 12 + rand(10)],
@@ -362,6 +383,7 @@ export function updateResident(a, dt) {
         if (atKerb(a)) { a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x); }       // waiting for the lights
         else if (followPath(a, dt, a.speed)) { act.phase = 'do'; act.t = act.dur; }
       } else {
+        if (act.seat) { a.facing = act.seat.facing; a.x += (act.seat.x - a.x) * Math.min(1, dt * 4); a.y += (act.seat.y - a.y) * Math.min(1, dt * 4); }
         act.t -= dt;
         if (act.t > 0) break;
         if (act.type === 'eat' && a.money >= 3) { a.money -= 3; n.food = 0; a.hp = Math.min(a.maxHp, a.hp + 15); }

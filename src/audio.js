@@ -168,6 +168,7 @@ export function sfx(name, at = null) {
     case 'whoosh': play('cloth', { vol: 0.45, rate: 1.5, at }) || hiss(0.09, 0.1, 2600, 0.6); break;
     case 'dodge': play('cloth', { vol: 0.6, rate: 1.25 }); hiss(0.16, 0.12, 3000, 0.5); break;
     case 'tick': play('tick', { vol: 0.5 }) || tone(1400, 1100, 0.03, 'square', 0.05); break;
+    case 'toll': play('thud', { vol: 0.9, rate: 0.55 }); tone(196, 194, 1.8, 'triangle', 0.14); tone(98, 97, 2.4, 'sine', 0.2); tone(1250, 980, 0.05, 'square', 0.06); break;     // the clock, ticking once, heavily
     case 'perfect': tone(520, 1040, 0.25, 'triangle', 0.16); tone(780, 1560, 0.3, 'sine', 0.09); break;
     case 'wake': play('up', { vol: 0.5 }); tone(330, 660, 0.35, 'triangle', 0.14); tone(495, 990, 0.45, 'sine', 0.09); break;
     case 'glitch': play('glitch', { vol: 0.55 }) || tone(90, 900, 0.07, 'square', 0.07); break;

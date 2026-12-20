@@ -248,8 +248,8 @@ export function dialog(c, w, h, real) {
   if (!n) { label(c, pick('{NEXT}   CONTINUE', '{NEXT}   CONTINUE', 'TAP TO CONTINUE'), right, h - 34, color, 'right', 200, 13); return; }
   // Without number keys, a marker is moved down the list and the choice confirmed.
   const chosen = onPad() ? d.sel ?? -1 : touch && d.touching ? d.sel ?? -1 : -1;
-  if (touch) {
-    // A finger takes a choice directly; this is the way out without choosing.
+  if (touch && !d.locked) {
+    // A finger takes a choice directly; this is the way out without choosing (a locked scene has none).
     const lx = right - (d.pages.length > 1 ? 150 : 44);
     drawIcon(c, 'TX', lx + 30, start + 35, 9, dim); label(c, 'LEAVE', lx + 14, start + 36, dim, 'right', 80, 12);
     zone(c, lx - 60, start + 8, 104, 50, { key: 'leave', tap() { pressed.add('Escape'); } });

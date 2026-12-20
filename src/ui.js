@@ -21,6 +21,15 @@ export function say(speaker, pages, onEnd, sub = '') {
   G.dialog = { speaker, sub, pages, idx: 0, options: null, onEnd };
 }
 
+// A scene: one page each, from several speakers ([speaker, line, note beside the name]). locked: it can only be read
+// through, never closed (no Escape, no pad B, no Leave under a finger). options: shown on its last page.
+// onPage(d): called as each page comes up, after the speaker has changed.
+export function scene(lines, onEnd, { locked = false, options = null, onPage = null } = {}) {
+  const turn = d => { const l = lines[d.idx]; d.speaker = l[0]; d.sub = l[2] || ''; if (onPage) onPage(d); };
+  G.dialog = { speaker: '', sub: '', pages: lines.map(l => l[1]), idx: 0, options, onEnd, locked, onPage: turn };
+  turn(G.dialog);
+}
+
 export function updateDialog() {
   const d = G.dialog;
   if (!d) return;
@@ -28,7 +37,7 @@ export function updateDialog() {
     for (let i = 0; i < Math.min(9, d.options.length); i++) {
       if (hit('Digit' + (i + 1), 'Numpad' + (i + 1)) && !d.options[i].disabled) { sfx('ui'); d.options[i].fn(); return; }
     }
-    if (hit('Escape')) { G.dialog = null; return; }
+    if (hit('Escape') && !d.locked) { G.dialog = null; return; }
     // A pad has no number keys: it moves a marker over the choices that can be taken, and confirms.
     // A choice has to have been on screen for a moment first, so hurrying through the pages never picks one.
     const n = Math.min(9, d.options.length), free = i => !d.options[i].disabled, now = performance.now();
@@ -44,9 +53,9 @@ export function updateDialog() {
   }
   if (hit('KeyE', 'Enter', 'Space', 'Mouse0', 'NavOk')) {
     sfx('ui');
-    if (d.idx < d.pages.length - 1) d.idx++;
+    if (d.idx < d.pages.length - 1) { d.idx++; if (d.onPage) d.onPage(d); }
     else { G.dialog = null; if (d.onEnd) d.onEnd(); }
-  } else if (hit('Escape') && !d.onEnd) G.dialog = null;
+  } else if (hit('Escape') && !d.onEnd && !d.locked) G.dialog = null;
 }
 
 const NONE = { step: 0, who: null, left: 0 };
