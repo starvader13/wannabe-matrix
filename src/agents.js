@@ -161,6 +161,20 @@ export function cafeSeat() {
   G.cafeSeat = seat;
   return seat;
 }
+// Adrian is never lost. Nothing can disconnect him, but if he is somehow off the street (and has not walked out), he
+// is back in his own chair at the café window table, asleep, as he is every afternoon.
+export function seatAdrian() {
+  if (G.freed.some(r => r.kin)) return null;
+  const a = G.residents.find(r => r.kin) || [...G.byId.values()].find(r => r.kin && r.kind === 'resident');
+  if (!a) return null;
+  const s = a.seat || G.cafeSeat || cafeSeat();
+  Object.assign(a, { alive: true, dying: 0, out: false, away: false, present: false, awake: false, dazed: false, follow: false, steady: false, stay: false,
+    hp: a.maxHp, stun: 0, kx: 0, ky: 0, x: s.x, y: s.y, facing: s.facing, path: null, target: null, act: { type: 'idle', t: 2 } });
+  if (!G.residents.includes(a)) G.residents.push(a);
+  if (!G.ents.includes(a)) G.ents.push(a);
+  G.byId.set(a.id, a);
+  return a;
+}
 function sitDown(a) {
   const s = a.seat, here = dist(a, s) < 6;
   a.target = null; a.path = here ? [] : findPath(a.x, a.y, s.x, s.y, true);
@@ -656,8 +670,8 @@ export function takeBackOne(who) {
 }
 
 function kill(t, f) {
-  // One of the six cannot be lost to a brawl: they go down dazed, and get up again.
-  if (t.authored) { t.hp = Math.round(t.maxHp * 0.3); t.stun = 3; t.act = { type: 'idle', t: 3 }; t.target = null; feed(knockedLine(t.name), 'warn'); sfx('glitch'); return; }
+  // One of the six, or Adrian, cannot be lost to a brawl: they go down dazed, and get up again.
+  if (t.authored || t.kin) { t.hp = Math.round(t.maxHp * 0.3); t.stun = 3; t.act = { type: 'idle', t: 3 }; t.target = null; feed(knockedLine(t.name), 'warn'); sfx('glitch'); return; }
   t.dying = 0.01; t.hp = 0;
   if (t.bot) {                                 // not a person: Lethe simply makes another
     feed(`${t.name}'s stand-in came apart.`);

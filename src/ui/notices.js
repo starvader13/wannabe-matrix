@@ -46,7 +46,7 @@ export function controls(c, w, h, d) {
 // A phone has room for one voice at a time. An act banner comes first and everything else waits for it; then
 // whoever is speaking (Lethe, Argus); then the feed's latest line; then Iris's own thoughts. Waiting is not losing: a line that is held back
 // keeps all of its time and is shown when its turn comes. Desktop and tablet-size windows show them together.
-export const turn = { banner: false, voice: false, feed: false, on: false };
+export const turn = { banner: false, voice: false, feed: false, on: false, cine: false };
 let turnT = 0;
 const wait = (line, dt) => { if (line && G.t < line.until) { line.until += dt; if (line.t0 != null) line.t0 += dt; } };
 export function takeTurns(d) {
@@ -56,22 +56,26 @@ export function takeTurns(d) {
   turn.banner = turn.on && !(p.ko > 0) && ((bn && G.t - bn.t0 < 6) || (G.won && G.t - G.wonT < 9));
   const tl = G.tallyLine, tk = G.tickLine;
   if (turn.banner) { wait(tl, dt); wait(tk, dt); wait(G.thought, dt); }
+  // A large subtitle (cinema) is one voice at a time on any screen: Lethe's and Argus's small lines, her thoughts and
+  // the feed's talk wait for it, keeping all their time, and are shown when it is over.
+  turn.cine = cineUp(d);
+  if (turn.cine && !turn.banner) { wait(tl, dt); wait(tk, dt); }
   turn.voice = turn.on && !turn.banner && !d.real && ((tl && G.t < tl.until) || (tk && G.t < tk.until && !p.away));
-  if (turn.voice) wait(G.thought, dt);
+  if (turn.voice || turn.cine) wait(G.thought, dt);
   // The feed's talk waits its turn as well. News that cannot wait (a warning, a loss) only waits for a banner.
-  if (turn.banner || turn.voice) for (const f of G.feed) if (G.t - f.t < 6 && (turn.banner || !urgent(f))) f.t += dt;
-  turn.feed = turn.on && !turn.banner && !turn.voice && !!latest();
+  if (turn.banner || turn.voice || turn.cine) for (const f of G.feed) if (G.t - f.t < 6 && (turn.banner || !urgent(f))) f.t += dt;
+  turn.feed = turn.on && !turn.banner && !turn.voice && !turn.cine && !!latest();
   if (turn.feed) wait(G.thought, dt);
 }
 const urgent = f => f.tone === 'bad' || f.tone === 'warn';
 // (and her thoughts wait for the feed's talk: takeTurns ends by settling that)
 // The newest line of the feed that is still worth showing in the phone's one-line feed, when it is the feed's turn.
-export const latest = () => turn.banner ? null : G.feed.find(f => f.tone !== 'think' && G.t - f.t < 6 && !(turn.voice && !urgent(f)));
+export const latest = () => turn.banner ? null : G.feed.find(f => f.tone !== 'think' && G.t - f.t < 6 && !((turn.voice || turn.cine) && !urgent(f)));
 
 let subtitleFade;
 export function subtitleShade(c, w, h) {
   const tick = G.tickLine && G.t < G.tickLine.until && !G.player.away, tally = G.tallyLine && G.t < G.tallyLine.until;
-  if (G.dialog || G.realm === 'real' || !(tally || tick) || turn.banner) return;
+  if (G.dialog || G.realm === 'real' || !(tally || tick) || turn.banner || turn.cine) return;
   c.save();
   // Deep enough for both voices when Argus is talking over Lethe.
   c.translate(-safe.l, h + safe.b); c.scale(w + safe.l + safe.r, (tally && tick ? 212 : 146) + safe.b);
@@ -87,8 +91,8 @@ export function subtitleShade(c, w, h) {
 
 export function messages(c, w, h, d, unit, footer, head = 0) {
   if (turn.banner) return;                     // the banner has the screen
-  const th = G.thought, tl = G.tallyLine;
-  const speaking = tl && G.t < tl.until && !d.real;
+  const th = G.thought, tl = G.tallyLine, cine = cineUp(d);
+  const speaking = tl && G.t < tl.until && !d.real && !cine;
   // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons. Argus's calls unfold
   // over the acting side of it, so while they are open the lines are set in what is left (d.clear).
   let max = d.touch ? Math.min(560,w-440) : d.compact ? w-252 : Math.min(600,w-680), left = (w-max)/2;
@@ -100,10 +104,10 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
   const bottom = h-footer-(d.touch ? 16 : unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
   // Argus's line sits where Lethe's does, or stacked above it when both are talking. He is only heard inside the game.
-  const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away;
+  const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away && !cine;
   const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];
   const tickTop = (speaking ? top-34 : bottom)-(said.length-1)*20;
-  if (th && G.t < th.until && !turn.voice && !turn.feed) {
+  if (th && G.t < th.until && !turn.voice && !turn.feed && !cine) {
     const max = Math.min(600, w - (d.touch ? 440 : d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
     const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31 : speaking ? top-31 : h-footer-20);
     // On a phone the foot of the picture is thumbs and buttons: her thoughts go up under the objective instead.
@@ -124,7 +128,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
     c.globalAlpha = 1;
   }
   const vo = G.voice;
-  if (vo && G.t < vo.until && !d.real && !turn.feed) {
+  if (vo && G.t < vo.until && !d.real && !turn.feed && !vo.cine) {
     // Adrian is a thought-coloured line (it is him, and it is not); Charon speaks plainly, from somewhere else.
     const adrian = vo.who === 'Adrian', ink = adrian ? '#f2c46b' : BONE, rows = wrap(c, vo.text, max, 16, adrian ? 'italic 500' : 500, adrian ? SERIF : undefined, true);
     const vy = (calling ? tickTop : speaking ? top : bottom) - (calling || speaking ? 34 : 0) - (rows.length - 1) * 20;
@@ -139,6 +143,29 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   label(c, 'LETHE', x - 23, top + 1, BONE, 'right');
   rect(c, x - 14, top - 9, 2, bottom - top + 18, d.accent);
   for (let i = 0; i < lines.length; i++) text(c, lines[i], x, top + i * 20, 16, BONE, 500, 'left', max);
+  c.globalAlpha = 1;
+}
+
+// The story's key lines (src/climax.js voice(..., cine)): Adrian through the Warden, the Filing, "It only ticks", Lethe
+// arriving late in the gap, four eleven. Set large and centred, low in the picture, clear of the thumbs on a phone and of
+// the focus cue; the speaker's name small above. It fades in and out, and with Calm camera or reduced motion it
+// simply appears (no rise, no fade). Inside the game only, and never over a dialog (drawHUD stops before this).
+const cineUp = d => { const vo = G.voice; return !!vo && vo.cine && G.t < vo.until && !d.real; };
+export function cinema(c, w, h, d) {
+  if (!cineUp(d)) return;
+  const vo = G.voice, adrian = vo.who === 'Adrian', size = d.touch ? (w < 700 ? 21 : 23) : 30;
+  const weight = adrian || vo.who === 'Iris' ? 'italic 400' : 400, ink = adrian ? '#f2c46b' : BONE;
+  // Between the thumbs on a phone (the stick on one side, the buttons on the other); a reading measure on a desktop.
+  const max = d.touch ? Math.max(260, Math.min(520, w - 400)) : Math.min(860, w * 0.66);
+  const rows = wrap(c, vo.text, max, size, weight, SERIF, true), lh = size * 1.32;
+  const age = G.t - vo.t0, left = vo.until - G.t;
+  const a = d.still ? 1 : limit(Math.min(age / 0.45, left / 0.7));
+  const rise = d.still ? 0 : (1 - limit(age / 0.45)) * 6;
+  const mid = (d.touch ? h * 0.72 : h * 0.74) + rise, top = mid - (rows.length - 1) * lh / 2;
+  c.globalAlpha = a;
+  shadow(c, w / 2, mid - 8, max * 0.62 + 60, rows.length * lh / 2 + 44);
+  if (vo.who) label(c, vo.who.toUpperCase(), w / 2, top - lh * 0.5 - 12, adrian ? ink : '#e7c98a', 'center', max, d.touch ? 10 : 12);
+  for (let i = 0; i < rows.length; i++) text(c, rows[i], w / 2, top + i * lh, size, ink, weight, 'center', max + 40, SERIF);
   c.globalAlpha = 1;
 }
 

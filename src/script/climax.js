@@ -54,6 +54,7 @@ export const STEP6 = {
   going: 'Adrian · going back to the window table',
   channel: 'Sitting down across from him',
   tick: 'The tower clock ticked. Four eleven.',
+  at: 'Elysium · 4:11 PM',                           // the small line above it, in the large subtitle
   lethe: 'I will not send anyone. Not for him.',
   out: 'Adrian Hale walked out on his own feet.',
   notYet: 'Not yet. Your father is still at the window table.',

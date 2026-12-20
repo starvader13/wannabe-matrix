@@ -7,7 +7,7 @@ import { advance, instruments, sectors } from './ui/instruments.js';
 import { field, map } from './ui/field.js';
 import { title, dialog, ending, padLost } from './ui/screens.js';
 import { reference } from './ui/reference.js';
-import { messages, controls, announce, subtitleShade, takeTurns, filingVeil, filingCue } from './ui/notices.js';
+import { messages, controls, announce, subtitleShade, takeTurns, filingVeil, filingCue, cinema } from './ui/notices.js';
 import { initPaint, rect, safe, label, BONE, RED } from './ui/paint.js';
 import { clearZones } from './ui/zones.js';
 import { pad as thumbs } from './touch.js';
@@ -145,6 +145,7 @@ export function drawHUD(ctx, w, h, mini) {
     messages(ctx, w, h, d, unit, footer, top);
     filingCue(ctx, w, h, d);
     announce(ctx, w, h, top, d);
+    cinema(ctx, w, h, d);                                 // the story's key lines, large and centred
     savedMark(ctx, w, d);
   } finally {
     if (G.padLost && G.started && !G.over) padLost(ctx, w, h);

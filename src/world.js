@@ -88,18 +88,20 @@ export function settle(e) {
 
 // Trunks, posts and bins as circles, benches and shelter panels as boxes, filed by tile. The 3D city registers them as it places them.
 const solidGrid = new Map(), empty = [];
+export const solidList = [];                 // the same solids, once each (the gap's outlines in src/render3d.js read them)
 export function addSolid(x, y, r) {          // pixels
   return file({ x, y, r, hx: 0, hy: 0 });
 }
 export const addBox = (x, y, hx, hy) => file({ x, y, r: 0, hx, hy });
 function file(s) {
+  solidList.push(s);
   const { x, y } = s, ex = s.hx + s.r, ey = s.hy + s.r;
   for (let ty = Math.floor((y - ey) / T); ty <= Math.floor((y + ey) / T); ty++) for (let tx = Math.floor((x - ex) / T); tx <= Math.floor((x + ex) / T); tx++) {
     const k = ty * W + tx; if (!solidGrid.has(k)) solidGrid.set(k, []); solidGrid.get(k).push(s);
   }
   return s;
 }
-export const clearSolids = () => solidGrid.clear();
+export const clearSolids = () => { solidGrid.clear(); solidList.length = 0; };
 // Room for someone this wide to stand: no wall, and no trunk.
 export function roomAt(x, y, r) {
   if (!(walkPx(x - r, y - r) && walkPx(x + r, y - r) && walkPx(x - r, y + r) && walkPx(x + r, y + r))) return false;

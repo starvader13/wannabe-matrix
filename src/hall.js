@@ -44,14 +44,23 @@ export function initHall() {
 }
 
 export function enterHall() {
-  const m = hall.me;
-  m.x = hall.myCot.x + 36; m.y = hall.myCot.y; m.facing = 0;
-  hall.seen = 0; hall.grace = 5; hall.outT = 0;
+  hall.outT = 0;
   // The first time, nothing works: legs, eyes, sense of where you are.
   hall.daze = hall.visits === 0 ? 9 : 1.5; hall.visits++;
-  // start the patrols far from your cot so waking is never an instant loss
+  backToCot();
+}
+// On her feet beside her own cot, with the Drones started again from the far end of their rounds, so waking (or being
+// walked back by one) is never an instant loss. Also used when a Drone finds her before Charon has spoken (story.js).
+export function backToCot() {
+  const m = hall.me;
+  m.x = hall.myCot.x + 36; m.y = hall.myCot.y; m.facing = 0;
+  hall.seen = 0; hall.grace = 5; hall.daze = Math.max(hall.daze, 1.5);
   hall.wardens.forEach(w => { w.x = w.path[0][0]; w.y = w.path[0][1]; w.i = 1; w.saw = false; w.alert = 0; });
 }
+
+// For Lethe's cabinet (step 6, once he has walked out) Adrian stands by it, not at the lamp: the cabinet scene says he
+// stands beside her. Both renderers draw him here, and he is solid.
+export const adrianStand = () => G.stage === 6 && G.freed.some(r => r.kin) ? { x: hall.cabinet.x - 80, y: hall.cabinet.y + 66, r: G.freed.find(r => r.kin) } : null;
 
 function pushOut(m, cx, cy, hw, hh) {
   const nx = clamp(m.x, cx - hw, cx + hw), ny = clamp(m.y, cy - hh, cy + hh);
@@ -82,7 +91,8 @@ function findHint(m) {
   }
   if (tick && near(hall.console, 48)) return set('console', hall.console, G.on.canWatch?.() ? 'E  Sit at the loom · F  Watch the street' : 'E  Sit at the loom');
   if (!tick && G.stage >= 4 && near(hall.console, 48)) {
-    if (argusDue()) return set('argus', hall.console, 'E  Talk to Argus');
+    // A Drone caught him: he is out cold for a while, and the prompt says so instead of offering a talk he cannot have.
+    if (argusDue()) return op.down > 0 ? set('argusDown', hall.console, `Argus is down for ${Math.ceil(op.down)}s`) : set('argus', hall.console, 'E  Talk to Argus');
     if (G.story?.metArgus) G.on.switchTip?.();
     return set('console', hall.console, 'E  Look at the console');
   }
@@ -222,6 +232,7 @@ export function updateHall(dt) {
   pushOut(m, hall.cabinet.x, hall.cabinet.y, 34, 40);
   pushOut(m, hall.console.x, hall.console.y, 20, 12);
   pushOut(m, hall.tap.x, hall.tap.y, 10, 16);
+  const ad = adrianStand(); if (ad) pushOut(m, ad.x, ad.y, 8, 8);
   if (tick) { G.op.x = m.x; G.op.y = m.y; }
 
   if (hall.daze > 0) hall.daze -= dt;
@@ -353,7 +364,15 @@ export function drawHall(ctx, sw, sh, flash) {
     ctx.fillStyle = '#3fa39a'; ctx.beginPath(); ctx.ellipse(cs.x + 2, cs.y + 24, 9, 7.5, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = '#2b2b30'; ctx.beginPath(); ctx.arc(cs.x + 2, cs.y + 22, 5, 0, TAU); ctx.fill();
   }
-  G.freed.forEach((r, i) => i < 9 ? sit(-1.5 + i * 0.62, r.color, r.hair) : sit(-1.3 + (i - 9) * 0.5, r.color, r.hair, 56));     // a second ring once the first is full
+  const ad = adrianStand();
+  G.freed.filter(r => !ad || r !== ad.r).forEach((r, i) => i < 9 ? sit(-1.5 + i * 0.62, r.color, r.hair) : sit(-1.3 + (i - 9) * 0.5, r.color, r.hair, 56));     // a second ring once the first is full
+  if (ad) {                                                  // Adrian on his feet by Lethe's cabinet, turned to Iris
+    const f = Math.atan2(m.y - ad.y, m.x - ad.x);
+    ctx.save(); ctx.translate(ad.x, ad.y); ctx.rotate(f);
+    ctx.fillStyle = ad.r.color; ctx.beginPath(); ctx.ellipse(0, 0, 6.5, 10, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = ad.r.hair; ctx.beginPath(); ctx.arc(1.2, 0, 5, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
 
   if (!flash) {                                              // Iris, in a thin grey gown, no coat
     ctx.save(); ctx.translate(m.x, m.y); ctx.rotate(m.facing);

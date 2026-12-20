@@ -8,7 +8,7 @@ import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { G } from './state.js';
 import { view, onView } from './view.js';
 import { writeNow } from './checkpoint.js';
-import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid } from './world.js';
+import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid, solidList } from './world.js';
 import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHeight, leapDistance } from './traversal.js';
 import { DROP, canSprint } from './player.js';
@@ -17,19 +17,20 @@ import { plantTrees, wind, setLeaves } from './foliage.js';
 import { settings, onQuality, frameTime, noteGPU, contextLost, lostTooLong, noteLoaded, noteMSAA } from './quality.js';
 import { setRooms } from './facade3d.js';
 import { loading } from './loading.js';
-import { buildBuildings, buildKerbs, buildSkyline, buildSky, buildStreet, buildCars, KERB } from './city3d.js';
+import { buildBuildings, buildKerbs, buildSkyline, buildSky, buildStreet, buildCars, KERB, GF, ST } from './city3d.js';
 import { clamp, mulberry, TAU, angDiff } from './util.js';
 import { knockedDown } from './reactions.js';
 import { ATK, telling, TELL, blowLook } from './combat.js';
 import { sfx } from './audio.js';
 import { drawHUD } from './ui.js';
-import { hall, HW, HH, ROWS, CONE, droneRange } from './hall.js';
+import { hall, HW, HH, ROWS, CONE, droneRange, adrianStand } from './hall.js';
 import { miniMap } from './render.js';
 import { step } from './audio.js';
 import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, textureMB, SURF } from './pbr.js';
 import { strikes, mix, smooth } from './anim/motion.js';
 import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep } from './camera.js';
 import { getSetting } from './settings.js';
+import { ruleLines } from './rules.js';
 import { makeFeel, feel, sprintBoom } from './feel.js';
 import { TUNE } from './anim/tune.js';
 import { boltNear } from './guns.js';
@@ -57,7 +58,7 @@ const EXTRA = ['car_sedan', 'car_hatch', 'car_van', 'traffic_light', 'hydrant', 
 
 let hud, ctx, glc, renderer, camera, mini, frameNo = 0;
 let edgeMat = null;
-let city, cityB = [], sun, sunTarget, hands, cloud, seamPool = [], wireMat, goldWire, sky, street, carView, heightGrid;
+let city, cityB = [], sun, sunTarget, hands, cloud, seamPool = [], wireMat, towerBox = null, sky, street, carView, heightGrid;
 let hallS, hallX = null, envMap = null;
 const M = {};                                      // loaded models by name
 const focus = new THREE.Vector3(), v3 = new THREE.Vector3(), v3b = new THREE.Vector3();
@@ -187,7 +188,6 @@ export async function initRender(hudCanvas) {
   });
   EXTRA.forEach((n, i) => { if (extra[i]) { M[n] = extra[i]; M[n].traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); } });
   wireMat = new THREE.MeshBasicMaterial({ color: CYAN, wireframe: true, transparent: true, opacity: 0.8 });
-  goldWire = new THREE.MeshBasicMaterial({ color: '#f2c46b', wireframe: true, transparent: true, opacity: 0.55 });     // the gap between ticks (src/climax.js)
 
   loading.progress(0.86, 'Building the city'); await loading.breath();       // let the bar be seen before the long step
   buildCity();                                   // the Hall is built the first time it is shown: its cots are not laid out yet
@@ -437,7 +437,6 @@ function buildCity() {
   cityB.meshes.forEach(clipWall);
   wireMat.clippingPlanes = wallPlanes;
   wireMat.clipIntersection = true;
-  goldWire.clippingPlanes = wallPlanes; goldWire.clipIntersection = true;
   dressStreet(M);
   street = buildStreet(city, M);
   carView = buildCars(city, M);
@@ -456,6 +455,7 @@ function buildCity() {
   });
   tw.traverse(clipWall);
   city.add(tw);
+  towerBox = new THREE.Box3().setFromObject(tw);                // its outline, for the gap between ticks
   // Sight lines and shoulder clearance use the same roof and tower heights.
   heightGrid = new Float32Array(W * H);
   for (const c of cityB) for (let ty = c.b.ty; ty < c.b.ty + c.b.h; ty++) for (let tx = c.b.tx; tx < c.b.tx + c.b.w; tx++) heightGrid[ty * W + tx] = c.h + 0.5;
@@ -1261,16 +1261,58 @@ function shockwave(sw, sh) {
   ctx.restore();
 }
 
+/* ---------- the gap between ticks: the street's rules, in gold ---------- */
+// What Iris sees while the world stands still (src/climax.js G.seeing): the clean outline of every building and prop
+// around her (src/rules.js: boxes and storeys, never every triangle), as thin gold lines that fade out with distance
+// over the picture dimmed and drained beneath (goldTime). One set of line segments, one draw call: built the first
+// time it is wanted around where she stands, capped in size, and only built again if she has gone far from there.
+const RULES_R = 30, RULES_CAP = 420;                    // units: where the lines have faded out; how many things at most
+const rulesU = { c: { value: new THREE.Vector2() }, r: { value: RULES_R } };
+let rules = null;
+function rulesMaterial() {
+  const m = new THREE.LineBasicMaterial({ color: '#ffc95c', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
+  m.clippingPlanes = wallPlanes; m.clipIntersection = true;              // cut away with the walls nearest the camera
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uC = rulesU.c; sh.uniforms.uR = rulesU.r;
+    // Each line is drawn 0.6 of a unit nearer the eye than it is: it wins against the sills and frames standing
+    // proud of the wall it outlines, and is still hidden behind a whole building in front of it.
+    sh.vertexShader = 'varying vec3 vRule;\n' + sh.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n\tvRule = (modelMatrix * vec4(transformed, 1.0)).xyz;\n\tgl_Position = projectionMatrix * vec4(mvPosition.xyz - normalize(mvPosition.xyz) * 0.6, 1.0);');
+    sh.fragmentShader = 'uniform vec2 uC;\nuniform float uR;\nvarying vec3 vRule;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
+      'diffuseColor.a *= 1.0 - smoothstep(uR * 0.62, uR, distance(vRule.xz, uC));\n\t#include <opaque_fragment>');
+  };
+  return m;
+}
+function buildRules(cx, cz) {
+  const { v, n } = ruleLines({ cx, cz, R: RULES_R, cap: RULES_CAP, S, KERB, GF, ST, blocks: cityB, tower: towerBox && !towerBox.isEmpty() ? towerBox : null, solids: solidList });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  if (rules) { rules.lines.geometry.dispose(); rules.lines.geometry = g; }
+  else { const lines = new THREE.LineSegments(g, rulesMaterial()); lines.frustumCulled = false; lines.renderOrder = 3; city.add(lines); rules = { lines }; }
+  rules.x = cx; rules.z = cz; rules.n = n;
+}
+function seeRules(p) {
+  const k = G.seeing || 0;
+  if (k < 0.01 || !p || !city) { if (rules) rules.lines.visible = false; return; }
+  const x = p.x * S, z = p.y * S;
+  if (!rules || Math.hypot(x - rules.x, z - rules.z) > RULES_R * 0.4) buildRules(x, z);
+  rules.lines.visible = true;
+  rules.lines.material.opacity = Math.min(1, k * 1.25);
+  rulesU.c.value.set(x, z);
+}
+export const rulesInfo = () => rules ? { n: rules.n, segments: rules.lines.geometry.attributes.position.count / 2, visible: rules.lines.visible } : null;
+
 const RAIN = [];
 const GLYPH = '0123456789|:+-=<>[]{}#%'.split('');
 let lastGrade = -1, rainT = 0;
 export function resetGrade() { lastGrade = -1; }
 // The Filing's wash and the gap's seam view (src/climax.js): the picture drains to gold. No falling code here.
 function goldTime(sw, sh, k) {
-  const g = Math.round(k * 40) / 40;
-  if (lastGrade !== -10 - g) {
-    lastGrade = -10 - g;
-    glc.style.filter = `grayscale(${0.75 * g}) sepia(${0.85 * g}) saturate(${1 + 0.7 * g}) contrast(${1 + 0.12 * g}) brightness(${1 + 0.06 * g})`;
+  // In the gap the street beneath its gold lines is dimmed and drained further, so the lines read as the picture.
+  const g = Math.round(k * 40) / 40, dim = Math.round((G.seeing || 0) * 40) / 40, key = -10 - g - dim * 100;
+  if (lastGrade !== key) {
+    lastGrade = key;
+    glc.style.filter = `grayscale(${0.75 * g + 0.2 * dim}) sepia(${0.85 * g}) saturate(${1 + 0.7 * g - 0.5 * dim}) contrast(${1 + 0.12 * g - 0.08 * dim}) brightness(${1 + 0.06 * g - 0.22 * dim})`;
   }
   RAIN.length = 0;
   const v = ctx.createRadialGradient(sw / 2, sh / 2, Math.min(sw, sh) * 0.32, sw / 2, sh / 2, Math.max(sw, sh) * 0.75);
@@ -1899,12 +1941,10 @@ function drawCity(sw, sh) {
 
   for (const c of cityB) {
     const b = c.b;
-    // In the gap between ticks (src/climax.js) every building shows its seams, in gold.
-    const gap = (G.seeing || 0) > 0.6;
-    const wire = gap || (G.seams.length > 0 && G.seams.some(s => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y));
+    const wire = G.seams.length > 0 && G.seams.some(s => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y);
     if (wire !== c.wire) cityB.setWire(c, wire, wireMat);
-    if (c.frame) c.frame.material = gap ? goldWire : wireMat;
   }
+  seeRules(p);
   seamPool.forEach((m, i) => {
     const s = G.seams[i];
     m.visible = !!s;
@@ -2201,8 +2241,14 @@ function drawHall(sw, sh, flash) {
     pose(A, { x: cp.x + Math.cos(ang) * rad, y: cp.y + Math.sin(ang) * rad, facing: ang + Math.PI, moving: false }, { sit: true });
   };
   sit('oda', hallLook.oda, -2.4);
-  G.freed.forEach((r, i) => sit(r, lookFor(r, true),
+  const ad = adrianStand();                                       // at the cabinet scene Adrian stands by it, not at the lamp
+  G.freed.filter(r => !ad || r !== ad.r).forEach((r, i) => sit(r, lookFor(r, true),
     i < 9 ? -1.5 + i * 0.62 : -1.3 + (i - 9) * 0.5, i < 9 ? 34 : 56));   // past the ninth, a second ring further from the lamp
+  if (ad) {
+    const A = actorFor(hallActors, hallS, ad.r);
+    A.look(lookFor(ad.r, true)); A.n.Gun.visible = false;
+    pose(A, { x: ad.x, y: ad.y, facing: Math.atan2(m.y - ad.y, m.x - ad.x), moving: false });
+  }
   if (G.op.unlocked && G.op.down <= 0 && !tick) {                 // Argus at his desk
     const A = actorFor(hallActors, hallS, 'tick');
     A.look(hallLook.tick); A.n.Gun.visible = false;

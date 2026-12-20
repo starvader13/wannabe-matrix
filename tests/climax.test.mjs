@@ -170,7 +170,7 @@ test('four eleven: Lethe sends nobody, he goes back to his table, she sits, the 
   assert(G.residents.filter(r => r.inStep && r !== sol).length > 3, 'the street looks up together');
   assert(until(() => G.dialog && G.dialog.speaker === 'Adrian', 4));
   assert.equal(G.dialog.pages[0], '…Iris?'); assert(!G.dialog.pages.some(t => /sat with me once/.test(t)), 'no stay, no page about it');
-  readScenes(); assert.equal(G.thought.text, L.IRIS_411);
+  readScenes(); assert(G.voice && G.voice.cine && G.voice.who === 'Iris' && G.voice.text === L.IRIS_411, 'her line, as a large subtitle');
   assert(until(() => G.dialog, 5)); assert.equal(G.dialog.pages[0], L.ADRIAN_WALK); readScenes();
   assert(sol.dazed && !G.stand, 'awake, and no wave'); assert.equal(G.tallyLine.text, L.STEP6.lethe);
   const t = world.plaza.tower; put(sol, { x: t.x - 58, y: t.y + 30 }); put(p, { x: t.x - 58, y: t.y + 50 });

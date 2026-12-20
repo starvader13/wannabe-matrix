@@ -43,6 +43,9 @@ export function initRescues() {
     if (!t || t.bot || t.authored) return;
     const st = story();
     (st.silent ??= []).push(t.name);
+    const ids = st.silentIds ??= [];                     // the id beside the name, so a Continue silences the same person
+    while (ids.length < st.silent.length - 1) ids.push('');
+    ids.push(t.id);
     const n = hall.cots.findIndex(c => c.res === t) + 1;
     if (n > 0) tickSay(silentLine(n), { dur: 6, log: true });
   });

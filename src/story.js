@@ -9,7 +9,7 @@ import { initPersuade, residentMenu, updateStand, tryExtract, flow, pips, freedC
 import { initOperator, startLoom, updateOperator } from './weft_host.js';
 import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
-import { hall, enterHall, argusDue } from './hall.js';
+import { hall, enterHall, argusDue, backToCot } from './hall.js';
 import { sfx } from './audio.js';
 import { resetAction } from './player.js';
 import { initGrip, updateGrip, look } from './grip.js';
@@ -173,6 +173,13 @@ function takenBack(line, quiet = false) {
   const p = G.player;
   closeConsole();
   resetAction(p, true);                  // off the roof too: she wakes on her doorstep, not on top of a building
+  // Before Charon has told her where she is, nothing sends her back in: Charon's speech can never be skipped. A Drone
+  // that finds her out of bed walks her back to her cot instead, and the cot stays dark until she has heard it.
+  if (G.stage === 2 && G.realm === 'real' && !G.story.toldHall) {
+    backToCot(); if (!quiet) sfx('ko');
+    feed('A Drone found you out of bed and walked you back to your cot. Someone by the far lamp is still waving.', 'warn');
+    return;
+  }
   if (G.stage === 1 && !G.dreamed) { if (G.realm === 'real') swap('sim'); if (!quiet) sfx('ko'); return; }      // the 'dream' ends
   // The very first waking is forgiven. With the side rules off the count stops at three: nothing happens at three.
   if (G.stage > 2 && (SIDE || G.strikes < 3)) G.strikes++;
@@ -423,7 +430,8 @@ function meetArgus() {
 }
 
 function talkOda() {
-  if (G.stage === 1) { choice(); return; }
+  // Once she has pushed the hand, the choice is made for good: it is never offered again.
+  if (G.stage === 1) { if (G.story.pushed) go('real'); else choice(); return; }
   const line = G.stage === 3 ? 'Watch its shoulder. When it draws back, that is your moment to dodge.'
     : G.stage === 4 ? `Convince, wake, defend, walk out. Bring them here, to the tower. ${Math.max(0, G.goal - freedCount())} more and Lethe cannot hold this district.`
     : G.stage === 5 ? 'It does not flinch. Dodge the big swing, then hit it while it recovers.'
@@ -616,6 +624,10 @@ export function resumeStory(s) {
   const st = G.story ??= {};                                  // what she chose and who she met: exactly as saved,
   for (const k of Object.keys(st)) delete st[k];              // in the same object (never a new one)
   Object.assign(st, s.story || {});
+  // Saved in the moment between pushing the hand and waking: the push stands. She wakes in the Hall (step 2), and
+  // the choice is never offered again.
+  const promoted = s.stage === 1 && st.pushed === true;
+  if (promoted) s = { ...s, stage: 2, dreamed: true };
   G.t = s.t; G.goal = s.goal; G.dreamed = s.dreamed; G.strikes = s.strikes; G.usherKills = s.kills;
   G.clues = s.clues.filter(id => CLUES[id]);
   G.tips = Object.fromEntries(s.tips.map(k => [k, true]));
@@ -623,6 +635,7 @@ export function resumeStory(s) {
   const friend = G.residents.find(r => r.friend); if (friend && s.forgot) friend.forgot = true;
   // Everyone who walked out is out again: off the street, at the camp in their old job, a stand-in in their place.
   for (const f of s.freed) { const a = G.byId.get(f.id); if (a && a.kind === 'resident' && !a.bot && !a.out) restoreFreed(a, f.role); }
+  silenceAgain(st);
   const sol = G.residents.find(r => r.kin);
   if (sol && s.sol) { sol.cracked = s.sol.cracked; sol.loosened = s.sol.loosened; if (sol.cracked) sol.doubt = 3; }
   G.woken = G.freed.length; G.glitchLv = Math.min(1, G.woken / G.goal);
@@ -650,6 +663,22 @@ export function resumeStory(s) {
   G.tallyLine = null; G.thought = null; G.dialog = null; G.feed.length = 0;     // the first afternoon's greeting is not for now
   feed(`Back where you left off: ${STEPS[s.stage]}.`, 'good');
   resumeClimax(s);
+  if (promoted) checkpoint();                                          // and the save says so from now on
+}
+
+// A line that went silent stays silent: the cost of a death is kept across a Continue. Each name in G.story.silent
+// (with its id in silentIds, where the save has one) is taken off the rebuilt street, and its cot shows silent.
+// Adrian and the six are never disconnected, so a name of theirs (from an older save) is left alone.
+function silenceAgain(st) {
+  const names = Array.isArray(st.silent) ? st.silent : [], ids = Array.isArray(st.silentIds) ? st.silentIds : [], gone = new Set();
+  const can = a => a && a.kind === 'resident' && !a.kin && !a.authored && !a.bot && !a.out && !gone.has(a);
+  names.forEach((name, i) => {
+    let a = ids[i] ? G.byId.get(ids[i]) : null;
+    if (!can(a) || a.name !== name) a = G.residents.find(r => r.name === name && can(r));
+    if (can(a)) { a.alive = false; a.dying = 0; a.hp = 0; gone.add(a); }
+  });
+  if (!gone.size) return;
+  G.residents = G.residents.filter(r => !gone.has(r)); G.ents = G.ents.filter(e => !gone.has(e));
 }
 
 function updateBody(dt) {
@@ -770,7 +799,7 @@ export function updateStory(dt) {
     }
   } else if (G.stage === 4) {
     // After the first rescue, Argus wants her at the console before anyone else is woken (unless someone is already up).
-    const text = beatText() || (argusDue() && flow().step < 3 ? SP.ARGUS_DUE : '') || flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
+    const text = beatText() || (argusDue() && flow().step < 3 ? SP.ARGUS_DUE + (G.op.down > 0 ? ` · he is down for ${Math.ceil(G.op.down)}s` : '') : '') || flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.objective = /\d\s*\/\s*\d/.test(text) ? text : `${text}  (freed ${freedCount()}/${G.goal})`;
     // All six out: Lethe is losing the district. Charon has one thing to say before the Warden walks in.
     // She waits for the last one's words on the way out (src/rescues.js), and the Warden comes once her own dialog is

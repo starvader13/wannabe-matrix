@@ -20,7 +20,7 @@ import { hit } from './input.js';
 import { say } from './ui.js';
 import { tickSay } from './tick.js';
 import { plaza, walkPx } from './world.js';
-import { order, wake, wardenApart, restoreFreed, cafeSeat } from './agents.js';
+import { order, wake, wardenApart, restoreFreed, cafeSeat, seatAdrian } from './agents.js';
 import { resetAction } from './player.js';
 import { checkpoint } from './checkpoint.js';
 import * as L from './script/climax.js';
@@ -31,8 +31,10 @@ const SOFT = 4, NUDGE = 14, FILE = 34;                     // seconds after that
 const STOP = 4.6;                                          // how long the world stands still, in real seconds
 
 // A voice from somewhere else, drawn with the subtitles (src/ui/notices.js): Adrian through the Warden, Charon from the Hall.
-export function voice(who, text, dur = 6) {
-  G.voice = { who, text, until: G.t + dur, t0: G.t };
+// cine: one of the story's key lines, set large in the middle of the picture (notices.js cinema) rather than in the
+// corner. One line at a time: the next one takes the place of the last, as subtitles do. The feed keeps a copy.
+export function voice(who, text, dur = 6, cine = false) {
+  G.voice = { who, text, until: G.t + dur, t0: G.t, cine };
   feed(`${who}: "${text}"`);
 }
 
@@ -44,7 +46,7 @@ export function initClimax() {
 
 /* ---------- the Warden's last quarter ---------- */
 
-const say1 = (who, text) => who === 'lethe' ? tally(text, 7) : voice(who === 'adrian' ? 'Adrian' : 'Charon', text, who === 'charon' ? 7 : 5.5);
+const say1 = (who, text) => voice(who === 'lethe' ? 'Lethe' : who === 'adrian' ? 'Adrian' : 'Charon', text, who === 'charon' ? 7 : who === 'lethe' ? 6 : 5.5, true);
 
 function wardenStep(dt, K, p) {
   const f = G.filing;
@@ -55,7 +57,7 @@ function wardenStep(dt, K, p) {
   const a = G.arc, worn = !!(K.host && K.host.kin), frac = K.hp / K.maxHp;
   if (!a.k75 && frac <= 0.75) {
     a.k75 = true;
-    if (worn) { voice('Adrian', L.AT75.adrian, 6); tickSay(L.AT75.argus, { dur: 7, log: true }); }
+    if (worn) { voice('Adrian', L.AT75.adrian, 6, true); tickSay(L.AT75.argus, { dur: 7, log: true }); }
   }
   if (!G.filing && frac <= 0.25 && armable()) G.filing = { phase: 'reach', t: 0 };
 }
@@ -97,7 +99,12 @@ function filing(dt, f, K, p) {
   }
   // The gap: the late voice, word by word, then Argus, then it is over.
   const n = Math.min(L.GAP.lethe.length, 1 + Math.floor(f.t / 1.1));
-  if (n !== f.words) { f.words = n; G.tallyLine = { text: L.GAP.lethe.slice(0, n).join(' '), until: G.t + 5 }; }
+  if (n !== f.words) {
+    // Lethe arrives late, one word at a time, in the same large subtitle (it fades in once, then grows).
+    const t0 = f.words && G.voice && G.voice.who === 'Lethe' ? G.voice.t0 : G.t;
+    f.words = n; G.voice = { who: 'Lethe', text: L.GAP.lethe.slice(0, n).join(' '), until: G.t + 5, t0, cine: true, late: true };
+    if (n === L.GAP.lethe.length) feed(`Lethe: "${G.voice.text}"`);
+  }
   p.raised = Math.max(0, (p.raised || 0) - dt * 4);
   if (f.t >= STOP + 2 && !f.laughed) { f.laughed = true; tickSay(L.GAP.argus, { dur: 6, log: true }); G.filing = null; }
 }
@@ -162,7 +169,9 @@ function wardenDown(K) {
 /* ---------- four eleven ---------- */
 
 const adrian = () => G.residents.find(r => r.kin && live(r) && !r.out);
-const isOut = () => G.freed.some(r => r.kin) || !G.residents.some(r => r.kin && r.alive && !r.out);
+// Out means walked out: a missing Adrian is never taken for one who got out (step6 puts him back at his table).
+const isOut = () => G.freed.some(r => r.kin);
+const missing = () => { const k = G.residents.find(r => r.kin); return !k || !k.alive || k.dying > 0; };
 // The window table: his own chair at the café (agents.js cafeSeat, where he starts every afternoon). One seat for
 // the whole story: the stay at the tower walks Iris to the chair across from it, and four eleven happens there.
 export const seatOf = a => (a && a.seat) || G.cafeSeat || cafeSeat();
@@ -174,7 +183,11 @@ function step6(dt) {
   for (const u of G.ushers) if (u.target === G.player && !u.leaving) u.leaving = true;
   if (scene) { playScene(dt); return; }
   const a = adrian();
-  if (!a) { if (!G.won && isOut()) won(); G.objective = L.STEP6.logout; return; }
+  if (!a) {
+    if (isOut()) { if (!G.won) won(); G.objective = L.STEP6.logout; return; }
+    if (missing()) seatAdrian();                                       // never lost: back in his chair
+    G.objective = L.STEP6.sit; return;
+  }
   if (a.dazed) { G.objective = L.STEP6.walk; return; }
   if (S.met411) { G.objective = L.STEP6.walk; return; }
   G.objective = L.STEP6.sit;
@@ -198,7 +211,7 @@ function sit(a) {
     sfx('tick');
     const at = { x: plaza.tower.x, y: plaza.tower.y };
     for (const r of G.residents) if (live(r) && !r.dazed && r !== a && dist(r, p) < 1400) r.inStep = { from: G.t + Math.random() * 0.25, until: G.t + 4.5, at };
-    feed(L.STEP6.tick, 'good');
+    G.voice = { who: L.STEP6.at, text: L.STEP6.tick, until: G.t + 2.3, t0: G.t, cine: true }; feed(L.STEP6.tick, 'good');
     scene = { t: 0, step: 0, a };
   } };
 }
@@ -209,7 +222,7 @@ function playScene(dt) {
   s.t += dt;
   if (s.step === 0 && s.t >= 2.4) {
     s.step = 1;
-    say('Adrian', L.ADRIAN_411((story().stayed | 0) >= 1), () => { think(L.IRIS_411, 6); s.step = 2; s.t = 0; }, 'your father · four eleven');
+    say('Adrian', L.ADRIAN_411((story().stayed | 0) >= 1), () => { voice('Iris', L.IRIS_411, 3.1, true); s.step = 2; s.t = 0; }, 'your father · four eleven');
   } else if (s.step === 2 && s.t >= 3.2) {
     s.step = 3;
     say('Adrian', [L.ADRIAN_WALK], () => { scene = null; walkOut(a); }, 'your father · four eleven');
