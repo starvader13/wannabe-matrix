@@ -6,6 +6,7 @@ const TABLE = {
   padSens: ['lookPad', 1, .3, 2.5], padInvert: ['padInvertY', false],
   touchSens: ['lookTouch', 1, .3, 2.5], touchInvert: ['touchInvertY', false],
   vibrate: ['padRumble', true],                       // the pad's rumble and the phone's buzz are one switch
+  rumble: ['padRumbleLevel', 1, 0, 1],                // how hard the pad rumbles (src/pad.js PAD.rumble is 100%)
   touchSize: ['touchSize', 1, .9, 1.3], touchOpacity: ['touchOpacity', .8, .3, 1],
   lefty: ['touchLefty', false], touchLabels: ['touchLabels', false],      // labels: keep the names under the buttons for good
 };

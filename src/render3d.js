@@ -7,7 +7,7 @@ import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
 import { G } from './state.js';
 import { view, onView } from './view.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid } from './world.js';
-import { look, locked, down, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
+import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHeight, leapDistance } from './traversal.js';
 import { DROP, canSprint } from './player.js';
 import { dressStreet, aimLens, watchProps, seeProps, detail as streetDetail } from './street3d.js';
@@ -26,7 +26,7 @@ import { miniMap } from './render.js';
 import { step } from './audio.js';
 import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, textureMB, SURF } from './pbr.js';
 import { strikes, mix, smooth } from './anim/motion.js';
-import { clearance, cutWalls, frameFight, followRun } from './camera.js';
+import { clearance, cutWalls, frameFight, followRun, zoomStep } from './camera.js';
 import { makeFeel, feel, sprintBoom } from './feel.js';
 import { TUNE } from './anim/tune.js';
 import { boltNear } from './guns.js';
@@ -1466,7 +1466,7 @@ function overlayCity(list, heights) {
 // A third-person camera on Wren's shoulder. The mouse turns it (once a click has captured the pointer),
 // the arrow keys turn it too, the wheel pulls it in or out. Nearby walls open around the lens.
 const F = makeFeel();
-const cam = { yaw: -1.1, pitch: 0.26, want: 5.4, cur: 5.4, lastT: 0, cf: 0, fx: 0, fz: 0, foe: null, bt: 0, bf: 0, btOn: false, btSide: 1, dive: 0 };
+const cam = { yaw: -1.1, pitch: 0.26, want: 5.4, zoomTo: null, cur: 5.4, lastT: 0, cf: 0, fx: 0, fz: 0, foe: null, bt: 0, bf: 0, btOn: false, btSide: 1, dive: 0 };
 const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
 function solidCity(x, y, z) {
@@ -1489,7 +1489,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
     if (down('ArrowLeft')) cam.yaw -= 2.3 * dt;
     if (down('ArrowRight')) cam.yaw += 2.3 * dt;
     if (down('ArrowLeft', 'ArrowRight')) look.t = performance.now();
-    cam.want = clamp(cam.want + look.wheel * 0.7, 2.4, 13);
+    zoomStep(cam, look.wheel, hit('PadZoom'), dt);            // the wheel, or a click of the pad's right stick
   }
   look.dx = look.dy = look.wheel = 0;
   cam.pitch = clamp(cam.pitch, -0.2, 1.3);

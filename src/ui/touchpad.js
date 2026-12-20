@@ -96,7 +96,8 @@ function caption(c, b, k) {
 function stick(c, k) {
   const st = pad.stick, p = G.player, R = st.r;
   const x = st.on ? st.bx : st.restX, y = st.on ? st.by : st.restY;
-  const winded = !!(p && p.winded), run = st.on && st.run && !winded, lock = st.lock;
+  // The run scale lights only for a run she can really sprint on: not winded, and not a push held on from before.
+  const winded = !!(p && (p.winded || p.spent)), run = st.on && st.run && !winded, lock = st.lock;
   // The ring. At rest it only says where a thumb may land.
   c.globalAlpha = k * (st.on ? 1 : .5);
   c.beginPath(); c.arc(x, y, R, 0, TAU); c.fillStyle = 'rgba(8,14,20,0.30)'; c.fill();

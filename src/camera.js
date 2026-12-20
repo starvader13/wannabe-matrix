@@ -10,6 +10,28 @@ export function clearance(solid, x, y, z, yaw, pitch, distance) {
   return distance;
 }
 
+// How far back the camera stands, in tiles. The wheel moves it in steps of `step` between `min` and `max`. A pad
+// has no wheel: R3 steps through `stops`, three of the wheel's own distances (close, the default, far), and the
+// camera glides there over `glide` seconds, easing out and in (never a cut). A turn of the wheel takes over at once.
+export const ZOOM = { step: .7, min: 2.4, max: 13, def: 5.4, stops: [3.3, 5.4, 8.2], glide: .35 };
+// The next stop out from where the camera is now, and from the farthest, back round to the closest.
+export function nextZoom(want) {
+  return ZOOM.stops.find(z => z > want + .05) ?? ZOOM.stops[0];
+}
+// One frame of the camera's distance: the wheel's clicks, then any glide toward a stop. Returns the new distance.
+// cam.zoomTo is the stop it is gliding to (null when none), from cam.zoomFrom, cam.zoomT of the way there.
+export function zoomStep(cam, wheel, stepped, dt) {
+  if (wheel) { cam.zoomTo = null; cam.want = clamp(cam.want + wheel * ZOOM.step, ZOOM.min, ZOOM.max); }
+  if (stepped) { cam.zoomTo = nextZoom(cam.zoomTo ?? cam.want); cam.zoomFrom = cam.want; cam.zoomT = 0; }
+  if (cam.zoomTo != null) {
+    cam.zoomT = Math.min(1, cam.zoomT + dt / ZOOM.glide);
+    const u = cam.zoomT, e = u * u * (3 - 2 * u);
+    cam.want = cam.zoomFrom + (cam.zoomTo - cam.zoomFrom) * e;
+    if (u >= 1) cam.zoomTo = null;
+  }
+  return cam.want;
+}
+
 // Take one bearing per encounter. A step or a recovery can pause the
 // move, but never sends it back the other way. Two Guards trading turns
 // are one encounter: the frame holds while the new partner is already

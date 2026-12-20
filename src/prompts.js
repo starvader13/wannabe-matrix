@@ -18,7 +18,7 @@ const g = GLYPH;
 
 // action: [on keys, on a pad, on a touch screen]. A row with no third entry reads as the pad's on touch.
 export const PROMPTS = {
-  move: ['WASD', g.LS, g.TS], look: ['Mouse', g.RS, g.TLOOK], turn: ['← →', g.RS, g.TLOOK],
+  move: ['WASD', g.LS, g.TS], look: ['Mouse', g.RS, g.TLOOK], turn: ['← →', g.RS, g.TLOOK], zoom: ['Wheel', g.R3, 'Camera'],
   run: ['Shift', g.RT, g.TRUN], walk: ['C', g.LS, g.TS],
   dodge: ['Space', g.A, g.TDODGE], strike: ['J', g.X, g.TSTRIKE], kick: ['K', g.Y, g.TKICK], use: ['E', g.B, g.TUSE],
   focus: ['Q', g.LT, g.TFOCUS], shoot: ['L', g.RB, g.TSHOOT], stop: ['F', g.LB, g.TSTOP], fighter: ['G', g.R3 + ' (hold)', g.TTICK + ' › Fighters'],

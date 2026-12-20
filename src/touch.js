@@ -40,7 +40,7 @@ const src = addSource('touch');
 const points = new Map();                     // finger id -> what that finger is doing
 // What is on screen now: read by src/ui/touchpad.js to draw it.
 export const pad = {
-  on: false, w: 0, h: 0, size: 1, place: 1, lefty: false, ctx: 'title', fan: false, fanT: 0, corner: 0,
+  on: false, w: 0, h: 0, size: 1, place: 1, lefty: false, ctx: 'title', fan: false, fanT: 0, corner: 0, winded: false,
   safe: { l: 0, r: 0, t: 0, b: 0 },
   stick: { on: false, bx: 0, by: 0, x: 0, y: 0, len: 0, run: false, lock: false, r: TOUCH.stick, restX: 0, restY: 0 },
   buttons: [],
@@ -344,8 +344,16 @@ export function pollTouch(now = performance.now()) {
     if (!b) { if (pt.mode === 'hold') src.release(pt.code); pt.role = 'none'; continue; }
     b.down = true; b.t = pt.t;
   }
-  // Sprint is the stick pushed out past its ring.
-  src.set('ShiftLeft', pad.on && pad.stick.on && pad.stick.run);
+  // Sprint is the stick pushed out past its ring. Winded (src/player.js STAMINA), the run lock lets go: a double
+  // tap sets it again, and set while she is still winded it waits to press run until her breath is back. Pushed
+  // past the ring, she jogs once winded until the thumb comes back inside the ring and goes out again.
+  const st = pad.stick, winded = !!(G.player && G.player.winded);
+  if (winded && !pad.winded && st.lock) {
+    st.lock = false; buzz(8);
+    st.run = Math.hypot(st.x, st.y) / st.r > TOUCH.runOff;   // a thumb still out past the ring stays a (spent) run
+  }
+  pad.winded = winded;
+  src.set('ShiftLeft', pad.on && st.on && st.run && !(st.lock && winded));
   if (!pad.on && pad.stick.on) dropStick();
   if (pad.fan) { pad.fanT += dt; if (pad.fanT > TOUCH.fanFor) pad.fan = false; }
   feel();
@@ -473,4 +481,4 @@ function uiUp(id, x, y) {
 }
 
 // For tests: forget every finger and start clean.
-export function resetTouch() { touchClear(); met = used = null; intro.clear(); fade.clear(); clock = 0; introT = 0; lastTap = null; pad.stick.lock = false; pad.fan = false; pad.on = false; seen = null; lastT = 0; lastCtx = ''; Object.assign(pad.safe, { l: 0, r: 0, t: 0, b: 0 }); }
+export function resetTouch() { touchClear(); met = used = null; intro.clear(); fade.clear(); clock = 0; introT = 0; lastTap = null; pad.stick.lock = false; pad.fan = false; pad.on = false; pad.winded = false; seen = null; lastT = 0; lastCtx = ''; Object.assign(pad.safe, { l: 0, r: 0, t: 0, b: 0 }); }

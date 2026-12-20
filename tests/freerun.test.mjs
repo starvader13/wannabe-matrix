@@ -60,13 +60,54 @@ test('a sprint lasts about seven seconds, then she is winded until some breath i
     for (let i=0;i<fps;i++) { frame(fps); if (i%7===0) keys.delete('ShiftLeft'); else keys.add('ShiftLeft'); }
     keys.add('ShiftLeft');
     assert.ok(Math.abs(speed(p)-86.8)<.5 && p.winded);
-    // Jogging, the breath comes back slowly. At `back` the sprint returns by itself, building again.
+    // Jogging, the breath comes back slowly. At `back` she is no longer winded, and says so once.
     let wait=0;
     while (p.winded && wait<10*fps) { frame(fps); wait++; }
     assert.ok(p.stamina>=STAMINA.back-1 && wait/fps>1 && wait/fps<3, 'jogged '+wait/fps+' y '+p.y);
+    assert.ok(G.floaters.some(f=>f.text==='BREATH BACK'));
+    // Changed on purpose (owner, run9): a run held through it all stays a jog. No two-second bursts at empty.
+    p.y=300;                                    // back down the street, room to run
+    for (let i=0;i<3*fps;i++) frame(fps);
+    assert.ok(Math.abs(speed(p)-86.8)<.5 && p.spent && !canSprint(p), 'held on: still a jog '+speed(p)+' '+p.spent+' '+p.stamina);
+    // Let go and press again: the sprint builds as usual.
+    keys.delete('ShiftLeft'); frame(fps); keys.add('ShiftLeft');
     for (let i=0;i<fps;i++) frame(fps);
-    assert.ok(speed(p)>139);
+    assert.ok(speed(p)>139 && !p.spent);
   }
+});
+
+test('winded: a re-press made too early does not count; one made after the breath is back does', () => {
+  const p=street(); keys.add('KeyW'); keys.add('ShiftLeft');
+  p.stamina=2; let k=0; while (!p.winded && k<120) { frame(); k++; }
+  assert.ok(p.winded && p.spent);
+  // Let go and press again while still winded: she jogs on, and keeps jogging once the breath is back.
+  keys.delete('ShiftLeft'); frame(); keys.add('ShiftLeft');
+  let n=0; while (p.winded && n<600) { frame(); n++; }
+  for (let i=0;i<60;i++) frame();
+  assert.ok(Math.abs(speed(p)-86.8)<.5 && p.spent, 'the early press was spent');
+  // The breath is back: this press is a sprint.
+  keys.delete('ShiftLeft'); frame(); keys.add('ShiftLeft');
+  for (let i=0;i<60;i++) frame();
+  assert.ok(speed(p)>139);
+  // Let go during the winded spell and keep off it: the next press after is a sprint without fuss.
+  const q=street(); keys.add('KeyW'); keys.add('ShiftLeft'); q.stamina=2; k=0; while (!q.winded && k<120) { frame(); k++; }
+  keys.delete('ShiftLeft');
+  n=0; while (q.winded && n<600) { frame(); n++; }
+  assert.ok(!q.spent && canSprint(q) && !G.floaters.some(f=>f.text==='BREATH BACK'), 'nothing to say when nothing was held');
+  keys.add('ShiftLeft'); for (let i=0;i<60;i++) frame();
+  assert.ok(speed(q)>139);
+  // The first time she is held on through it, the feed says how to sprint again; only that once a visit.
+  assert.equal(G.feed.filter(f=>/press it again/.test(f.text)).length, 1);
+});
+
+test('held Shift still vaults and climbs while winded and spent: the free run never needs breath', () => {
+  const p=street(); p.stamina=0; p.winded=p.spent=true; p.restT=-99;
+  keys.add('KeyW'); keys.add('ShiftLeft');
+  addThing('planter',971,420,9,7,0,[addBox(971,420,9,7)]);
+  let vaulted=false;
+  for (let i=0;i<96;i++) { frame(); vaulted ||= !!p.vault; }
+  assert.ok(vaulted && p.y>430 && !p.reaction, 'over the planter, winded, y '+p.y);
+
 });
 
 test('breath returns faster standing than jogging, and only a real street sprint spends it', () => {

@@ -3,7 +3,7 @@ import { wallImpact, knockedDown } from './reactions.js';
 import { clearCars } from './traffic.js';
 import { DODGE, LEAP, dodgeDistance, leapDistance, descent, dropTime } from './traversal.js';
 import { response } from './anim/velocity.js';
-import { down, hit, anyPressed, mouse, moveAxes } from './input.js';
+import { down, hit, anyPressed, mouse, moveAxes, device } from './input.js';
 import { girth, moveEntity, findPath, followPath, places, parkSpots } from './world.js';
 import { ATK, startAttack, updateAttack, newFighter, live, targetable, TELL } from './combat.js';
 import { dist, pick, angDiff, clamp } from './util.js';
@@ -12,7 +12,7 @@ import { fire, boltNear } from './guns.js';
 import { mod } from './deep.js';
 import { vaultFrom, vaultAhead, thingAt, slide, covered, kickable } from './things.js';
 import { lineClear, tileAt, T, BUILD, TOWER, PW, PH, onRoofTile, settle, buildings } from './world.js';
-import { think, tally, emit } from './state.js';
+import { think, tally, emit, feed } from './state.js';
 
 // A flurry: four quick hands, then the kick, held at full reach for a beat.
 const COMBO = ['jab', 'cross', 'uppercut', 'hook', 'round'];   // left, right, left, right, then the kick
@@ -21,6 +21,11 @@ export const DROP = .42; // flat view, where buildings have no measured height
 // Stamina, out of 100. Only a sprint she chooses with Shift on the street spends it: about seven seconds
 // flat out. It comes back after a short breath, faster when she walks or stands. Run it dry and she is
 // winded: a jog only, until `back` has returned, so the sprint cannot flicker on and off at empty.
+// And a run held through all that stays a jog: the sprint comes back only on a fresh press of run made once
+// the breath is back (p.spent until then), so a held key never gives two-second bursts at empty. This is the
+// one rule for every run input, because they all hold ShiftLeft: the keys, a pad's trigger and the stick
+// pushed past its ring on a phone. The two run locks (L3 on a pad, a double tap on glass) let go when she is
+// winded; set again, they hold off pressing run until her breath is back, which makes that the fresh press.
 // up/down: seconds for the run to build to a sprint and to ease back to a jog (never a step in speed).
 export const STAMINA = { drain: 14, jog: 12, rest: 22, wait: .6, back: 30, late: 25, up: .7, down: .5, fight: .22 };
 const ease = u => u*u*(3-2*u);
@@ -31,10 +36,20 @@ function tire(p, dt) {
   else if (G.fade || p.auto || p.channel || p.stun > 0 || p.ko > 0 || knockedDown(p)) p.gear = Math.max(0, p.gear - dt/STAMINA.down);
   p.restT += dt;
   if (p.restT > STAMINA.wait) p.stamina = Math.min(100, p.stamina + (Math.hypot(p.vx || 0, p.vy || 0) > 50 ? STAMINA.jog : STAMINA.rest)*dt);
-  if (p.winded && p.stamina >= STAMINA.back) p.winded = false;
+  const held = down('ShiftLeft', 'ShiftRight');
+  if (p.winded && p.stamina >= STAMINA.back) {
+    p.winded = false;
+    // Still holding run: say once that the breath is back, and the first time, how to have the sprint again.
+    if (held && p.spent && !p.auto) {
+      say(p, 'BREATH BACK', .9, 'wind');
+      if (!taught) { taught = true; feed(device.kind === 'touch' ? 'Breath back. Ease the stick inside the ring, then push past it again to sprint.' : 'Breath back. Let go of {run} and press it again to sprint.', 'info'); }
+    }
+  }
+  if (!held && !p.winded) p.spent = false;     // let go with breath to spare: the next press is a sprint
 }
+let taught = false;
 // Can Shift be a sprint right now?
-export const canSprint = p => !p.winded && p.stamina > 0;
+export const canSprint = p => !p.winded && !p.spent && p.stamina > 0;
 
 // Touching down. A big drop is a three-point landing: down low, held a moment, the street kicking up around her.
 function land(p, big, slip = false) {
@@ -92,7 +107,7 @@ export function makePlayer(x, y, home) {
     buffer: { kind: null, t: 0 }, aimT: null, channel: null, ko: 0,
     holdT: 0, charging: false, counterT: 0, atkSpeed: 1, lastMouse: false, stopCd: 0, ammo: 0, shotCd: 0,
     body: 35, away: false,     // body: how fed Wren's real body is, out in the Hall
-    stamina: 100, winded: false, restT: 9, gear: 0,   // gear: 0 a jog, 1 a full sprint
+    stamina: 100, winded: false, spent: false, restT: 9, gear: 0,   // gear: 0 a jog, 1 a full sprint
   });
 }
 
@@ -638,7 +653,7 @@ export function updatePlayer(dt) {
   // Only a sprint that is really covering ground costs anything. Between ticks she barely tires.
   if (sprint && moving && !walk && Math.hypot(p.vx,p.vy) > 50) {
     p.stamina -= STAMINA.drain*(G.slow ? .5 : 1)*dt; p.restT = 0;
-    if (p.stamina <= 0) { p.stamina = 0; p.winded = true; say(p, 'WINDED', .9, 'wind'); sfx('deny'); }
+    if (p.stamina <= 0) { p.stamina = 0; p.winded = p.spent = true; say(p, 'WINDED', .9, 'wind'); sfx('deny'); }
   }
   if (knockedDown(p)) return;
   if (!moving && (p.vx || p.vy)) p.moving = true;           // still slowing to a stop: keep the legs going

@@ -123,10 +123,11 @@ test('the left stick moves her relative to the camera, and how far it is pushed 
 test('sprint: the right trigger while held (with travel to spare), or the stick clicked in until she stops', () => {
   const { p, gp } = street();
   gp.axes[1] = -1;
-  push(gp, 'RT', .3); poll(); assert.ok(!down('ShiftLeft'), 'a resting finger is not a sprint');
-  push(gp, 'RT', .45); poll(); assert.ok(down('ShiftLeft'));
-  push(gp, 'RT', .3); poll(); assert.ok(down('ShiftLeft'), 'it lets go lower than it catches, so it cannot flutter');
-  push(gp, 'RT', .2); poll(); assert.ok(!down('ShiftLeft'));
+  // Changed on purpose (market research, run9): an analog trigger counts at .12 of its travel, not .4.
+  push(gp, 'RT', .08); poll(); assert.ok(!down('ShiftLeft'), 'a resting finger is not a sprint');
+  push(gp, 'RT', PAD.trigger + .03); poll(); assert.ok(down('ShiftLeft'));
+  push(gp, 'RT', .09); poll(); assert.ok(down('ShiftLeft'), 'it lets go lower than it catches, so it cannot flutter');
+  push(gp, 'RT', .05); poll(); assert.ok(!down('ShiftLeft'));
   // Held, it is the same sprint the keyboard has: faster than the jog, and it spends breath.
   push(gp, 'RT', 1);
   for (let i = 0; i < 150; i++) { poll(); updatePlayer(1 / 60); endFrame(); }
@@ -142,23 +143,102 @@ test('sprint: the right trigger while held (with travel to spare), or the stick 
   gp.axes[1] = -1; tap(gp, 'L3'); assert.ok(down('ShiftLeft')); tap(gp, 'L3'); assert.ok(!down('ShiftLeft'));
 });
 
-test('the right stick turns the camera: fine near the centre, quick at the rim, quicker held hard over', () => {
+test('winded on the pad: the trigger must be let go and squeezed again; the stick-click latch lets go', () => {
+  const { p, gp } = street();
+  const run = n => { for (let i = 0; i < n; i++) { poll(); updatePlayer(1 / 60); endFrame(); } };
+  const fast = () => Math.hypot(p.vx, p.vy) > p.speed * .95;
+  gp.axes[1] = -1; push(gp, 'RT', 1);
+  p.stamina = 3; run(60);
+  assert.ok(p.winded && p.spent && !fast(), 'winded: a jog');
+  // Held on through it: still a jog once the breath is back.
+  run(240); p.y = 600; run(30); assert.ok(!p.winded && p.spent && !fast() && Math.hypot(p.vx, p.vy) > 80, 'trigger held on: still a jog');
+  // Let go and squeezed again: a sprint.
+  lift(gp, 'RT'); run(1); push(gp, 'RT', 1); p.y = 600; run(60);
+  assert.ok(fast() && !p.spent);
+  lift(gp, 'RT'); run(1);
+  // The latch: clicked in, it runs; winded, it lets go by itself.
+  tap(gp, 'L3'); assert.ok(padState().latch);
+  p.stamina = 3; p.y = 600; run(30);
+  assert.ok(p.winded && !padState().latch && !down('ShiftLeft'), 'winded: the latch let go');
+  // Clicked in again while still winded: it waits, then the sprint comes back by itself with the breath.
+  tap(gp, 'L3'); assert.ok(padState().latch && !down('ShiftLeft'), 'set again, it holds off pressing run');
+  let n = 0; while (p.winded && n < 600) { run(1); n++; }
+  p.y = 600; run(70);
+  assert.ok(padState().latch && down('ShiftLeft') && fast(), 'breath back: the latch runs again '+[padState().latch, down('ShiftLeft'), Math.hypot(p.vx,p.vy), p.spent, p.stamina, n]);
+  gp.axes[1] = 0;
+});
+
+test('R3 steps the camera through the wheel\'s distances, gliding there; held, it still calls the fighters', async () => {
+  const { ZOOM, nextZoom, zoomStep } = await import('../src/camera.js');
+  // The stops are on the wheel's own grid, from the default.
+  for (const z of ZOOM.stops) assert.ok(Math.abs(Math.round((z - ZOOM.def) / ZOOM.step) * ZOOM.step - (z - ZOOM.def)) < 1e-9 && z >= ZOOM.min && z <= ZOOM.max);
+  assert.deepEqual([nextZoom(5.4), nextZoom(8.2), nextZoom(3.3), nextZoom(6.5), nextZoom(12)], [8.2, 3.3, 5.4, 8.2, 3.3]);
+  // A click glides there over a few frames, never a cut.
+  const cam = { want: ZOOM.def, zoomTo: null };
+  zoomStep(cam, 0, true, 1 / 60);
+  assert.ok(cam.zoomTo === 8.2 && cam.want > ZOOM.def && cam.want < ZOOM.def + .05, 'one frame in: ' + cam.want);
+  let frames = 1, jump = 0, last = cam.want;
+  while (cam.zoomTo != null && frames < 200) { zoomStep(cam, 0, false, 1 / 60); frames++; jump = Math.max(jump, cam.want - last); last = cam.want; }
+  assert.ok(cam.want === 8.2 && Math.abs(frames - ZOOM.glide * 60) <= 1 && jump < .2, 'there in ' + frames + ' frames, steps under ' + jump);
+  // A second click mid-glide goes on to the next stop from where it was going; the wheel takes over at once.
+  zoomStep(cam, 0, true, 1 / 60); zoomStep(cam, 0, true, 1 / 60); assert.equal(cam.zoomTo, 5.4);
+  const was = cam.want; zoomStep(cam, -1, false, 1 / 60); assert.ok(cam.zoomTo === null && Math.abs(cam.want - (was - ZOOM.step)) < 1e-9);
+  // From the pad: a click of R3 on the street, in the Hall and as Tick is one PadZoom, never held.
+  const { gp } = street();
+  assert.deepEqual([...tap(gp, 'R3')], ['PadZoom']);
+  assert.ok(!down('PadZoom'));
+  G.realm = 'real'; G.control = 'wren'; assert.deepEqual([...tap(gp, 'R3')], ['PadZoom']);
+  G.control = 'tick'; assert.deepEqual([...tap(gp, 'R3')], ['PadZoom']);
+  G.realm = 'sim'; G.control = 'wren';
+  // L3 is still the run latch, and View still Tally and Tick.
+  gp.axes[1] = -1; tap(gp, 'L3'); assert.ok(padState().latch); tap(gp, 'L3'); gp.axes[1] = 0; poll(30);
+  // The hint names it on a pad, and in the field notes.
+  useDevice('pad', 'xbox');
+  assert.equal(spoken('{zoom}'), 'R3');
+  assert.equal(keyed('{zoom}'), GLYPH.R3);
+  useDevice('keys'); assert.equal(keyed('{zoom}'), 'Wheel');
+});
+
+test('rumble strength scales every buzz, and 0% is silent', () => {
+  const { gp } = street();
+  tap(gp, 'A'); useDevice('pad');
+  const next = () => { clock += 500; poll(); endFrame(); return gp.buzz.at(-1); };
+  mem.set('padRumbleLevel', '0.5'); forgetSettings();
+  G.hitstop = .16; let b = next(); G.hitstop = 0; next();
+  assert.deepEqual([b.strongMagnitude, b.weakMagnitude, b.duration], [PAD.rumble.heavy[0] * .5, PAD.rumble.heavy[1] * .5, PAD.rumble.heavy[2]]);
+  mem.set('padRumbleLevel', '0'); forgetSettings();
+  const n = gp.buzz.length; G.hitstop = .16; next(); G.hitstop = 0; next();
+  assert.equal(gp.buzz.length, n);
+  mem.delete('padRumbleLevel'); forgetSettings();
+});
+
+// Changed on purpose (market research, run9): the hold-hard-over boost is replaced by a short ramp up to a set speed.
+test('the right stick turns the camera: fine near the centre, quick at the rim, building up over a fifth of a second', () => {
   const { gp } = street(); tap(gp, 'B');
   const turn = (x, y, frames) => { look.dx = look.dy = 0; gp.axes[2] = x; gp.axes[3] = y; for (let i = 0; i < frames; i++) poll(); gp.axes[2] = gp.axes[3] = 0; return { yaw: look.dx * LOOK_X, pitch: look.dy * .0021 }; };
-  assert.equal(turn(.1, .05, 10).yaw, 0);                                   // dead zone
+  assert.equal(turn(.15, .05, 10).yaw, 0);                                  // dead zone
   poll(2);
-  const small = turn(.4, 0, 6).yaw / .1, rim = turn(1, 0, 6).yaw / .1;      // radians a second over the first tenth
+  // Radians a second, measured over half a second once each has built up.
+  const rate = x => { turn(x, 0, 18); const t = turn(x, 0, 30); poll(2); return t.yaw / .5; };
+  const small = rate(.4), half = rate(.6), rim = rate(1);
+  assert.ok(Math.abs(rim - PAD.yaw) < .01, `the rim is ${PAD.yaw} rad/s, got ${rim}`);
+  assert.ok(small > 0 && small < rim * .2 && half < rim * .5, `a small push ${small} is far gentler than the rim ${rim}`);
+  // From rest the rim builds to full speed over PAD.ramp: slow in the first frames, full by the end.
+  const first = turn(1, 0, 3).yaw / .05; poll(2);
+  assert.ok(first < rim * .35, 'it builds up: ' + first);
+  const built = turn(1, 0, Math.ceil(PAD.ramp * 60) + 6), alone = turn(1, 0, 6); poll(2);
+  assert.ok(built.yaw > alone.yaw, 'and keeps going');
+  // Letting go stops it at once: no drift after the thumb comes off.
+  look.dx = 0; poll(3); assert.equal(look.dx, 0);
+  assert.ok(turn(-1, 0, 20).yaw < 0);
   poll(2);
-  assert.ok(small > 0 && small < rim * .2, `a small push ${small} is far gentler than the rim ${rim}`);
-  assert.ok(Math.abs(rim - PAD.yaw) < .05, 'the rim starts at the plain speed');
-  assert.ok(turn(-1, 0, 6).yaw < 0);
-  poll(2);
-  const long = turn(1, 0, 90).yaw;                                          // a second and a half hard over
-  assert.ok(long > PAD.yaw * 1.5 * 1.3 && long < PAD.yaw * 1.5 * (1 + PAD.boost) + .01, 'it gathers speed, up to the limit');
-  poll(2);
-  const v = turn(0, 1, 6);
+  const v = turn(0, 1, 30);
   assert.ok(v.pitch > 0 && v.yaw === 0, 'down on the stick is down on the mouse');
-  mem.set('padInvertY', '1'); forgetSettings(); poll(2);
+  assert.ok(Math.abs(v.pitch / .5 - PAD.pitch) < PAD.pitch * .25, 'pitch at its own speed');
+  // The Controller sensitivity in Settings scales both; 1.0 is the numbers above.
+  mem.set('lookPad', '2'); forgetSettings(); poll(2);
+  assert.ok(Math.abs(rate(1) - 2 * PAD.yaw) < .02);
+  mem.delete('lookPad'); mem.set('padInvertY', '1'); forgetSettings(); poll(2);
   assert.ok(turn(0, 1, 6).pitch < 0, 'unless the player asked for it the other way up');
   // In a conversation or on the notes the camera does not wander.
   G.help = true; assert.equal(turn(1, 0, 6).yaw, 0); G.help = false;
@@ -207,14 +287,15 @@ test('Focus is held on the left trigger: squeeze opens time, letting go closes i
   push(gp, 'LT', 1); run(); assert.ok(p.focusOn); p.focusOn = false; lift(gp, 'LT'); run(); assert.ok(!p.focusOn);
 });
 
-test('View is Tally tapped and Tick held; the fighter call is a held click of the right stick', () => {
+test('View is Tally tapped and Tick held; the fighter call is a held click of the right stick, a click is zoom', () => {
   const { gp } = street();
   assert.deepEqual([...tap(gp, 'VIEW')], ['KeyT'], 'a tap lets Tally play');
   push(gp, 'VIEW'); let all = new Set();
   for (let i = 0; i < 40; i++) { for (const c of poll()) all.add(c); endFrame(); }
   assert.deepEqual([...all], ['Tab'], 'held, it switches to Tick, once');
   lift(gp, 'VIEW'); assert.equal(poll().size, 0, 'and letting go after a hold is not also a tap'); endFrame();
-  assert.equal(tap(gp, 'R3').size, 0, 'a knocked right stick calls nobody');
+  // Changed on purpose (owner, run9): a click of the right stick now steps the zoom. It still calls nobody.
+  assert.deepEqual([...tap(gp, 'R3')], ['PadZoom'], 'a click is zoom, and calls nobody');
   push(gp, 'R3'); all = new Set();
   for (let i = 0; i < 40; i++) { for (const c of poll()) all.add(c); endFrame(); }
   assert.deepEqual([...all], ['KeyG']);
@@ -450,15 +531,19 @@ test('rumble marks a blow landing, a blow taken, a hard landing and time opening
   const next = () => { clock += 500; poll(); endFrame(); return gp.buzz.at(-1); };
   G.hitstop = .08; let b = next();
   assert.equal(gp.buzz.length, 1);
-  assert.ok(b.kind === 'dual-rumble' && b.duration > 40 && b.duration < 140 && b.strongMagnitude < .5, JSON.stringify(b));
+  // Changed on purpose (market research, run9): two set buzzes, light and heavy, instead of a sliding scale.
+  assert.deepEqual([b.kind, b.strongMagnitude, b.weakMagnitude, b.duration], ['dual-rumble', ...PAD.rumble.light], JSON.stringify(b));
   next(); assert.equal(gp.buzz.length, 1, 'once for the blow, not every frame of the freeze');
   G.hitstop = 0; next();
   G.hitstop = .02; const light = next(); G.hitstop = 0; next(); G.hitstop = .16; const heavy = next(); G.hitstop = 0; next();
   assert.ok(heavy.strongMagnitude > light.strongMagnitude && heavy.duration > light.duration, 'a harder blow is a harder buzz');
   let n = gp.buzz.length;
-  p.hp -= 12; b = next(); assert.equal(gp.buzz.length, n + 1); assert.ok(b.strongMagnitude >= .4 && b.strongMagnitude <= .85);
-  p.hp += 5; next(); assert.equal(gp.buzz.length, n + 1, 'healing is not a hit');
-  p.landing = { t: 0, big: true }; b = next(); assert.ok(b.strongMagnitude > .4);
+  assert.deepEqual([heavy.strongMagnitude, heavy.weakMagnitude, heavy.duration], PAD.rumble.heavy);
+  p.hp -= 12; b = next(); assert.equal(gp.buzz.length, n + 1); assert.deepEqual([b.strongMagnitude, b.weakMagnitude, b.duration], PAD.rumble.light);
+  next(); p.hp -= 20; b = next(); assert.deepEqual([b.strongMagnitude, b.weakMagnitude, b.duration], PAD.rumble.heavy, 'a big blow taken is heavy');
+  n = gp.buzz.length;
+  p.hp += 5; next(); assert.equal(gp.buzz.length, n, 'healing is not a hit');
+  p.landing = { t: 0, big: true }; b = next(); assert.deepEqual([b.strongMagnitude, b.weakMagnitude, b.duration], PAD.rumble.bigLanding);
   p.landing = { t: 0, big: false }; b = next(); assert.ok(b.strongMagnitude === 0 && b.weakMagnitude < .2 && b.duration < 80, 'a step down is a tick');
   p.landing = null; next();
   n = gp.buzz.length;

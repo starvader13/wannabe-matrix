@@ -7,17 +7,41 @@ import { addSource, device, useDevice } from './input.js';
 import { padStyle, buttonName } from './prompts.js';
 import { lookScale, getSetting } from './settings.js';
 
-// The feel, in one place. Angles in radians a second, times in seconds, everything else a share of full travel.
+// The feel, in one place: every number a hand on the pad can feel, to be retuned here and nowhere else.
+// Defaults from the market research of 2026-12-20 (run9/research/defaults.md: XInput, Unity, the Xbox and Game
+// Accessibility Guidelines; values the research marks as estimates are noted). Angles in radians a second, times
+// in seconds, motors 0 to 1 (strong is the heavy low motor, weak the light high one), rumble lengths in
+// milliseconds, everything else a share of the stick's or trigger's full travel.
+const DEG = Math.PI / 180;
 export const PAD = {
-  dead: .16, outer: .95, curve: 1.2,          // left stick: ignore the slack round the centre, reach full before the rim
-  lookDead: .14, lookCurve: 2.1,              // right stick: fine near the centre, quick at the rim
-  yaw: 2.7, pitch: 1.5,                       // the camera's speed at the rim
-  boost: .6, boostAfter: .18, boostOver: .5,  // held hard over, it speeds up by this much, after and over these times
-  trigger: .4, triggerOff: .25,               // a trigger counts as pressed here, and let go here
-  hold: .38,                                  // how long a "hold" button is held
+  // Sticks: scaled radial dead zones. The slack inside `dead` is cut out of the stick's length (never per axis, so
+  // there is no snapping to the four directions), and what is left is stretched so the output starts at 0 just
+  // past the dead zone and reaches 1 at `outer` (short of the rim, so a worn stick still gets there).
+  dead: .15, outer: .925,                     // left stick (movement)
+  curve: 1.2,                                 // left stick: bend on the length (1 is straight; above 1 finer near the centre)
+  lookDead: .17,                              // right stick (camera)
+  lookCurve: 1.7,                             // right stick: power on the length [estimate: 1.5 to 2.0]
+  // Camera speed at full right stick, before the player's Controller sensitivity (Settings; 1.0 is these).
+  yaw: 200 * DEG, pitch: 140 * DEG,           // [estimate] 200 and 140 degrees a second
+  ramp: .2,                                   // a push builds to its full turn speed over this long [estimate: .15 to .25]
+  // Triggers: past `trigger` a squeeze counts (an analog trigger needs little travel), and it lets go only
+  // below `triggerOff`, so it cannot flutter. Any other button is pressed past `button`.
+  trigger: .12, triggerOff: .07, button: .5,
+  hold: .38,                                  // how long a "hold" button (View, R3) is held before it is a hold
   repeat: .42, repeatEvery: .14,              // menus: a held direction steps again after, and then every
   flick: .6, flickOff: .4,                    // menus: the stick counts as a direction here, and lets go here
-  latchOff: .25,                              // a clicked-in sprint ends once the stick has rested this long
+  latchOff: .25,                              // a clicked-in (L3) sprint ends once the stick has rested this long
+  // Rumble, as [strong, weak, ms], through the pad's dual-rumble actuator. Every magnitude is scaled by the
+  // player's Rumble strength (Settings, 0 to 100%); Vibration off silences it. Never the only cue for anything.
+  rumble: {
+    light: [0, .3, 80],                       // a blow landed or taken
+    heavy: [.8, 0, 200],                      // a heavy blow: a counter, a finisher, a big hit taken [estimate]
+    heavyStop: .1, heavyHp: 14,               // ...which is a freeze frame this long, or this much damage taken
+    bigLanding: [.4, .4, 120],                // a hard landing off a roof [estimate]
+    landing: [0, .14, 45],                    // a step down: a tick
+    down: [.9, .5, 420],                      // knocked out
+    slow: [0, .22, 240],                      // time opening up: a soft hum
+  },
 };
 
 const NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'VIEW', 'START', 'L3', 'R3', 'DU', 'DD', 'DL', 'DR'];
@@ -34,16 +58,19 @@ const MAP = {
   menu: { A: 'NavOk', B: 'Escape', START: 'KeyH', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown', DL: 'NavLeft', DR: 'NavRight', SL: 'NavLeft', SR: 'NavRight', LB: 'PageUp', RB: 'PageDown' },
   help: { VIEW: 'PadSettings', B: 'Escape', START: 'Escape', LB: 'PageUp', RB: 'PageDown', DL: 'PageUp', DR: 'PageDown', SL: 'PageUp', SR: 'PageDown', X: 'KeyX', Y: 'PadCalm' },
   dialog: { A: 'NavOk', B: 'Escape', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
-  hall: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab' },
-  tick: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
+  hall: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab', R3: 'PadZoom' },
+  tick: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO', R3: 'PadZoom' },
   play: {
     A: 'Space', B: 'KeyE', X: 'KeyJ', Y: 'KeyK', RB: 'KeyL', LB: 'KeyF',
     DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH',
   },
 };
 // On the street two buttons do one thing tapped and another held. (A held button cannot be pressed by accident.)
-const HELD = { VIEW: { tap: 'KeyT', hold: 'Tab' }, R3: { hold: 'KeyG' } };
+// R3: a click steps the camera in or out (src/camera.js ZOOM, the wheel's own distances); held, it calls the fighters.
+// (L3 is the run latch, so the two stick clicks never share a job.)
+const HELD = { VIEW: { tap: 'KeyT', hold: 'Tab' }, R3: { tap: 'PadZoom', hold: 'KeyG' } };
 const REPEATS = new Set(['NavUp', 'NavDown', 'NavLeft', 'NavRight', 'PageUp', 'PageDown']);
+const TAPS = new Set(['PadResume', 'PadZoom']);              // pressed and let go at once, never held
 
 export function context() {
   if (G.padLost) return 'lost';
@@ -67,7 +94,7 @@ export function radial(x, y, dead, outer = PAD.outer, curve = 1) {
 
 const src = addSource('pad');
 const fresh = () => ({ was: new Array(N + 4).fill(false), code: new Array(N + 4).fill(null), t: new Array(N + 4).fill(0), fired: new Array(N + 4).fill(false),
-  latch: false, restT: 0, boostT: 0, focus: false });
+  latch: false, winded: false, restT: 0, lookLen: 0, focus: false });
 let S = fresh(), active = null, activeId = '', lastT = 0, onFirst = null, wired = false;
 export const padState = () => ({ active, id: activeId, latch: S.latch, source: src });
 
@@ -84,7 +111,7 @@ const value = b => b == null ? 0 : typeof b === 'number' ? b : b.value || (b.pre
 function downNow(gp, i) {
   const b = gp.buttons[i], v = value(b);
   if (i === LT || i === RT) return v > (S.was[i] ? PAD.triggerOff : PAD.trigger);   // a trigger has to travel, and lets go lower down
-  return !!(b && b.pressed) || v > .5;
+  return !!(b && b.pressed) || v > PAD.button;
 }
 const busy = gp => gp.buttons.some((b, i) => i < N && value(b) > .5) || Math.hypot(gp.axes[0] || 0, gp.axes[1] || 0) > .5 || Math.hypot(gp.axes[2] || 0, gp.axes[3] || 0) > .5;
 
@@ -113,7 +140,7 @@ function press(i, ctx) {
   const code = MAP[ctx][name];
   if (!code) return;
   S.code[i] = code;
-  if (REPEATS.has(code) || code === 'PadResume') src.tap(code); else src.press(code);
+  if (REPEATS.has(code) || TAPS.has(code)) src.tap(code); else src.press(code);
 }
 function release(i) {
   const code = S.code[i];
@@ -171,24 +198,30 @@ export function pollPad(now = performance.now()) {
   const walking = ctx === 'play' || ctx === 'hall' || ctx === 'tick';
   src.move.x = walking ? mv.x : 0; src.move.y = walking ? mv.y : 0;
   // Sprint: hold the right trigger, or click the stick in once and it stays on until she stops.
+  // Winded, the latch lets go (src/player.js STAMINA). Clicked in again while she is still winded, it waits to
+  // press run until her breath is back, so the sprint returns by itself then: the click was the fresh press.
+  // The trigger has no such wait: held through it, she jogs until it is let go and squeezed again.
+  const p = G.player, winded = !!(p && p.winded);
+  if (winded && !S.winded) S.latch = false;
+  S.winded = winded;
   if (S.latch) {
     S.restT = raw.len ? 0 : S.restT + dt;
     if (S.restT > PAD.latchOff || ctx !== 'play') S.latch = false;
   }
-  src.set('ShiftLeft', S.was[RT] || S.latch);
+  src.set('ShiftLeft', S.was[RT] || (S.latch && !winded));
 
-  // The camera. Held hard over, it gathers speed, so a full turn is quick and a small correction stays small.
+  // The camera. A push builds to its turn speed over PAD.ramp (a small correction gets there almost at once, a
+  // full turn in a fifth of a second), and easing off or letting go is felt at once: the view never drifts on.
   if (lk.len && (ctx === 'play' || ctx === 'hall' || ctx === 'tick')) {
-    S.boostT = lk.len > .92 ? S.boostT + dt : 0;
-    const k = 1 + PAD.boost * Math.min(1, Math.max(0, S.boostT - PAD.boostAfter) / PAD.boostOver);
-    const sens = lookScale('pad');
-    src.turn(lk.x * PAD.yaw * k * sens * dt, lk.y * PAD.pitch * sens * (flipped() ? -1 : 1) * dt);
-  } else S.boostT = 0;
+    S.lookLen = lk.len <= S.lookLen ? lk.len : Math.min(lk.len, S.lookLen + dt / PAD.ramp);
+    const k = S.lookLen / lk.len, sens = lookScale('pad');
+    src.turn(lk.x * k * PAD.yaw * sens * dt, lk.y * k * PAD.pitch * sens * (flipped() ? -1 : 1) * dt);
+  } else S.lookLen = 0;
 
   feel(gp);
 }
 
-// Two settings a player may want, kept between visits: padInvertY=1 and padRumble=0 (in the browser's local storage).
+// Settings a player may want, kept between visits: padInvertY=1, padRumble=0 and padRumbleLevel (in the browser's local storage).
 // The Settings screen writes the same two keys (src/settings.js).
 const flipped = () => getSetting('padInvert');
 
@@ -199,13 +232,15 @@ const flipped = () => getSetting('padInvert');
 let buzzUntil = 0, buzzAt = 0;
 export function rumble(gp, strong, weak, ms) {
   const a = gp && (gp.vibrationActuator || gp.hapticActuators?.[0]);
-  if (!a || G.calm || device.kind !== 'pad' || !getSetting('vibrate')) return false;
+  const g = getSetting('rumble');                                  // the player's Rumble strength, 0 to 1
+  if (!a || G.calm || device.kind !== 'pad' || !getSetting('vibrate') || !(g > 0)) return false;
+  strong = Math.min(1, strong * g); weak = Math.min(1, weak * g);
   const now = lastT, level = Math.max(strong, weak);              // the frame's own clock
   if (now < buzzUntil && level < buzzAt) return false;
   buzzUntil = now + ms; buzzAt = level;
   try {
-    const r = a.playEffect ? a.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) })
-      : a.pulse ? a.pulse(Math.min(1, level), ms) : null;
+    const r = a.playEffect ? a.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: strong, weakMagnitude: weak })
+      : a.pulse ? a.pulse(level, ms) : null;
     if (r && r.catch) r.catch(() => {});
   } catch (e) { /* this pad cannot */ }
   return true;
@@ -219,11 +254,12 @@ function feel(gp) {
   const now = { stop: G.hitstop || 0, hp: p ? p.hp : 0, slow: !!G.slow, landing: p ? p.landing : null, ko: !!(p && p.ko > 0), realm: G.realm };
   const was = seen; seen = now;
   if (!on || !was || was.realm !== now.realm) return;
-  if (now.ko && !was.ko) rumble(gp, .9, .5, 420);
-  else if (now.hp < was.hp - .5) rumble(gp, Math.min(.85, .4 + (was.hp - now.hp) * .03), .3, 150);
-  else if (now.stop > was.stop + .01) rumble(gp, Math.min(.6, .12 + now.stop * 3.2), .35, Math.round(50 + now.stop * 500));
-  else if (now.landing && now.landing !== was.landing) rumble(gp, now.landing.big ? .55 : 0, now.landing.big ? .25 : .14, now.landing.big ? 170 : 45);
-  else if (now.slow && !was.slow) rumble(gp, 0, .22, 240);
+  const R = PAD.rumble;
+  if (now.ko && !was.ko) rumble(gp, ...R.down);
+  else if (now.hp < was.hp - .5) rumble(gp, ...(was.hp - now.hp >= R.heavyHp ? R.heavy : R.light));
+  else if (now.stop > was.stop + .01) rumble(gp, ...(now.stop >= R.heavyStop ? R.heavy : R.light));
+  else if (now.landing && now.landing !== was.landing) rumble(gp, ...(now.landing.big ? R.bigLanding : R.landing));
+  else if (now.slow && !was.slow) rumble(gp, ...R.slow);
 }
 
 // For tests: forget every pad and start clean.

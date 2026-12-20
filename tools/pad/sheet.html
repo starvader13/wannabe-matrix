@@ -14,7 +14,7 @@ cv.width = W * k; cv.height = H * k; cv.style.width = W + 'px';
 const c = cv.getContext('2d'); c.scale(k, k); c.textBaseline = 'middle';
 initPaint((w, h) => new OffscreenCanvas(w, h));
 const all = Object.values(GLYPH).join(' ');
-const lines = ['{MOVE}  Move    {RUN}  Run    {DODGE}  Dodge    {TALLY}  Let Tally play    {HELP}  Help',
+const lines = ['{MOVE}  Move    {RUN}  Run    {DODGE}  Dodge    {ZOOM}  Zoom    {TALLY}  Let Tally play    {HELP}  Help',
   '{DODGE}  Dodge    {ASK}  Ask Tick    {OFFER}  His offer    {STRIKE}  Strike    {KICK}  Kick    {SHOOT}  Shoot (4)',
   'on the line · {tick} to play him      {FOCUS}   FOCUS      {STOP}   Stop      press {fighter} and they log in'];
 let y = 0;

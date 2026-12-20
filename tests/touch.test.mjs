@@ -162,6 +162,37 @@ test('a double tap on the stick side locks the run on; another lets it go', () =
   G.dialog = { pages: ['x'], idx: 0 }; frame(); assert.ok(!pad.stick.lock, 'a new screen starts unlocked'); G.dialog = null;
 });
 
+test('winded on glass: past the ring she jogs until the thumb comes back inside and out again; the lock lets go', () => {
+  const p = street();
+  const run = n => { for (let i = 0; i < n; i++) { clock += 1000 / 60; pollTouch(clock); updatePlayer(1 / 60); endFrame(); } };
+  const fast = () => Math.hypot(p.vx, p.vy) > p.speed * .95;
+  const out = (t = TOUCH.run + .1) => touchMove(1, 200, pad.stick.by - TOUCH.stick * t, clock);
+  touchDown(1, 200, 260, clock); out();
+  p.stamina = 3; run(60);
+  assert.ok(p.winded && !fast(), 'winded: a jog');
+  let n = 0; while (p.winded && n < 600) { out(); run(1); n++; }
+  p.y = 600; run(40);
+  assert.ok(p.spent && !fast() && down('ShiftLeft'), 'held out past the ring: still a jog');
+  drawTouch(ctx);                                         // (the run scale is drawn unlit: no sprint to be had)
+  // Back inside the ring, then out again: a sprint.
+  out(1); run(2); assert.ok(!down('ShiftLeft') && !p.spent);
+  out(); p.y = 600; run(60); assert.ok(fast());
+  touchUp(1, 0, 0, clock); run(2);
+  // The run lock: on, she sprints; winded, it lets go with a small buzz.
+  const tapAt = (x, y) => { touchDown(1, x, y, clock); clock += 60; touchUp(1, x, y, clock); clock += 80; };
+  tapAt(200, 260); touchDown(1, 200, 260, clock); assert.ok(pad.stick.lock);
+  out(.5); buzzes.length = 0; p.stamina = 3; p.y = 600; run(40);
+  assert.ok(p.winded && !pad.stick.lock && !down('ShiftLeft') && buzzes.length >= 1, 'the lock let go');
+  // Locked again while still winded: it holds off pressing run, then the sprint comes back with the breath.
+  touchUp(1, 0, 0, clock); clock += 900;
+  tapAt(200, 260); touchDown(1, 200, 260, clock); out(.5); run(1);
+  assert.ok(pad.stick.lock && p.winded && !down('ShiftLeft'), 'set again, it waits');
+  n = 0; while (p.winded && n < 600) { out(.5); run(1); n++; }
+  p.y = 600; run(70);
+  assert.ok(down('ShiftLeft') && fast() && !p.spent, 'breath back: the lock runs again');
+  touchUp(1, 0, 0, clock);
+});
+
 /* ---------- the camera ---------- */
 
 test('a drag on the other side turns the camera; sensitivity and invert-Y are the player\'s', () => {
@@ -559,7 +590,7 @@ test('the ready threads a phone weaves all read as Weft, and say what keys 1 2 3
 
 test('settings are kept, each within its range, and older visits are honoured', () => {
   street();
-  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate'].sort());
+  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble'].sort());
   assert.equal(getSetting('touchSens'), 1); assert.equal(getSetting('vibrate'), true); assert.equal(getSetting('lefty'), false); assert.equal(getSetting('touchOpacity'), .8);
   setSetting('touchSens', 1.7); setSetting('touchInvert', true); setSetting('lefty', true); setSetting('touchSize', 1.2); setSetting('touchOpacity', .5); setSetting('mouseSens', .6); setSetting('padSens', 2); setSetting('vibrate', false);
   assert.deepEqual([mem.get('lookTouch'), mem.get('touchInvertY'), mem.get('touchLefty'), mem.get('touchSize'), mem.get('touchOpacity'), mem.get('lookMouse'), mem.get('lookPad'), mem.get('padRumble')], ['1.7', '1', '1', '1.2', '0.5', '0.6', '2', '0']);
@@ -612,7 +643,11 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   tapKey('tab2'); assert.equal(G.menu.tab, 2);
   tapKey('opt3'); assert.equal(getQuality(), 'high'); tapKey('opt0'); assert.equal(getQuality(), 'auto');
   tapKey('sw1'); assert.equal(getSetting('vibrate'), false); tapKey('sw1');
-  tapKey('sw2'); assert.equal(G.calm, true, 'calm camera'); tapKey('sw2'); assert.equal(G.calm, false);
+  // Changed on purpose (run9): Rumble strength now sits under Vibration, so Calm camera is the fourth row.
+  draw(); const r = zones().find(z => z.key === 'dragrumble'); assert.ok(r, 'a Rumble strength slider');
+  touchDown(1, r.x + r.w * .5, r.y + r.h / 2, clock); touchMove(1, r.x, r.y + r.h / 2, clock); touchUp(1, r.x, r.y, clock + 300);
+  assert.equal(getSetting('rumble'), 0); assert.equal(mem.get('padRumbleLevel'), '0'); setSetting('rumble', 1); G.menu.preview = 0;
+  tapKey('sw3'); assert.equal(G.calm, true, 'calm camera'); tapKey('sw3'); assert.equal(G.calm, false);
   tapKey('tab1'); tapKey('fliptouchInvert'); assert.equal(getSetting('touchInvert'), true); tapKey('fliptouchInvert');
   tapKey('back'); assert.equal(G.menu.screen, 'pause', 'back to pause'); tapKey('back'); assert.ok(!G.help && !G.menu, 'and out');
   // The same by keys (and so by the pad, which presses these codes).
@@ -628,7 +663,7 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   G.menu.sel = -1; key('ArrowRight'); assert.equal(G.menu.tab, 1, 'on the tab row, left and right change tab');
   key('Escape'); assert.equal(G.menu.screen, 'pause'); key('Escape'); assert.ok(!G.help);
   // Wiping what Tally has learned is asked for twice.
-  G.stage = 4; openSettings('notes'); G.menu.tab = 2; G.menu.sel = 4; G.feed.length = 0;   // the wipe row, after Graphics, Vibration, Calm camera and Battery saver
+  G.stage = 4; openSettings('notes'); G.menu.tab = 2; G.menu.sel = 5; G.feed.length = 0;   // the wipe row, after Graphics, Vibration, Rumble strength, Calm camera and Battery saver
   key('Enter'); assert.equal(G.feed.length, 0, 'once: armed, nothing wiped'); key('Enter'); assert.ok(/forgotten/.test(G.feed[0].text));
   key('Escape'); assert.ok(G.help && !G.menu, 'opened from the notes, it goes back to them');
   G.help = false;
