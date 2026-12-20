@@ -83,13 +83,14 @@ export function drawGlyph(c, ch, x, y, size, color, edge = false) {
     const arm = .23 * size, span = .68 * size, alpha = c.globalAlpha, r = .1 * size;
     const cross = () => { bar(c, cx - arm, y - span, 2 * arm, 2 * span, r, r); bar2(c, cx - span, y - arm, 2 * span, 2 * arm, r); };
     if (edge) { cross(); c.strokeStyle = 'rgba(10,12,12,0.62)'; c.lineWidth = 2.4; c.stroke(); }
-    c.globalAlpha = alpha * .42; cross(); c.fillStyle = color; c.fill(); c.globalAlpha = alpha;
+    c.globalAlpha = alpha * .26; cross(); c.fillStyle = color; c.fill(); c.globalAlpha = alpha;
     const lit = { DU: 'u', DD: 'd', DL: 'l', DR: 'r', DA: 'ulr', DV: 'ud' }[name];
     c.fillStyle = color;
     for (const a of lit) {
       const dx = a === 'l' ? -1 : a === 'r' ? 1 : 0, dy = a === 'u' ? -1 : a === 'd' ? 1 : 0;
-      bar(c, cx - arm + dx * (span - arm) / 2 - Math.abs(dx) * (span - arm) / 2, y - arm + dy * (span - arm) / 2 - Math.abs(dy) * (span - arm) / 2,
-        2 * arm + Math.abs(dx) * (span - arm), 2 * arm + Math.abs(dy) * (span - arm), r, r);
+      // Only the arm itself, from just off the centre to its tip, so each direction reads apart at HUD size.
+      const len = span - arm * .55, x0 = dx < 0 ? cx - span : dx > 0 ? cx + arm * .55 : cx - arm, y0 = dy < 0 ? y - span : dy > 0 ? y + arm * .55 : y - arm;
+      bar(c, x0, y0, dx ? len : 2 * arm, dy ? len : 2 * arm, r, r);
       c.fill();
     }
   } else {
