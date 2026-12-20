@@ -27,6 +27,7 @@ export const DROP = .42; // flat view, where buildings have no measured height
 // pushed past its ring on a phone. The two run locks (L3 on a pad, a double tap on glass) let go when she is
 // winded; set again, they hold off pressing run until her breath is back, which makes that the fresh press.
 // up/down: seconds for the run to build to a sprint and to ease back to a jog (never a step in speed).
+export const DODGE_BUFFER = .2;   // seconds an early dodge press is held for
 export const STAMINA = { drain: 14, jog: 12, rest: 22, wait: .6, back: 30, late: 25, up: .7, down: .5, fight: .22 };
 const ease = u => u*u*(3-2*u);
 // Once a frame, whatever else she is doing: breath comes back, and a pace she can no longer be holding goes.
@@ -314,6 +315,10 @@ export function updatePlayer(dt) {
   tire(p, dt);
   if (p.ko > 0) { p.roof = false; p.vault = p.kickAt = null; p.ko -= dt; if (p.ko <= 0) G.on.respawn(); return; }
   p.dodgeCd -= dt; p.comboT -= dt; p.buffer.t -= dt;
+  // A dodge pressed a moment too early (still landing a vault, still cooling down) is kept for a fifth of a second
+  // and fires as soon as it can, so a press is never silently swallowed.
+  // Presses mashed while she is knocked down are not kept: getting up must not throw her straight into a dodge.
+  p.dodgeBuf = hit('Space') && !knockedDown(p) ? DODGE_BUFFER : Math.max(0, (p.dodgeBuf || 0) - dt);
   if (p.perfectT > 0) p.perfectT -= dt;
   if (p.counterT > 0) p.counterT -= dt;
   if (p.raiseT > 0) p.raiseT -= dt;
@@ -452,7 +457,7 @@ export function updatePlayer(dt) {
   // planter (a car at rank 2) as she reaches it, and off a roof's edge when there is a roof to land on.
   // Space still does both on demand. With no landing roof she just steps off, as she does without Shift.
   let auto = false;
-  if (moving && down('ShiftLeft','ShiftRight') && !q && !hit('Space') && planted && p.dodgeCd <= 0 &&
+  if (moving && down('ShiftLeft','ShiftRight') && !q && !(p.dodgeBuf > 0) && planted && p.dodgeCd <= 0 &&
       p.atk.phase === 'idle' && !p.charging && !p.reaction && !p.channel) {
     if (p.roof) {
       const far = leapDistance(1,p.speed*1.18);
@@ -463,8 +468,8 @@ export function updatePlayer(dt) {
       auto = !!near && (!near.len || G.rank >= 2) && !thingAt(p.x,p.y,0) && !!vaultFrom(p,dx,dy);
     }
   }
-  if ((takeoff || auto || hit('Space')) && p.dodgeCd <= 0 && planted && (p.roof || !thingAt(p.x,p.y,0))) {
-    p.climbT = 0;
+  if ((takeoff || auto || p.dodgeBuf > 0) && p.dodgeCd <= 0 && planted && (p.roof || !thingAt(p.x,p.y,0))) {
+    p.climbT = 0; p.dodgeBuf = 0;
     const late = !takeoff && !auto && G.stage >= 3 && threatened(p);
     const sp = Math.hypot(p.vx || 0, p.vy || 0);
     const reach = !late && moving && !takeoff && !auto ? vaultReach(p) : 30;

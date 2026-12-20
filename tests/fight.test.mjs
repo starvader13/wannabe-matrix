@@ -666,3 +666,15 @@ test('eval: learning beats no learning against habits; a skilled reader still wi
     assert.ok(sw.learnedB.dmg > sw.offB.dmg * 1.8, at + `the new style is relearned (${sw.learnedB.dmg} vs ${sw.offB.dmg} unlearned)`);
   }
 });
+
+test('a dodge pressed a moment early is kept and fires once it can; a late-old press is not', () => {
+  const p = arena();
+  p.dodgeCd = 0.1; pressed.add('Space'); updatePlayer(1 / 30); endFrame();
+  assert.ok(!p.dodge, 'still cooling down: no dodge yet');
+  for (let i = 0; i < 4 && !p.dodge; i++) { updatePlayer(1 / 30); endFrame(); }
+  assert.ok(p.dodge, 'the early press fires as soon as the cooldown ends');
+  const q = arena();
+  q.dodgeCd = 0.5; pressed.add('Space'); updatePlayer(1 / 30); endFrame();
+  for (let i = 0; i < 20; i++) { updatePlayer(1 / 30); endFrame(); }
+  assert.ok(!q.dodge && !(q.dodgeBuf > 0), 'a press older than the buffer is dropped, not fired half a second later');
+});

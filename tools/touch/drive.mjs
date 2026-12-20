@@ -485,8 +485,9 @@ try {
   check('the canvas is laid over the visual viewport', box.css.join() === box.vv.map(n => n + 'px').join() && box.r.join() === box.vv.join(), JSON.stringify(box));
   // A notch at the top as well (a tablet held sideways, a phone in a web view): the HUD and the menu button move down.
   await mod('view');
-  await run(() => { M.touch.setSafe(47, 0, 34, 21); }); await frames(3);
-  const top = await run(() => { const m = M.touch.pad.buttons.find(b => b.id === 'menu'); return m.y - m.r; });
+  // Set and measured in one step: the game re-reads the real insets twice a second, which would undo a stand-in
+  // notch between two separate steps and make this check flaky.
+  const top = await run(() => { M.touch.setSafe(47, 0, 34, 21); M.touch.layout(undefined, true); const m = M.touch.pad.buttons.find(b => b.id === 'menu'); return m.y - m.r; });
   check('the top inset is kept clear', top >= 34, top);
   await shot('30_top_inset');
   await run(() => { M.touch.setSafe(47, 47, 0, 21); }); await frames(3);
