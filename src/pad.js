@@ -5,6 +5,7 @@
 import { G, feed } from './state.js';
 import { addSource, device, useDevice } from './input.js';
 import { padStyle, buttonName } from './prompts.js';
+import { lookScale } from './settings.js';
 
 // The feel, in one place. Angles in radians a second, times in seconds, everything else a share of full travel.
 export const PAD = {
@@ -30,7 +31,8 @@ const MAP = {
   over: { START: 'KeyR' },
   lost: Object.fromEntries(NAMES.map(n => [n, 'PadResume'])),
   code: { B: 'PadBack', START: 'PadBack' },
-  help: { B: 'Escape', START: 'Escape', LB: 'PageUp', RB: 'PageDown', DL: 'PageUp', DR: 'PageDown', SL: 'PageUp', SR: 'PageDown', X: 'KeyX', Y: 'PadCalm' },
+  menu: { A: 'NavOk', B: 'Escape', START: 'KeyH', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown', DL: 'NavLeft', DR: 'NavRight', SL: 'NavLeft', SR: 'NavRight', LB: 'PageUp', RB: 'PageDown' },
+  help: { VIEW: 'PadSettings', B: 'Escape', START: 'Escape', LB: 'PageUp', RB: 'PageDown', DL: 'PageUp', DR: 'PageDown', SL: 'PageUp', SR: 'PageDown', X: 'KeyX', Y: 'PadCalm' },
   dialog: { A: 'NavOk', B: 'Escape', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
   hall: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab' },
   tick: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
@@ -41,14 +43,14 @@ const MAP = {
 };
 // On the street two buttons do one thing tapped and another held. (A held button cannot be pressed by accident.)
 const HELD = { VIEW: { tap: 'KeyT', hold: 'Tab' }, R3: { hold: 'KeyG' } };
-const REPEATS = new Set(['NavUp', 'NavDown', 'PageUp', 'PageDown']);
+const REPEATS = new Set(['NavUp', 'NavDown', 'NavLeft', 'NavRight', 'PageUp', 'PageDown']);
 
 export function context() {
   if (G.padLost) return 'lost';
   if (!G.started) return 'title';
   if (G.over) return 'over';
   if (G.code) return 'code';
-  if (G.help) return 'help';
+  if (G.help) return G.menu ? 'menu' : 'help';             // the pause menu and the settings ride on the notes' pause
   if (G.dialog) return 'dialog';
   if (G.realm === 'real') return G.control === 'tick' ? 'tick' : 'hall';
   return 'play';
@@ -179,13 +181,15 @@ export function pollPad(now = performance.now()) {
   if (lk.len && (ctx === 'play' || ctx === 'hall' || ctx === 'tick')) {
     S.boostT = lk.len > .92 ? S.boostT + dt : 0;
     const k = 1 + PAD.boost * Math.min(1, Math.max(0, S.boostT - PAD.boostAfter) / PAD.boostOver);
-    src.turn(lk.x * PAD.yaw * k * dt, lk.y * PAD.pitch * (flipped() ? -1 : 1) * dt);
+    const sens = lookScale('pad');
+    src.turn(lk.x * PAD.yaw * k * sens * dt, lk.y * PAD.pitch * sens * (flipped() ? -1 : 1) * dt);
   } else S.boostT = 0;
 
   feel(gp);
 }
 
 // Two settings a player may want, kept between visits: padInvertY=1 and padRumble=0 (in the browser's local storage).
+// The Settings screen writes the same two keys (src/settings.js).
 const stored = key => { try { return globalThis.localStorage?.getItem(key); } catch (e) { return null; } };
 const flipped = () => stored('padInvertY') === '1';
 

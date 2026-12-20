@@ -1,4 +1,5 @@
 import { G } from './state.js';
+import { lookScale, lookFlip } from './settings.js';
 
 export const keys = new Set();
 export const pressed = new Set();
@@ -36,6 +37,10 @@ export function addSource(name) {
 // Radians of camera per pixel of mouse (the 3D view uses the same two numbers).
 export const LOOK_X = 0.0026, LOOK_Y = 0.0021;
 
+// Whoever else holds something down on the player's behalf (fingers on the glass) is told when the window is lost.
+const forgetters = [];
+export const onForget = fn => { forgetters.push(fn); };
+
 const BLOCK = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
 
 export function initInput(canvas, onFirst) {
@@ -52,6 +57,7 @@ export function initInput(canvas, onFirst) {
   const forget = () => {
     keys.clear(); pressed.clear(); look.dx = look.dy = look.wheel = 0;
     for (const s of sources) s.clear();
+    for (const fn of forgetters) fn();
     if (G.player) { G.player.vaultQ = null; G.player.holdT = 0; G.player.charging = false; }
   };
   addEventListener('blur', forget);
@@ -77,7 +83,8 @@ export function initInput(canvas, onFirst) {
       // a real hand does not move that far in a few milliseconds, so those are thrown away.
       if (look.skip > 0) { look.skip--; return; }
       if (Math.abs(x) > 250 || Math.abs(y) > 250) return;
-      look.dx += x; look.dy += y; look.t = performance.now();
+      const k = lookScale('mouse');                          // the player's own sensitivity, and which way is up
+      look.dx += x * k; look.dy += y * k * lookFlip('mouse'); look.t = performance.now();
       if (Math.abs(x) + Math.abs(y) > 6) useDevice('keys');     // a real sweep of the mouse, not a nudged desk
       mouse.x = innerWidth / 2; mouse.y = innerHeight / 2;
     } else if (e.target === canvas) { mouse.x = e.clientX; mouse.y = e.clientY; }
@@ -94,6 +101,8 @@ export function initInput(canvas, onFirst) {
     e.preventDefault();
   }, { passive: false });
   canvas.addEventListener('mousedown', e => {
+    // A finger also sends a pretend mouse press a moment later: that is not the mouse, and must not capture the pointer.
+    if (performance.now() - (look.touchT ?? -1e9) < 900) return;
     if (!locked()) { mouse.x = e.clientX; mouse.y = e.clientY; }
     useDevice('keys');
     // In 3D, a click in the game captures the mouse so it can turn the camera (Esc lets it go).
@@ -112,6 +121,7 @@ export function initInput(canvas, onFirst) {
     // The click that captures the mouse is only that: it is not a punch. (A dialog still takes it as "next".)
     // Where the browser refuses capture (an embed, or just after Esc), the click stays a punch.
     if (capture && !G.dialog && !(performance.now() - (look.refused || -1e9) < 4000)) return;
+    if (G.menu) return;                                      // a click on a menu row is that row, not a punch
     pressed.add('Mouse' + e.button); keys.add('Mouse' + e.button);
   });
   addEventListener('mouseup', e => keys.delete('Mouse' + e.button));

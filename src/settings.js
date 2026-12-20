@@ -1,0 +1,34 @@
+// What the player has chosen, kept between visits in the browser's local storage: one key per setting, so an older
+// visit's choices (padInvertY, padRumble, calmCamera) are still honoured. Read where it is used; nothing caches it.
+// name: [storage key, default, lowest, highest]. A setting with no range is a switch.
+const TABLE = {
+  mouseSens: ['lookMouse', 1, .3, 2.5], mouseInvert: ['mouseInvertY', false],
+  padSens: ['lookPad', 1, .3, 2.5], padInvert: ['padInvertY', false],
+  touchSens: ['lookTouch', 1, .3, 2.5], touchInvert: ['touchInvertY', false],
+  vibrate: ['padRumble', true],                       // the pad's rumble and the phone's buzz are one switch
+  touchSize: ['touchSize', 1, .9, 1.3], touchOpacity: ['touchOpacity', .8, .3, 1],
+  lefty: ['touchLefty', false],
+};
+const spare = new Map();                              // where there is no local storage (a private window, a test)
+// (Node has a local storage of its own that only warns when touched; a test that wants one defines a plain one.)
+const bare = typeof process !== 'undefined' && !!process.versions?.node;
+const disk = () => { try { if (bare && !Object.getOwnPropertyDescriptor(globalThis, 'localStorage')?.value) return null; return globalThis.localStorage || null; } catch (e) { return null; } };
+const read = key => { try { const d = disk(); return d ? d.getItem(key) : spare.get(key) ?? null; } catch (e) { return spare.get(key) ?? null; } };
+const write = (key, v) => { spare.set(key, v); try { disk()?.setItem(key, v); } catch (e) { /* full, or not allowed */ } };
+
+export const range = name => ({ min: TABLE[name][2], max: TABLE[name][3], def: TABLE[name][1] });
+export function getSetting(name) {
+  const [key, def, min, max] = TABLE[name], raw = read(key);
+  if (raw == null || raw === '') return def;
+  if (typeof def === 'boolean') return raw === '1' || raw === 'true';
+  const v = Number(raw);
+  return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
+}
+export function setSetting(name, value) {
+  const [key, def, min, max] = TABLE[name];
+  write(key, typeof def === 'boolean' ? (value ? '1' : '0') : String(Math.round(Math.min(max, Math.max(min, value)) * 100) / 100));
+}
+// How far the camera turns for the same hand movement on each device, and whether up is down.
+export const lookScale = kind => getSetting(kind + 'Sens');
+export const lookFlip = kind => getSetting(kind + 'Invert') ? -1 : 1;
+export const SETTINGS = Object.keys(TABLE);
