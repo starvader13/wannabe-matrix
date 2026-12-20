@@ -428,7 +428,7 @@ try {
   check('a corrected key opens deep calls', await run(() => M.deep.deep.down === 1 && beats.at(-1) === 'wall1'));
   await shot('25j_wall_down_667');
   await ph.size(W, H); await frames(10);
-  // Later walls roll different constants per visit. Use the test solutions
+  // Later walls roll different constants per visit. Use the rolled constants
   // as input data only. All four still have to pass the live Weft challenges.
   for (let i = 1; i < 5; i++) {
     await action('next');
@@ -439,10 +439,9 @@ try {
     } else if (i === 4) await action('knock');
     else await knock(1);
     await action('key');
-    const { solve, kind } = await run(i => { const w = M.deep.deep.walls[i]; return { solve: w.solve, kind: w.kind }; }, i);
-    const nums = solve.match(/\d+/g).map(Number);
-    const answers = i === 2 ? [['Alternate + −', 'Sum above first', 'High − low'][kind], nums.at(-1)]
-      : i === 3 ? [nums[0], nums[1], nums[3]] : nums;
+    // The tiles for this roll come from the wall's own constants, never from
+    // picking numbers out of the test solution (its fixed 0s are not gaps).
+    const answers = await run(async i => (await import('/src/loom_tiles.js')).wallKey(i + 1, M.deep.deep.walls[i]), i);
     for (const answer of answers) await choose(answer);
     check('wall ' + (i + 1) + ' fits with thumb-sized tiles', await fits());
     if (i === 4) await shot('25l_wall_root');

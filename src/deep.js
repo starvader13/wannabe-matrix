@@ -26,14 +26,15 @@ const list = (lo, hi, top) => d => Array.from({ length: d.int(lo, hi) }, () => d
 const sum = l => l.reduce((a, b) => a + b, 0);
 
 // Each builder rolls its own constants. `answer(x, city)` is the hidden rule; `solve` is one way to write it, used only by the tests.
+// `gaps` are the rolled constants in the order the phone's tile key asks for them (the Ledger's first is its rule number).
 const BUILD = [
   d => {
     const a = d.pick([3, 4, 6, 7]), b = d.int(2, 9), m = d.pick([17, 19, 22, 23, 26, 29, 31]);
-    return { answer: x => (a * x + b) % m, solve: `give (x * ${a} + ${b}) % ${m}`, ask: num(0, 60), shape: 'a number, 0 to 60', scraps: [d.int(0, 2), d.int(14, 30)] };
+    return { answer: x => (a * x + b) % m, solve: `give (x * ${a} + ${b}) % ${m}`, gaps: [a, b, m], ask: num(0, 60), shape: 'a number, 0 to 60', scraps: [d.int(0, 2), d.int(14, 30)] };
   },
   d => {
     const k = d.pick([3, 4, 5]), r = d.int(0, k - 1), c = d.int(90, 140), a = d.pick([2, 3, 5]), b = d.int(1, 9);
-    return { answer: x => (x % k === r ? c - x : x * a + b), solve: `if x % ${k} = ${r}: give ${c} - x end give x * ${a} + ${b}`, ask: num(0, 60), shape: 'a number, 0 to 60', scraps: [k + r, k + r + 1] };
+    return { answer: x => (x % k === r ? c - x : x * a + b), solve: `if x % ${k} = ${r}: give ${c} - x end give x * ${a} + ${b}`, gaps: [k, r, c, a, b], ask: num(0, 60), shape: 'a number, 0 to 60', scraps: [k + r, k + r + 1] };
   },
   d => {
     const k = d.int(2, 5), kind = d.int(0, 2);
@@ -47,20 +48,20 @@ const BUILD = [
       `let s = 0 let f = x | first each n in x: if n > f: let s = s + n end end give s + #x * ${k}`,
       `let hi = x | first let lo = hi each n in x: if n > hi: let hi = n end if n < lo: let lo = n end end give (hi - lo) * ${k} + #x`,
     ][kind];
-    return { answer, solve, ask: list(1, 5, 20), shape: 'a list of 1 to 5 numbers, like [4, 9, 2]', scraps: [[d.int(5, 9)], [d.int(8, 12), d.int(1, 7), d.int(13, 19)]], kind };
+    return { answer, solve, ask: list(1, 5, 20), shape: 'a list of 1 to 5 numbers, like [4, 9, 2]', scraps: [[d.int(5, 9)], [d.int(8, 12), d.int(1, 7), d.int(13, 19)]], kind, gaps: [kind, k] };
   },
   d => {
     const a = d.pick([2, 3, 4]), b = d.pick([1, 2, 3]), c = d.int(20, 60);
     return {
       answer: (x, city) => x * a + city.slack * b - (city.door > 0 ? c : 0),
-      solve: `let s = x * ${a} + ?slack * ${b} if ?door > 0: let s = s - ${c} end give s`, ask: num(0, 40), shape: 'a number, 0 to 40', scraps: [], live: true,
+      solve: `let s = x * ${a} + ?slack * ${b} if ?door > 0: let s = s - ${c} end give s`, gaps: [a, b, c], ask: num(0, 40), shape: 'a number, 0 to 40', scraps: [], live: true,
     };
   },
   d => {
     const k = d.pick([3, 5, 7]), s = d.int(5, 20), t = d.pick([3, 4, 5]), m = d.pick([37, 41, 53, 61, 71]);
     return {
       answer: l => l.reduce((h, n) => (n % t === 0 ? h + n : h * k + n) % m, s),
-      solve: `let h = ${s} each n in x: if n % ${t} = 0: let h = h + n else: let h = h * ${k} + n end let h = h % ${m} end give h`,
+      solve: `let h = ${s} each n in x: if n % ${t} = 0: let h = h + n else: let h = h * ${k} + n end let h = h % ${m} end give h`, gaps: [s, t, k, m],
       ask: list(0, 5, 20), shape: 'a list of 0 to 5 numbers', scraps: [[1, 2]],
     };
   },

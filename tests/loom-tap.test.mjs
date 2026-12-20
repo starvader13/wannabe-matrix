@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { G, listen } from '../src/state.js';
 import { shortLoom } from '../src/console.js';
 import { tapLoom } from '../src/ui/loom.js';
-import { tiles } from '../src/loom_tiles.js';
+import { tiles, wallKey } from '../src/loom_tiles.js';
 import { LESSONS, phoneThreads, SOLUTIONS } from '../src/weft_book.js';
 import * as D from '../src/deep.js';
 import * as H from '../src/weft_host.js';
@@ -60,7 +60,7 @@ test('BOOK grades the actual programs, teaches the loose end and keeps live thre
       assert.match(ui.html(), /next lesson opens/); assert.doesNotMatch(ui.html(), /data-choice/);
       G.act = l.act; ui.page('threads'); ui.page('book');
     }
-    assert.ok(ui.html().includes(l.ask)); assert.doesNotMatch(ui.html(), /<textarea|<input/);
+    assert.ok(ui.html().replaceAll('\u2060', '').includes(l.ask)); assert.doesNotMatch(ui.html(), /<textarea|<input/);
     if (l.id === 2) {
       assert.match(ui.html(), /line 1.*loose end/);
       ui.pick('<', 'stop'); ui.act('practice');
@@ -144,12 +144,11 @@ test('tile ranges cover different saves, including every Ledger rule and zero as
   for (let seed = 1; seed <= 40; seed++) {
     D.initDeep({ seed });
     for (const [i, w] of D.deep.walls.entries()) {
-      const t = tiles('wall', i + 1), nums = w.solve.match(/\d+/g).map(Number);
+      const t = tiles('wall', i + 1), key = wallKey(i + 1, w);
       assert.equal(t.source(), null);
-      if (i === 2) { kinds.add(w.kind); t.pick(t.options[0][w.kind]); t.pick(nums.at(-1)); }
-      else if (i === 3) { t.pick(nums[0]); t.pick(nums[1]); t.pick(nums[3]); }
-      else for (const n of nums) t.pick(n);
-      assert.ok(t.complete, w.solve);
+      if (i === 2) kinds.add(w.kind);
+      for (const v of key) t.pick(v);
+      assert.deepEqual(t.values, key, w.solve);
       assert.ok(H.breakWall(t.source()).ok, t.source());
     }
   }

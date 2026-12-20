@@ -97,6 +97,10 @@ end
 give h`, range(5, 20), [3, 4, 5], [3, 5, 7], [37, 41, 53, 61, 71]],
 ];
 
+// The tiles that rebuild a wall's own rule, from the constants it rolled.
+// Tests and the phone driver use it to prove every roll can be tapped in.
+export const wallKey = (id, w) => id === 3 ? [rules[w.gaps[0]], w.gaps[1]] : w.gaps;
+
 // The preview and the submitted text come from the very same pieces.
 export function tiles(page, id) {
   const key = page === 'wall';
