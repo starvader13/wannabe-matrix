@@ -572,11 +572,13 @@ function buildEdge() {
                + gold * tick * (0.14 + 0.5 * pulse + tail) * (0.15 + 0.85 * prox) * top;
         float seam = exp(-vUv.y * 5.0) * (0.12 + 0.88 * prox);             // a glowing line where the wall meets the street
         float rr = distance(vW, vec3(hit.x, 0.7, hit.z)), age = hit.w;
-        float ring = exp(-pow((rr - age * 5.5) * 1.4, 2.0)) * max(0.0, 1.0 - age / 1.5);
+        // Touched: a crisp ring runs out across the curtain, a fainter one close behind it.
+        float ring = exp(-pow((rr - age * 5.5) * 2.2, 2.0)) * max(0.0, 1.0 - age / 1.5)
+                   + 0.5 * exp(-pow((rr - age * 3.6) * 2.6, 2.0)) * max(0.0, 1.0 - age / 1.1);
         float flash = exp(-rr * 0.9) * max(0.0, 1.0 - age / 0.5);
         // Before Iris knows, only a pale shimmer, like heat over a road: you cannot go that way, but not why.
         float haze = (pow(0.5 + 0.5 * sin(vUv.x * 4.0 + time * 1.6 + sin(vUv.y * 2.2 - time * 1.1) * 1.4), 3.0) * 0.6 + 0.12) * prox * top * 0.6;
-        vec3 seen = c + pale * (ring * (0.3 + thread + tick) + flash * (0.25 + 0.75 * thread));
+        vec3 seen = c + pale * (ring * (0.9 + 1.4 * thread + 2.0 * tick) + flash * (0.25 + 0.75 * thread));
         vec3 col = (seen * code + vec3(1.0, 0.93, 0.8) * haze * (1.0 - code)) * vis + vec3(1.0, 0.68, 0.26) * seam * 0.55 * vis;
         gl_FragColor = vec4(col, 1.0);
       }`,
@@ -1366,13 +1368,15 @@ function bulletTime(sw, sh, amt) {
   if (amt < 0.02) { SEAMS.length = 0; return; }
   // One gradient does both jobs: a faint cold slate over the middle and a deep blue-black at the edges.
   const v = ctx.createRadialGradient(sw / 2, sh / 2, Math.min(sw, sh) * 0.3, sw / 2, sh / 2, Math.max(sw, sh) * 0.75);
-  v.addColorStop(0, `rgba(26,44,70,${0.16 * amt})`); v.addColorStop(1, `rgba(3,6,12,${0.68 * amt})`);
+  // Steel blue: the opposite of gold, so the seams stand out against it.
+  v.addColorStop(0, `rgba(34,66,116,${0.26 * amt})`); v.addColorStop(0.6, `rgba(14,28,52,${0.36 * amt})`); v.addColorStop(1, `rgba(3,7,16,${0.7 * amt})`);
   ctx.fillStyle = v; ctx.fillRect(0, 0, sw, sh);
   // Gold seams at the frame's edges: hairlines drifting slowly up past a fixed scale of minute ticks, so the eye reads
   // how slow everything has gone. Same gold as the gap's outlines (rulesMaterial): the rules showing at the corner of
   // her eye. No text, a stroke or two per seam.
-  const gap = 22, cols = Math.ceil(sw / gap), STEP = 12;
-  const seed = s => { s.v = 16 + Math.random() * 46; s.n = 90 + Math.random() * 200; s.dx = Math.random() * gap; s.on = Math.random() < 0.6; };
+  // A phone's frame is narrow: closer, livelier seams, and a slightly wider band for them, so they still read.
+  const small = sw < 900, gap = small ? 15 : 22, cols = Math.ceil(sw / gap), STEP = 12, band = small ? [.16, .38] : [.2, .44];
+  const seed = s => { s.v = 16 + Math.random() * 46; s.n = 90 + Math.random() * 200; s.dx = Math.random() * gap; s.on = Math.random() < (small ? 0.72 : 0.6); };
   while (SEAMS.length < cols) { const s = { y: Math.random() * sh * 1.4 }; seed(s); SEAMS.push(s); }
   const now = performance.now() / 1000, sdt = clamp(now - (seamT || now), 0, 0.05); seamT = now;   // drifts by elapsed time, at any frame rate
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 1;
@@ -1381,7 +1385,7 @@ function bulletTime(sw, sh, amt) {
     if (!s.on) continue;
     // Keep the silhouettes clear during a counter: the seams live in the edges of the frame, where relative
     // speed is easiest to see.
-    const x = Math.round(i * gap + s.dx) + 0.5, edge = smooth(.2, .44, Math.abs(x / sw - .5));
+    const x = Math.round(i * gap + s.dx) + 0.5, edge = smooth(band[0], band[1], Math.abs(x / sw - .5));
     if (edge < .01 || s.y > sh) continue;
     const a = amt * edge, y0 = s.y, y1 = Math.min(sh, s.y + s.n);
     const gr = ctx.createLinearGradient(0, y0, 0, s.y + s.n);           // bright at the top, fading down its length
