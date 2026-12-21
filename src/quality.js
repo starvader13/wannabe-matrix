@@ -4,10 +4,13 @@
 // Nothing here draws: render3d.js and the builders read settings() and listen with onQuality().
 //
 // The settings screen needs only this:   QUALITY_LEVELS, setQuality(level), getQuality()
-// and, for the battery switch:           setFpsCap(30 | 0), getFpsCap()
+// the frame rate:                        FRAME_RATES, setFrameRate(30 | 60 | 0), getFrameRate()   (0 is Unlimited)
+// and the battery:                       SAVER_MODES, setSaver('auto' | 'on' | 'off'), getSaver(), saverOn()
+// The main loop asks frameDue(now, idle) every display refresh; src/main.js tells it what the screen needs.
 
 export const QUALITY_LEVELS = ['auto', 'low', 'medium', 'high'];
-const TIERS = ['low', 'medium', 'high'], KEY = 'quality', CAP_KEY = 'fpsCap';
+export const FRAME_RATES = [30, 60, 0], SAVER_MODES = ['auto', 'on', 'off'];
+const TIERS = ['low', 'medium', 'high'], KEY = 'quality', CAP_KEY = 'fpsCap', RATE_KEY = 'frameRate', SAVER_KEY = 'batterySaver';
 
 // Every lever, by level. High is the look the game was made with.
 //   pixels, dprMax   the most pixels the 3D picture may have, and the most device pixels per CSS pixel
@@ -156,11 +159,17 @@ export function makeGovernor({ tier = 'high', top = tier, bottom = 'low', floor 
 
 const hints = readHints(), listeners = new Set();
 let choice = QUALITY_LEVELS.includes(store.get(KEY)) ? store.get(KEY) : 'auto';
-let cap = store.get(CAP_KEY) === '30' ? 30 : 0;
-let tier = choice === 'auto' ? pickTier(hints) : choice, scale = 1, gov = null, frozen = false, lastRun = 0;
+// The frame rate the player chose: 60 unless they said otherwise. (An older visit's battery switch, fpsCap = 30, is honoured.)
+const readRate = () => { const r = store.get(RATE_KEY); return r !== null && FRAME_RATES.includes(+r) ? +r : store.get(CAP_KEY) === '30' ? 30 : 60; };
+const readSaver = () => SAVER_MODES.includes(store.get(SAVER_KEY)) ? store.get(SAVER_KEY) : 'auto';
+let rate = readRate(), saver = readSaver(), onBattery = false;
+// The cap in force: the battery saver holds 30 whatever was chosen; otherwise the choice (0: none).
+const capNow = () => saverOn() ? 30 : rate;
+let cap = capNow();
+let tier = choice === 'auto' ? pickTier(hints) : choice, scale = 1, gov = null, frozen = false;
 function govern() {
   // A fixed level keeps its level, but may still shed resolution (never below its floor) rather than drop frames.
-  gov = makeGovernor(choice === 'auto' ? { tier, top: pickTier(hints), cap } : { tier, lockTier: true, cap });
+  gov = makeGovernor(choice === 'auto' ? { tier, top: pickTier(hints), cap: cap === 30 ? 30 : 0 } : { tier, lockTier: true, cap: cap === 30 ? 30 : 0 });
   scale = 1;
 }
 govern();
@@ -185,7 +194,12 @@ export function settings() {
   const budget = textureBudget(hints, tier);
   // Auto does not risk smooth edges where memory is short. A player who picks Medium or High by hand gets them.
   const msaa = PRESETS[tier].msaa && !(choice === 'auto' && (hints.ios || budget.tight));
-  return { ...PRESETS[tier], msaa, tier, scale, budget, target: gov.state().target, cap };
+  const P = PRESETS[tier];
+  // The battery saver: fewer pixels on a sharp screen and a smaller shadow map. Never more than the level's
+  // own. (Its shadows are still drawn with every frame: at 30 a second, drawing them every other frame would leave
+  // a running body's shadow a fifteenth of a second behind its feet.)
+  const save = saverOn() ? { pixels: Math.min(P.pixels, 1.5e6), dprMax: Math.min(P.dprMax, 1.5), shadow: { ...P.shadow, size: Math.min(P.shadow.size, 2048) } } : null;
+  return { ...P, ...save, msaa, tier, scale, budget, target: gov.state().target, cap, saver: !!save };
 }
 // f(settings, what) is called when the level changes ('tier', or 'memory' when it changed because the graphics
 // context was lost) or only the resolution or frame target ('scale').
@@ -212,21 +226,97 @@ export const noteMSAA = on => { loadedMsaa = !!on; };
 export const reloadReason = () => loadedFor !== null && TIERS.indexOf(tier) > TIERS.indexOf(loadedFor) ? 'textures' : loadedMsaa === false && settings().msaa ? 'edges' : '';
 export const reloadAdvised = () => reloadReason() !== '';
 
-// A frame cap for the battery: 30, or 0 for none. Remembered between visits.
-export function getFpsCap() { return cap; }
-export function setFpsCap(n) {
-  cap = +n === 30 ? 30 : 0; store.set(CAP_KEY, cap ? '30' : '0');
-  gov.setCap(cap); tell('scale');
-  return cap;
+/* ---------- frame rate and the battery ---------- */
+
+export const getFrameRate = () => rate;
+// 30, 60, or 0 for Unlimited (every refresh the display gives). Remembered between visits.
+export function setFrameRate(n) {
+  rate = FRAME_RATES.includes(+n) ? +n : 60; store.set(RATE_KEY, String(rate));
+  recap();
+  return rate;
 }
-// Asked by the main loop with the frame's timestamp: is it time to run a frame? With no cap, always.
-// Under a 30 cap (the player's, or Auto's when 60 cannot be held) every other screen refresh is let through.
-export function frameDue(now) {
-  const want = cap || (gov.state().target === 30 ? 30 : 0);
-  if (!want) { lastRun = now; return true; }
-  if (now - lastRun < 1000 / want - 4) return false;
-  lastRun = now; return true;
+// The old battery switch, kept for anything that still asks: 30, or 0 for "no 30 cap" (which is now 60).
+export const getFpsCap = () => cap === 30 ? 30 : 0;
+export const setFpsCap = n => { setFrameRate(+n === 30 ? 30 : 60); return getFpsCap(); };
+
+// Battery saver: 'auto' (on while the machine runs on its battery), 'on' or 'off'. Remembered between visits.
+// Auto never overrides a player who chose: switching it Off on battery keeps it off, and On keeps it on when plugged in.
+export const getSaver = () => saver;
+export function saverOn() { return saver === 'on' || (saver === 'auto' && onBattery); }
+export function setSaver(m) {
+  if (!SAVER_MODES.includes(m)) return saver;
+  const was = saverOn(); saver = m; store.set(SAVER_KEY, m);
+  if (saverOn() !== was) recap(true);
+  return saver;
 }
+// Told by the battery watcher (watchBattery) whether the machine is running on its battery. Returns true when that
+// turned the saver on by itself (Auto), so the caller can say so once.
+export function noteBattery(discharging) {
+  const was = saverOn(); onBattery = !!discharging;
+  if (saverOn() === was) return false;
+  recap(true);
+  return saverOn() && saver === 'auto';
+}
+// navigator.getBattery, where the browser has it (Chrome on a laptop; not Safari or Firefox). says(on) is called
+// when Auto switches the saver on by itself. Nothing happens where there is no battery to ask.
+// A phone or tablet always runs on its battery, so there Auto would only mean "always 30": it is left to the
+// level (a phone never starts above medium) and to the player, who can switch the saver On.
+export async function watchBattery(says = () => {}) {
+  if (hints.touch) return false;
+  let b = null;
+  try { b = await globalThis.navigator?.getBattery?.(); } catch (e) { return false; }
+  if (!b) return false;
+  const check = () => { if (noteBattery(!b.charging)) says(true); };
+  check();
+  try { b.addEventListener('chargingchange', check); } catch (e) { /* no events: the first answer stands */ }
+  return true;
+}
+// The cap or the saver changed: the governor's target follows, and the look if the saver turned on or off.
+function recap(look = false) {
+  const was = cap; cap = capNow();
+  if (was !== cap || look) { gov.setCap(cap === 30 ? 30 : 0); pacer.reset(); }
+  tell(look ? 'tier' : 'scale');
+}
+
+// Frame pacing. Asked by the main loop on every display refresh, with its timestamp: is it time to run a frame?
+// It keeps an even rhythm on any display: a 120 Hz screen held to 60 runs every other refresh, a 144 Hz one
+// alternates two and three refreshes and still averages 60. The next frame is due one interval after the last one
+// was due, not after it ran, so the rhythm does not drift; a refresh up to half a refresh early counts as on time.
+//   want   frames a second wanted (0: every refresh)
+export function makePacer() {
+  let next = -1, prev = -1, refresh = 1000 / 60;
+  return {
+    reset() { next = -1; },
+    // How long the display takes between refreshes, as seen so far (the shortest gaps are the truest).
+    get refresh() { return refresh; },
+    due(now, want) {
+      const gap = prev < 0 ? 0 : now - prev; prev = now;
+      // Shorter gaps teach it quickly; longer ones only slowly, and not at all when they are whole skipped refreshes or
+      // an idle screen's sleep (those say nothing about the display).
+      if (gap > 2 && gap < refresh * 1.6) refresh += (gap - refresh) * (gap < refresh ? 0.3 : 0.02);
+      if (!want) { next = now; return true; }
+      const iv = 1000 / want, slack = Math.min(refresh, iv) / 2;
+      if (next < 0 || now - next > 250) next = now;                           // the first frame, or back from a long stall
+      if (now < next - slack) return false;
+      next = Math.max(next + iv, now + iv - slack);
+      return true;
+    },
+    // ms from now until the next frame is due (for sleeping through idle screens).
+    wait(now) { return next < 0 ? 0 : Math.max(0, next - now); },
+  };
+}
+const pacer = makePacer();
+// idle: the most frames a second this screen needs (a menu, the title), or 0 for play. The player's cap, the
+// saver's and Auto's 30 apply on top.
+export function frameDue(now, idle = 0) {
+  const want = [cap, gov.state().target === 30 ? 30 : 0, idle].filter(n => n > 0);
+  return pacer.due(now, want.length ? Math.min(...want) : 0);
+}
+// How long until the next frame is due, and the display's refresh as measured.
+export const frameWait = now => pacer.wait(now);
+export const refreshMs = () => pacer.refresh;
+// Wake at once (a key, a touch): the next refresh runs a frame whatever the idle rate.
+export const frameNow = () => pacer.reset();
 // Told the time between drawn frames, once a frame, by the renderer.
 export function frameTime(ms) {
   if (frozen) return;
@@ -238,7 +328,7 @@ export function frameTime(ms) {
 // The graphics context was lost and came back: memory was short, so step down a level (Auto only) and stay there.
 export function contextLost() {
   if (choice !== 'auto' || tier === 'low') return;
-  tier = TIERS[TIERS.indexOf(tier) - 1]; gov = makeGovernor({ tier, top: tier, cap }); scale = 1; tell('memory');
+  tier = TIERS[TIERS.indexOf(tier) - 1]; gov = makeGovernor({ tier, top: tier, cap: cap === 30 ? 30 : 0 }); scale = 1; tell('memory');
 }
 
 // Has the wait for a lost context gone on too long to keep saying it is coming back? ms is counted from the loss, or
@@ -247,5 +337,5 @@ export const lostTooLong = (ms, hidden) => !hidden && ms > 4000;
 
 // For the benchmark and the tests: hold everything still, or look inside.
 export const _freeze = on => { frozen = on; if (on && scale !== 1) { scale = 1; tell('scale'); } };
-export const _state = () => ({ choice, tier, scale, cap, ...gov.state(), window: gov.peek() });
-export const _reset = (h = {}, storage) => { if (storage) box = storage; loadedFor = null; loadedMsaa = null; Object.assign(hints, h); choice = QUALITY_LEVELS.includes(store.get(KEY)) ? store.get(KEY) : 'auto'; cap = store.get(CAP_KEY) === '30' ? 30 : 0; tier = choice === 'auto' ? pickTier(hints) : choice; govern(); };
+export const _state = () => ({ choice, tier, scale, cap, rate, saver, onBattery, saverOn: saverOn(), ...gov.state(), window: gov.peek() });
+export const _reset = (h = {}, storage) => { if (storage) box = storage; loadedFor = null; loadedMsaa = null; Object.assign(hints, h); choice = QUALITY_LEVELS.includes(store.get(KEY)) ? store.get(KEY) : 'auto'; rate = readRate(); saver = readSaver(); onBattery = !!h.onBattery; cap = capNow(); pacer.reset(); tier = choice === 'auto' ? pickTier(hints) : choice; govern(); };

@@ -6,7 +6,7 @@ import { hit, device } from '../input.js';
 import { sfx } from '../audio.js';
 import { onTouch, pick } from '../prompts.js';
 import { getSetting, setSetting, range } from '../settings.js';
-import { getQuality, setQuality, QUALITY_LEVELS, reloadReason, getFpsCap, setFpsCap } from '../quality.js';
+import { getQuality, setQuality, QUALITY_LEVELS, reloadReason, getFrameRate, setFrameRate, getSaver, setSaver, saverOn, deviceHints } from '../quality.js';
 import { resetLearning } from '../mind/learn.js';
 import { forget } from '../checkpoint.js';
 import { layout, fingers, canFullscreen, isFullscreen, goFullscreen, leaveFullscreen } from '../touch.js';
@@ -70,6 +70,7 @@ const STEP = { touchSize: .05, touchOpacity: .05, padDead: .01 };
 const slider = (name, key, show, preview = false) => ({ name, key, kind: 'slider', show, preview });
 const DIST = { 3.3: 'Close', 5.4: 'Normal', 8.2: 'Far' };            // src/camera.js ZOOM.stops
 const toggle = (name, key, note, preview = false) => ({ name, key, kind: 'switch', note, preview });
+const RATES = ['30', '60', 'Unlimited'], cap1 = w => w[0].toUpperCase() + w.slice(1);
 const times = v => v.toFixed(1) + '×', percent = v => Math.round(v * 100) + '%';
 function settingsRows(tab) {
   if (tab === 0) return [
@@ -102,7 +103,12 @@ function settingsRows(tab) {
     toggle('Vibration', 'vibrate', 'the phone buzzes and the controller rumbles on a hit'),
     slider('Vibration strength', 'rumble', percent),
     { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
-    { name: 'Battery saver', kind: 'switch', get: () => getFpsCap() === 30, set: v => setFpsCap(v ? 30 : 0), note: 'holds the game at 30 frames a second' },
+    // 60 is the default whatever the display: a 120 Hz screen would otherwise draw every frame twice for the battery's sake.
+    { name: 'Frame rate', kind: 'choice', options: RATES, get: () => RATES[[30, 60, 0].indexOf(getFrameRate())], set: v => setFrameRate([30, 60, 0][RATES.indexOf(v)]),
+      get note() { return saverOn() ? 'the battery saver holds 30 for now' : getFrameRate() === 0 ? 'as fast as the display goes: more power' : 'frames a second'; } },
+    { name: 'Battery saver', kind: 'choice', options: ['Auto', 'On', 'Off'], get: () => cap1(getSaver()), set: v => setSaver(v.toLowerCase()),
+      // (Auto watches a laptop's battery; a phone is always on one, so there it waits to be switched On.)
+      get note() { return saverOn() ? 'on: 30 frames a second, a lighter picture' : getSaver() === 'auto' && !deviceHints().touch ? 'turns on by itself on battery' : '30 frames a second and a lighter picture when on'; } },
   ];
 }
 const value = r => r.get ? r.get() : r.key ? getSetting(r.key) : null;
@@ -235,7 +241,7 @@ function drawSettings(c, w, h, fg, dim) {
         const on = o === v, x = left + j * cw;
         if (on) rect(c, x + 2, mid - 15, cw - 4, 30, fg); else { c.strokeStyle = '#fff5dc55'; c.lineWidth = 1; c.strokeRect(x + 2.5, mid - 14.5, cw - 5, 29); }
         label(c, o.toUpperCase(), x + cw / 2, mid + 1, on ? DARK : dim, 'center', cw - 10, 12);
-        zone(c, x, y, cw, step, { key: 'opt' + j, tap() { r.set(o); click(); } });
+        zone(c, x, y, cw, step, { key: i ? 'opt' + i + '_' + j : 'opt' + j, tap() { r.set(o); click(); } });
       });
     } else if (r.kind === 'action') {
       label(c, armed ? 'SURE?' : r.verb || 'WIPE', x1, mid + 1, armed ? RED : fg, 'right', 120, 13);

@@ -31,6 +31,14 @@ function wake() {
   if (!ac || ac.state === 'running' || ac.state === 'closed') return;
   try { const r = ac.resume(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* not yet: the next touch asks again */ }
 }
+function sleep() { if (ac && ac.state === 'running') try { const r = ac.suspend(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* it stays on */ } }
+// A long, untouched pause rests the sound too (src/main.js); any key or touch brings it back.
+let resting = false;
+export function restAudio(on) {
+  if (on === resting) return;
+  resting = on;
+  if (on) sleep(); else if (typeof document === 'undefined' || !document.hidden) wake();
+}
 let watching = false;
 export function initAudio() {
   if (ac) { wake(); return; }
@@ -63,8 +71,11 @@ export function initAudio() {
   startAmbience(); startMusic();
   // A hidden tab stops the frames that drive the wind and the engines, so their loops would hang on.
   // Fade everything out while the page is away and bring it back on return.
+  // Once faded, the sound card is let go altogether (a running context keeps the audio thread busy for silence);
+  // wake() asks for it back on return.
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
     if (ac) master.gain.setTargetAtTime(document.hidden ? 0 : volume, ac.currentTime, 0.05);
+    if (document.hidden) setTimeout(() => { if (document.hidden) sleep(); }, 300);
   });
 }
 
@@ -342,5 +353,5 @@ export function updateAudio(dt, cars = []) {
 
 // For checking from the browser console: is sound running, and how many recordings have loaded.
 // For tests: start again with no context.
-export const _resetAudio = () => { ac = null; };
+export const _resetAudio = () => { ac = null; resting = false; };
 export const audioStatus = () => ({ state: ac ? ac.state : 'off', loaded: Object.values(BUF).filter(Boolean).length, of: Object.keys(BUF).length, fight: +fightLv.toFixed(2) });

@@ -60,7 +60,7 @@ test('the choice is remembered, and nonsense is refused', () => {
   Q._reset(desk, s); assert.equal(Q.getQuality(), 'low', 'read back on the next visit');
   Q.setQuality('auto'); assert.equal(Q.activeQuality(), 'high'); assert.equal(s.m.get('quality'), 'auto');
   s.m.set('quality', 'garbage'); Q._reset(desk, s); assert.equal(Q.getQuality(), 'auto', 'a spoiled entry falls back to auto');
-  assert.equal(Q.setFpsCap(30), 30); assert.equal(s.m.get('fpsCap'), '30'); Q._reset(desk, s); assert.equal(Q.getFpsCap(), 30);
+  assert.equal(Q.setFpsCap(30), 30); assert.equal(s.m.get('frameRate'), '30'); Q._reset(desk, s); assert.equal(Q.getFpsCap(), 30);
   assert.equal(Q.setFpsCap(45), 0, 'only 30 or none'); assert.equal(Q.getFpsCap(), 0);
 });
 

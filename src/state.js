@@ -2,6 +2,7 @@
 export const G = {
   t: 0, ts: 1, wt: 0,          // wt: the world's own clock. It slows in bullet time and stops when a blow lands.
   started: false,
+  idle: 0,                     // a still screen's frame rate (src/main.js idleRate), 0 in play: the speed watcher ignores those frames
   ents: [], residents: [], ushers: [], byId: new Map(),
   player: null, oda: null, registrar: null,
   feed: [], fx: [], floaters: [], heat: new Map(),

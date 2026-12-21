@@ -1,11 +1,11 @@
 import { G, feed } from './state.js';
 import { gen, places, moveEntity } from './world.js';
 import { initInput, hit, endFrame, anyPressed, pressed } from './input.js';
-import { initPad, pollPad } from './pad.js';
+import { initPad, pollPad, padState } from './pad.js';
 import { initTouch, pollTouch } from './touch.js';
 import { updateMenu, openSettings, toggleCalm, menuKeys } from './ui/menu.js';
 import './quality.js';
-import { initAudio, sfx, updateAudio } from './audio.js';
+import { initAudio, sfx, updateAudio, restAudio } from './audio.js';
 import { makePlayer, updatePlayer } from './player.js';
 import { spawnResidents, spawnOda, updateResident, updateGuard, updateKeeper, updateTally, updateAlly } from './agents.js';
 import { physics, hooks, interrupt } from './combat.js';
@@ -20,7 +20,8 @@ import { initTraffic, updateTraffic, cars } from './traffic.js';
 import { initModel, toggleModel, MODEL } from './mind/model.js';
 import { tickFight } from './mind/fight.js';
 import { initLearning, resetLearning } from './mind/learn.js';
-import { frameDue } from './quality.js';
+import { frameDue, frameWait, frameNow, refreshMs, watchBattery } from './quality.js';
+import { makeLoop, screenRate } from './loop.js';
 import { loading } from './loading.js';
 import { initCheckpoint, updateCheckpoint, readTitle, title, titleRows, chooseRow, takePicked, writeNow, forget } from './checkpoint.js';
 
@@ -200,14 +201,25 @@ function titleInput() {
   if (go) begin(go); else sfx('ui');
 }
 let last = performance.now();
-// One bad frame must not stop the game: log it once and keep the loop alive.
-let lastErr = '';
-function frame(now) {
-  // A 30 frames-a-second cap (the player's battery switch, or Auto's when 60 cannot be held) lets every other refresh go by.
-  if (!frameDue(now)) { requestAnimationFrame(frame); return; }
-  try { step(now); }
-  catch (err) { const m = String(err && err.stack || err); if (m !== lastErr) { lastErr = m; console.error(err); } last = now; endFrame(); requestAnimationFrame(frame); }
-}
+
+// The loop runs a frame only when the screen needs one, and sleeps while hidden (src/loop.js).
+let inputAt = performance.now(), lastErr = '';
+const loop = makeLoop(
+  { raf: f => requestAnimationFrame(f), timeout: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id), now: () => performance.now(), hidden: () => document.hidden },
+  { due: frameDue, wait: frameWait, refresh: refreshMs, reset: frameNow },
+  () => (G.idle = screenRate(G, !!padState().id)),
+  (now, idle) => {
+    // A pause nobody has touched for a minute lets the sound card rest too (any key or touch brings it back).
+    restAudio(idle > 0 && !!(G.help || G.code) && now - inputAt > 60000);
+    // One bad frame must not stop the game: log it once and keep the loop alive.
+    try { step(now); }
+    catch (err) { const m = String(err && err.stack || err); if (m !== lastErr) { lastErr = m; console.error(err); } last = now; endFrame(); next(); }
+  });
+const next = () => loop.next();
+for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'wheel'])
+  document.addEventListener(type, () => { inputAt = performance.now(); restAudio(false); loop.wake(); }, { capture: true, passive: true });
+// Back from another tab or app: the clock starts fresh, so the first frame does not take the whole absence as its step.
+document.addEventListener('visibilitychange', () => { if (loop.visible()) last = performance.now(); });
 // V: a calmer camera (no shake, no knock, no impact frames or shockwave, no rumble), remembered between visits.
 const calm = toggleCalm;                         // (it lives with the Settings screen now, which has the same switch)
 let inMenu = false;
@@ -220,11 +232,11 @@ function step(now) {
   // The pad was pulled out mid-game: everything waits until it is back, or a key says to carry on without it.
   if (G.padLost) {
     if (anyPressed() || !G.started || G.over) G.padLost = false;
-    render(); endFrame(); requestAnimationFrame(frame);
+    render(); endFrame(); next();
     return;
   }
   // The graphics context was taken away (a phone short of memory): hold the world still until the picture is back.
-  if (G.gfxLost) { render(); endFrame(); requestAnimationFrame(frame); return; }
+  if (G.gfxLost) { render(); endFrame(); next(); return; }
   // The game clock runs only while the game is being played: not on the title, the help, the loom editor or the ending.
   if (G.started && !G.code && !G.help && !G.over) G.t += dt;
   if (!G.over) tickFade(dt);
@@ -234,7 +246,7 @@ function step(now) {
     G.hitstop = Math.max(0, G.hitstop - dt);   // never below zero: everyone tests hitstop > 0
     look(dt);
     render();
-    requestAnimationFrame(frame);
+    next();
     return;
   }
   if (G.started && !G.over && !G.dialog && !G.code) {
@@ -273,8 +285,12 @@ function step(now) {
   updateAudio(dt, cars);
   render();
   endFrame();
-  requestAnimationFrame(frame);
+  next();
 }
-requestAnimationFrame(frame);
+loop.start();
+// On a laptop running on its battery, the battery saver comes on by itself (Settings: Battery saver, Auto), and says so
+// once a visit: unplugging again later changes it quietly.
+let toldSaver = false;
+watchBattery(() => { if (!toldSaver) { toldSaver = true; feed('On battery: saver on, see Settings', 'info'); } });
 
 window.G = G;   // handy for poking at the simulation from the browser console

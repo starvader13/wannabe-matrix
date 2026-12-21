@@ -83,6 +83,8 @@ function tex(c, repeat) {
 const PIX = 2.6e6;                                    // the lettering's own budget: it stays crisp whatever the 3D picture does
 let Q = settings(), lastF = 0, lastDpr = 0, lost = false, SH_R = Q.shadow.reach, shadowDue = 0;
 function watchSpeed() {
+  // A still screen (the title, a conversation) runs slower on purpose: that says nothing about the device.
+  if (G.idle) { lastF = 0; return; }
   const t = performance.now(), ms = lastF ? t - lastF : 16; lastF = t;
   frameTime(ms);                                         // hitches and hidden tabs are told apart in there
 }
@@ -118,7 +120,7 @@ function setLook(shrink) {
   // A coarser map needs a little more room to keep flat ground from shading itself.
   sun.shadow.normalBias = Math.min(0.07, 0.026 * (SH_R * 2 / sh.size) / (80 / 4096));
   const retype = renderer.shadowMap.type !== type;
-  renderer.shadowMap.type = type; renderer.shadowMap.autoUpdate = sh.every <= 1; renderer.shadowMap.needsUpdate = true; shadowDue = 0;
+  renderer.shadowMap.type = type; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true; shadowDue = 0;   // placeSun() says when
   city.fog.near = Q.fog[0]; city.fog.far = Q.fog[1];
   const aniso = Math.min(Q.aniso, renderer.capabilities.getMaxAnisotropy());
   const seen = new Set();
@@ -1951,16 +1953,24 @@ function sprintAir(p, dt) {
 // Keep the sun's shadow box centred on the view, moving it only in whole shadow-map texels so shadows do not crawl.
 const SUN_DIR = new THREE.Vector3(-0.62, 0.5, 0.6).normalize();
 const SUN_X = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIR).normalize(), SUN_Y = new THREE.Vector3().crossVectors(SUN_DIR, SUN_X);
+const sunWas = new THREE.Vector3();
 function placeSun() {
-  // On the low level the shadow map is redrawn every other frame. The sun stays where it was in between, so the
-  // map and the light that reads it always agree.
-  if (Q.shadow.every > 1) { if (shadowDue-- > 0) return; shadowDue = Q.shadow.every - 1; renderer.shadowMap.needsUpdate = true; }
+  // On the low level (and the battery saver) the shadow map is redrawn every other frame. The sun stays where it was
+  // in between, so the map and the light that reads it always agree.
+  if (Q.shadow.every > 1) { if (shadowDue-- > 0) return; shadowDue = Q.shadow.every - 1; }
   // Centre the shadows a little ahead of Iris, where the camera is looking.
   const texel = SH_R * 2 / sun.shadow.mapSize.x, f = v3.copy(focus); f.x += Math.cos(cam.yaw) * SH_R * 0.45; f.z += Math.sin(cam.yaw) * SH_R * 0.45;
   const r = Math.round(f.dot(SUN_X) / texel) * texel, u = Math.round(f.dot(SUN_Y) / texel) * texel, d = f.dot(SUN_DIR);
   sunTarget.position.set(0, 0, 0).addScaledVector(SUN_X, r).addScaledVector(SUN_Y, u).addScaledVector(SUN_DIR, d);
   sun.position.copy(sunTarget.position).addScaledVector(SUN_DIR, 110);
+  // Behind the title and under a conversation the world stands still: the map drawn last is still right, unless the
+  // shadow box itself moved. (In play every frame draws it: people move.)
+  const still = !G.started || (!!G.dialog && !G.bleed), moved = !sunWas.equals(sun.position);
+  sunWas.copy(sun.position);
+  if (!still || moved || shadowFresh) renderer.shadowMap.needsUpdate = true;
+  shadowFresh = false;
 }
+let shadowFresh = true;
 
 /* ---------- Elysium, every frame ---------- */
 

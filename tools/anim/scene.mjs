@@ -37,10 +37,12 @@ await import('../../src/main.js');
 export const {G}=globalThis;
 export const {_debug}=await import('../../src/render3d.js');
 export const {pressed,keys}=await import('../../src/input.js');
+// Every step runs a frame, still screens too: the loop's idle rates (src/loop.js) are for the battery, not for tests.
+const {frameNow}=await import('../../src/quality.js');
 export function step(dt=1000/60) {
   const prev=draws;
   ms+=dt;
-  frame(ms);
+  frameNow(); frame(ms);
   return draws-prev;
 }
 export function blur() { listeners.blur(); }
