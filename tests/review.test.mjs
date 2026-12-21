@@ -21,7 +21,7 @@ const { initConsole } = await import(S + 'console.js');
 const { capture, clean } = await import(S + 'checkpoint.js');
 const { voice } = await import(S + 'climax.js');
 const { cinema, messages } = await import(S + 'ui/notices.js');
-const { ruleLines } = await import(S + 'rules.js');
+const { ruleLines, PROPS } = await import(S + 'rules.js');
 const L = await import(S + 'script/climax.js');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
@@ -201,10 +201,12 @@ test('the gap view outlines every building and prop around her with clean edges,
   // Both sides of the street, every building within reach: 12 edges and a ring of four at each of its three floors (ground, 1st, 2nd; none at the roof), never triangles.
   const near = blocks.filter(c => Math.hypot((c.b.x + c.b.pw / 2) * S, (c.b.y + c.b.ph / 2) * S) - Math.max(c.b.pw, c.b.ph) * S / 2 < 19 * 1.15);
   assert.ok(near.some(c => c.b.y < 0) && near.some(c => c.b.y > 0));
-  const props = solids.filter(o => !o.roof && Math.hypot(o.x * S, o.y * S) <= 19).length;
-  assert.equal(n, near.length + props, 'every building and prop in reach, and nothing on a roof');
-  assert.equal(segs, near.length * (12 + 4 * 3) + solids.filter(o => !o.roof && o.r > 0 && Math.hypot(o.x * S, o.y * S) <= 19).length * 15
-    + solids.filter(o => !o.roof && !(o.r > 0) && Math.hypot(o.x * S, o.y * S) <= 19).length * 12);
+  // Props only out to PROPS of the reach (polish round: far off only the buildings are outlined, so they read clearly).
+  const P = 19 * PROPS, props = solids.filter(o => !o.roof && Math.hypot(o.x * S, o.y * S) <= P).length;
+  assert.ok(props > 0 && props < solids.filter(o => !o.roof && Math.hypot(o.x * S, o.y * S) <= 19).length, 'the far props are left out');
+  assert.equal(n, near.length + props, 'every building in reach and every prop near her, and nothing on a roof');
+  assert.equal(segs, near.length * (12 + 4 * 3) + solids.filter(o => !o.roof && o.r > 0 && Math.hypot(o.x * S, o.y * S) <= P).length * 15
+    + solids.filter(o => !o.roof && !(o.r > 0) && Math.hypot(o.x * S, o.y * S) <= P).length * 12);
   // The cap keeps a phone cheap, and keeps the nearest.
   const few = ruleLines({ ...args, cap: 10 });
   assert.equal(few.n, 10);

@@ -11,7 +11,7 @@ import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
 import { hall, enterHall, argusDue, backToCot } from './hall.js';
 import { sfx } from './audio.js';
-import { resetAction } from './player.js';
+import { resetAction, sitIn } from './player.js';
 import { initGrip, updateGrip, look } from './grip.js';
 import { initTick, updateTick, tickSay } from './tick.js';
 import { initArc, updateArc, beatText, keeperArrives, keeperFell } from './arc.js';
@@ -387,6 +387,7 @@ function choice() {
   scene(again ? SP.CHOICE_AGAIN : SP.CHOICE, null, { locked: true,
     onPage(d) { const lethe = d.speaker === 'Lethe'; if (lethe !== !!d.choir) { d.choir = lethe; choir(lethe); } },
     options: [{ label: SP.PUSH, fn: pushHand }, { label: SP.STAY, fn: letLethe }] });
+  G.dialog.shot = 'clock';           // the camera holds on the clock face, the street drops to the tower's hum (render3d, audio)
 }
 // The minute moves, for her: the first real tick of the clock, and Charon brings her out.
 function pushHand() {
@@ -394,6 +395,7 @@ function pushHand() {
   G.story.pushed = true; checkpoint();
   G.clockMin = 11; G.stutter = 1.6; sfx('toll');
   scene(SP.PUSHED, () => { G.clockMin = 10; go('real'); }, { locked: true });
+  G.dialog.shot = 'clock';           // and watches the minute hand move
 }
 // Lethe takes her hands: twenty seconds of the afternoon, played for her, at her father's table. The second time, it keeps her.
 let stay = null;
@@ -412,7 +414,8 @@ function updateStay(dt) {
   const p = G.player, s = stay;
   if (!s) return;
   s.t += dt;
-  if (!s.sat && p.autoTo && dist(p, p.autoTo) < 24) { s.sat = true; feed(`Adrian: "${SP.STAY_ADRIAN}"`); }
+  // She sits down in the chair across from him; it holds her there until her hands come back, then any move stands her up.
+  if (!s.sat && p.autoTo && dist(p, p.autoTo) < 24) { s.sat = true; sitIn(p, p.autoTo); feed(`Adrian: "${SP.STAY_ADRIAN}"`); }
   if (!s.done && s.t >= SP.STAY_SECS) {             // her hands come back
     s.done = true; s.thinkT = 4;
     Object.assign(p, { auto: false, autoLock: 0, autoTo: null, path: null });
@@ -431,7 +434,8 @@ function meetArgus() {
 
 function talkOda() {
   // Once she has pushed the hand, the choice is made for good: it is never offered again.
-  if (G.stage === 1) { if (G.story.pushed) go('real'); else choice(); return; }
+  // The choice waits for the first waking: until she has touched the seam, Charon only points her to it.
+  if (G.stage === 1) { if (G.story.pushed) go('real'); else if (!G.dreamed) say('Charon', [SP.SEAM_FIRST]); else choice(); return; }
   const line = G.stage === 3 ? 'Watch its shoulder. When it draws back, that is your moment to dodge.'
     : G.stage === 4 ? `Convince, wake, defend, walk out. Bring them here, to the tower. ${Math.max(0, G.goal - freedCount())} more and Lethe cannot hold this district.`
     : G.stage === 5 ? 'It does not flinch. Dodge the big swing, then hit it while it recovers.'
@@ -491,7 +495,7 @@ function findHint() {
   const p = G.player;
   lastHint = G.hint || lastHint;
   G.hint = null;
-  if (p.auto || p.ko > 0 || p.roof) return;
+  if (p.auto || p.ko > 0 || p.roof || p.seated?.lock) return;      // held in a chair for a scene: nothing to offer
   const ch = climaxHint(p);                      // the Warden on its knees, Adrian at his table
   if (ch) { G.hint = ch; return; }
   const o = G.oda, canExit = G.stage >= 3;
@@ -654,6 +658,7 @@ export function resumeStory(s) {
     startLoom();
   }
   if (s.stage === 0 && G.clues.length >= NEED) G.crackIn = 3;
+  if (s.stage === 1) G.objective = '';                                  // the step-0 "try: …" line must not carry over
   else if (s.stage === 2) { G.objective = ''; swap('real'); }          // she wakes on her cot in the Hall
   else if (s.stage === 3) { G.objective = 'Beat the Shade. Dodge with {dodge} just before it strikes, then hit back with {strike}'; retryGuard = 1; }
   else if (s.stage === 4) G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
@@ -748,6 +753,9 @@ export function updateStory(dt) {
   if (G.stutter > 0) G.stutter -= dt;
   updateBody(dt);
   updateClimax(dt);
+  // Before the first waking nothing tells her what to do (a step-0 "try: the clock tower" must not linger), in the
+  // street or in the Hall: the hum under the tower is her own thought.
+  if (G.stage === 1 && !G.dreamed) G.objective = '';
   if (real) {
     if (G.stage === 1 && !G.dreamed && hall.outT > 32) takenBack('');       // half a minute, and Lethe has you again
     if (p.present) updateArc(dt);                // Argus is helping with a set piece: it goes on in the street

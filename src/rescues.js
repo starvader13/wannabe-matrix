@@ -82,12 +82,26 @@ function tobiah(ines, dt) {
   }
 }
 
-// Bas walks to the arcade when challenged, and waits there for Iris's run.
-function bas(a) {
+// Bas walks to the arcade when challenged, and waits there for Iris's run. Not forever: once she has been away from
+// the arcade for BAS_WAIT seconds (or the whole challenge has dragged on for BAS_GIVE_UP), he gives up and drifts back
+// to his afternoon. Nothing is lost: the challenge is offered again the next time she talks to him.
+export const BAS_WAIT = 90, BAS_GIVE_UP = 240;
+function bas(a, dt) {
   if (!a.challenged || a.shown || !a.arcade || a.stun > 0) return;
-  const d = dist(a, a.arcade.door);
+  const d = dist(a, a.arcade.door), p = G.player;
+  a.basT = (a.basT || 0) + dt;
   if (d > 60) { if (a.act.type !== 'goto') order(a, 'goto', a.arcade); }
-  else a.act = { type: 'watch', other: a.arcade.door, t: 2, age: 0, phase: 'do' };
+  else {
+    a.act = { type: 'watch', other: a.arcade.door, t: 2, age: 0, phase: 'do' };
+    a.basIdle = p && !p.away && dist(p, a.arcade.door) < 360 ? 0 : (a.basIdle || 0) + dt;      // she is near: he keeps waiting
+  }
+  if ((a.basIdle || 0) > BAS_WAIT || a.basT > BAS_GIVE_UP) basGivesUp(a);
+}
+function basGivesUp(a) {
+  const S = SLEEPERS.bas;
+  Object.assign(a, { challenged: false, arcade: null, basT: 0, basIdle: 0, drifted: true, path: null, act: { type: 'idle', t: 1 } });
+  feed(`Bas: "${S.bored}"`);
+  think(S.boredIris, 7);
 }
 
 // Iris played Lantern Run. With Bas watching, it says the same thing to both of them: his mark.
@@ -119,7 +133,7 @@ export function updateRescues(dt) {
   if (G.stage === 4 && G.realm === 'sim') {
     const ines = authored('ines');
     if (sleeping(ines) && !ines.away) tobiah(ines, dt);
-    const b = authored('bas'); if (sleeping(b)) bas(b);
+    const b = authored('bas'); if (sleeping(b)) bas(b, dt);
     const m = authored('mira'); if (sleeping(m)) mira(m, dt);
   }
   if (G.dialog || G.fade) return;

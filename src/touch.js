@@ -183,16 +183,19 @@ export function layout(ctx = context(), force = false) {
   if (!names.length && !crew) pad.fan = false;
   if (names.length || crew) button('tick', 'TTICK', spot('tick'), { mode: 'fn', lit: pad.fan });
   const n = (offer ? 1 : 0) + (pad.fan ? names.length + (crew ? 1 : 0) : 0);
+  // One column of one width: with his offer up (its label is the longest) every call in the column takes its width,
+  // so the set reads as one stack of equal buttons instead of one wide one sticking out over the rest.
+  const wide = offer ? 1.32 : 1;
   let row = 0;
-  if (offer) button('offer', 'TTICK', pill(row++, n, 1.32), { code: 'Digit4', mode: 'tap', pill: true, label: offer.label, cost: offer.cost, dim: offer.cost > op.slack, left: Math.max(0, Math.min(1, (offer.until - G.t) / 9)), urgent: true });
+  if (offer) button('offer', 'TTICK', pill(row++, n, wide), { code: 'Digit4', mode: 'tap', pill: true, label: offer.label, cost: offer.cost, dim: offer.cost > op.slack, left: Math.max(0, Math.min(1, (offer.until - G.t) / 9)), urgent: true });
   if (pad.fan) {
     const can = op.auto && !(op.down > 0), busy = { hold: G.hold, blind: G.scramble, door: G.tempExit };
     for (const k of names) {
       const on = busy[k.verb] > 0;
-      button('ask' + k.n, null, pill(row++, n), { code: 'Digit' + k.n, mode: 'tap', pill: true, n: k.n, label: k.label.replace(/ [\d.]+s$/, ''),
+      button('ask' + k.n, null, pill(row++, n, wide), { code: 'Digit' + k.n, mode: 'tap', pill: true, n: k.n, label: k.label.replace(/ [\d.]+s$/, ''),
         cost: on ? null : k.cost != null ? Math.ceil(k.cost) : null, secs: on ? busy[k.verb] : 0, dim: !on && !(can && (k.cost ?? 0) <= op.slack) });
     }
-    if (crew) button('crew', 'TCREW', pill(row++, n), { code: 'KeyG', mode: 'tap', pill: true, label: 'FIGHTERS', secs: G.allyCd > 0 ? G.allyCd : 0, dim: G.allyCd > 0 });
+    if (crew) button('crew', 'TCREW', pill(row++, n, wide), { code: 'KeyG', mode: 'tap', pill: true, label: 'FIGHTERS', secs: G.allyCd > 0 ? G.allyCd : 0, dim: G.allyCd > 0 });
   }
 }
 

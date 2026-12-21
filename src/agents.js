@@ -1,6 +1,6 @@
 import { G, feed, tally, compute, ROLE, ROLE_DOES, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
-import { T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth } from './world.js';
+import { T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox } from './world.js';
 import { lightFor } from './traffic.js';
 import { rand, pick, dist, clamp, TAU } from './util.js';
 import { knockedDown } from './reactions.js';
@@ -153,13 +153,21 @@ export function spawnResidents(n) {
 }
 
 // The window table outside the first café, along its front: his chair, the table, and the empty chair across it,
-// nearer the door, kept for her. None of it is solid: a Shade chasing someone past it is never caught on a table leg.
+// nearer the door, kept for her. The 3D view makes the table and chairs solid (render3d.js cafeTable).
 export function cafeSeat() {
   const d = places.cafe[0].door, y = d.y - 0.05 * T, seat = { x: d.x + 1.6 * T, y, facing: Math.PI };
   seat.table = { x: d.x + 1.05 * T, y };
   seat.hers = { x: d.x + 0.5 * T, y, facing: 0 };
   G.cafeSeat = seat;
   return seat;
+}
+// The window table is solid like the other street furniture (src/world.js: Iris and the Shades bump into it; Adrian
+// and the other residents keep to their own clear paths): the table, his chair, and hers. src/player.js lifts hers
+// while she sits in it. Only the 3D view calls this, as it builds the table (render3d.js cafeTable).
+export function cafeSolids(seat) {
+  if (seat.solids) return seat.solids;
+  seat.hersSolid = addSolid(seat.hers.x, seat.hers.y, 0.17 * T);
+  return (seat.solids = [addSolid(seat.table.x, seat.table.y, 0.3 * T), addBox(seat.x, seat.y, 0.2 * T, 0.2 * T), seat.hersSolid]);
 }
 // Adrian is never lost. Nothing can disconnect him, but if he is somehow off the street (and has not walked out), he
 // is back in his own chair at the café window table, asleep, as he is every afternoon.
@@ -175,7 +183,7 @@ export function seatAdrian() {
   G.byId.set(a.id, a);
   return a;
 }
-function sitDown(a) {
+export function sitDown(a) {
   const s = a.seat, here = dist(a, s) < 6;
   a.target = null; a.path = here ? [] : findPath(a.x, a.y, s.x, s.y, true);
   if (!a.path) { a.act = { type: 'idle', t: 2 }; return; }

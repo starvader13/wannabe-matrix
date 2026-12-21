@@ -15,13 +15,13 @@
 import { G, feed, tally, think, emit } from './state.js';
 import { dist } from './util.js';
 import { live } from './combat.js';
-import { sfx } from './audio.js';
+import { sfx, lateWord } from './audio.js';
 import { hit } from './input.js';
 import { say } from './ui.js';
 import { tickSay } from './tick.js';
 import { plaza, walkPx } from './world.js';
-import { order, wake, wardenApart, restoreFreed, cafeSeat, seatAdrian } from './agents.js';
-import { resetAction } from './player.js';
+import { order, wake, wardenApart, restoreFreed, cafeSeat, seatAdrian, sitDown } from './agents.js';
+import { resetAction, sitIn, standUp } from './player.js';
 import { checkpoint } from './checkpoint.js';
 import * as L from './script/climax.js';
 
@@ -102,7 +102,8 @@ function filing(dt, f, K, p) {
   if (n !== f.words) {
     // Lethe arrives late, one word at a time, in the same large subtitle (it fades in once, then grows).
     const t0 = f.words && G.voice && G.voice.who === 'Lethe' ? G.voice.t0 : G.t;
-    f.words = n; G.voice = { who: 'Lethe', text: L.GAP.lethe.slice(0, n).join(' '), until: G.t + 5, t0, cine: true, late: true };
+    f.words = n; G.voice = { who: 'Lethe', text: L.GAP.lethe.slice(0, n).join(' '), words: L.GAP.lethe.slice(0, n), until: G.t + 5, t0, cine: true, late: true };
+    lateWord(n - 1, L.GAP.lethe.length);                   // and each word lower and slower than the last
     if (n === L.GAP.lethe.length) feed(`Lethe: "${G.voice.text}"`);
   }
   p.raised = Math.max(0, (p.raised || 0) - dt * 4);
@@ -197,7 +198,7 @@ function step6(dt) {
   if (dist(a, seat) > 14) {
     steerT -= dt;
     if (steerT <= 0 && (a.act.type !== 'goto' || !a.path)) { steerT = 1; if (!order(a, 'goto', seat) && dist(a, seat) > 40) { a.x = seat.x; a.y = seat.y; a.path = null; } }
-  } else { a.act = { type: 'idle', t: 1 }; a.path = null; a.moving = false; }
+  } else if (!(a.act.seat && a.act.phase === 'do')) { a.seat ??= seat; sitDown(a); a.moving = false; }     // in his chair, sitting
 }
 const seated = a => dist(a, seatOf(a)) < 40;
 
@@ -206,7 +207,10 @@ function sit(a) {
   p.channel = { t: 0, total: 2, label: L.STEP6.channel, anchor: a, done() {
     if (!live(a) || a.awake) return;
     story().met411 = true; checkpoint();
-    a.act = { type: 'idle', t: 9 }; a.path = null; a.facing = Math.atan2(p.y - a.y, p.x - a.x);
+    // She sits down across from him: in her chair, facing him over the table, held there until he gets up.
+    const seat = seatOf(a);
+    if (!(a.act.seat && a.act.phase === 'do')) { a.seat ??= seat; sitDown(a); }
+    if (seat.hers) sitIn(p, seat.hers, true);
     // The tower clock ticks, and the whole street looks up together. This time Lethe is not turning them.
     sfx('tick');
     const at = { x: plaza.tower.x, y: plaza.tower.y };
@@ -218,7 +222,7 @@ function sit(a) {
 
 function playScene(dt) {
   const s = scene, a = s.a;
-  if (!a.alive || a.out) { scene = null; return; }
+  if (!a.alive || a.out) { scene = null; standUp(G.player); return; }
   s.t += dt;
   if (s.step === 0 && s.t >= 2.4) {
     s.step = 1;
@@ -231,6 +235,7 @@ function playScene(dt) {
 
 // Awake, with no wave: he follows her to the tower on his own feet (src/persuade.js steadies anyone with no stand).
 function walkOut(a) {
+  standUp(G.player);                                                   // he gets up, and so does she
   if (!live(a) || a.awake) return;
   const at = G.feed[0];
   wake(a);

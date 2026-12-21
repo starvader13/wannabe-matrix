@@ -217,6 +217,17 @@ export function step(grass, at, mine, sprint = 0) {
   if (sprint > .3 && !G.slow) tone(roof ? 154 : 126,62,.079,'sine',.071*sprint);
 }
 
+// Lethe's last words in the gap, one at a time, each lower and slower than the last: a voice running down. A glitch
+// recording played slower and slower, under a falling two-note tone. Pure numbers in lateVoice, for tests.
+export const lateVoice = (i, n = 3) => { const k = n > 1 ? i / (n - 1) : 0; return { rate: 1 - 0.38 * k, freq: 330 * 2 ** (-7 * k / 12), dur: 0.45 + 0.5 * k }; };
+export function lateWord(i, n) {
+  if (!ac) return;                                 // muted or no sound yet: nothing to do
+  const v = lateVoice(i, n);
+  play('glitch', { vol: 0.16, rate: v.rate });
+  tone(v.freq, v.freq * 0.82, v.dur, 'triangle', 0.05);
+  tone(v.freq / 2, v.freq * 0.4, v.dur * 1.2, 'sine', 0.06);
+}
+
 /* ---------- the city's hum, and the cars ---------- */
 
 let amb = null;
@@ -230,6 +241,10 @@ function startAmbience() {
   };
   const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = 55; g.gain.value = 0; o.connect(g).connect(ambBus); o.start();
   amb.hallTone = g;
+  // The tower's hum: what is left when the street drops away at the choice. Straight to the mix, not through the
+  // ambient bus, which is ducked at that moment. Two sines a hair apart, so it beats slowly.
+  amb.hum = ac.createGain(); amb.hum.gain.value = 0; amb.hum.connect(comp);
+  for (const f of [73.4, 73.9]) { const h = ac.createOscillator(); h.type = 'sine'; h.frequency.value = f; h.connect(amb.hum); h.start(); }
   for (let i = 0; i < 3; i++) {                    // engine voices for the three nearest cars
     const e = ac.createOscillator(), f = ac.createBiquadFilter(), eg = ac.createGain(), pn = ac.createStereoPanner();
     e.type = 'sawtooth'; e.frequency.value = 40; f.type = 'lowpass'; f.frequency.value = 260; eg.gain.value = 0;
@@ -281,12 +296,19 @@ function pulse(f) {
 /* ---------- every frame ---------- */
 
 const S = 1 / 32;
+// The clock-tower choice (src/story.js marks its pages with shot 'clock'): the street and the music drop away to
+// the tower's hum, and come back when it is over. Pure, for tests.
+export const hushed = g => g.dialog?.shot === 'clock';
+export function busLevels(g) {
+  const on = g.started && !g.over ? 1 : 0.35, h = hushed(g) ? 1 : 0;
+  return { amb: on * (g.code ? 0.35 : 1) * (1 - 0.8 * h), mus: on * (g.code ? 0.5 : 0.9) * (1 - 0.85 * h), hum: 0.05 * h };
+}
 export function updateAudio(dt, cars = []) {
   if (!ac || !amb || ac.state !== 'running') return;
   const now = ac.currentTime, real = G.realm === 'real', p = G.player;
-  const on = G.started && !G.over ? 1 : 0.35;
   const set = (param, v, k = 0.4) => param.setTargetAtTime(v, now, k);
-  set(ambBus.gain, on * (G.code ? 0.35 : 1)); set(musBus.gain, on * (G.code ? 0.5 : 0.9));
+  const lv = busLevels(G), hush = hushed(G);
+  set(ambBus.gain, lv.amb, hush ? 0.5 : 0.4); set(musBus.gain, lv.mus, hush ? 0.5 : 0.4); set(amb.hum.gain, lv.hum, 0.6);
   // Bullet time: the world closes down to a low, slow roar, with a deep swell as it starts and a snap back as it ends.
   set(slowLP.frequency, G.slow ? 650 : 20000, G.slow ? 0.06 : 0.12);
   if (G.slow && !slowWas) { tone(70, 38, 1.4, 'sine', 0.35); hiss(0.9, 0.18, 400, 0.4); }
@@ -296,7 +318,7 @@ export function updateAudio(dt, cars = []) {
   set(amb.rumble.gain, real ? 0 : 0.5 * (G.slow ? 0.35 : 1));
   set(amb.air.gain, real ? 0.02 : 0.05);
   set(amb.hall.gain, real ? 0.5 : 0); set(amb.hallTone.gain, real ? 0.03 : 0);
-  if (!real && G.started && !G.slow) { amb.birdT -= dt; if (amb.birdT <= 0) { amb.birdT = 2 + Math.random() * 6; if ((G.stage || 0) < 4) bird(); } }
+  if (!real && G.started && !G.slow && !hush) { amb.birdT -= dt; if (amb.birdT <= 0) { amb.birdT = 2 + Math.random() * 6; if ((G.stage || 0) < 4) bird(); } }
   // The three nearest cars, as engines that rise and fall as they pass
   const near = real || !p ? [] : cars.map(c => ({ c, d: Math.hypot(c.x - p.x, c.y - p.y) })).sort((a, b) => a.d - b.d).slice(0, 3);
   amb.cars.forEach((v, i) => {

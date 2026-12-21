@@ -31,6 +31,7 @@ import { strikes, mix, smooth } from './anim/motion.js';
 import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep } from './camera.js';
 import { getSetting } from './settings.js';
 import { ruleLines } from './rules.js';
+import { cafeSolids } from './agents.js';
 import { makeFeel, feel, sprintBoom } from './feel.js';
 import { TUNE } from './anim/tune.js';
 import { boltNear } from './guns.js';
@@ -789,6 +790,7 @@ function cafeTable(seat) {
   }
   g.traverse(clipWall);
   city.add(g);
+  cafeSolids(seat);                                // and solid, like the rest of the street furniture
   return g;
 }
 
@@ -1267,37 +1269,65 @@ function shockwave(sw, sh) {
 // over the picture dimmed and drained beneath (goldTime). One set of line segments, one draw call: built the first
 // time it is wanted around where she stands, capped in size, and only built again if she has gone far from there.
 const RULES_R = 30, RULES_CAP = 420;                    // units: where the lines have faded out; how many things at most
+export const RULES_FADE = 0.84;                         // the lines are at full strength out to this share of RULES_R
 const rulesU = { c: { value: new THREE.Vector2() }, r: { value: RULES_R } };
 let rules = null;
-function rulesMaterial() {
-  const m = new THREE.LineBasicMaterial({ color: '#ffc95c', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
+// halo: the same lines again, one pixel over and fainter, for a slight glow that keeps them readable far off (a
+// 1px line on a phone's dense screen all but disappears) while staying thin. One more draw of the same geometry.
+const rulesPx = { value: new THREE.Vector2() };
+function rulesMaterial(halo = false) {
+  const m = new THREE.LineBasicMaterial({ color: halo ? '#ffb347' : '#ffd27a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
   m.clippingPlanes = wallPlanes; m.clipIntersection = true;              // cut away with the walls nearest the camera
   m.onBeforeCompile = sh => {
     sh.uniforms.uC = rulesU.c; sh.uniforms.uR = rulesU.r;
     // Each line is drawn 0.6 of a unit nearer the eye than it is: it wins against the sills and frames standing
     // proud of the wall it outlines, and is still hidden behind a whole building in front of it.
     sh.vertexShader = 'varying vec3 vRule;\n' + sh.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n\tvRule = (modelMatrix * vec4(transformed, 1.0)).xyz;\n\tgl_Position = projectionMatrix * vec4(mvPosition.xyz - normalize(mvPosition.xyz) * 0.6, 1.0);');
+      '#include <project_vertex>\n\tvRule = (modelMatrix * vec4(transformed, 1.0)).xyz;\n\tgl_Position = projectionMatrix * vec4(mvPosition.xyz - normalize(mvPosition.xyz) * 0.6, 1.0);' +
+      (halo ? '\n\tgl_Position.xy += uPx * gl_Position.w;' : ''));
+    if (halo) { sh.uniforms.uPx = rulesPx; sh.vertexShader = 'uniform vec2 uPx;\n' + sh.vertexShader; }
     sh.fragmentShader = 'uniform vec2 uC;\nuniform float uR;\nvarying vec3 vRule;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
-      'diffuseColor.a *= 1.0 - smoothstep(uR * 0.62, uR, distance(vRule.xz, uC));\n\t#include <opaque_fragment>');
+      `diffuseColor.a *= 1.0 - smoothstep(uR * ${RULES_FADE.toFixed(2)}, uR, distance(vRule.xz, uC));\n\t#include <opaque_fragment>`);
   };
   return m;
+}
+// The dimming under the lines. It used to be part of the page's colour grade (a CSS filter on the whole 3D canvas),
+// which dimmed the lines with everything else, and with the distance fade on top the far side of the street all but
+// vanished. Now the street is dimmed here, in the 3D pass, by one dark full-screen quad drawn just before the lines:
+// the lines go on top at full strength. One quad, no extra pass: phone-cheap.
+function rulesVeil() {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { k: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false,
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'uniform float k;\nvoid main() { gl_FragColor = vec4(0.07, 0.045, 0.01, 0.4 * k); }',
+  });
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m);
+  q.frustumCulled = false; q.renderOrder = 2; q.visible = false;
+  return q;
 }
 function buildRules(cx, cz) {
   const { v, n } = ruleLines({ cx, cz, R: RULES_R, cap: RULES_CAP, S, KERB, GF, ST, blocks: cityB, tower: towerBox && !towerBox.isEmpty() ? towerBox : null, solids: solidList });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
   if (rules) { rules.lines.geometry.dispose(); rules.lines.geometry = g; }
-  else { const lines = new THREE.LineSegments(g, rulesMaterial()); lines.frustumCulled = false; lines.renderOrder = 3; city.add(lines); rules = { lines }; }
+  else {
+    const lines = new THREE.LineSegments(g, rulesMaterial()), halo = new THREE.LineSegments(g, rulesMaterial(true)), veil = rulesVeil();
+    lines.frustumCulled = halo.frustumCulled = false; lines.renderOrder = 4; halo.renderOrder = 3;
+    city.add(veil, halo, lines); rules = { lines, halo, veil };
+  }
+  rules.halo.geometry = g;
   rules.x = cx; rules.z = cz; rules.n = n;
 }
 function seeRules(p) {
   const k = G.seeing || 0;
-  if (k < 0.01 || !p || !city) { if (rules) rules.lines.visible = false; return; }
+  if (k < 0.01 || !p || !city) { if (rules) rules.lines.visible = rules.halo.visible = rules.veil.visible = false; return; }
   const x = p.x * S, z = p.y * S;
   if (!rules || Math.hypot(x - rules.x, z - rules.z) > RULES_R * 0.4) buildRules(x, z);
-  rules.lines.visible = true;
+  rules.lines.visible = rules.halo.visible = rules.veil.visible = true;
   rules.lines.material.opacity = Math.min(1, k * 1.25);
+  rules.halo.material.opacity = 0.4 * Math.min(1, k * 1.25);
+  rulesPx.value.set(2 / Math.max(1, glc.width), 2 / Math.max(1, glc.height));      // one device pixel, in clip space
+  rules.veil.material.uniforms.k.value = k;
   rulesU.c.value.set(x, z);
 }
 export const rulesInfo = () => rules ? { n: rules.n, segments: rules.lines.geometry.attributes.position.count / 2, visible: rules.lines.visible } : null;
@@ -1308,15 +1338,16 @@ let lastGrade = -1, rainT = 0;
 export function resetGrade() { lastGrade = -1; }
 // The Filing's wash and the gap's seam view (src/climax.js): the picture drains to gold. No falling code here.
 function goldTime(sw, sh, k) {
-  // In the gap the street beneath its gold lines is dimmed and drained further, so the lines read as the picture.
+  // In the gap the street beneath its gold lines is drained further, so the lines read as the picture.
   const g = Math.round(k * 40) / 40, dim = Math.round((G.seeing || 0) * 40) / 40, key = -10 - g - dim * 100;
   if (lastGrade !== key) {
     lastGrade = key;
-    glc.style.filter = `grayscale(${0.75 * g + 0.2 * dim}) sepia(${0.85 * g}) saturate(${1 + 0.7 * g - 0.5 * dim}) contrast(${1 + 0.12 * g - 0.08 * dim}) brightness(${1 + 0.06 * g - 0.22 * dim})`;
+    // The gap's darkening is not here any more (rulesVeil does it under the lines): this grade only drains the colour.
+    glc.style.filter = `grayscale(${0.75 * g + 0.2 * dim}) sepia(${0.85 * g}) saturate(${1 + 0.7 * g - 0.5 * dim}) contrast(${1 + 0.12 * g}) brightness(${1 + 0.06 * g})`;
   }
   RAIN.length = 0;
   const v = ctx.createRadialGradient(sw / 2, sh / 2, Math.min(sw, sh) * 0.32, sw / 2, sh / 2, Math.max(sw, sh) * 0.75);
-  v.addColorStop(0, 'rgba(255,214,120,0)'); v.addColorStop(1, `rgba(60,38,6,${0.55 * k})`);
+  v.addColorStop(0, 'rgba(255,214,120,0)'); v.addColorStop(1, `rgba(60,38,6,${0.55 * k * (1 - 0.4 * dim)})`);      // lighter in the gap: it lies over the lines
   ctx.fillStyle = v; ctx.fillRect(0, 0, sw, sh);
 }
 function bulletTime(sw, sh, amt) {
@@ -1579,6 +1610,73 @@ const F = makeFeel();
 const cam = { yaw: -1.1, pitch: 0.26, want: 5.4, zoomTo: null, cur: 5.4, lastT: 0, cf: 0, fx: 0, fz: 0, foe: null, bt: 0, bf: 0, btOn: false, btSide: 1, dive: 0 };
 const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 
+// Set shots for two scenes. The follow camera eases over to them and back out again; with Calm camera or reduced
+// motion it cuts instead. The clock: Charon's choice at the tower (src/story.js marks the pages shot 'clock'), held
+// on the face that looks towards Iris, from low in the square. The table: Iris sitting across from her father at the
+// café (p.seated, src/player.js), from the side so both of them and the table are in the picture.
+const CLOCK_SHOT = { eye: new THREE.Vector3(), at: new THREE.Vector3() }, SEAT_SHOT = { eye: new THREE.Vector3(), at: new THREE.Vector3() };
+const shotLook = new THREE.Vector3(), HALL_SHOT = { eye: new THREE.Vector3(), at: new THREE.Vector3() };
+// Who is talking in a locked scene in the Hall, and where they are: Charon on her stool at the lamp, Argus at his desk.
+// A line from anyone else (Iris thinking, the Drone) keeps the last speaker in the shot.
+let hallSpeaker = null;
+function hallShot() {
+  const d = G.dialog, m = hall.me;
+  if (!d || !d.locked || !m) { hallSpeaker = null; return null; }
+  const cp = hall.camp, cs = hall.console;
+  if (d.speaker === 'Charon') hallSpeaker = { x: cp.x + Math.cos(-2.4) * 34, y: cp.y + Math.sin(-2.4) * 34 };
+  else if (d.speaker === 'Argus' && cs) hallSpeaker = { x: cs.x, y: cs.y + 24 };
+  const o = hallSpeaker;
+  if (!o) return null;
+  // A two-shot from the side of the line between them, standing back far enough for both, and looking a little
+  // below them, so both sit in the upper three quarters of the picture, clear of the dialogue panel.
+  const ax = m.x * S, az = m.y * S, bx = o.x * S, bz = o.y * S, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+  const sep = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / sep, nz = (bx - ax) / sep;
+  const toCam = (camera.position.x - mx) * nx + (camera.position.z - mz) * nz;          // keep to the side the camera is on
+  let side = toCam >= 0 ? 1 : -1, D = Math.max(3, sep * 0.95 + 2);
+  const clear = (k, d) => !solidHall(mx + nx * k * d, 2.4, mz + nz * k * d);
+  if (!clear(side, D) && clear(-side, D)) side = -side;
+  while (D > 2.2 && !clear(side, D)) D -= 0.25;
+  HALL_SHOT.eye.set(mx + nx * side * D, 2.3, mz + nz * side * D);
+  HALL_SHOT.at.set(mx, 0.55, mz);
+  return HALL_SHOT;
+}
+function sceneShot() {
+  const p = G.player;
+  if (G.realm === 'real') return hallShot();
+  if (!p || G.realm !== 'sim') return null;
+  if (G.dialog?.shot === 'clock') {
+    const tx = plaza.tower.x * S, tz = plaza.tower.y * S, ox = p.x * S - tx, oz = p.y * S - tz;
+    const [nx, nz] = [[0, 1], [0, -1], [1, 0], [-1, 0]].reduce((b, n) => n[0] * ox + n[1] * oz > b[0] * ox + b[1] * oz ? n : b);
+    const fy = KERB + 4.45 * TOWER_K, fx = tx + nx * 0.975 * TOWER_K, fz = tz + nz * 0.975 * TOWER_K;
+    let d = 10;                                       // stand back as far as the square allows
+    while (d > 4 && (solidCity(fx + nx * d, KERB + 2.2, fz + nz * d) || solidCity(fx + nx * d * 0.6, KERB + 3, fz + nz * d * 0.6))) d -= 0.5;
+    CLOCK_SHOT.eye.set(fx + nx * d, KERB + 2.2, fz + nz * d); CLOCK_SHOT.at.set(fx, fy - 0.9, fz);
+    return CLOCK_SHOT;
+  }
+  const seat = G.cafeSeat, me = p.seated;
+  if (me && seat && seat.table && Math.hypot(p.x - me.x, p.y - me.y) < 6) {
+    const tx = seat.table.x * S, tz = seat.table.y * S, ax = (seat.x - seat.hers.x), az = (seat.y - seat.hers.y), L = Math.hypot(ax, az) || 1;
+    const sx = -az / L, sz = ax / L;                // across the line between the two chairs
+    const open = k => !solidCity(tx + sx * k * 2.7, KERB + 1.5, tz + sz * k * 2.7) && !solidCity(tx + sx * k * 1.4, KERB + 1.5, tz + sz * k * 1.4);
+    const side = open(1) ? 1 : open(-1) ? -1 : 1;
+    SEAT_SHOT.eye.set(tx + sx * side * 2.7 - ax / L * 0.35, KERB + 1.55, tz + sz * side * 2.7 - az / L * 0.35);
+    SEAT_SHOT.at.set(tx, KERB + 0.95, tz);
+    return SEAT_SHOT;
+  }
+  return null;
+}
+function shotBlend(dt, still, lx, ly, lz) {
+  const want = sceneShot();
+  if (want) cam.shot = want;                         // the last one is kept, to ease back out of
+  const goal = want ? 1 : 0;
+  cam.shotK = still ? goal : clamp((cam.shotK || 0) + (goal ? dt / 1.1 : -dt / 0.9), 0, 1);
+  if (!cam.shotK || !cam.shot) return;
+  const e = cam.shotK * cam.shotK * (3 - 2 * cam.shotK);
+  camera.position.lerp(cam.shot.eye, e);
+  camera.lookAt(shotLook.set(lx, ly, lz).lerp(cam.shot.at, e));
+}
+export const shotInfo = () => ({ k: cam.shotK || 0, kind: cam.shot === CLOCK_SHOT ? 'clock' : cam.shot === SEAT_SHOT ? 'seat' : cam.shot === HALL_SHOT ? 'hall' : null });
+
 function solidCity(x, y, z) {
   if (y < 0.15) return true;
   const tx = Math.floor(x), tz = Math.floor(z);
@@ -1765,6 +1863,8 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   const inX = (px - focus.x) * 0.6 * cam.sq, inZ = (pz - focus.z) * 0.6 * cam.sq;
   camera.position.set(px - inX + dx * boom + jx + kx, py + 0.2 * cam.sq + dy * boom + jy, pz - inZ + dz * boom + jz + kz);
   camera.lookAt(px - inX + jx + kx, py + 0.15 - 0.55 * cam.sq + jy, pz - inZ + jz + kz);
+  if ((town || solid === solidHall) && !snap) shotBlend(dt, still, px - inX + jx + kx, py + 0.15 - 0.55 * cam.sq + jy, pz - inZ + jz + kz);
+  else if (snap) cam.shotK = 0;
   if (rollJ || F.roll) camera.rotateZ(rollJ + F.roll);
   if (town) sprintAir(p0, dt); else rush(0, 0, 0, 0, null, null, true);
   camera.updateMatrixWorld();
@@ -1882,7 +1982,7 @@ function drawCity(sw, sh) {
   // Pose once, before aiming. Follow the current floor through a drop,
   // and only a quarter of the leap so the skyline stays readable.
   A0.look(lookFor(p));
-  const playerHeight = pose(A0,p,{aim:p.shotCd > 0,busy:!!p.channel,fall:p.ko > 0 ? clamp((2.2-p.ko)*3,0,1) : 0});
+  const playerHeight = pose(A0,p,{aim:p.shotCd > 0,busy:!!p.channel,fall:p.ko > 0 ? clamp((2.2-p.ko)*3,0,1) : 0,sit:!!p.seated && Math.hypot(p.x-p.seated.x,p.y-p.seated.y) < 6});
   cam.bodyY = playerHeight;
   if (G.watch) watchAim();                       // Argus's street feed: high over the street, following his cursor
   else aim(p.x,p.y,A0.h + (p.dodge?.leap ? .25*(playerHeight-A0.h) : 0));
@@ -2010,17 +2110,17 @@ function drawCity(sw, sh) {
       ctx.drawImage(glc, 0, by * ry, glc.width, bh * ry, off, by, sw, bh);
       ctx.filter = 'none';
     }
-    // The picture goes green for a moment, and a few rows of the code underneath show through the slipped bands.
-    ctx.fillStyle = `rgba(40,200,100,${0.1 * k})`; ctx.fillRect(0, 0, sw, sh);
-    const fs = 14, now = performance.now() / 1000;
-    ctx.font = `600 ${fs}px Menlo, monospace`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    for (let b = 0; b < 4; b++) {
-      const by = Math.random() * sh;
-      ctx.fillStyle = `rgba(110,255,150,${(0.25 + 0.4 * Math.random()) * k})`;
-      let line = ''; for (let i = 0; i < sw / (fs * 0.62); i++) line += GLYPH[Math.floor(Math.random() * GLYPH.length + now) % GLYPH.length];
-      ctx.fillText(line, (Math.random() - 0.5) * 40, by);
+    // A warm gold breath, and a few hairline gold seams across the frame where the picture slipped: the rules
+    // showing for an instant, in the same gold as the gap's outlines. Never rows of code.
+    ctx.fillStyle = `rgba(255,196,92,${0.07 * k})`; ctx.fillRect(0, 0, sw, sh);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.shadowColor = 'rgba(255,190,80,0.9)'; ctx.shadowBlur = 6;
+    const beat = Math.floor(performance.now() / 90), rnd = i => { const v = Math.sin(beat * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
+    for (let b = 0; b < 3; b++) {          // each seam holds for a beat (90 ms), then jumps: brief, not a strobe
+      const by = Math.round(rnd(b) * sh) + 0.5, x0 = rnd(b + 3) * sw * 0.35, x1 = sw - rnd(b + 6) * sw * 0.35;
+      ctx.strokeStyle = `rgba(255,214,130,${(0.35 + 0.35 * rnd(b + 9)) * k})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x0, by); ctx.lineTo(x1, by); ctx.stroke();
     }
-    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
   }
 }
 

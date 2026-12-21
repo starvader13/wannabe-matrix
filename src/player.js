@@ -98,7 +98,37 @@ export function resetAction(p, ground = false) {
   p.atk.phase = 'idle'; p.atk.t = 0; p.atk.kind = null; p.atk.hold = 0;
   p.charging = false; p.holdT = 0; p.aimT = null; p.shotCd = 0; p.raiseT = 0;
   p.buffer = { kind: null, t: 0 }; p.counterT = 0; p.perfectT = 0; p.focusOn = false;
-  p.vx = p.vy = 0; p.gear = 0;
+  p.vx = p.vy = 0; p.gear = 0; p.seated = null;
+}
+
+// Sitting down at a table (src/climax.js four eleven, src/story.js the stay): she settles into the chair, facing
+// across it, and the 3D view poses her seated. lock: the scene still holds her there (nothing she presses stands
+// her up). Unlocked, any move or press stands her up again, as does the scene ending (standUp).
+export function sitIn(p, chair, lock = false) {
+  p.seated = { x: chair.x, y: chair.y, facing: chair.facing ?? p.facing, lock };
+  p.channel = null; p.path = null; p.vx = p.vy = 0;
+}
+export function standUp(p) {
+  if (!p || !p.seated) return;
+  p.seated = null; p.moving = false;
+}
+// Her own café chair is solid like the other street furniture, except while she is sitting in it or being walked
+// to it, and until she has stepped clear of it again (so standing up never shoves her out of it).
+function chairSolid(p) {
+  const seat = G.cafeSeat, c = seat && seat.hersSolid;
+  if (!c) return;
+  const using = !!p.seated || p.autoTo === seat.hers;
+  c.off = using || (c.off && Math.hypot(p.x - c.x, p.y - c.y) < c.r + girth(p) + 2);
+}
+function seatedFrame(p, dt, moving) {
+  const s = p.seated;
+  if (!s.lock && !(p.autoLock > 0) && (moving || anyPressed())) { standUp(p); return false; }
+  const k = Math.min(1, dt * 6);
+  p.x += (s.x - p.x) * k; p.y += (s.y - p.y) * k;
+  p.facing += angDiff(s.facing, p.facing) * k;
+  p.vx = p.vy = 0; p.moving = false;
+  if (p.auto) { p.autoT += dt; if (p.autoLock > 0) p.autoLock -= dt; }
+  return true;
 }
 
 export function makePlayer(x, y, home) {
@@ -347,9 +377,11 @@ export function updatePlayer(dt) {
   // Between worlds: the keys wait until she is on the other side.
   if (G.fade) { p.vx = p.vy = 0; return; }
 
-  if (knockedDown(p)) return;
+  chairSolid(p);
+  if (knockedDown(p)) { standUp(p); return; }
   const { mx, my, amt } = moveAxes();
   const moving = mx !== 0 || my !== 0;
+  if (p.seated && seatedFrame(p, dt, moving)) return;
 
   if (hit('KeyT') && !p.auto) {
     // Lethe takes her as she is: anything half done is dropped, and from a roof she comes down first.

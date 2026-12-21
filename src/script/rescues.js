@@ -57,6 +57,8 @@ export const SLEEPERS = {
     arg: ['When did you last lose?', 'Lose? I do not lose. That is sort of my whole thing.'],
     challenge: 'Go on, then. Beat me. Nobody has. In… how long has it been?',
     score: 'NEW HIGH SCORE. For both of you.',
+    bored: 'Forget it. Nobody beats me anyway. Nobody ever turns up.',          // he waited at the arcade, and she never came
+    boredIris: 'Bas got tired of waiting at the arcade. Find him and ask again.',
     scored: "That is not how a score works. One of us loses. That is the entire point of a score.",
     marks: { 3: 'I have never lost. I have never won either, have I? It just says so.' },
     out: [['Bas', 'No scoreboard out here.'], ['Iris', 'No.'], ['Bas', 'Then nobody is winning.'], ['Iris', 'Nobody is losing either.'], ['Bas', '…I\'ll take it.']],

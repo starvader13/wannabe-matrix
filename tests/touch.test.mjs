@@ -389,7 +389,11 @@ test("Argus's calls and the fighters unfold from one button, and fold away again
   // With the fan open as well, everything still fits.
   press('tick'); lift(); frame();
   assert.equal(pad.buttons.filter(b => b.pill).length, 5);
-  for (const b of pad.buttons.filter(b => b.pill)) assert.ok(b.y + b.h / 2 <= H && b.y - b.h / 2 >= 90, b.id + ' on screen, under the map');
+  for (const b of pad.buttons.filter(b => b.pill)) assert.ok(b.y + b.h / 2 <= H && b.y - b.h / 2 >= 90 && b.x - b.w / 2 >= 0, b.id + ' on screen, under the map');
+  // One column of one width: his offer is not a wider button sticking out over the calls (polish round).
+  const col = pad.buttons.filter(b => b.pill);
+  assert.equal(new Set(col.map(b => Math.round(b.w))).size, 1, 'every button in the column is as wide as the others');
+  assert.equal(new Set(col.map(b => Math.round(b.x + b.w / 2))).size, 1, 'and they line up at the edge by his button');
 });
 
 /* ---------- several fingers ---------- */

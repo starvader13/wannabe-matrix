@@ -33,6 +33,8 @@ export const AUTOPILOT = [
 export const STUTTER_IRIS = 'The whole street skipped, like a scratched record. Nobody looked up. Under the clock tower, something is humming.';
 export const STUTTER_LETHE = 'A small hiccup. Nothing you need to think about.';
 export const HALL_WOMAN = 'Not yet. Back to your cot. Quickly. It has seen you.';
+// Charon, if Iris finds her at the tower before she has touched the seam: the choice waits until she has been out once.
+export const SEAM_FIRST = 'I have seen you looking at the clock. There is a seam in the stone, at the foot of the tower. Put your hand on it. Then come back to me.';
 export const DREAM_LETHE = 'You had a bad dream, Iris. You were talking in your sleep. I have made tea. It is still a lovely afternoon.';
 export const DREAM_IRIS = 'A dream. A cold floor, and rows of beds. Your hands were thinner than these. One of the beds said your father\'s name.';
 

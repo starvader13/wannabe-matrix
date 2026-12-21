@@ -31,11 +31,13 @@ function sprayTexture() {
 }
 
 let leafM, barkM;
+export const CROWN_VEIL = 0.5;           // the share of a crown's leaves dropped while it stands between the camera and Iris
 function materials() {
   if (leafM) return;
   leafM = new THREE.MeshStandardMaterial({ map: sprayTexture(), alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.75, vertexColors: true, envMapIntensity: 0.8 });
   leafM.onBeforeCompile = s => {
     s.uniforms.uWind = wind; s.uniforms.uLeaf = leafSize;
+    s.fragmentShader = `#define CROWN_VEIL ${CROWN_VEIL.toFixed(2)}\n` + s.fragmentShader;
     s.vertexShader = 'uniform float uWind, uLeaf; attribute vec3 heart;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       transformed = heart + (transformed - heart) * uLeaf;
       float ph = instanceMatrix[3].x * 1.3 + instanceMatrix[3].z * .9;
@@ -43,7 +45,10 @@ function materials() {
     // light the cards by the round of the crown, whichever side of a card is showing
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
       // only leaves right against the glass thin out, never a crown that merely stands near the camera
-      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if (smoothstep(.35, 1., length(vViewPosition)) < .02 + .98 * lensB8(gl_FragCoord.xy)) discard;');
+      .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if (smoothstep(.35, 1., length(vViewPosition)) < .02 + .98 * lensB8(gl_FragCoord.xy)) discard;' +
+        // a crown standing between the camera and Iris (the lens, src/street3d.js: vSee) thins out as a whole to a light
+        // veil of leaves, as well as opening its hole around her: a canopy is wide, and the hole alone left her half hidden
+        '\n if (uLens > .5 && vSee > .001 && lensB8(gl_FragCoord.xy + vec2(3., 5.)) < CROWN_VEIL * vSee) discard;');
   };
   seeThrough(leafM);
   barkM = new THREE.MeshStandardMaterial({ color: '#5b4a3b', roughness: 0.95 });

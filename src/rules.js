@@ -6,6 +6,7 @@
 //   blocks  [{ b: building (pixels), h: roof height in units }]    tower  { min, max } in units, or null
 //   solids  world.js solidList (pixels)                             S      units per pixel
 // Returns v (x, y, z of both ends of every segment, flat) and n (how many things were outlined).
+export const PROPS = 0.6;                                // how far out (a share of R) the street's props are outlined
 export function ruleLines({ cx, cz, R, cap, S, KERB, GF, ST, blocks = [], tower = null, solids = [] }) {
   const v = [], e = 0.04;                                 // pushed out a hair, so a line never fights the wall it lies on
   const seg = (ax, ay, az, bx, by, bz) => v.push(ax, ay, az, bx, by, bz);
@@ -29,7 +30,7 @@ export function ruleLines({ cx, cz, R, cap, S, KERB, GF, ST, blocks = [], tower 
   for (const o of solids) {
     if (o.off || o.roof) continue;
     const x = o.x * S, z = o.y * S, d = far(x, z);
-    if (d > R) continue;
+    if (d > R * PROPS) continue;                        // far off, only the buildings: their outlines read, props would clutter
     near.push({ d: d + 0.5, add() {
       if (o.r > 0) {                                      // a trunk, a post, a bin: a six-sided column
         const r = o.r * S + e, h = o.tree ? 2.2 : r > 0.25 ? 1.1 : 1.0, P = [];

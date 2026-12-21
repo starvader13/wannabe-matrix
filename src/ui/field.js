@@ -236,10 +236,11 @@ export function field(c, w, h, scale, d, fl) {
   keepL = d.touch ? (d.lefty ? 232 : 196) : 0; keepR = d.touch ? (d.lefty ? 196 : 232) : 0;
   if (!d.real && G.stage >= 4) residents(c, fl, d);
   if (hint && (!p.channel || d.real) && !turn.banner) {
-    const q = over(hint, 1.25, 0), key = hint.text.startsWith('E  ');
+    const text = typeof hint.text === 'string' ? hint.text : '';      // one malformed hint must never stop the frame
+    const q = over(hint, 1.25, 0), key = text.startsWith('E  ');
     // There the interact button already says what it will do, so the label only marks the thing and adds what
     // the button has no room for (who they are held by, what they doubt).
-    const full = key ? hint.text.slice(3) : hint.text, cut = full.indexOf(' · ');
+    const full = key ? text.slice(3) : text, cut = full.indexOf(' · ');
     let str = marks(d.touch && key ? (cut < 0 ? '' : full.slice(cut + 3)) : full);
     // Too long for the gap between the thumbs: the middle of it goes, the end (how far along they are) stays.
     if (d.touch) { font(c, 14, 600); const room = w - keepL - keepR - 70; let parts = str.split(' · '); while (parts.length > 2 && c.measureText(parts.join(' · ')).width > room) parts.splice(parts.length - 2, 1); str = parts.join(' · '); }

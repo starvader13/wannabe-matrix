@@ -165,8 +165,24 @@ export function cinema(c, w, h, d) {
   c.globalAlpha = a;
   shadow(c, w / 2, mid - 8, max * 0.62 + 60, rows.length * lh / 2 + 44);
   if (vo.who) label(c, vo.who.toUpperCase(), w / 2, top - lh * 0.5 - 12, adrian ? ink : '#e7c98a', 'center', max, d.touch ? 10 : 12);
-  for (let i = 0; i < rows.length; i++) text(c, rows[i], w / 2, top + i * lh, size, ink, weight, 'center', max + 40, SERIF);
+  if (vo.late && Array.isArray(vo.words) && rows.length === 1) lateWords(c, vo.words, w / 2, top, size, ink, weight, a);
+  else for (let i = 0; i < rows.length; i++) text(c, rows[i], w / 2, top + i * lh, size, ink, weight, 'center', max + 40, SERIF);
   c.globalAlpha = 1;
+}
+// Lethe's broken last line in the gap ("Iris… I… counted…"): each word a little more spaced out and a little fainter
+// than the one before, as if the voice were running down. Subtle: a few pixels, a fifth of the light at most.
+export const lateStyle = i => ({ spacing: 1.6 * i, alpha: Math.max(0.55, 1 - 0.16 * i) });
+function lateWords(c, words, x, y, size, ink, weight, a) {
+  font(c, size, weight, SERIF);
+  const gap = size * 0.32, ws = words.map((wd, i) => { c.letterSpacing = `${lateStyle(i).spacing}px`; const m = c.measureText(wd).width; return m; });
+  let at = x - (ws.reduce((s, v) => s + v, 0) + gap * (words.length - 1)) / 2;
+  words.forEach((wd, i) => {
+    const st = lateStyle(i);
+    c.letterSpacing = `${st.spacing}px`; c.globalAlpha = a * st.alpha;
+    text(c, wd, at, y, size, ink, weight, 'left', 4096, SERIF);
+    at += ws[i] + gap;
+  });
+  c.letterSpacing = '0px';
 }
 
 export function announce(c, w, h, top, d) {

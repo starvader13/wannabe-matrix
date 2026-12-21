@@ -330,8 +330,8 @@ function sleeperMenu(a, conv, line, lead = '') {
   if (a.authored === 'bas' && places.arcade.length) {
     // Bas's mark is the machine itself: a run at Lantern Run while he watches (src/rescues.js).
     options.push({ label: 'Challenge him at Lantern Run', disabled: a.shown || a.challenged || a.doubt >= 3 || capped,
-      note: a.doubt >= 3 ? 'convinced' : a.shown ? 'already shown' : a.challenged ? 'he is waiting at the arcade' : 'play while he watches · 2 coins', fn() {
-        a.challenged = true;
+      note: a.doubt >= 3 ? 'convinced' : a.shown ? 'already shown' : a.challenged ? 'he is waiting at the arcade' : a.drifted ? 'he gave up waiting · ask again · 2 coins' : 'play while he watches · 2 coins', fn() {
+        a.challenged = true; a.drifted = false; a.basT = a.basIdle = 0;
         a.arcade = places.arcade.reduce((b, x) => (!b || dist(x.door, a) < dist(b.door, a) ? x : b), null);
         order(a, 'goto', a.arcade);
         show(a, pagesOf(a.name, S.challenge), null, subFor(a, 'challenged · '));
@@ -552,6 +552,7 @@ export function flow() {
   const six = IDS.map(id => asleep.find(r => r.authored === id)).filter(Boolean);
   const top = Math.max(0, ...asleep.filter(r => !r.kin).map(r => r.doubt));
   const who = near(six.filter(r => !(r.shutT > 0))) || near(asleep.filter(r => !r.kin && r.doubt === top && !(r.shutT > 0)));
-  const text = six.length ? `${stillAsleep(six.map(r => r.name))} · talk to them` : 'Convince a sleeper: talk, make your case, point at what does not add up';
+  const waiting = six.find(r => r.authored === 'bas' && r.challenged && !r.shown);      // where the arcade run waits
+  const text = six.length ? `${stillAsleep(six.map(r => r.name))} · ${waiting ? 'Bas is waiting at the arcade' : 'talk to them'}` : 'Convince a sleeper: talk, make your case, point at what does not add up';
   return { step: 1, who, left: 0, text: text + tail };
 }
