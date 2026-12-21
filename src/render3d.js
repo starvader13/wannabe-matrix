@@ -519,17 +519,14 @@ function buildCity() {
 
 /* ---------- the edge of the district ---------- */
 
-// Where you are turned back (story.js: 1.6 tiles in from the map's edge) stands a curtain of falling code.
-// Far off it is a faint green shimmer; walk up to it and it brightens; touch it and it ripples out from where you hit.
+// Where you are turned back (story.js: 1.6 tiles in from the map's edge) hangs a curtain of gold seam threads: the
+// same gold as the rules Iris sees in the gap (rulesMaterial). Hairlines at uneven spacing, a slow shimmer climbing
+// them, a glint travelling up each one, and faint minute ticks along them like the edge of a watch face. Far off it is
+// faint; walk up to it and it brightens; touch it and it ripples out from where you hit. All in one shader: no texture.
 export const EDGE_IN = 1.6, EDGE_H = 7;
 function buildEdge() {
-  const n = 8, cell = 64, c = canvas(n * cell, 4 * cell), x = c.getContext('2d');
-  x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
-  x.fillStyle = '#fff'; x.font = `700 ${Math.round(cell * 0.74)}px Menlo, monospace`; x.textAlign = 'center'; x.textBaseline = 'middle';
-  for (let i = 0; i < 32; i++) x.fillText(GLYPH[(i * 7) % GLYPH.length], (i % n + 0.5) * cell, (Math.floor(i / n) + 0.5) * cell);
-  const atlas = new THREE.CanvasTexture(c);
   const m = EDGE_IN, x0 = m, z0 = m, x1 = W - m, z1 = H - m, h = EDGE_H;
-  // One quad per side; uv.x runs along the wall in tiles, uv.y up it, so the glyphs keep one size all the way round.
+  // One quad per side; uv.x runs along the wall in tiles, uv.y up it, so the threads keep one spacing all the way round.
   const pos = [], uv = [];
   let run = 0;
   const side = (ax, az, bx, bz) => {
@@ -543,39 +540,44 @@ function buildEdge() {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   edgeMat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: atlas }, time: { value: 0 }, pl: { value: new THREE.Vector3() }, hit: { value: new THREE.Vector4(0, 0, 0, 99) }, H: { value: h }, vis: { value: 0 }, code: { value: 0 } },
+    uniforms: { time: { value: 0 }, pl: { value: new THREE.Vector3() }, hit: { value: new THREE.Vector4(0, 0, 0, 99) }, H: { value: h }, vis: { value: 0 }, code: { value: 0 } },
     vertexShader: `varying vec2 vUv; varying vec3 vW;
       void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform sampler2D map; uniform float time, H, vis, code; uniform vec3 pl; uniform vec4 hit;
+    fragmentShader: `uniform float time, H, vis, code; uniform vec3 pl; uniform vec4 hit;
       varying vec2 vUv; varying vec3 vW;
       float h1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
-      float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
-        float cs = 0.38;                                   // one glyph, in tiles
-        vec2 g = vUv / cs, cell = floor(g), f = fract(g);
-        float r = h1(cell.x + 1.7), rows = H / cs;
-        float len = 7.0 + 15.0 * h1(cell.x + 9.1), speed = 2.5 + 6.0 * r;
-        float head = rows - mod(time * speed + r * 97.0, rows + len);   // each column's bright head falls down the wall
-        float d = cell.y - head;
-        float trail = d < 0.0 ? 0.0 : exp(-d / len * 3.0) * step(d, len);
-        float isHead = 1.0 - smoothstep(0.0, 1.5, d);
-        float flick = floor(time * (0.6 + 2.0 * r) * step(0.6, h2(cell + 3.3)));
-        float gi = floor(h2(cell + flick) * 32.0);
-        vec2 auv = (vec2(mod(gi, 8.0), 3.0 - floor(gi / 8.0)) + vec2(f.x, f.y)) / vec2(8.0, 4.0);
-        float glyph = texture2D(map, auv).r;
+        float cs = 0.32;                                   // one thread's lane, in tiles
+        float gx = vUv.x / cs, lane = floor(gx), r = h1(lane + 1.7);
+        float on = step(0.3, h1(lane + 5.3));              // some lanes are empty, so the spacing is uneven
+        float dx = abs(fract(gx) - (0.2 + 0.6 * h1(lane + 3.1)));   // how far from this lane's thread, in lanes
+        float px = max(fwidth(gx), 1e-4);                  // one pixel, in lanes
+        float far = smoothstep(0.12, 0.45, px);            // too far for a hairline: an even faint glow instead
+        float thread = on * mix((1.0 - smoothstep(0.0, 1.1 * px, dx)) + 0.22 * exp(-dx / (5.0 * px)), 0.3, far);
+        // A slow shimmer climbing each thread, and a glint running up it with a short fading tail below.
+        float pulse = pow(0.5 + 0.5 * sin(vUv.y * 1.4 - time * (0.5 + 0.7 * r) + r * 40.0), 6.0);
+        float len = 1.0 + 2.2 * h1(lane + 9.1), head = mod(time * (0.5 + 1.3 * r) + r * 97.0, H + len);
+        float d = head - vUv.y;                            // how far below the glint
+        float tail = d < 0.0 ? 0.0 : exp(-d / len * 3.0) * step(d, len);
+        float glint = exp(-d * d * 40.0);
+        // Minute ticks across each thread every quarter tile, every fifth one longer.
+        float ty = vUv.y / 0.25, tp = max(fwidth(ty), 1e-4), ti = floor(ty + 0.5);
+        float tick = on * (1.0 - far) * (1.0 - smoothstep(0.0, tp, abs(ty - ti))) * step(dx, (mod(ti, 5.0) < 0.5 ? 0.16 : 0.07) / cs);
         float near = distance(vW.xz, pl.xz);
         float prox = smoothstep(10.0, 1.5, near);
         float top = 1.0 - smoothstep(H * 0.45, H, vUv.y);
-        vec3 c = mix(vec3(0.15, 0.85, 0.38), vec3(0.82, 1.0, 0.88), isHead * step(0.0, d));
-        float a = glyph * trail * (0.1 + 1.5 * prox) * top + glyph * 0.06 * prox * top;   // and a dim field of still glyphs behind the rain
+        vec3 gold = vec3(1.0, 0.74, 0.34), pale = vec3(1.0, 0.92, 0.72);
+        vec3 c = gold * thread * (0.14 + 0.4 * pulse + 1.3 * tail) * (0.3 + 1.2 * prox) * top
+               + pale * thread * glint * (0.5 + 1.2 * prox) * top
+               + gold * tick * (0.14 + 0.5 * pulse + tail) * (0.15 + 0.85 * prox) * top;
         float seam = exp(-vUv.y * 5.0) * (0.12 + 0.88 * prox);             // a glowing line where the wall meets the street
         float rr = distance(vW, vec3(hit.x, 0.7, hit.z)), age = hit.w;
         float ring = exp(-pow((rr - age * 5.5) * 1.4, 2.0)) * max(0.0, 1.0 - age / 1.5);
         float flash = exp(-rr * 0.9) * max(0.0, 1.0 - age / 0.5);
         // Before Iris knows, only a pale shimmer, like heat over a road: you cannot go that way, but not why.
         float haze = (pow(0.5 + 0.5 * sin(vUv.x * 4.0 + time * 1.6 + sin(vUv.y * 2.2 - time * 1.1) * 1.4), 3.0) * 0.6 + 0.12) * prox * top * 0.6;
-        vec3 seen = c * a + vec3(0.55, 1.0, 0.68) * (ring * (0.35 + glyph) + flash * (0.25 + 0.75 * glyph));
-        vec3 col = (seen * code + vec3(1.0, 0.93, 0.8) * haze * (1.0 - code)) * vis + vec3(0.2, 0.95, 0.45) * seam * 0.55 * vis;
+        vec3 seen = c + pale * (ring * (0.3 + thread + tick) + flash * (0.25 + 0.75 * thread));
+        vec3 col = (seen * code + vec3(1.0, 0.93, 0.8) * haze * (1.0 - code)) * vis + vec3(1.0, 0.68, 0.26) * seam * 0.55 * vis;
         gl_FragColor = vec4(col, 1.0);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -604,7 +606,7 @@ function buildEdge() {
         float prox = smoothstep(8.0, 1.0, distance(vW.xz, pl.xz));
         float lines = smoothstep(0.55, 1.0, sin(d * 9.0 + time * 4.0) * 0.5 + 0.5);
         float k = exp(-d * 2.2) * (0.35 + 0.65 * lines) * (0.05 + 0.95 * prox);
-        gl_FragColor = vec4(vec3(0.18, 0.9, 0.42) * k * 1.5 * vis, 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.7, 0.3) * k * 1.3 * vis, 1.0);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
   }));
@@ -1207,13 +1209,16 @@ const inSeam = e => G.seams.some(s => e.x > s.x && e.x < s.x + s.w && e.y > s.y 
 
 /* ---------- drawing over the 3D picture ---------- */
 
-// Bullet time, on screen: the picture goes cold and green, the edges darken, and the code the town is made of
-// shows through, falling. The colour is a filter on the 3D canvas itself, so it costs next to nothing.
+// Bullet time, on screen: the picture goes cold and drained, the edges darken to blue-black, and thin gold seams
+// drift up the edges of the frame past a scale of minute ticks (bulletTime). The colour is a filter on the 3D canvas
+// itself, so it costs next to nothing.
 // A blow that lands in a held frame: a white flash where it lands, and lines rushing in to it.
-// A heavy blow: for two frames the world snaps to hard black and green (a finishing blow adds two more, inverted),
-// the way comics draw an impact; then the picture itself ripples out in a ring from where the blow landed.
+// A heavy blow: for two frames the world snaps to hard black and amber (a finishing blow adds two more, inverted to
+// bone white and black), the way comics draw an impact; then the picture itself ripples out in a ring from where the
+// blow landed.
 let lastImpact = null, impFrames = 0, impBig = false;
-const IMPACT_GREEN = 'grayscale(1) contrast(3.2) brightness(0.85) sepia(1) hue-rotate(72deg) saturate(4)';
+const IMPACT_INK = 'grayscale(1) contrast(3.2) brightness(0.85)', IMPACT_TINT = ' sepia(1) saturate(1.6)';
+const IMPACT = IMPACT_INK + IMPACT_TINT, IMPACT_INVERT = IMPACT_INK + ' invert(1)' + IMPACT_TINT;
 function impactFrame(sw, sh) {
   const I = G.impact;
   if (I && I !== lastImpact) {
@@ -1221,14 +1226,14 @@ function impactFrame(sw, sh) {
     G.wave = { x: I.x, y: I.y, at: performance.now(), big: I.big };
   }
   if (impFrames > 0) {
-    // The first frames hard green; a finisher's last two inverted. bulletTime() puts the normal grade back after.
-    glc.style.filter = impBig && impFrames <= 2 ? IMPACT_GREEN + ' invert(1)' : IMPACT_GREEN;
+    // The first frames hard black and amber; a finisher's last two inverted. bulletTime() puts the normal grade back after.
+    glc.style.filter = impBig && impFrames <= 2 ? IMPACT_INVERT : IMPACT;
     lastGrade = -1; impFrames--;
     const q = I && project(I.x, I.y, 0.75);
     if (impBig && I && !q.behind) {
-      // speed lines, thin and green, only while the frame is held
+      // speed lines, thin and warm, only while the frame is held
       const R = Math.max(sw, sh);
-      ctx.save(); ctx.strokeStyle = 'rgba(190,255,205,0.55)'; ctx.lineWidth = 1.5;
+      ctx.save(); ctx.strokeStyle = 'rgba(255,226,170,0.55)'; ctx.lineWidth = 1.5;
       for (let i = 0; i < 32; i++) {
         const a = i / 32 * TAU + (i * 0.37) % 0.2, r0 = R * (0.14 + ((i * 7) % 5) * 0.03), r1 = R * 0.72;
         ctx.beginPath(); ctx.moveTo(q.x + Math.cos(a) * r0, q.y + Math.sin(a) * r0); ctx.lineTo(q.x + Math.cos(a) * r1, q.y + Math.sin(a) * r1); ctx.stroke();
@@ -1258,7 +1263,7 @@ function shockwave(sw, sh) {
   ctx.drawImage(glc, 0, 0, glc.width, glc.height, 0, 0, sw, sh);
   ctx.restore();
   ctx.save();
-  ctx.strokeStyle = `rgba(160,255,190,${0.22 * (1 - k)})`; ctx.lineWidth = 1.5;
+  ctx.strokeStyle = `rgba(255,226,170,${0.22 * (1 - k)})`; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(q.x, q.y, R + w / 2, 0, TAU); ctx.stroke();
   ctx.restore();
 }
@@ -1332,11 +1337,10 @@ function seeRules(p) {
 }
 export const rulesInfo = () => rules ? { n: rules.n, segments: rules.lines.geometry.attributes.position.count / 2, visible: rules.lines.visible } : null;
 
-const RAIN = [];
-const GLYPH = '0123456789|:+-=<>[]{}#%'.split('');
-let lastGrade = -1, rainT = 0;
+const SEAMS = [];
+let lastGrade = -1, seamT = 0;
 export function resetGrade() { lastGrade = -1; }
-// The Filing's wash and the gap's seam view (src/climax.js): the picture drains to gold. No falling code here.
+// The Filing's wash and the gap's seam view (src/climax.js): the picture drains to gold.
 function goldTime(sw, sh, k) {
   // In the gap the street beneath its gold lines is drained further, so the lines read as the picture.
   const g = Math.round(k * 40) / 40, dim = Math.round((G.seeing || 0) * 40) / 40, key = -10 - g - dim * 100;
@@ -1345,7 +1349,7 @@ function goldTime(sw, sh, k) {
     // The gap's darkening is not here any more (rulesVeil does it under the lines): this grade only drains the colour.
     glc.style.filter = `grayscale(${0.75 * g + 0.2 * dim}) sepia(${0.85 * g}) saturate(${1 + 0.7 * g - 0.5 * dim}) contrast(${1 + 0.12 * g}) brightness(${1 + 0.06 * g})`;
   }
-  RAIN.length = 0;
+  SEAMS.length = 0;
   const v = ctx.createRadialGradient(sw / 2, sh / 2, Math.min(sw, sh) * 0.32, sw / 2, sh / 2, Math.max(sw, sh) * 0.75);
   v.addColorStop(0, 'rgba(255,214,120,0)'); v.addColorStop(1, `rgba(60,38,6,${0.55 * k * (1 - 0.4 * dim)})`);      // lighter in the gap: it lies over the lines
   ctx.fillStyle = v; ctx.fillRect(0, 0, sw, sh);
@@ -1356,32 +1360,40 @@ function bulletTime(sw, sh, amt) {
   const g = Math.round(amt * 40) / 40;
   if (g !== lastGrade) {
     lastGrade = g;
-    glc.style.filter = g > 0 ? `saturate(${1 - 0.6 * g}) sepia(${0.6 * g}) hue-rotate(${74 * g}deg) saturate(${1 + 0.5 * g}) contrast(${1 + 0.25 * g}) brightness(${1 - 0.2 * g})` : '';
+    // Drained and a little hard: no hue turn, so nothing passes through a tint on the way in or out.
+    glc.style.filter = g > 0 ? `saturate(${1 - 0.72 * g}) contrast(${1 + 0.2 * g}) brightness(${1 - 0.12 * g})` : '';
   }
-  if (amt < 0.02) { RAIN.length = 0; return; }
+  if (amt < 0.02) { SEAMS.length = 0; return; }
+  // One gradient does both jobs: a faint cold slate over the middle and a deep blue-black at the edges.
   const v = ctx.createRadialGradient(sw / 2, sh / 2, Math.min(sw, sh) * 0.3, sw / 2, sh / 2, Math.max(sw, sh) * 0.75);
-  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(2,14,6,${0.62 * amt})`);
+  v.addColorStop(0, `rgba(26,44,70,${0.16 * amt})`); v.addColorStop(1, `rgba(3,6,12,${0.68 * amt})`);
   ctx.fillStyle = v; ctx.fillRect(0, 0, sw, sh);
-  const fs = 15, cols = Math.ceil(sw / (fs * 1.6));
-  while (RAIN.length < cols) RAIN.push({ y: Math.random() * sh, v: 40 + Math.random() * 120, n: 6 + Math.floor(Math.random() * 14), seed: Math.random() * 99 });
-  ctx.font = `600 ${fs}px Menlo, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  const now = performance.now() / 1000, rdt = clamp(now - (rainT || now), 0, 0.05); rainT = now;   // falls by elapsed time, at any frame rate
+  // Gold seams at the frame's edges: hairlines drifting slowly up past a fixed scale of minute ticks, so the eye reads
+  // how slow everything has gone. Same gold as the gap's outlines (rulesMaterial): the rules showing at the corner of
+  // her eye. No text, a stroke or two per seam.
+  const gap = 22, cols = Math.ceil(sw / gap), STEP = 12;
+  const seed = s => { s.v = 16 + Math.random() * 46; s.n = 90 + Math.random() * 200; s.dx = Math.random() * gap; s.on = Math.random() < 0.6; };
+  while (SEAMS.length < cols) { const s = { y: Math.random() * sh * 1.4 }; seed(s); SEAMS.push(s); }
+  const now = performance.now() / 1000, sdt = clamp(now - (seamT || now), 0, 0.05); seamT = now;   // drifts by elapsed time, at any frame rate
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 1;
   for (let i = 0; i < cols; i++) {
-    const c = RAIN[i]; c.y += c.v * rdt; if (c.y - c.n * fs > sh) { c.y = -Math.random() * sh * 0.5; c.v = 40 + Math.random() * 120; }
-    if ((i * 7 + Math.floor(c.seed)) % 3) continue;                       // only some columns: a glimpse, not a wall
-    // Keep the silhouettes clear during a counter. Let the code fall
-    // in the edges of the frame where relative speed is easiest to see.
-    const x = i*fs*1.6 + fs*.8, edge = smooth(.18,.42,Math.abs(x/sw-.5));
-    if (edge < .01) continue;
-    ctx.globalAlpha = edge;
-    for (let k = 0; k < c.n; k++) {
-      const y = c.y - k * fs; if (y < -fs || y > sh) continue;
-      const head = k === 0;
-      ctx.fillStyle = head ? `rgba(220,255,225,${0.55 * amt})` : `rgba(70,230,120,${0.32 * amt * (1 - k / c.n)})`;
-      ctx.fillText(GLYPH[Math.floor(c.seed * 13 + k * 5 + now * (head ? 12 : 3)) % GLYPH.length], x, y);
-    }
+    const s = SEAMS[i]; s.y -= s.v * sdt; if (s.y + s.n < 0) { s.y = sh + Math.random() * sh * 0.3; seed(s); }
+    if (!s.on) continue;
+    // Keep the silhouettes clear during a counter: the seams live in the edges of the frame, where relative
+    // speed is easiest to see.
+    const x = Math.round(i * gap + s.dx) + 0.5, edge = smooth(.2, .44, Math.abs(x / sw - .5));
+    if (edge < .01 || s.y > sh) continue;
+    const a = amt * edge, y0 = s.y, y1 = Math.min(sh, s.y + s.n);
+    const gr = ctx.createLinearGradient(0, y0, 0, s.y + s.n);           // bright at the top, fading down its length
+    gr.addColorStop(0, `rgba(255,226,160,${a})`); gr.addColorStop(0.35, `rgba(255,186,90,${0.55 * a})`); gr.addColorStop(1, 'rgba(255,170,70,0)');
+    ctx.strokeStyle = gr; ctx.lineWidth = 4; ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke();   // a soft glow
+    ctx.lineWidth = 1; ctx.globalAlpha = 1; ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1);
+    // The ticks stay put on the screen; the seam slides past them and lights the ones it covers. Every fifth is longer.
+    for (let t = Math.ceil(y0 / STEP) * STEP; t < y1; t += STEP) { const L = (t / STEP) % 5 ? 2 : 5; ctx.moveTo(x - L, t + 0.5); ctx.lineTo(x + L, t + 0.5); }
+    ctx.stroke();
+    ctx.fillStyle = `rgba(255,242,214,${a})`; ctx.fillRect(x - 0.5, y0 - 4, 1, 8); ctx.fillRect(x - 3.5, y0 - 0.5, 7, 1);   // a glint at its head
   }
-  ctx.globalAlpha = 1; ctx.textBaseline = 'alphabetic';
+  ctx.restore();
 }
 
 function groundArc(x, y, r, a0, a1, h = 0.04, close = false) {
@@ -2076,7 +2088,7 @@ function drawCity(sw, sh) {
     const toward = ((p.vx || 0) * nx + (p.vy || 0) * nz) > 20;
     const want = Math.max(age < 1.3 ? 1 - age / 1.3 * 0.4 : 0, dEdge < 5 ? (1 - dEdge / 5) * (toward ? 1 : 0.35) : 0);
     U.vis.value += (want - U.vis.value) * Math.min(1, 0.016 * (want > U.vis.value ? 6 : 2.5) * 60 / 60);
-    // The code itself only once she has started to see through Lethe, or for a moment when she touches it.
+    // The gold threads only once she has started to see through Lethe, or for a moment when she touches it.
     const codeWant = G.stage >= 1 || age < 1.5 ? 1 : 0;
     U.code.value += (codeWant - U.code.value) * 0.08;
   }

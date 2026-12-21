@@ -4,7 +4,8 @@ import { BONE, INK, RED, ICE, DARK, TAU, limit, text, rect, dot, line, label, ta
 import { known } from '../mind/tally.js';
 import { turn } from './notices.js';
 
-const EXIT = '#a4ebbe', XY = new Float64Array(82);
+// SEAM: the gold every seam in the game is drawn in (the gap's outlines, the district's curtain), never green.
+const EXIT = '#a4ebbe', SEAM = '#ffd27a', XY = new Float64Array(82);
 for (let i = 0; i <= 40; i++) {
   XY[i * 2] = Math.cos(i * TAU / 40); XY[i * 2 + 1] = Math.sin(i * TAU / 40);
 }
@@ -207,11 +208,11 @@ function residents(c, fl, d) {
   for (const m of G.marks) {
     if (!there(m?.ref)) continue;
     c.globalAlpha = d.still ? 1 : limit(m.t / 1.5);
-    // A seam Argus has found is green, named, and counts down; anything else he marks is a plain ring.
-    const seam = G.beat?.at === m.ref, color = seam ? EXIT : BONE, title = seam ? 'SEAM · ' + Math.ceil(G.beat.left) + 's' : undefined;
+    // A seam Argus has found is gold, named, and counts down; anything else he marks is a plain ring.
+    const seam = G.beat?.at === m.ref, color = seam ? SEAM : BONE, title = seam ? 'SEAM · ' + Math.ceil(G.beat.left) + 's' : undefined;
     if (!arrow(c, m.ref, color, title)) {
       ground(c, m.ref.x, m.ref.y, (m.ref.r || 10) + 12, color, !seam);
-      if (seam) { const q = over(m.ref, 1.4, 30); if (!q.behind) tag(c, title + ' · touch it', q.x, q.y, EXIT); }
+      if (seam) { const q = over(m.ref, 1.4, 30); if (!q.behind) tag(c, title + ' · touch it', q.x, q.y, SEAM); }
     }
     c.globalAlpha = 1;
   }
