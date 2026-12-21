@@ -198,7 +198,7 @@ export function settings() {
   // The battery saver: fewer pixels on a sharp screen and a smaller shadow map. Never more than the level's
   // own. (Its shadows are still drawn with every frame: at 30 a second, drawing them every other frame would leave
   // a running body's shadow a fifteenth of a second behind its feet.)
-  const save = saverOn() ? { pixels: Math.min(P.pixels, 1.5e6), dprMax: Math.min(P.dprMax, 1.5), shadow: { ...P.shadow, size: Math.min(P.shadow.size, 2048) } } : null;
+  const save = saverOn() ? { pixels: Math.min(P.pixels, 1.8e6), dprMax: Math.min(P.dprMax, 1.5), shadow: { ...P.shadow, size: Math.min(P.shadow.size, 2048) } } : null;
   return { ...P, ...save, msaa, tier, scale, budget, target: gov.state().target, cap, saver: !!save };
 }
 // f(settings, what) is called when the level changes ('tier', or 'memory' when it changed because the graphics

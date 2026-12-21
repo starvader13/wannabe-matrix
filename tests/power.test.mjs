@@ -147,7 +147,7 @@ test('battery saver: Auto comes on only when discharging, and the player\'s choi
   assert.equal(Q.noteBattery(true), true, 'on battery: Auto turns it on, and says so');
   assert.equal(Q.saverOn(), true); const s = Q.settings();
   assert.equal(s.cap, 30); assert.equal(s.saver, true);
-  assert.ok(s.pixels <= 1.5e6 && s.dprMax <= 1.5 && s.shadow.size <= 2048, 'fewer pixels, a smaller shadow map');
+  assert.ok(s.pixels <= 1.8e6 && s.dprMax <= 1.5 && s.shadow.size <= 2048, 'fewer pixels, a smaller shadow map');
   let n = 0; for (let i = 0; i < 600; i++) if (Q.frameDue(50000 + i * 8.333)) n++;
   assert.ok(Math.abs(n - 150) <= 2, '30 a second on 120 Hz: ' + n / 5);
   assert.equal(Q.noteBattery(true), false, 'told again: nothing new to say');
