@@ -286,7 +286,7 @@ const shortChoice = option => option.label.length < 45;
 const TIERS = [[20, 27, 12], [18, 24, 9], [16, 21, 7], [15, 19, 5]];
 const HEAD = 173;                                      // from the top line to the first line of the words
 export function endingLayout(c, o, w, h, touch = onTouch()) {
-  const width = Math.min(w * .7, 880), foot = touch ? 132 : 112, room = h - 24 - HEAD - foot;
+  const width = Math.min(w * .7, 880), foot = touch ? 132 : 112, room = h - 46 - HEAD - foot;      // the tally reaches 20 above the top line
   const rows = s => o.lines.map(p => wrap(c, p, width, s, 400, SERIF));
   const tall = (r, lh, gap) => r.reduce((n, p) => n + p.length * lh + gap, 0);
   let tier = TIERS[TIERS.length - 1], all = null;
@@ -304,7 +304,7 @@ export function endingLayout(c, o, w, h, touch = onTouch()) {
     }
   }
   const height = Math.max(...pages.map(pg => pg.reduce((n, r) => n + lh + (r.gap ? gap : 0), 0)));
-  const top = Math.max(12, Math.min(h / 2 - 208, h - 16 - foot - HEAD - height));
+  const top = Math.max(32, Math.min(h / 2 - 208, h - 16 - foot - HEAD - height));
   return { size, lh, gap, pages, width, top, foot };
 }
 export function ending(c, w, h) {
