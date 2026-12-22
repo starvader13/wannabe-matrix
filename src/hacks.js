@@ -23,7 +23,7 @@ import { mulberry, dist } from './util.js';
 import { hall } from './hall.js';
 import { tickSay } from './tick.js';
 import { Nm, Up, poss } from './names.js';
-import { liveNotices, noticeRefusal, correctNotice } from './civic.js';
+import { liveNotices, noticeRefusal, correctNotice, noticeEp } from './civic.js';
 import { FIX_FROM, MAX_FIX, FIX_BOUNCE } from './script/civic.js';
 
 /* ---------- the balance, in one place ----------
@@ -97,7 +97,8 @@ export function unlocked(id) {
   if (id === 'cam') return true;
   if (id === 'door') return G.act >= 2 || (G.arc?.runs || 0) > 0 || G.stage >= 5;
   if (id === 'traffic') return G.act >= 3 || G.stage >= 5;
-  if (id === 'notice') return G.stage === 4;               // Control's notices are only up while it runs the City
+  // Control's notices are only up while it runs the City, and Max only offers to change one once Iris has met him.
+  if (id === 'notice') return G.stage === 4 && !!G.story?.metArgus;
   return false;
 }
 export const anyUnlocked = () => ORDER.some(unlocked);
@@ -133,7 +134,8 @@ export function fire(id, tg) {
   if (no) { if (G.watch) G.watch.no = { text: no, t: G.t }; sfx('deny'); return no; }
   const h = HACKS[id];
   G.op.slack -= h.cost;
-  G.hacks.up = { id, tg, t: 0, dur: h.up, noticed: null };
+  // A notice upload is tied to the episode it was aimed at: a new disturbance there meanwhile and it bounces.
+  G.hacks.up = { id, tg, t: 0, dur: h.up, noticed: null, ep: tg.kind === 'notice' ? noticeEp(tg.area) : 0 };
   sfx('ui');
   return null;
 }
@@ -157,7 +159,7 @@ function land(u) {
     return;
   }
   // A notice that changed under the upload (the curfew ended, or it was already changed): nothing to take hold of.
-  if (id === 'notice' && noticeRefusal(tg.area)) {
+  if (id === 'notice' && (noticeRefusal(tg.area) || noticeEp(tg.area) !== u.ep)) {
     G.op.slack = Math.min(G.op.slackMax, G.op.slack + h.cost / 2); s.cool[id] = 3;
     say(FIX_BOUNCE[0], 'jam');
     if (G.watch) G.watch.no = { text: FIX_BOUNCE[1], t: G.t };

@@ -52,7 +52,7 @@ export function initHall() {
     }
   });
   [[200, 62, 2], [520, 62, 1], [840, 62, 2], [1160, 62, 1], [500, HH - 46, 2], [900, HH - 46, 1], [1300, HH - 46, 2]]
-    .forEach(([x, y, tins]) => hall.lockers.push({ x, y, tins }));
+    .forEach(([x, y, tins]) => hall.lockers.push({ x, y, tins, full: tins }));
   hall.wardens.push(warden(PATH_A));
 }
 
@@ -188,6 +188,13 @@ function reconsider() {
   G.dialog = { speaker: Nm.ruth, sub: camp.fill(LAMP.reconSub), pages: [camp.fill(LAMP.reconAsk, o)], idx: 0, options: opts, onEnd: null };
 }
 
+// What is left in the lockers, for the checkpoint: one digit each, or null while they are all still full (a looted
+// locker stays looted on Continue). lockersBack reads it back, never filling a locker past what it started with.
+export const lockersWord = () => (hall.lockers.every(l => l.tins === l.full) ? null : hall.lockers.map(l => l.tins).join(''));
+export function lockersBack(w) {
+  if (typeof w !== 'string' || w.length !== hall.lockers.length || !/^\d+$/.test(w)) return;
+  hall.lockers.forEach((l, i) => { l.tins = Math.min(l.full, +w[i]); });
+}
 // A locker's tins go into the camp's crate, for everyone.
 function stash(l) {
   const n = l.tins; if (!n || !G.camp) return;
@@ -258,8 +265,12 @@ function atCamp() {
 }
 function chatter(dt) {
   const t = hall.talk;
+  // A piece about Control's paper (src/camp.js debtTalk) is only for a quiet moment Iris is there for: broken off, it
+  // is not counted as said, and comes again later.
+  if (t.about && !camp.lampQuiet()) { t.about = null; t.lines.length = 0; t.i = 0; t.t = 2; return; }
   t.t -= dt;
   if (t.t > 0) return;
+  if (t.about && t.i >= t.lines.length - 2) { camp.debtHeard(t.about); t.about = null; }
   const v = camp.lampVoices();
   const names = [Nm.ruth, ...(G.op.unlocked && G.op.down <= 0 && !isTick() ? [Nm.max] : []), ...(v ? [...v.by.entries()].filter(([id]) => id !== 'charon' && id !== 'argus').map(e => e[1]).concat(v.anyone) : G.freed.map(r => r.name))];
   if (names.length < 2) { t.t = 1; return; }
@@ -279,7 +290,7 @@ function chatter(dt) {
   }
   // Otherwise the camp talks about what is really going on: the tins, the sick, who left, the last vote, the mood.
   const said = camp.talk();
-  if (said) { t.lines = [`${said[0][0]}: ${said[0][1]}`, `${said[1][0]}: ${said[1][1]}`, '']; t.i = 0; t.t = 4.5; return; }
+  if (said) { t.lines = [`${said[0][0]}: ${said[0][1]}`, `${said[1][0]}: ${said[1][1]}`, '']; t.i = 0; t.t = said.about ? 6 : 4.5; t.about = said.about || null; return; }
   const a = names[Math.floor(Math.random() * names.length)]; let b = a;
   while (b === a) b = names[Math.floor(Math.random() * names.length)];
   const pair = CHATTER[Math.floor(Math.random() * CHATTER.length)];
@@ -354,6 +365,32 @@ export function updateHall(dt) {
 
 let dark = null;
 const MONO = 'Menlo, monospace';
+// A line of the camp's talk, in screen space (CSS pixels, ctx at dpr): by the lamp (ax, ay), wrapped to a readable
+// width and kept where nothing else is: on a desktop, the middle band between the corner panels and the feed; on a
+// phone, right of the vitals column, left of the touch buttons, under the objective. The wrap is worked out once per
+// line and size, so a line on screen costs nothing new each frame.
+const wrap = { src: '', w: 0, size: 0, rows: [], tw: 0 };
+export const talkArea = (sw, sh) => (sw < 900 ? { l: 262, r: sw - 170, t: sh * 0.22, b: sh * 0.5 } : { l: Math.min(300, sw * 0.3), r: sw - Math.min(300, sw * 0.3), t: sh * 0.3, b: sh * 0.68 });
+export function talkBox(ctx, line, ax, ay, sw, sh, size = 12) {
+  const A = talkArea(sw, sh), maxW = Math.max(150, Math.min(420, A.r - A.l) - 18);
+  ctx.font = `600 ${size}px ${MONO}`;
+  if (wrap.src !== line || wrap.w !== maxW || wrap.size !== size) {
+    wrap.src = line; wrap.w = maxW; wrap.size = size; wrap.rows.length = 0; wrap.tw = 0;
+    let row = '';
+    for (const word of line.split(' ')) {
+      const next = row ? row + ' ' + word : word;
+      if (row && ctx.measureText(next).width > maxW) { wrap.rows.push(row); row = word; } else row = next;
+    }
+    if (row) wrap.rows.push(row);
+    for (const r of wrap.rows) wrap.tw = Math.max(wrap.tw, ctx.measureText(r).width);
+  }
+  const lh = size + 5, w = wrap.tw + 18, h = wrap.rows.length * lh + 9;
+  const x = clamp(ax - 30, A.l, Math.max(A.l, A.r - w)), y = clamp(ay - h / 2, A.t, Math.max(A.t, A.b - h));
+  ctx.fillStyle = 'rgba(8,18,22,0.85)'; ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill();
+  ctx.fillStyle = '#ffd98a'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < wrap.rows.length; i++) ctx.fillText(wrap.rows[i], x + 9, y + 4.5 + lh * (i + 0.5));
+  ctx.textAlign = 'center';
+}
 
 export function drawHall(ctx, sw, sh, flash) {
   const { dpr, Z } = G, cv = ctx.canvas, vw = sw / Z, vh = sh / Z;
@@ -511,12 +548,7 @@ export function drawHall(ctx, sw, sh, flash) {
     ctx.beginPath(); ctx.moveTo(w.x, w.y); ctx.arc(w.x, w.y, range(), w.facing - CONE, w.facing + CONE); ctx.closePath(); ctx.fill();
   }
   const line = hall.talk.lines[hall.talk.i];                 // camp talk, drawn over the dark so it can be read
-  if (line && !flash) {
-    ctx.font = `600 10px ${MONO}`; ctx.textAlign = 'left';
-    const tw = ctx.measureText(line).width;
-    ctx.fillStyle = 'rgba(8,18,22,0.85)'; ctx.beginPath(); ctx.roundRect(cp.x - 30, cp.y - 78, tw + 16, 20, 5); ctx.fill();
-    ctx.fillStyle = '#ffd98a'; ctx.fillText(line, cp.x - 22, cp.y - 68); ctx.textAlign = 'center';
-  }
+  if (line && !flash) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); talkBox(ctx, line, (cp.x - cx) * Z, (cp.y - 68 - cy) * Z, sw, sh, 11); world(ctx); }
   if (dz > 0.05) {                                          // waking: everything is white and swimming
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = `rgba(226,240,244,${dz * dz * 0.85})`; ctx.fillRect(0, 0, cv.width, cv.height); world(ctx);
   }
@@ -526,3 +558,5 @@ export function drawHall(ctx, sw, sh, flash) {
     ctx.fillStyle = '#e0503e'; ctx.font = `800 12px ${MONO}`; ctx.fillText('SEEN', m.x, m.y - 34);
   }
 }
+
+export const _test = { chatter };

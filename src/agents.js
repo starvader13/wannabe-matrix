@@ -512,8 +512,9 @@ export function updateResident(a, dt) {
         // Sent home by a curfew, at the pace of the street's mood (src/civic.js homePace).
         else if (followPath(a, dt, (act.with ? paceWith(a, act.with) : a.speed) * (act.seat ? homePace(a) : 1)) || (act.cafe && dist(a, act.cafe.serve) < 56)) {
           act.phase = 'do'; act.t = act.dur;
-          // Arrived for a shift at a place shut on the way (src/civic.js): no task to finish, so none is paid. Off home.
-          if (act.type === 'work' && act.site && closedAt(act.site.b)) { if (act.spot && act.spot.who === a) act.spot.who = null; a.breakT = MIND.now + 12; decide(a); break; }
+          // Arrived for a shift at a place shut on the way, or excused from work while walking there (src/civic.js): no
+          // task to finish, so none is paid.
+          if (act.type === 'work' && (closedAt(act.site ? act.site.b : a.work) || offWork(a))) { if (act.spot && act.spot.who === a) act.spot.who = null; a.breakT = MIND.now + 12; decide(a); break; }
           // At the café: into the queue (or, full, somewhere else in a little while).
           if (act.cafe && !joinQueue(a, act.cafe)) { a.eatCd = MIND.now + 8; planMiss(a, 'eat'); decide(a); }
         }
@@ -528,7 +529,7 @@ export function updateResident(a, dt) {
         if (act.t > 0) break;
         // A café with nobody to serve (no counter at all): the old way, three coins at the door.
         if (act.type === 'eat' && a.money >= 3) { a.money -= 3; n.food = Math.max(Math.min(n.food, 35), n.food - 45); a.hp = Math.min(a.maxHp, a.hp + 15); a.eatCd = MIND.now + 35; }
-        else if (act.type === 'work') a.money += 6;
+        else if (act.type === 'work') { if (!offWork(a)) a.money += 6; }
         else if (act.type === 'play') n.fun = 0;
         else if (act.type === 'home') { a.hp = a.maxHp; n.tired = Math.max(0, (n.tired || 0) - 70); }
         else if (act.type === 'use') { n.fun = Math.max(0, n.fun - 30); n.tired = Math.max(0, (n.tired || 0) - (act.seat ? 24 : 8)); }

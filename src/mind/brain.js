@@ -10,7 +10,7 @@ import { makeMemory, remember, forget, recall, believe, belief, fearAt, weight }
 import { report, slipping } from './tally.js';
 import { DAY, CLOCK, dayPart, offlinePlan, GOALS } from './schedule.js';
 import { catchAlarm, alarmFrom, watchStyle, late, glance } from '../street.js';
-import { civicReport, reportLean, reportTime, refused, eager } from '../civic.js';
+import { civicReport, leans, reportLean, reportTime, refused, eager } from '../civic.js';
 import { ask, modelLive } from './model.js';
 import { Nm, Up } from '../names.js';
 
@@ -99,7 +99,7 @@ export function think(a, m = mindOf(a)) {
     const saw = sees(a, { x: ev.x, y: ev.y, roof: ev.roof });
     if (!saw && !hears(a, ev)) continue;
     const sal = ev.sal * (saw ? 1 : 0.6);
-    remember(m.mem, { what: ev.kind, who: whoId(ev.who), x: ev.x, y: ev.y, t: ev.t, sal, src: saw ? 'saw' : 'heard', fear: ev.fear }, now);
+    remember(m.mem, { what: ev.kind, who: whoId(ev.who), x: ev.x, y: ev.y, t: ev.t, sal, src: saw ? 'saw' : 'heard', fear: ev.fear, seq: ev.seq }, now);
     if (ev.who === p && saw) believe(m.mem, 'player', ev.x, ev.y, ev.t, ev.odd ? -0.25 : ev.kind === 'fight' || ev.kind === 'shot' ? -0.15 : 0);
     if (sal > bestSal) { bestSal = sal; best = { ev, saw }; }
   }
@@ -142,7 +142,8 @@ export function reactions(a, ev, saw) {
   const d = Math.hypot(ev.x - a.x, ev.y - a.y);
   if ((!scary || t.temper > 0.7) && d > 70) opts.push(['investigate', t.temper * 42 + (ev.odd ? 8 : 0) + (saw ? 0 : 12) - t.timid * 30 + j(0.4)]);
   // The mood of the street they are standing in (src/civic.js): a grateful one tells more readily, a stubborn one less.
-  if (reporter(a) && ev.who === G.player && (ev.odd || ev.fear >= 0.6)) opts.push(['report', 30 + (G.stage >= 4 ? 34 : 0) + (a.bot ? 100 : 0) + j(0.5) + reportLean(a)]);
+  // Only an ordinary eyewitness to something odd is moved by it: a fight, a shot, a stand-in, the story's people never.
+  if (reporter(a) && ev.who === G.player && (ev.odd || ev.fear >= 0.6)) opts.push(['report', 30 + (G.stage >= 4 ? 34 : 0) + (a.bot ? 100 : 0) + j(0.5) + (leans(a, ev, saw) ? reportLean(a) : 0)]);
   return opts.sort((x, y) => y[1] - x[1]);
 }
 
@@ -156,7 +157,7 @@ function react(a, ev, saw) {
   m.reactSeq = ev.seq;
   perform(a, opts[0][0], ev, saw);
   // Would have told, but this street looks after its own: they look away, and Iris may see it (src/civic.js).
-  const lean = reportLean(a), rep = lean < 0 && opts[0][0] !== 'report' && opts.find(o => o[0] === 'report');
+  const lean = leans(a, ev, saw) ? reportLean(a) : 0, rep = lean < 0 && opts[0][0] !== 'report' && opts.find(o => o[0] === 'report');
   if (rep && rep[1] - lean > opts[0][1]) refused(a);
   // A moment that matters: someone saw Iris do the impossible. The model may choose differently, if it answers in time.
   const f = facts(a);
@@ -193,7 +194,7 @@ export function perform(a, what, ev, saw = true) {
     if (!a.path) a.act = { type: 'idle', t: 1 };
   } else if (what === 'report') {
     const ep = recall(m.mem, MIND.now, e => e.what === ev.kind && e.who === whoId(ev.who));
-    startReport(a, ep || { what: ev.kind, who: whoId(ev.who), x: ev.x, y: ev.y, t: ev.t, sal: ev.sal, src: saw ? 'saw' : 'heard' });
+    startReport(a, ep || { what: ev.kind, who: whoId(ev.who), x: ev.x, y: ev.y, t: ev.t, sal: ev.sal, src: saw ? 'saw' : 'heard', seq: ev.seq }, leans(a, ev, saw));
   }
   if (what !== 'ignore' && ev.seq) a.act.seq = ev.seq;        // which moment this act answers, for a late reply to check
 }
@@ -202,10 +203,12 @@ export function perform(a, what, ev, saw = true) {
 const LABEL_NEAR = 360, LABEL_GAP = 4;
 let labelT = -99;
 export const resetLabels = () => { labelT = -99; };
-export function startReport(a, ep) {
+// lean: an ordinary eyewitness report the street's mood can hurry (src/civic.js reportTime); every other report (a
+// sighting while hunted, a fight, gossip, a stand-in) keeps its usual 1.2 seconds.
+export function startReport(a, ep, lean = false) {
   const m = mindOf(a);
   m.repCd = a.bot ? 5 : 8;
-  a.act = { type: 'report', t: reportTime(a), age: 0, about: ep, phase: 'do', other: null }; a.path = null;
+  a.act = { type: 'report', t: lean ? reportTime(a) : 1.2, age: 0, about: ep, phase: 'do', other: null }; a.path = null;
   // The word over their head once per resident per report (a fresh report, not the same sighting told again and
   // again), and never stacked: in a crowd one is enough to read.
   const what = ep && ep.what + '|' + ep.who;

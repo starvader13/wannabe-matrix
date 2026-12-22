@@ -675,13 +675,16 @@ test('#14b every size of camp, living or dead, with a full street: the raw check
     all.forEach((r, i) => { Object.assign(r.needs, { food: 96, fun: 88, social: 92, tired: 84 }); r.money = 9000 + i; r.meal = 2.5; r.eatCd = MIND.now + 20; });
     for (const t of st.ST.ties) { const A = G.byId.get(t.a), B = G.byId.get(t.b); A.rel.set(B.id, -76); B.rel.set(A.id, 62); t.fav = 35; t.miss = 35; t.gone = 2; t.waited = 1; t.said = 1; t.favBy = t.b; }
     // And Control's politics at their fullest (src/civic.js): all three parts of town under a curfew, every flag
-    // set, an informer named on each notice, everyone paid this turn. Its section is a fixed 51 characters (half 2).
+    // set, an informer named on each notice, everyone paid this turn. Its section is a fixed 65 characters (half 2,
+    // after its review: the informer behind each case, how long a curfew has been owed, and who has spoken at the lamp).
     G.civic.areas.forEach((A, i) => { cv.setPhase(i, cv.QUIET); Object.assign(A, { left: 44.2, paid: true, again: true, told: true, receipt: { id: 'r' + (10 + i), name: 'x', read: true } }); });
     for (let i = 0; i < 36; i++) G.civic.paid.add('r' + i);
     // Half 2 at its fullest too: every mood at an end, Iris's name down, Max's correction up, a neighbour named in
     // each part of town, and everyone stood up for, paid, carried into the Hall and out of work. Still 51 letters.
-    G.civic.areas.forEach((A, i) => Object.assign(A, { mood: i ? 2 : -2, named: true, fixed: true, risked: true, leave: { id: 'r' + (20 + i), name: 'y', how: 'signed', left: 59.5, by: 'r1' } }));
-    for (let i = 0; i < 30; i++) for (const k of ['stood', 'told', 'carried', 'lost']) G.civic[k].add('r' + i);
+    G.civic.areas.forEach((A, i) => Object.assign(A, { mood: i ? 2 : -2, named: true, fixed: true, risked: true, thanked: true, shut: true, pending: true, owedT: MIND.now - 119, leave: { id: 'r' + (20 + i), name: 'y', how: 'signed', left: 59.5, by: 'r' + (12 + i), warned: true, rewarded: true } }));
+    for (let i = 0; i < 30; i++) for (const k of ['stood', 'told', 'carried', 'lost', 'heard']) G.civic[k].add('r' + i);
+    // The Hall's lockers half looted (kept since the review), and Iris's portion costing less than her share (a cook).
+    hall.lockers.forEach((l, i) => { l.tins = i % 2; }); G.camp.cost = 0.48;
   };
   const sizes = [];
   for (const [extra, dead] of [...Array.from({ length: 31 }, (_, i) => [i, false]), [30, true]]) {
@@ -712,7 +715,60 @@ test('#14b every size of camp, living or dead, with a full street: the raw check
   for (const r of all) { r.money = 10; r.meal = 0; r.eatCd = 0; Object.assign(r.needs, { food: 40, fun: 40, social: 40, tired: 30 }); }
   assert.ok(Math.max(...sizes) < 2600, 'room to spare: ' + Math.max(...sizes));
   console.log('# worst-case checkpoint with camp, street and politics: ' + Math.max(...sizes) + ' characters');
+  cv.initCivic(); hall.lockers.forEach(l => { l.tins = l.full; });
+});
+
+/* ---------- politics review (round 3, half 2): the camp side ---------- */
+
+test('review #11: the council waking the old man carries what Control\'s paper made of him, once, like any walk out', async () => {
+  const cv = await import(S + 'civic.js');
+  // Baseline: the same wake with nothing on the paper.
+  let c = camp({ six: ['ines'] }); cv.initCivic();
+  const man = C._test.oldMan(c); loaded(0.01); C.decide(c, 'oldman', 'wake');
+  const base = c.members.find(m => m.id === man.id);
+  const t0 = base.trust, k0 = base.st.kee;
+  // Iris stood up for him on the street.
+  c = camp({ six: ['ines'] }); cv.initCivic();
+  const man2 = C._test.oldMan(c); G.civic.stood.add(man2.id); loaded(0.01); C.decide(c, 'oldman', 'wake');
+  const m2 = c.members.find(m => m.id === man2.id);
+  assert.equal(man2.id, man.id, 'the same old man');
+  assert.ok(m2.trust >= t0 + 10 - 1e-9, `trust ${t0} -> ${m2.trust}`);
+  assert.ok(m2.st.kee > k0, 'and he leans to looking after people');
+  assert.ok(G.civic.carried.has(man2.id), 'carried, so never twice');
   cv.initCivic();
+});
+
+test('review #17: giving Iris\'s portion back returns what it actually cost (a cook\'s saving is not a free tin)', () => {
+  const c = camp({ six: ['cass', 'bas', 'nico'] });
+  const cook = c.members.find(m => m.skill !== 'cook'); cook.skill = 'cook'; cook.weak = 0; cook.sick = false;
+  c.tins = 30; c.ration = 'full'; C.dawn(c);
+  assert.ok(c.cost > 0 && c.cost < 1, 'with a cook a full portion costs less than a tin: ' + c.cost);
+  G.player.body = 80; c.ate = 0;
+  const before = c.tins;
+  assert.ok(C.shareRation());
+  assert.ok(Math.abs(c.tins - (before + c.cost)) < 1e-9, `gave back ${c.tins - before}, cost ${c.cost}`);
+  // And it survives a save: the portion's cost is kept when it differs from her share.
+  const back = C.cleanCamp(JSON.parse(JSON.stringify(C.campSnapshot(c))));
+  assert.ok(Math.abs(back.cost - c.cost) < 0.01);
+  // A short crate at dawn: her share and its cost both shrink.
+  c.tins = 1; C.dawn(c);
+  assert.ok(c.fed < 1 && c.cost <= c.fed + 1e-9);
+});
+
+test('review #17: a looted locker stays looted through a checkpoint and Continue', () => {
+  camp({ six: ['cass'] });
+  hall.lockers[0].tins = 0; hall.lockers[2].tins = 1;
+  const snap = clean(JSON.parse(JSON.stringify(capture())));
+  assert.match(snap.lk, /^\d{7}$/);
+  hall.lockers.forEach(l => { l.tins = l.full; });              // a fresh page load fills them
+  resumeStory(snap);
+  assert.equal(hall.lockers[0].tins, 0); assert.equal(hall.lockers[2].tins, 1);
+  // Damage never fills a locker past what it started with.
+  assert.equal(clean({ ...snap, lk: '9999999' }).lk, '9999999');
+  resumeStory(clean({ ...snap, lk: '9999999' }));
+  assert.ok(hall.lockers.every(l => l.tins === l.full));
+  assert.equal(clean({ ...snap, lk: 'abc' }).lk, undefined, 'junk is dropped');
+  hall.lockers.forEach(l => { l.tins = l.full; });
 });
 
 test('#14c someone who died at the camp stays dead: Control cannot take them back, by name or while she rests, nor after Continue', async () => {

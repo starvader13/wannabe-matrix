@@ -22,7 +22,7 @@ import { live } from './combat.js';
 import { MIND, near, sees } from './mind/senses.js';
 import { DAY, CLOCK, dayPart } from './mind/schedule.js';
 import { dist, clamp } from './util.js';
-import { closedAt } from './civic.js';
+import { closedAt, offWork } from './civic.js';
 
 // agents.js hands over what the street needs to act with, so the two do not import each other.
 export const SB = { decide: null, begin: null, planDone: null };
@@ -315,7 +315,9 @@ export function workStep(a, dt) {
   // A curfew (src/civic.js): the task in hand is finished, and that is the last one. A café keeps serving whoever is
   // already in its queue, then shuts.
   const shut = closedAt(s.b);
-  const stay = shut ? s.kind === 'cafe' && s.queue.length > 0 : alone ? n.food < 95 && n.tired < 95 : (a.tasks || 0) < 6 && n.food < 80 && n.tired < 80 && part !== 'evening' && (part !== 'lunch' || a.job === 'serve');
+  // Excused from work by Control's notice (src/civic.js offWork): the task in hand is paid, and that is the last one;
+  // after a breather, no more.
+  const stay = offWork(a) ? false : shut ? s.kind === 'cafe' && s.queue.length > 0 : alone ? n.food < 95 && n.tired < 95 : (a.tasks || 0) < 6 && n.food < 80 && n.tired < 80 && part !== 'evening' && (part !== 'lunch' || a.job === 'serve');
   if (act.rest) {                               // the end of a breather at the desk: back to it, or off
     act.rest = false;
     if (stay) { act.t = act.dur; act.passed = false; return false; }

@@ -9,7 +9,7 @@ import { initPersuade, residentMenu, updateStand, tryExtract, flow, pips, freedC
 import { initOperator, startLoom, updateOperator } from './weft_host.js';
 import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
-import { hall, enterHall, argusDue, backToCot } from './hall.js';
+import { hall, enterHall, argusDue, backToCot, lockersWord, lockersBack } from './hall.js';
 import { sfx } from './audio.js';
 import { resetAction, sitIn } from './player.js';
 import { initGrip, updateGrip, look } from './grip.js';
@@ -624,7 +624,7 @@ export function initStory() {
   // three things: whether a scene is playing, how Max says something, and when to keep a checkpoint.
   initCivic();
   Object.assign(CV, { scenes: streetScenes, max: text => tickSay(text, { dur: 7, log: true }), save: () => checkpoint(), say: streetSay });
-  G.on.capture = snap => { snap.visits = hall.visits; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
+  G.on.capture = snap => { snap.visits = hall.visits; const lk = lockersWord(); if (lk) snap.lk = lk; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
   G.on.resume = resumeStory;
   setStage(0);
 }
@@ -654,6 +654,7 @@ export function resumeStory(s) {
   silenceAgain(st);
   resumeStreet(s.street);                                       // the street's people as they were (src/street.js)
   resumeCivic(s.p);                                             // the three parts of town, a curfew's time left, who was paid
+  lockersBack(s.lk);                                            // what is left in the Hall's lockers
   const sol = G.residents.find(r => r.kin);
   if (sol && s.sol) { sol.cracked = s.sol.cracked; sol.loosened = s.sol.loosened; if (sol.cracked) sol.doubt = 3; }
   G.woken = G.freed.length; G.glitchLv = Math.min(1, G.woken / G.goal);

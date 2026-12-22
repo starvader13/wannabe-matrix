@@ -110,6 +110,7 @@ export function clean(d) {
       camp: (c => c ? campSnapshot(c) : null)(cleanCamp(d.camp)),      // the camp (src/camp.js); none in an older save
       street: cleanStreet(d.street),                                   // the street's people (src/street.js); none: a fresh street
       ...(cleanCivic(d.p) ? { p: cleanCivic(d.p) } : {}),              // Control's politics (src/civic.js); none: a calm City
+      ...(typeof d.lk === 'string' && /^[0-9]{7}$/.test(d.lk) ? { lk: d.lk } : {}),      // the Hall's lockers (src/hall.js); none: full
     };
   } catch (e) { return d && d.salvaged ? null : salvage(d); }
 }

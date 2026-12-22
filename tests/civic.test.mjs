@@ -345,9 +345,12 @@ test('Iris at a café Control has shut is served anyway, once a curfew', () => {
   for (const x of cafe.spots) x.who = null;
   cv.setPhase(k, cv.QUIET);
   cv.irisAte(cafe.b);
+  // Said when Iris is free (never over a fight or a scene): it waits in line, then plays.
+  assert.equal(C().ctl.text, W.KEPT_OPEN);
+  G.tallyLine = null; C().saidT = -99; cv.updateCivic(0.05);
   assert.equal(G.tallyLine.text, W.KEPT_OPEN);
-  G.tallyLine = null; cv.irisAte(cafe.b);
-  assert.equal(G.tallyLine, null, 'once');
+  G.tallyLine = null; C().ctl = null; cv.irisAte(cafe.b);
+  assert.equal(C().ctl, null, 'once');
 });
 
 /* ---------- the save ---------- */
@@ -361,14 +364,17 @@ test('the politics section round-trips every state, is tiny, and junk reads as a
   cv.setPhase(2, cv.REOPEN); A[2].left = 3;
   for (let i = 0; i < 36; i++) C().paid.add('r' + i);
   const s = cv.civicSnapshot();
-  assert.equal(s.length, 51, 'version b: half 2 adds mood, names, Max and the Hall (51 letters)');
+  assert.equal(s.length, 65, 'version c: half 2 adds mood, names, Max and the Hall (65 letters)');
   cv.initCivic(); cv.resumeCivic(s);
   assert.deepEqual(C().areas.map(a => a.phase), [cv.QUIET, cv.WATCHED, cv.REOPEN]);
   assert.equal(Math.round(C().areas[0].left), 32, 'rounded up');
   assert.equal(C().areas[0].receipt.id, 'r17'); assert.equal(C().areas[0].receipt.read, true);
   assert.equal(C().areas[1].pending, true); assert.equal(C().areas[0].again, true);
-  assert.equal(C().paid.size, 36, 'everyone paid this turn stays paid');
-  for (const junk of [undefined, null, 7, '', 'c' + s.slice(1), s.slice(0, 50), s.replace(/./g, '!'), 'aZAAAAAAAAAAAAAAAAA', 'bZ' + s.slice(2), { p: s }]) {
+  // Everyone paid this turn stays paid; Adrian and the six can never have been, and a save that says so is not believed.
+  const orig = [...Array(36).keys()].map(i => G.byId.get('r' + i)).filter(r => r && st.ordinary(r));
+  assert.equal(C().paid.size, orig.length, 'everyone ordinary paid this turn stays paid');
+  assert.ok(!C().paid.has(G.residents.find(r => r.kin).id), 'never Adrian');
+  for (const junk of [undefined, null, 7, '', 'b' + s.slice(1), s.slice(0, 64), s.replace(/./g, '!'), 'aZAAAAAAAAAAAAAAAAA', 'cZ' + s.slice(2), { p: s }]) {
     cv.initCivic(); cv.resumeCivic(junk);
     assert.ok(C().areas.every(a => a.phase === cv.CALM), 'calm after ' + JSON.stringify(junk));
   }
@@ -452,6 +458,28 @@ test('review 3: the notice card stays readable on small landscape phones (body t
   assert.equal(d.wide, false); assert.equal(d.cw, 236);
 });
 
+test('review (half 2): the longest new cards (a second account, a correction, paid leave) with their receipts fit in both views', () => {
+  const long = G.residents.map(r => r.name).sort((a, b) => b.length - a.length)[0];
+  const m = { font: '', measureText(t) { return { width: String(t).length * 0.55 * parseFloat(this.font.split(' ')[1]) }; } };
+  const cards = [
+    { ...W.LEAVE.signed(long), foot: 'Clock Square · Watched', receipt: W.RECEIPT_BACK(long), level: 1 },
+    { ...W.LEAVE.notice(long), foot: 'Clock Square · Curfew', receipt: W.RECEIPT(long), level: 2 },
+    { ...W.CORRECTION('Clock Square', 'WATCHED'), receipt: W.RECEIPT(long), level: 1 },
+  ];
+  for (const n of cards) {
+    for (const [w, h] of [[844, 390], [667, 375], [568, 320]]) {
+      const b = ui.cardBox(w, h, { touch: true }), ch = ui.wideHeight(m, b.cw, n, b.k);
+      assert.ok(ch <= b.maxCh, `${n.title} at ${w}x${h}: ${ch} of ${b.maxCh}`);
+    }
+    // The desktop sheet: the slip sits above the foot, never pushed down into it.
+    const tr = [], x = { ...m, save() {}, restore() {}, rotate() {}, fillRect() {}, strokeRect() {}, beginPath() {}, arc() {}, fill() {}, setLineDash() {}, fillText() {}, translate(a, b) { tr.push([a, b]); } };
+    const W0 = 236, H0 = W0 * ui.SHEET.h / ui.SHEET.w, u = W0 / 100;
+    ui.paintSheet(x, 0, 0, W0, H0, n);
+    const slip = tr[tr.length - 1];
+    assert.ok(slip[1] + 13.5 * u <= H0 - 17 * u + 0.5, `${n.title}: the slip clears the foot on the sheet`);
+  }
+});
+
 test('review 4: a Continue during a second curfew keeps the second curfew\'s notice', () => {
   reset();
   cv.setPhase(0, cv.WARN); C().areas[0].again = true; C().areas[0].repeat = true;
@@ -522,7 +550,7 @@ test('review 10: Control\'s café line never cuts off a story line; it waits for
   cv.irisAte(cafe.b);
   assert.equal(G.tallyLine, story, 'left alone');
   G.tallyLine = null; cv.irisAte(cafe.b);
-  assert.equal(G.tallyLine.text, W.KEPT_OPEN, 'said next time');
+  assert.equal(C().ctl.text, W.KEPT_OPEN, 'said next time, once Iris is free');
 });
 
 test('review 11: trouble while places reopen keeps the part of town Watched afterwards, and pays its informer', () => {

@@ -180,11 +180,14 @@ for (const [w, h, desk] of SIZES) {
         // A neighbour Iris knows, named on the notice beside the informer, outside the West Side café.
         named() {
           H.quiet(); M.civic.initCivic(); const T = M.world.T, b = H.cafe(), d = b.door;
-          const a = H.who('Greta'), o = [H.who('Odette'), ...G.residents].find(r => r && M.street.ordinary(r) && r !== a && r.work && !r.friend);
+          // Odette (or failing that someone else who works in the West Side) saw it too: only a witness can be named.
+          const a = H.who('Greta'), o = [H.who('Odette'), ...G.residents].find(r => r && M.street.ordinary(r) && r !== a && r.work && !r.friend && M.civic.areaAt(r.work.door.x) === 0);
           for (const x of [a, o]) { x.doubt = 0; x.awake = false; x.act = { type: 'idle', t: 99 }; }
           o.rel.set('player', 24);
           H.put(a, d.x - 2.9 * T, d.y + 2, Math.PI); H.put(o, d.x - 1.6 * T, d.y + 1.2 * T, Math.PI / 2);
           H.iris(d.x - 4 * T, d.y + 10, 0, 2.7, 0.1);
+          const S = M['mind/senses'], pl = G.player;
+          if (o.mind) o.mind.mem.eps.push({ what: 'wallrun', who: 'player', x: pl.x, y: pl.y, t: S.MIND.now, sal: 0.9, src: 'saw' });
           H.report(a); window.__w = a; window.__o = o;
         },
         atNotice() { const n = H.notice(H.cafe()); H.iris(n.rx + 4, n.ry + 6, -Math.PI / 2 - 0.25, 2.6, 0.08); },
@@ -196,11 +199,11 @@ for (const [w, h, desk] of SIZES) {
           G.realm = 'real'; G.control = 'wren'; G.player.away = true; M.hall.enterHall(); M.hall.hall.daze = 0; M.hall.hall.grace = 1e9;
           G.camp.t = M.camp.DAY * 0.66; G.camp.queue.length = 0; G.camp.ev = null;
           const { hall } = M.hall; hall.me.x = hall.camp.x + 70; hall.me.y = hall.camp.y + 50; hall.me.facing = Math.PI * 1.15;
-          if (!window.__pairs) { window.__pairs = []; for (let i = 0; i < 6; i++) { const two = M.camp.talk(G.camp); if (two) window.__pairs.push(two); } }
-          const who = which === 'stood' ? o : a, pair = window.__pairs.find(two => two.some(x => x[0] === who.name) && /mine was|Lunch/.test(two.map(x => x[1]).join(' '))) || null;
-          if (pair) { hall.talk.lines = [`${pair[0][0]}: ${pair[0][1]}`, `${pair[1][0]}: ${pair[1][1]}`, '']; hall.talk.i = which === 'stood' ? 0 : 1; hall.talk.t = 99; }
-          window.__say = pair;
+          // The Hall's own chatter brings it up (src/hall.js): the camp's set pairs already said, so the paper comes next.
+          if (which === 'stood') { hall.talk.heard = new Set(Array.from({ length: 60 }, (_, i) => i)); hall.talk.lines.length = 0; hall.talk.i = 0; hall.talk.t = 0; hall.talk.about = null; }
+          window.__lamp = { who: (which === 'stood' ? o : a).id, i: which === 'stood' ? 0 : 1 };
         },
+        lampReady() { const t = M.hall.hall.talk, L = window.__lamp; window.__say = { about: t.about, i: t.i, line: t.lines[t.i] }; if (t.about === L.who && t.i === L.i) { t.t = 99; return true; } return false; },
       });
     });
     // The same order in both: the announcement, and someone near Iris answering it in their street's mood.
@@ -220,7 +223,7 @@ for (const [w, h, desk] of SIZES) {
       H.quiet(); M.civic.initCivic(); M.civic.setPhase(0, 3); G.civic.areas[0].left = 1e6;
       for (const r of G.residents) if (M.civic.areaAt(r.x) === 0 && M.civic.sendHome(r)) { const sp = M.civic.homeSpot(r); H.put(r, sp.x, sp.y); r.act = { type: 'home', phase: 'do', t: 2 + Math.random() * 3, dur: 8, other: null, age: 0, rp: 0, seat: sp }; }
       const n = H.notice(H.cafe()), T = M.world.T; H.iris(n.rx, n.ry + 3 * T, -Math.PI / 2, 6, 0.3);
-      const op = G.op; op.unlocked = true; op.down = 0; op.slack = op.slackMax; M.hacks.initHacks();
+      const op = G.op; op.unlocked = true; op.down = 0; op.slack = op.slackMax; G.story.metArgus = true; M.hacks.initHacks();
       const { hall } = M.hall; op.x = hall.console.x; op.y = hall.console.y + 30;
       M.story.switchControl();
       if (G.watch) { G.watch.x = n.x; G.watch.y = n.y; G.watch.camX = n.x; G.watch.camY = n.y; G.watch.line = null; }
@@ -232,8 +235,8 @@ for (const [w, h, desk] of SIZES) {
     await scene('19_street_reopens', () => { M.story.switchControl(); H.quiet(); const n = window.__n, T = M.world.T; H.iris(n.rx + 1.5 * T, n.ry + 2.5 * T, -Math.PI / 2 - 0.5, 4.2, 0.22); },
       () => { const out = G.residents.filter(r => M.civic.areaAt(r.x) === 0 && M.street.ordinary(r) && !M.civic.sendHome(r) && r.act.type !== 'home').length; window.__say = { phase: G.civic.areas[0].phase, out, mood: M.civic.moodWord(0) }; return G.civic.areas[0].phase === 4 && out >= 3; }, 14);
     await scene('19b_correction_card', () => { H.quiet(); H.atNotice(); }, () => !!M.civic.noticeOf(0).fix, 2);
-    await scene('20_lamp_stood', () => H.lamp('stood'), () => { G.banner = null; return !!window.__say && (window.__waited = (window.__waited || 0) + 1) > 3; }, 6, () => { G.banner = null; });
-    await scene('21_lamp_told', () => H.lamp('told'), () => { G.banner = null; return !!window.__say; }, 3, () => { G.banner = null; });
+    await scene('20_lamp_stood', () => H.lamp('stood'), () => { G.banner = null; return H.lampReady(); }, 40, () => { G.banner = null; });
+    await scene('21_lamp_told', () => { M.hall.hall.talk.t = 0.01; H.lamp('told'); }, () => { G.banner = null; return H.lampReady(); }, 60, () => { G.banner = null; });
     console.log(tag, 'log', JSON.stringify(ph.log.filter(l => /error|uncaught/i.test(l)).slice(0, 5)));
   } catch (e) { console.log(tag, 'ERR', e.message); }
   await ph.close();

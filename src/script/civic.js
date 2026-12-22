@@ -36,7 +36,7 @@ export const PA = {
 };
 
 // Control to Iris herself, at a café it has closed: nobody behind the glass, the order on the counter anyway.
-export const KEPT_OPEN = 'I kept the counter open for you, Iris. I know you like to have somewhere to go.';
+export const KEPT_OPEN = `I kept the counter open for you, ${Nm.iris}. I know you like to have somewhere to go.`;
 export const KEPT_OPEN_THINK = 'There was nobody behind the glass. The change was warm.';
 
 // The moment someone is paid, as the feed says it (only when Iris is near enough to have seen the hand go up).
@@ -88,7 +88,7 @@ export const EAGER = ["There. I've told it. It always knows what to do.", 'Done.
 // their own good. The notice while it stands, after Iris put her name down instead, and once it has gone through.
 export const LEAVE = {
   notice: name => ({ title: 'PAID LEAVE', lines: [`${name} has been excused from work.`, 'Please let them rest at home.'] }),
-  signed: name => ({ title: 'A SECOND ACCOUNT', lines: [`${Nm.irisFull} says ${name} did nothing wrong.`, 'Thank you, Iris. I have kept your name.'] }),
+  signed: name => ({ title: 'A SECOND ACCOUNT', lines: [`${Nm.irisFull} says ${name} did nothing wrong.`, 'Her name has been kept.'] }),
   lost: name => ({ title: 'PAID LEAVE', lines: [`${name} will not be needed today.`, 'Thank you for understanding.'] }),
 };
 // On their prompt, after what they are doing.
@@ -102,12 +102,14 @@ export const SIGN = { label: 'Put my name down instead', note: 'trouble here bri
 export const OTHER = 'Talk about something else';
 export const LEAVE_IT = 'Leave it';
 export const SIGNED_THANKS = 'You did not have to do that.';
-export const SIGNED_CONTROL = 'Thank you, Iris. I have put your name in the space you cleared.';
-export const SIGNED_THINK = 'It did not ask who I was. It already knew.';
+export const SIGNED_CONTROL = `Thank you, ${Nm.iris}. I have put your name in the space you cleared.`;
+export const SIGNED_THINK = "It didn't ask who you were. It already knew.";
 // At the informer: who they named, and Iris asking them to take it back.
 export const NAMED_WHO = name => `It asked who else was there. I said ${name}.`;
 export const TAKE_BACK = { label: 'Ask them to take it back', note: 'they give back the 3 coins' };
 export const TOOK_BACK = "Fine. I'll tell it I was wrong. There goes lunch.";
+// The informer has already spent the three coins: nothing to give back, so no taking it back (Iris can still sign).
+export const SPENT = "I can't give it back. I ate it. That's what it was for.";
 export const TOOK_BACK_CONTROL = 'People do change their minds. I have made a note of that too.';
 // When it goes through: the feed, and the person themselves if Iris asks afterwards.
 export const KEPT_FEED = name => `${name} keeps their place at work.`;
@@ -127,7 +129,8 @@ export const FIX_BOUNCE = ['The notice changed before I got there. I got half of
 
 // The Hall remembers (src/camp.js talk): a pair at the lamp, once, the first evening they sit there.
 export const HALL = {
-  stood: [['{name}', 'I remember you outside my work. You put your own name where mine was.'], [Nm.ruth, 'She does that. Eat something.']],
+  // Said the same whichever way Iris got their name off it (her own name, or the informer taking it back).
+  stood: [['{name}', 'I remember you outside my work. You got my name off that notice.'], [Nm.ruth, 'She does that. Eat something.']],
   told: [[Nm.ruth, `{name} told ${Nm.control} about you once. Ask what it paid before you decide about them.`], ['{name}', 'Lunch. The first time it was lunch.']],
 };
 // When someone who once told on the street tells on the camp too (the camp's own rule, src/camp.js inform).

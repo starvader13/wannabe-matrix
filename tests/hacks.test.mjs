@@ -90,7 +90,11 @@ test('gating: cameras when Max comes on, doors in act two or after the first sea
   G.arc.runs = 1; assert(H.unlocked('door'), 'the first seam brings doors'); G.arc.runs = 0;
   G.act = 2; assert(H.unlocked('door') && !H.unlocked('traffic'));
   G.act = 3; assert(H.unlocked('traffic'));
-  assert(H.unlocked('notice'), 'notices while Control runs the City');
+  // #16: not before Iris has met Max (the scene that introduces him), however far into stage 4 she is.
+  G.story = { ...(G.story || {}), metArgus: false };
+  assert(!H.unlocked('notice'), 'not before the Max meeting');
+  G.story.metArgus = true;
+  assert(H.unlocked('notice'), 'notices while Control runs the City, once Max is met');
   G.act = 1; G.stage = 5; assert(['cam', 'door', 'traffic'].every(H.unlocked), 'all of them against the Warden');
   assert(!H.unlocked('notice'), 'but the City is frozen under the Warden: no notice to change');
   G.stage = 4; G.op.unlocked = false; assert(!H.unlocked('cam'), 'not before Max is on the line');

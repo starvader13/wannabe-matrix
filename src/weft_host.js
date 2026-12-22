@@ -55,7 +55,7 @@ export const QUERIES = [
   { name: 'reply', does: 'what the wall said to the last knock' },
   { name: 'trace', does: `how close ${Nm.control} is to finding you, 0 to 100` },
   { name: 'walls', does: 'how many walls are down' },
-  { name: 'curfew', does: `the street Iris is in: 0 ${Nm.calm.toLowerCase()}, 1 ${Nm.watched.toLowerCase()}, 2 ${Nm.curfew.toLowerCase()}` },
+  { name: 'curfew', does: `the street ${Nm.iris} is in: 0 ${Nm.calm.toLowerCase()}, 1 ${Nm.watched.toLowerCase()}, 2 ${Nm.curfew.toLowerCase()}` },
 ];
 
 export const ATS = [

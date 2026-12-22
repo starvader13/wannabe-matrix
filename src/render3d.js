@@ -24,7 +24,7 @@ import { knockedDown } from './reactions.js';
 import { ATK, telling, TELL, blowLook } from './combat.js';
 import { sfx } from './audio.js';
 import { drawHUD } from './ui.js';
-import { hall, HW, HH, ROWS, CONE, droneRange, adrianStand } from './hall.js';
+import { hall, HW, HH, ROWS, CONE, droneRange, adrianStand, talkBox } from './hall.js';
 import { miniMap } from './render.js';
 import { step } from './audio.js';
 import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, textureMB, SURF } from './pbr.js';
@@ -2544,13 +2544,7 @@ function drawHall(sw, sh, flash) {
   }
   { const q = project(cab.x, cab.y + 60, 0); ctx.fillStyle = '#6fc7de'; ctx.font = `700 11px ${MONO}`; ctx.fillText(Up.control, q.x, q.y); }
   const line = hall.talk.lines[hall.talk.i];                 // camp talk
-  if (line && !flash) {
-    const q = project(cp.x, cp.y, 1.5);
-    ctx.font = `600 12px ${MONO}`;
-    const tw = ctx.measureText(line).width;
-    ctx.fillStyle = 'rgba(8,18,22,0.85)'; ctx.beginPath(); ctx.roundRect(q.x - 30, q.y - 12, tw + 18, 24, 6); ctx.fill();
-    ctx.fillStyle = '#ffd98a'; ctx.textAlign = 'left'; ctx.fillText(line, q.x - 21, q.y); ctx.textAlign = 'center';
-  }
+  if (line && !flash) { const q = project(cp.x, cp.y, 1.5); talkBox(ctx, line, q.x, q.y, sw, sh, 12); }
   if (!flash && !tick) campMarker(sw, sh);
   if (dz > 0.05) { ctx.fillStyle = `rgba(226,240,244,${dz * dz * 0.85})`; ctx.fillRect(0, 0, sw, sh); }   // waking: everything is white and swimming
   if (!flash && hall.seen > 0) {

@@ -21,7 +21,12 @@ export function remember(m, ep, now) {
   for (const o of m.eps) {
     if (o.id === ep.id) { if (ep.sal > o.sal) o.sal = ep.sal; return o; }
     if (o.what === ep.what && o.who === ep.who && Math.abs(o.t - ep.t) < 4 && Math.hypot(o.x - ep.x, o.y - ep.y) < 64) {
-      o.sal = Math.max(o.sal, ep.sal); o.t = Math.max(o.t, ep.t); o.x = ep.x; o.y = ep.y;
+      o.sal = Math.max(o.sal, ep.sal);
+      // Something only heard never moves what was seen: a seen moment keeps its own place, time and moment (seq), so
+      // a report says where they actually saw it happen.
+      if (o.src === 'saw' && ep.src !== 'saw') return o;
+      o.t = Math.max(o.t, ep.t); o.x = ep.x; o.y = ep.y;
+      if (ep.seq != null) o.seq = ep.seq;
       if (ep.src === 'saw') o.src = 'saw';
       return o;
     }

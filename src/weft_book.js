@@ -434,7 +434,7 @@ export const WORDS = {
   '?raid': 'seconds until the Drone reaches the camp, or nil when no raid',
   '?door': 'seconds the front-door exit stays open',
   '?hacktime': `${Nm.hackTime} you have left to spend`,
-  '?curfew': `the street Iris is in: 0 ${Nm.calm.toLowerCase()}, 1 ${Nm.watched.toLowerCase()}, 2 under a ${Nm.curfew.toLowerCase()}`,
+  '?curfew': `the street ${Nm.iris} is in: 0 ${Nm.calm.toLowerCase()}, 1 ${Nm.watched.toLowerCase()}, 2 under a ${Nm.curfew.toLowerCase()}`,
   '?tins': 'tins left in the crate and the lockers',
   '?freed': 'how many people are out',
   '?act': 'which act this is: 1, 2 or 3',

@@ -17,7 +17,7 @@ import { belief } from './mind/memory.js';
 import { tickSay } from './tick.js';
 import * as C from './script/camp.js';
 import { Nm, poss } from './names.js';
-import { hallDebt, memoryOf } from './civic.js';
+import { hallDebt, memoryOf, lampDue, lampHeard } from './civic.js';
 import { HALL as CIVIC_HALL, TOLD_AGAIN } from './script/civic.js';
 
 export const DAY = 480;                      // seconds of play to a Hall day (§1: about eight minutes)
@@ -28,7 +28,7 @@ export const RATION = Object.freeze(Object.assign(Object.create(null), { full: 1
 export const RATIONS = ['full', 'half', 'quarter'];
 // Every number a player could feel, in one place.
 export const TUNE = {
-  start: 8,                  // tins in the crate on day one (Charon's store)
+  start: 11,                 // tins in the crate on day one (Charon's store): time to learn staffing before it bites
   base: 1.5,                 // what Charon and Argus bring in a day between them
   forage: 3, odd: 0.4,       // tins a day: each working forager; anyone else who can work
   cook: 0.2, cookMin: 0.6,   // each cook cuts what a ration costs by this much, down to this
@@ -216,6 +216,9 @@ export function dawn(c) {
     e *= RATION[c.ration];
   }
   c.fed = e; c.shared = 0;
+  // What Iris's own portion actually took out of the crate today (a cook makes it cost less; a short crate, less again):
+  // what goes back if she gives it away.
+  c.cost = hunger ? e * Math.max(TUNE.cookMin, 1 - TUNE.cook * count(c, 'cook')) : 0;
   // Blankets: a fixer makes one a day from a cot cover. The sick get them first.
   for (const m of a) if (able(m) && m.skill === 'fixer' && c.blankets < a.length + 1) {
     const was = Math.floor(c.blankets); c.blankets += m.weak > 0 ? 0.5 : 1;
@@ -349,12 +352,7 @@ export function joined(r) {
   c.held = c.held.filter(h => h.id !== r.id);
   const m = addMember(r);
   if (!m) return;
-  // What Control's paper made of them on the street (src/civic.js), once: Iris stood up for them, and they trust her
-  // more and lean to looking after people; or they were paid for telling, and they trust her a little less and lean
-  // to going back. Never twice for one person.
-  const debt = hallDebt(r.id);
-  if (debt === 'stood') { m.trust = clamp(m.trust + 10, 0, 100); push(m, 'kee', 0.08); }
-  else if (debt === 'told') { m.trust = clamp(m.trust - 6, 0, 100); push(m, 'ret', 0.06); }
+  carry(m);
   everyone(c, 6, 'kee', 0.04);
   for (const o of c.members) if (here(o)) o.trust = clamp(o.trust + 3, 0, 100);
   const n = c.joined;
@@ -364,6 +362,15 @@ export function joined(r) {
   if (c.raidIn == null && headcount(c) >= 2) c.raidIn = TUNE.raidFirst;
 }
 function ask(c, why) { if (c.asked[why]) return; c.asked[why] = 1; c.queue.push(why); }
+// What Control's paper made of someone on the street (src/civic.js), carried into the camp once, by every real way of
+// joining it (walking out, the council waking the old man): Iris stood up for them, and they trust her more and lean to
+// looking after people; or they were paid for telling, and they trust her a little less and lean to going back. Never
+// twice for one person, and never on a Continue (which rebuilds members without joining them).
+function carry(m) {
+  const debt = hallDebt(m.id);
+  if (debt === 'stood') { m.trust = clamp(m.trust + 10, 0, 100); push(m, 'kee', 0.08); }
+  else if (debt === 'told') { m.trust = clamp(m.trust - 6, 0, 100); push(m, 'ret', 0.06); }
+}
 
 // Lethe took someone back into the city (a Drone, or Lethe playing Iris while she rested): the one place that keeps
 // the street and the camp in step (src/agents.js takeBackOne says so on the bus).
@@ -480,7 +487,8 @@ export function decide(c, key, pick) {
       if (dose) c.medicine--;
       if (roll(c) < 0.35 + (medic ? 0.45 : 0) + (dose ? 0.15 : 0)) {
         restoreFreed(man, 'forager');
-        addMember(man, { quiet: true, weak: 5, health: 30 });
+        const om = addMember(man, { quiet: true, weak: 5, health: 30 });
+        if (om) carry(om);
         everyone(c, 5, 'brk', 0.04);
       } else {
         out = opt.out.bad; ok = false; man.alive = false; man.dying = 0; man.hp = 0; silence(man);
@@ -712,7 +720,7 @@ export const canShare = (c = G.camp) => !!c && !G.bodyOff && G.stage >= 4 && hea
 export function shareRation() {
   const c = G.camp;
   if (!canShare(c)) return false;
-  c.shared = c.day; c.tins += c.fed;                    // her portion, as it was counted out at dawn
+  c.shared = c.day; c.tins += c.cost ?? c.fed;          // her portion, as much as it took out of the crate at dawn
   G.player.body = Math.max(0, G.player.body - 20);
   everyone(c, 2, 'kee', 0.02);
   for (const m of c.members) if (here(m)) m.trust = clamp(m.trust + 5, 0, 100);
@@ -819,19 +827,24 @@ function voteTalk(last) {
   const k = last.ok === false && own(by, last.pick + 'Bad') ? last.pick + 'Bad' : last.pick;
   return own(by, k) ? by[k] : null;
 }
-// Who has said their piece about Control's paper at the lamp (src/civic.js): once each, the first evening they sit there.
-const owned = new Set();
+// Someone with a piece to say about Control's paper at the lamp (src/civic.js), once each: only in a quiet moment Iris
+// is there for (in the Hall on her own feet, not on Max's feed, nothing else going on, close to the lamp). The pair
+// carries who it is about (.about), and it counts as said only when it has been heard through (src/hall.js chatter
+// calls debtHeard); the record of it is kept in the save (src/civic.js lampHeard).
+export const lampQuiet = () => calm() && !!hall.camp && Math.hypot(hall.me.x - hall.camp.x, hall.me.y - hall.camp.y) < 300;
 function debtTalk(c) {
+  if (!lampQuiet()) return null;
   campSpots(c);
   for (const m of c.members) {
-    if (!here(m) || owned.has(m.id) || !atLamp(m)) continue;
+    if (!here(m) || !lampDue(m.id) || !atLamp(m)) continue;
     const k = memoryOf(m.id), name = nameOf(m);
-    if (!k) continue;
-    owned.add(m.id);
-    return CIVIC_HALL[k].map(([who, text]) => [who === '{name}' ? name : who, fill(text, { name })]);
+    const out = CIVIC_HALL[k].map(([who, text]) => [who === '{name}' ? name : who, fill(text, { name })]);
+    out.about = m.id;
+    return out;
   }
   return null;
 }
+export const debtHeard = id => lampHeard(id);
 export function talk(c = G.camp) {
   if (!c || phase(c) === 3) return null;
   const a = active(c), pool = [];
@@ -979,6 +992,7 @@ export function campSnapshot(c = G.camp) {
   for (const k of ['q', 'asked', 'left', 'held']) if (!out[k].length) delete out[k];
   for (const k of ['done', 'cool']) if (!Object.keys(out[k]).length) delete out[k];
   if (out.j === words.length) delete out.j;                // a missing count reads back as the number of rows
+  if (c.cost != null && Math.abs(c.cost - c.fed) > 0.005) out.pc = r2(c.cost);     // Iris's portion's cost, when not her share
   return out;
 }
 // Read back field by field, against explicit lists (never by looking a key up on an object, so 'constructor' or
@@ -1031,7 +1045,7 @@ export function cleanCamp(d) {
   for (const h of held) if (h.k === 'died') { const x = m.find(y => y.id === h.id); x.fading = true; x.sick = true; x.health = 0; }
   return {
     day: n(d.day, 1, 1e4, 1) | 0, t: n(d.t, 0, DAY - 0.01, 0), acc: 0, tins: n(d.tins, 0, 999, TUNE.start), blankets: n(d.bl, 0, 99, 0), medicine: n(d.med, 0, 99, 0) | 0,
-    ration: RATIONS.includes(d.ration) ? d.ration : 'full', fed: n(d.fed, 0, 1, 1), shared: n(d.sh, 0, 1e4, 0) | 0, sat: n(d.sat, 0, 1e4, 0) | 0, ate: n(d.ate, 0, 1e4, 0) | 0, recon: n(d.rc, 0, 1e4, 0) | 0,
+    ration: RATIONS.includes(d.ration) ? d.ration : 'full', fed: n(d.fed, 0, 1, 1), cost: n(d.pc, 0, 1, n(d.fed, 0, 1, 1)), shared: n(d.sh, 0, 1e4, 0) | 0, sat: n(d.sat, 0, 1e4, 0) | 0, ate: n(d.ate, 0, 1e4, 0) | 0, recon: n(d.rc, 0, 1e4, 0) | 0,
     members: m, joined: n(d.j, 0, 99, m.length) | 0,
     queue: Array.isArray(d.q) ? d.q.filter((w, i, a) => whys.includes(w) && a.indexOf(w) === i) : [], asked: Object.fromEntries((Array.isArray(d.asked) ? d.asked : []).filter(w => whys.includes(w)).map(w => [w, 1])),
     done, last, oldman: typeof d.om === 'string' && ids.test(d.om) ? d.om : null,
