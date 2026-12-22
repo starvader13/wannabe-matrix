@@ -41,6 +41,7 @@ import { rush } from './audio.js';
 import { cars } from './traffic.js';
 import { CAMS } from './hacks.js';
 import { drawHackWorld } from './ui/feed.js';
+import { buildNotices, poseNotices } from './civic3d.js';
 import { surface as strikeSurface } from './anim/contact.js';
 import { loadPeople, Body, hasModel, residentModel, peopleRoots, holdProp, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
@@ -2116,6 +2117,7 @@ function drawCity(sw, sh) {
   // The clock always reads late afternoon. As the district wakes, a second set of hands drifts away from the first.
   const sec = Math.floor(G.wt * 2) / 2 * 0.2;          // world time: slowing it slows the hand, never winds it back
   if (!cafeSet && G.cafeSeat) cafeSet = cafeTable(G.cafeSeat);
+  buildNotices(city, KERB); poseNotices();               // Control's notices on the walls (src/civic3d.js)
   const minute = Math.PI / 2 - minuteHand(G, performance.now() / 1000);     // held at ten past; it trembles as Lethe slows
   for (const h of hands) {
     h.hour.rotation.z = -0.9; h.min.rotation.z = minute; h.sec.rotation.z = -(sec - 1.57);

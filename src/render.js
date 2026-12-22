@@ -9,6 +9,7 @@ import { drawHackWorld } from './ui/feed.js';
 import { minuteHand } from './script/spine.js';
 import { propOf } from './street.js';
 import { CLIMB, climbHeight, wallRise, kickHeight } from './traversal.js';
+import { flatNotices } from './ui/civic.js';
 
 const CYAN = '#2aa7c9', CORAL = '#e0604a';
 const HOME_TINT = ['#f4b6a6', '#f6d58e', '#a9d3d0', '#c9b6e4', '#f2c1d8', '#b8d4f0'];
@@ -282,6 +283,7 @@ export function render() {
     ctx.strokeStyle = 'rgba(42,167,201,0.6)'; ctx.lineWidth = 1; ctx.strokeRect(s.x + 0.5, s.y + 0.5, s.w - 1, s.h - 1);
   }
   drawClock();
+  flatNotices(ctx);                                  // Control's notices, small, on the walls (src/ui/civic.js)
 
   // The cloud. The same one, on the same path, every forty-five seconds.
   { const k = (G.t % 45) / 45, cx = -500 + k * (PW + 1000), cy = PH * 0.42;

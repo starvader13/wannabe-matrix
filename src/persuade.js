@@ -10,6 +10,7 @@ import { sfx } from './audio.js';
 import { voice } from './mind/talk.js';
 import { TOO_DEEP, TOO_DEEP_IRIS, ARGUS_BLOCK } from './script/spine.js';
 import { Nm, Up } from './names.js';
+import { receiptWhy } from './civic.js';
 
 const HOLD = { greedy: 'comfort', timid: 'fear', kind: 'someone', 'hot-tempered': 'pride' };
 const HOLDS = ['comfort', 'fear', 'someone', 'pride'];
@@ -428,6 +429,9 @@ export function residentMenu(a) {
     if (a.authored === 'mira' && story().metArgus && !a.heardArgus && !a.argusSpoke) { a.heardArgus = true; open = [...pagesOf(a.name, open), [Nm.max, S.before]]; }
   }
   if (tooDeep(a)) think(TOO_DEEP_IRIS, 6);
+  // Control paid them for telling it about her (src/civic.js): the first time she asks, they say why.
+  const why = receiptWhy(a, traitName(a));
+  if (why) open = [...why, ...pagesOf(a.name, open)];
   sleeperMenu(a, { hello, chatted: false, tried: new Set(), order: null }, open);
 }
 

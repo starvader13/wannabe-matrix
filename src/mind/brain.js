@@ -10,6 +10,7 @@ import { makeMemory, remember, forget, recall, believe, belief, fearAt, weight }
 import { report, slipping } from './tally.js';
 import { DAY, CLOCK, dayPart, offlinePlan, GOALS } from './schedule.js';
 import { catchAlarm, alarmFrom, watchStyle, late, glance } from '../street.js';
+import { civicReport } from '../civic.js';
 import { ask, modelLive } from './model.js';
 import { Nm, Up } from '../names.js';
 
@@ -188,7 +189,7 @@ export function perform(a, what, ev, saw = true) {
     if (!a.path) a.act = { type: 'idle', t: 1 };
   } else if (what === 'report') {
     const ep = recall(m.mem, MIND.now, e => e.what === ev.kind && e.who === whoId(ev.who));
-    startReport(a, ep || { what: ev.kind, who: whoId(ev.who), x: ev.x, y: ev.y, t: ev.t, sal: ev.sal });
+    startReport(a, ep || { what: ev.kind, who: whoId(ev.who), x: ev.x, y: ev.y, t: ev.t, sal: ev.sal, src: saw ? 'saw' : 'heard' });
   }
   if (what !== 'ignore' && ev.seq) a.act.seq = ev.seq;        // which moment this act answers, for a late reply to check
 }
@@ -218,6 +219,7 @@ let saidT = -99;
 export function finishReport(a) {
   const ep = a.act.about, p = G.player;
   if (!ep || !report(a, ep, BIND.addHeat)) return;
+  civicReport(a, ep);                               // the City's side of it: a part of town grows Watched, and pays (src/civic.js)
   if (p && G.t - saidT > 10 && Math.hypot(p.x - a.x, p.y - a.y) < 320 && G.stage >= 1) {
     saidT = G.t;
     feed(ep.what === 'seen' ? `${a.name} told ${Nm.control} where you are.` : `${a.name} told ${Nm.control} what they saw you do.`, 'warn');

@@ -18,8 +18,9 @@ import { pull, dayPart } from './mind/schedule.js';
 import { FRIEND, CASS_BEFORE, CASS_AFTER, ADRIAN_GREET, adrianLine } from './script/spine.js';
 import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from './mind/fight.js';
 import { SB, ST, setupStreet, wireStreet, updateStreet, streetSays, tickPerson, claimSpot, workStep, pickCafe, tailSpot, joinQueue, queueStep, mealStep,
-  coverLunch, companion, unstaffed, paceWith, meetPlan, meetStep, afterChat, afterTheft, filmStep, filmed, alarmFrom, say, LINES as SAYS } from './street.js';
+  coverLunch, companion, freeToMeet, unstaffed, paceWith, meetPlan, meetStep, afterChat, afterTheft, filmStep, filmed, alarmFrom, say, LINES as SAYS } from './street.js';
 import { Nm, poss } from './names.js';
+import { sendHome, curfewToken, closedAt, homeSpot, updateCivic } from './civic.js';
 
 // Slots 1 to 6 are the six authored sleepers (src/script/rescues.js SLOT); everyone else is a name in the street.
 const NAMES = ['Bram', 'Cass', 'Nico', 'Ines', 'Bas', 'Elias', 'Mira', 'Petra', 'Anouk', 'Dario', 'Seren', 'Oskar', 'Leona', 'Hamid', 'Yara',
@@ -235,8 +236,12 @@ function decide(a) {
   const n = a.needs, e = eff(a), plan = planFor(a), job = !!a.job;
   // A meal already paid for is finished first, wherever they are. Sisters and couples meet up at the end of the day.
   if (a.meal > 0) { begin(a, 'eat'); return; }
-  const meet = meetPlan(a);
+  // Control has sent this part of town home (src/civic.js): a sister or a partner still at work is waited for, and
+  // anyone else goes straight home, with a close companion if one is nearby and free.
+  const curfew = sendHome(a);
+  const meet = meetPlan(a, curfew ? curfewToken(a) : null);
   if (meet) { startMeet(a, meet); return; }
+  if (curfew) { goHome(a); return; }
   // Hungry and broke: a close companion may cover lunch. Otherwise a paid meal is simply not on the menu.
   if (a.money < 3 && n.food > 55) coverLunch(a);
   const fed = (a.eatCd || 0) > MIND.now, tired = n.tired || 0;
@@ -244,14 +249,14 @@ function decide(a) {
     ['wander', 12 + rand(10)],
     // Someone with a job goes to it; anyone else works when short. Not straight back after a break; the café's staff
     // are needed most at lunch.
-    ['work', (job ? 62 + rand(10) : (a.money < 6 ? 75 : a.money < 14 ? 35 : 8) + rand(10)) * ((a.breakT || 0) > MIND.now ? 0.25 : 1) * (a.job === 'serve' && dayPart(a) === 'lunch' ? 4 : 1) * (a.job === 'serve' && unstaffed(a.work) ? 1.6 : 1)],
+    ['work', (closedAt(a.work) ? 0 : 1) * (job ? 62 + rand(10) : (a.money < 6 ? 75 : a.money < 14 ? 35 : 8) + rand(10)) * ((a.breakT || 0) > MIND.now ? 0.25 : 1) * (a.job === 'serve' && dayPart(a) === 'lunch' ? 4 : 1) * (a.job === 'serve' && unstaffed(a.work) ? 1.6 : 1)],
     ['play', n.fun * 0.9],
     ['use', 6 + n.fun * 0.15 + rand(8) + (tired >= 70 ? 40 : 0)],
     // Home: to rest when tired, to heal when hurt, and (the evening's pull) because the day is over.
     ['home', 8 + tired * 0.3 + (a.hp < a.maxHp * 0.6 ? 60 : 0) + (tired >= 85 ? 200 : 0)],
   ];
   // A meal is on the menu only when it can be paid for and is wanted again: the plan's nudge never puts it back.
-  if (a.money >= 3 && !fed) opts.splice(1, 0, ['eat', n.food]);
+  if (a.money >= 3 && !fed && (pickCafe(a) || !places.cafe.some(closedAt))) opts.splice(1, 0, ['eat', n.food]);
   const news = !a.bot && newsToShare(a);
   // A companion nearby is the first choice for company, and the first to be told anything.
   const mate = !a.bot && companion(a, news ? 420 : 320, o => relOf(a, o) > -30 && available(o));
@@ -270,6 +275,20 @@ function decide(a) {
   if (best[0] === 'chat' && news) a.act.gossip = true;
   // Someone who filmed the fight shows a friend what they got.
   if (best[0] === 'chat' && a.filmed && MIND.now - a.filmed < 90) a.act.showing = true;       // kept on this chat only
+}
+
+// Home for the curfew: to their own place outside the door (src/civic.js homeSpot), or, already there, a while
+// standing about. A close companion nearby who is also going, and free, walks with them (src/street.js paceWith).
+function goHome(a) {
+  const sp = homeSpot(a);
+  if (dist(a, sp) < 12) { a.target = null; a.path = null; a.act = { type: 'home', phase: 'do', t: 6 + (a.mind ? a.mind.h : 0.5) * 8, dur: 8, other: null, age: 0, rp: 0, seat: sp }; return; }
+  begin(a, 'home');
+  if (a.act.type !== 'home' || !a.path || ST.paths <= 0) return;
+  const mate = companion(a, 150, o => sendHome(o) && freeToMeet(o) && !directed(o) && !(o.act.type === 'home' && o.act.with) && dist(o, homeSpot(o)) > 30);
+  if (!mate) return;
+  ST.paths--;
+  begin(mate, 'home');
+  if (mate.act.type === 'home' && mate.path) { a.act.with = mate; mate.act.with = a; }
 }
 
 // Off to meet a sister or a partner (src/street.js meetPlan): walk there once, then wait a little.
@@ -323,7 +342,11 @@ export function begin(a, type, other) {
     dest = randomWalkPoint(clamp(a.x + Math.cos(ang) * 160, 60, PW - 60), clamp(a.y + Math.sin(ang) * 160, 60, PH - 60), 60);
     act.t = 3; act.other = null;
   }
-  else if (type === 'home') { dest = a.home.door; act.dur = 6; }
+  else if (type === 'home') {
+    act.dur = 6; dest = a.home.door;
+    // Sent home by a curfew: to their own spot outside it, where they stand until it lifts (the seat holds them there).
+    if (sendHome(a)) { const sp = homeSpot(a); dest = sp; act.seat = sp; act.exact = true; }
+  }
   else if (type === 'flee') {
     const ang = Math.atan2(a.y - other.y, a.x - other.x) + rand(-0.5, 0.5);
     dest = randomWalkPoint(clamp(a.x + Math.cos(ang) * 380, 60, PW - 60), clamp(a.y + Math.sin(ang) * 380, 60, PH - 60), 120);
@@ -1149,6 +1172,7 @@ let tallyT = 0;
 export function updateTally(dt) {
   tickWorld(dt);                                  // the minds' clock, the town's grid, and bullet time seen from the street
   updateStreet(dt);                               // the café counters, the workplaces' places, a beat of the street's talk
+  updateCivic(dt);                                // the three parts of town: Calm, Watched, Curfew (src/civic.js)
   for (const [id, h] of G.heat) {
     const nh = h - dt * 1.5;
     if (nh <= 0) G.heat.delete(id); else G.heat.set(id, nh);

@@ -24,6 +24,7 @@ import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cab
 import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes } from './rescues.js';
 import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './camp.js';
 import { getSetting } from './settings.js';
+import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
 
 /* Story stages
@@ -479,7 +480,7 @@ function interact() {
   if (b.type === 'cafe') {
     if (p.coins < 3) { feed('A meal costs 3 coins. You are short.'); return; }
     p.channel = { t: 0, total: 1.2, label: 'Eating', done() {
-      p.coins -= 3; p.hp = Math.min(p.maxHp, p.hp + 40); sfx('coin'); servedIris(b);
+      p.coins -= 3; p.hp = Math.min(p.maxHp, p.hp + 40); sfx('coin'); servedIris(b); irisAte(b);
       feed(G.stage >= 2 ? 'It tasted wonderful. Your real stomach is still empty.' : 'Lunch at the Café. It was perfect, as always.');
       G.on.ate(false);
     } };
@@ -529,7 +530,7 @@ function findHint() {
     if (d > 52) continue;
     // Once Iris knows what this place is, every sleeper's label says whose hand is on them, then what they are doing.
     const hold = G.stage < 2 || r.bot || r.awake || r.dazed ? '' : slipping(r) ? `slipping ${poss(Nm.control)} hold · ` : `held by ${Nm.control} · `;
-    let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${describe(r)}`;
+    let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${describe(r)}${civicTag(r)}`;
     if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
     add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, r.moving ? 1.5 : 1);
   }
@@ -619,7 +620,11 @@ export function initStory() {
     tally(n < 5 ? 'Something of mine just stopped working. I am sure it is nothing.' : `You are in my hands now, ${Nm.max}. Please be careful with them. I have had to be.`, 10);
   });
   listen('seam', pulled => { if (pulled) checkpoint(); });
-  G.on.capture = snap => { snap.visits = hall.visits; snap.camp = campSnapshot(); const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
+  // Control's politics (src/civic.js): the three parts of town, their notices and the loudspeakers. It asks the story
+  // three things: whether a scene is playing, how Max says something, and when to keep a checkpoint.
+  initCivic();
+  Object.assign(CV, { scenes: streetScenes, max: text => tickSay(text, { dur: 7, log: true }), save: () => checkpoint() });
+  G.on.capture = snap => { snap.visits = hall.visits; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
   G.on.resume = resumeStory;
   setStage(0);
 }
@@ -648,6 +653,7 @@ export function resumeStory(s) {
   for (const f of s.freed) { const a = G.byId.get(f.id); if (a && a.kind === 'resident' && !a.bot && !a.out) restoreFreed(a, f.role); }
   silenceAgain(st);
   resumeStreet(s.street);                                       // the street's people as they were (src/street.js)
+  resumeCivic(s.p);                                             // the three parts of town, a curfew's time left, who was paid
   const sol = G.residents.find(r => r.kin);
   if (sol && s.sol) { sol.cracked = s.sol.cracked; sol.loosened = s.sol.loosened; if (sol.cracked) sol.doubt = 3; }
   G.woken = G.freed.length; G.glitchLv = Math.min(1, G.woken / G.goal);

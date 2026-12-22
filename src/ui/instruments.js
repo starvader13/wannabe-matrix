@@ -7,6 +7,20 @@ import { latest } from './notices.js';
 import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow, slab, measure } from './paint.js';
 import { campStamp } from './camp.js';
 import { Nm, Up } from '../names.js';
+import { AREAS, levelOf, levelWord } from '../civic.js';
+
+// The part of town Iris is in and its level (src/civic.js), one small line under Wanted: "WEST SIDE  /  CURFEW".
+// Only in the City, in stage 4, while she is herself. The level's mark: a hollow tick for Calm, a half for Watched,
+// a full one for Curfew.
+const area = () => (G.stage === 4 && G.civic && !dial.real && G.control === 'wren' ? G.civic.here : -1);
+const areaText = i => `${Up[AREAS[i]]}  /  ${levelWord(i).toUpperCase()}`;
+function areaMark(c, x, y, i, fg) {
+  const lv = levelOf(i);
+  c.globalAlpha = lv ? 1 : .55; rect(c, x, y - 5, 3, 10, fg);
+  if (lv) rect(c, x + 5, y - 5, 3, 10, fg);
+  if (lv > 1) rect(c, x + 10, y - 5, 3, 10, fg);
+  c.globalAlpha = 1;
+}
 
 // UI motion uses wall time, including during hit-stop. Integrate the world rate
 // explicitly: G.t also advances in menus and does not track every change of G.ts.
@@ -158,7 +172,8 @@ function vitals(c, shade) {
   const watched = (G.stage >= 4 && d.detail) || d.heat >= 30;
   // The three strikes are one of the side rules the story switches off (G.strikesOn is never set today).
   const hold = G.stage >= 3 && !!G.strikesOn;
-  const bottom = (early ? 95 : 138) + (body ? 40 : 0) + (watched ? 40 : 0) + (hold ? 28 : 0);
+  const ai = area();
+  const bottom = (early ? 95 : 138) + (body ? 40 : 0) + (watched ? 40 : 0) + (hold ? 28 : 0) + (ai >= 0 ? 24 : 0);
   if (shade) return slab(c, 0, 0, 400, bottom + 110);
   tally(c, x + 2, 31, 5, 5, d.accent, 4, 16);
   label(c, 'IRIS HALE', x + 29, 32, fg);
@@ -184,6 +199,11 @@ function vitals(c, shade) {
     text(c, d.heat >= 30 ? `${Up.wanted}  /  ${Nm.watchers} coming` : Up.wanted, x, y, 12, fg, 600);
     meter(c, x + 1, y + 19, 227, 10, 40, d.heat / 90, d.heat >= 30 ? d.accent : fg);
     y += 40;
+  }
+  if (ai >= 0) {
+    areaMark(c, x + 1, y, ai, fg);
+    text(c, areaText(ai), x + 20, y, 12, fg, 600, 'left', 210);
+    y += 24;
   }
   if (hold) {
     label(c, 'TIMES CAUGHT', x, y + 2, fg);
@@ -373,6 +393,8 @@ function pocket(c, w) {
   }
   if (d.real && G.camp && G.stage >= 2) y += campStamp(c, x, y + 4, 'left', fg, MUTED, true) + 2;
   if (d.heat >= 30) { label(c, `${Up.watchers} COMING`, x, y, fg, 'left', wide, 13); y += 22; }
+  const ai = area();
+  if (ai >= 0) { areaMark(c, x + 1, y, ai, fg); text(c, areaText(ai), x + 18, y, 13, fg, 600, 'left', wide - 18); y += 22; }
   if (G.raid && (d.real || !G.raid.camp)) row('Raid   ' + Math.ceil(G.raid.t) + 's' + (G.raid.t <= 22 ? '  ·  douse the lamp' : ''));     // a camp raid waits in the Hall, unseen from the street
   if (G.hold > 0) row(`${Nm.watchers} held   ` + Math.ceil(G.hold) + 's');
   if (G.scramble > 0) row('Blinded   ' + Math.ceil(G.scramble) + 's');
@@ -423,7 +445,9 @@ function condensed(c, w, h, flow, floor, boss) {
         y += 23;
       }
     }
-    if (d.heat >= 30) label(c,`${Up.watchers} COMING`,x,y,fg);
+    if (d.heat >= 30) { label(c,`${Up.watchers} COMING`,x,y,fg); y += 22; }
+    const ai = area();
+    if (ai >= 0) { areaMark(c,x+1,y,ai,fg); text(c,areaText(ai),x+18,y,12,fg,600,'left',214); }
     let row = 24;
     function status(str) { text(c,str,edgeX,row,13,fg,600,'right',149); row += 20; }
     slab(c,w-270,0,270,190,true);

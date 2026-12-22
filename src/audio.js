@@ -199,6 +199,7 @@ export function sfx(name, at = null) {
     case 'impactBig': tone(70, 28, 0.9, 'sine', 0.45); hiss(0.6, 0.22, 500, 0.5); tone(1800, 600, 0.25, 'sine', 0.03); break;
     // A bolt stopping in the air: a ripple, like a finger on a wineglass.
     case 'stopBolt': tone(1320, 1240, 0.6, 'sine', 0.05); tone(660, 640, 0.8, 'triangle', 0.04); break;
+    case 'chime': tone(659, 659, 0.55, 'sine', 0.05); tone(523, 523, 0.8, 'sine', 0.05, 0.34); break;     // the loudspeakers: two soft notes, falling (src/civic.js)
     case 'tell': tone(2100, 2600, 0.07, 'sine', 0.06); tone(1050, 1300, 0.09, 'triangle', 0.04); break;
     case 'landBig': play('thud', { vol: 0.9, at }); tone(80, 34, 0.45, 'sine', 0.32); hiss(0.25, 0.18, 700, 0.6); break;
     // The street: a hand on a bonnet, a body into a door, a windscreen going, a car losing patience.

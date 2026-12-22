@@ -11,6 +11,7 @@ import { drawIcon } from './glyphs.js';
 import { openSettings } from './menu.js';
 import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate, measure, safe } from './paint.js';
 import { Nm, Cap, Up, poss, up } from '../names.js';
+import { NOTES as CIVIC } from '../script/civic.js';
 
 const sheet = plate();
 
@@ -62,6 +63,7 @@ function contents(step) {
     [`WHAT ${Up.control} DOES ABOUT YOU`],
     ['The count', `${Nm.control} stops the street and counts heads. Four times, everyone it holds turns to where it thinks you are. Be out of their sight each time, on a roof, round a corner or behind ${poss(Nm.max)} static, and it loses you completely. Be seen, and ${Nm.watchers} step out of the nearest people.`],
     ['A seam', `${Nm.max} finds a loose stitch across the district. Touch it before the clock runs out. The roofs are the short way. Each seam you pull makes the Warden arrive weaker.`]);
+  if (later && G.stage === 4) rescue.push(CIVIC);
   const camp = [['THE CAMP']];
   if (!G.freed.length) camp.push(['', 'Nobody is out yet. Everyone you free takes a job here.']);
   for (const role of SKILLS) {

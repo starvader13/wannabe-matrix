@@ -1,0 +1,101 @@
+// Control's notices, drawn (src/civic.js says what they say). One plain style everywhere: warm paper, dark green,
+// a small sun, a great deal of empty space. The same drawing makes the sheet on the wall in the 3D street (one shared
+// picture per part of town, redrawn only when what it says changes), the small sheet in the flat view, and the card
+// that comes up on screen when Iris stands in front of one, so it can be read on a phone as easily as a desktop.
+import { G } from '../state.js';
+import { noticeOf, noticeNear } from '../civic.js';
+
+const PAPER = '#f3ead6', SLIP = '#fbf7ee', GREEN = '#1f4b40', INK = '#2b3a34', SUN = '#e3a25a', FONT = '"Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif';
+
+function wrapText(x, s, max) {
+  const out = []; let row = '';
+  for (const word of String(s).split(' ')) {
+    const next = row ? row + ' ' + word : word;
+    if (row && x.measureText(next).width > max) { out.push(row); row = word; } else row = next;
+  }
+  if (row) out.push(row);
+  return out;
+}
+// The sheet, in a box w wide and h high at (ox, oy). n: a notice from noticeOf.
+export function paintSheet(x, ox, oy, w, h, n) {
+  const u = w / 100;                                   // everything in hundredths of the width
+  x.save(); x.translate(ox, oy);
+  // Something else was pasted here before: the old sheet's corner shows behind, a little askew.
+  if (n.level > 0) { x.save(); x.translate(w / 2, h / 2); x.rotate(0.045); x.fillStyle = '#e6dcc4'; x.fillRect(-w / 2 + u, -h / 2 + u, w - 2 * u, h - 2 * u); x.restore(); }
+  x.fillStyle = PAPER; x.fillRect(0, 0, w, h);
+  x.strokeStyle = GREEN; x.lineWidth = 2.2 * u; x.strokeRect(3 * u, 3 * u, w - 6 * u, h - 6 * u);
+  // The sun, just risen over a line.
+  x.fillStyle = SUN; x.beginPath(); x.arc(w / 2, 17 * u, 6 * u, Math.PI, 0); x.fill();
+  x.fillStyle = GREEN; x.fillRect(w / 2 - 11 * u, 17 * u, 22 * u, 0.9 * u);
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  let y = 27 * u;
+  x.font = `700 ${9 * u}px ${FONT}`; x.fillStyle = GREEN;
+  for (const row of wrapText(x, n.title, 84 * u)) { x.fillText(row, w / 2, y); y += 10 * u; }
+  y += 2 * u;
+  x.font = `500 ${6.6 * u}px ${FONT}`; x.fillStyle = INK;
+  for (const l of n.lines) for (const row of wrapText(x, l, 82 * u)) { x.fillText(row, w / 2, y); y += 8 * u; }
+  // A slip pasted on below: who Control thanked, and what it cost.
+  const band = h - 17 * u;
+  if (n.receipt) {
+    const sh = 27 * u, sy = Math.max(y + 2 * u, band - sh - 4 * u);
+    x.save(); x.translate(w / 2, sy + sh / 2); x.rotate(-0.03);
+    x.fillStyle = SLIP; x.fillRect(-41 * u, -sh / 2, 82 * u, sh);
+    x.strokeStyle = GREEN; x.lineWidth = 0.7 * u; x.strokeRect(-41 * u, -sh / 2, 82 * u, sh);
+    x.fillStyle = GREEN; x.font = `700 ${5.6 * u}px ${FONT}`; x.fillText(n.receipt.head, 0, -8 * u);
+    x.fillStyle = INK; x.font = `500 ${5.6 * u}px ${FONT}`; x.fillText(n.receipt.line, 0, 0.5 * u, 78 * u);
+    x.font = `italic 500 ${5 * u}px ${FONT}`; x.fillText(n.receipt.paid, 0, 8.5 * u, 78 * u);
+    x.restore();
+  }
+  // The foot: where this is and its level. Calm is plain paper; Watched is outlined; Curfew is solid green.
+  if (n.foot) {
+    if (n.level >= 2) { x.fillStyle = GREEN; x.fillRect(3 * u, band, w - 6 * u, 14 * u); }
+    else if (n.level === 1) { x.strokeStyle = GREEN; x.lineWidth = 1.2 * u; x.strokeRect(9 * u, band + 2 * u, w - 18 * u, 10 * u); }
+    x.fillStyle = n.level >= 2 ? PAPER : GREEN; x.font = `700 ${5.8 * u}px ${FONT}`;
+    x.fillText(n.foot.toUpperCase(), w / 2, band + 7 * u, w - 20 * u);
+  }
+  x.restore();
+}
+export const SHEET = { w: 100, h: 132 };               // the sheet's shape: a little taller than wide
+
+// One picture per part of town, for the 3D street: redrawn only when the notice changes (src/civic3d.js).
+const cache = [];
+export function noticeCanvas(i, make) {
+  let k = cache[i];
+  if (!k) k = cache[i] = { c: make(256, Math.round(256 * SHEET.h / SHEET.w)), key: '' };
+  const key = (G.civic ? G.civic.rev : 0) + ':' + G.stage;
+  if (key !== k.key) { k.key = key; const n = noticeOf(i), x = k.c.getContext('2d'); x.clearRect(0, 0, k.c.width, k.c.height); paintSheet(x, 0, 0, k.c.width, k.c.height, n); k.changed = true; }
+  return k;
+}
+
+// The card: standing in front of a notice, out of a fight, it comes up on screen, large enough to read.
+let fade = 0, last = null, lastT = 0;
+export function noticeCard(c, w, h, d) {
+  const p = G.player, dt = Math.min(0.1, Math.max(0, G.t - lastT)); lastT = G.t;
+  const n0 = !d.real && !d.combat && G.control === 'wren' && !p.away && !(p.ko > 0) && !G.dialog && G.civic ? noticeNear(p) : null;
+  if (n0) last = n0;
+  fade = Math.max(0, Math.min(1, fade + (n0 ? dt * 5 : -dt * 4)));
+  if (d.still) fade = n0 ? 1 : 0;
+  if (fade <= 0 || !last) return;
+  const cw = d.touch ? 176 : d.compact ? 200 : 236, ch = cw * SHEET.h / SHEET.w;
+  // Desktop: low on the left, between the vitals and the keys. Phone: the top of the middle, under the objective,
+  // clear of both thumbs (the stick and the buttons) and of Iris herself.
+  const x = d.touch ? w / 2 + 118 : d.compact ? 20 : 30, y = d.touch ? 52 : d.compact ? Math.max(205, h - ch - 96) : Math.max(250, h - ch - 128);
+  c.save();
+  c.globalAlpha = fade;
+  c.fillStyle = 'rgba(8,11,12,0.35)'; c.fillRect(x + 4, y + 5, cw, ch);
+  paintSheet(c, x, y, cw, ch, noticeOf(last.area));
+  c.restore();
+}
+
+// The flat view: a small cream sheet on each wall, the level in its foot colour. Drawn in world space.
+export function flatNotices(ctx) {
+  const C = G.civic;
+  if (!C) return;
+  for (const n of C.notices) {
+    const lv = noticeOf(n.area).level;
+    ctx.fillStyle = PAPER; ctx.fillRect(n.x - 6, n.y - 2, 12, 15);
+    ctx.strokeStyle = GREEN; ctx.lineWidth = 1; ctx.strokeRect(n.x - 6 + 0.5, n.y - 2 + 0.5, 11, 14);
+    ctx.fillStyle = SUN; ctx.beginPath(); ctx.arc(n.x, n.y + 3, 2.2, Math.PI, 0); ctx.fill();
+    if (lv) { ctx.fillStyle = GREEN; ctx.fillRect(n.x - 5, n.y + 8, 10, lv > 1 ? 4 : 1.5); }
+  }
+}

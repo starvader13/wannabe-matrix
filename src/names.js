@@ -33,6 +33,10 @@ export const Nm = {
   // The camp's three groups (code: ret, brk, kee), their HUD tags, and a member of each.
   goBack: 'Go back', breakOut: 'Break out', stayPut: 'Stay put',
   tagBack: 'BACK', tagOut: 'OUT', tagStay: 'STAY',
+  // The three parts of District 1 (src/civic.js) and the three levels Control can put one of them on.
+  west: 'West Side', square: 'Clock Square', east: 'East Side',
+  calm: 'Calm', watched: 'Watched', curfew: 'Curfew',
+  loudspeaker: 'loudspeaker',                      // how Control talks to a whole street at once
 };
 
 export const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;

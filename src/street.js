@@ -22,6 +22,7 @@ import { live } from './combat.js';
 import { MIND, near, sees } from './mind/senses.js';
 import { DAY, CLOCK, dayPart } from './mind/schedule.js';
 import { dist, clamp } from './util.js';
+import { closedAt } from './civic.js';
 
 // agents.js hands over what the street needs to act with, so the two do not import each other.
 export const SB = { decide: null, begin: null, planDone: null };
@@ -199,9 +200,11 @@ export function coverLunch(a) {
 
 // Sisters and couples go home together. The first one out waits where the other works (or at home), for twelve
 // seconds at most; then waves, and goes on alone. Someone whose partner has gone waits once at the usual place.
-export function meetPlan(a) {
-  if (!ordinary(a) || a.awake || dayPart(a) !== 'evening') return null;
-  const day = today();
+// Under a curfew (token: which curfew, src/civic.js) the same, at any hour, once a curfew, and only for someone still
+// finishing a task at work: anyone else simply walks home with them (agents.js goHome).
+export function meetPlan(a, token = null) {
+  if (!ordinary(a) || a.awake || (!token && dayPart(a) !== 'evening')) return null;
+  const day = token || today();
   for (const t of tiesOf(a)) {
     if (t.k !== 'family' && t.k !== 'couple') continue;
     const o = G.byId.get(other(t, a)), gone = !o || o.out || !o.alive;
@@ -211,6 +214,7 @@ export function meetPlan(a) {
       return { at: usual(o, a), other: null, t: 12, tie: t, missing: o };
     }
     if (t.metDay === day || t.rowDay === day || o.away || o.dazed) continue;
+    if (token && !(o.act.type === 'work' && o.act.site && o.act.phase === 'do')) continue;
     if (t.meet && t.meet.day === day) {
       // The other one is already waiting: go to them.
       if (t.meet.by !== a.id) { const w = G.byId.get(t.meet.by); if (w && live(w) && w.act.type === 'meet' && w.act.tie === t) return { at: { x: w.x, y: w.y }, other: w, t: 12, tie: t, joining: true }; }
@@ -308,7 +312,10 @@ export function workStep(a, dt) {
   const part = dayPart(a), n = a.needs;
   // The last one behind a counter with people waiting does not walk off: they hold on until someone else is on.
   const alone = s.kind === 'cafe' && (s.queue.length > 0 || part === 'lunch') && !s.spots.some(x => x.who && x.who !== a && onDuty(x.who, s));
-  const stay = alone ? n.food < 95 && n.tired < 95 : (a.tasks || 0) < 6 && n.food < 80 && n.tired < 80 && part !== 'evening' && (part !== 'lunch' || a.job === 'serve');
+  // A curfew (src/civic.js): the task in hand is finished, and that is the last one. A café keeps serving whoever is
+  // already in its queue, then shuts.
+  const shut = closedAt(s.b);
+  const stay = shut ? s.kind === 'cafe' && s.queue.length > 0 : alone ? n.food < 95 && n.tired < 95 : (a.tasks || 0) < 6 && n.food < 80 && n.tired < 80 && part !== 'evening' && (part !== 'lunch' || a.job === 'serve');
   if (act.rest) {                               // the end of a breather at the desk: back to it, or off
     act.rest = false;
     if (stay) { act.t = act.dur; act.passed = false; return false; }
@@ -333,7 +340,7 @@ const inQueue = (o, s) => !!o && live(o) && !o.away && !o.out && o.act.type === 
 // Which café a hungry person makes for: the nearest with room in its queue.
 export function pickCafe(a) {
   let best = null, bd = Infinity;
-  for (const s of ST.cafes) { if (s.queue.length >= 1 + s.wait.length || !s.serve) continue; const d = dist(a, s.b.door); if (d < bd) { bd = d; best = s; } }
+  for (const s of ST.cafes) { if (s.queue.length >= 1 + s.wait.length || !s.serve || closedAt(s.b)) continue; const d = dist(a, s.b.door); if (d < bd) { bd = d; best = s; } }
   return best;
 }
 // The end of the queue, where a customer walks to.
@@ -341,7 +348,7 @@ export const tailSpot = s => (s.queue.length ? s.wait[Math.min(s.wait.length - 1
 // Arrived at the café: a place in the queue, or (full) somewhere else.
 export function joinQueue(a, s) {
   if (s.queue.includes(a)) return true;
-  if (s.queue.length >= 1 + s.wait.length) return false;
+  if (s.queue.length >= 1 + s.wait.length || closedAt(s.b)) return false;      // shut for a curfew: no new customers
   s.queue.push(a); a.act.phase = 'queue'; a.act.qT = 0;
   return true;
 }

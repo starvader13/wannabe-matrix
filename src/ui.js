@@ -15,6 +15,7 @@ import { drawTouch } from './ui/touchpad.js';
 import { campCorner } from './ui/camp.js';
 import { drawMenu } from './ui/menu.js';
 import { drawWatch } from './ui/feed.js';
+import { noticeCard } from './ui/civic.js';
 
 /* ---------- dialogue ---------- */
 
@@ -142,6 +143,7 @@ export function drawHUD(ctx, w, h, mini) {
     const floor = map(ctx, w, h, mini, d, scale, makeCanvas);
     if (d.real && !d.touch && !d.compact) campCorner(ctx, w, h, scale, makeCanvas, d.fg);      // the Hall's corner: DAY N and the camp's leaning
     const top = instruments(ctx, w, h, fl, floor);
+    noticeCard(ctx, w, h, d);                             // standing at one of Control's notices: it comes up to read
     const footer = controls(ctx, w, h, d);
     filingVeil(ctx, w, h);                                // held in the Warden's hand: the HUD sinks into the gold
     messages(ctx, w, h, d, unit, footer, top);

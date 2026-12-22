@@ -11,6 +11,7 @@
 import { G, SKILLS } from './state.js';
 import { cleanCamp, campSnapshot } from './camp.js';
 import { cleanStreet } from './street.js';
+import { cleanCivic } from './civic.js';
 import { Nm, poss } from './names.js';
 
 export const SAVE_KEY = 'bt.story';
@@ -108,6 +109,7 @@ export function clean(d) {
       story: storyFlags(d.story),
       camp: (c => c ? campSnapshot(c) : null)(cleanCamp(d.camp)),      // the camp (src/camp.js); none in an older save
       street: cleanStreet(d.street),                                   // the street's people (src/street.js); none: a fresh street
+      ...(cleanCivic(d.p) ? { p: cleanCivic(d.p) } : {}),              // Control's politics (src/civic.js); none: a calm City
     };
   } catch (e) { return d && d.salvaged ? null : salvage(d); }
 }

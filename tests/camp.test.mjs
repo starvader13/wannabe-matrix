@@ -668,12 +668,16 @@ test('#14 the biggest camp in a checkpoint stays small', () => {
 test('#14b every size of camp, living or dead, with a full street: the raw checkpoint stays under 3000, and reads back whole', async () => {
   // The living street (src/street.js) at its fullest: every tie a person can have, all changed, all owed. The camp from
   // nobody but the six to everyone out, alive (a full page of news, a full meeting queue), and everyone dead.
-  const st = await import(S + 'street.js');
+  const st = await import(S + 'street.js'), cv = await import(S + 'civic.js');
   const ord = all.filter(st.ordinary);
   const full = () => {
     for (const a of ord) for (const b of ord) if (a !== b) st.tie(a, b, 'friend');
     all.forEach((r, i) => { Object.assign(r.needs, { food: 96, fun: 88, social: 92, tired: 84 }); r.money = 9000 + i; r.meal = 2.5; r.eatCd = MIND.now + 20; });
     for (const t of st.ST.ties) { const A = G.byId.get(t.a), B = G.byId.get(t.b); A.rel.set(B.id, -76); B.rel.set(A.id, 62); t.fav = 35; t.miss = 35; t.gone = 2; t.waited = 1; t.said = 1; t.favBy = t.b; }
+    // And Control's politics at their fullest (src/civic.js): all three parts of town under a curfew, every flag
+    // set, an informer named on each notice, everyone paid this turn. Its section is a fixed 19 characters.
+    G.civic.areas.forEach((A, i) => { cv.setPhase(i, cv.QUIET); Object.assign(A, { left: 44.2, paid: true, again: true, told: true, receipt: { id: 'r' + (10 + i), name: 'x', read: true } }); });
+    for (let i = 0; i < 36; i++) G.civic.paid.add('r' + i);
   };
   const sizes = [];
   for (const [extra, dead] of [...Array.from({ length: 31 }, (_, i) => [i, false]), [30, true]]) {
@@ -691,6 +695,7 @@ test('#14b every size of camp, living or dead, with a full street: the raw check
     const snap = clean(JSON.parse(text));
     assert.equal(JSON.stringify(snap.camp), JSON.stringify(C.campSnapshot(c)), 'the camp reads back whole');
     assert.equal(JSON.stringify(snap.street), JSON.stringify(st.streetSnapshot()), 'the street reads back whole');
+    assert.equal(snap.p, cv.civicSnapshot(), 'and so do the politics');
     assert.deepEqual(snap.freed.map(f => f.id + f.role), G.freed.map(r => r.id + r.role), 'who walked out, and their work');
     if (extra % 10 === 0) {
       const before = { camp: JSON.stringify(C.campSnapshot(c)), street: JSON.stringify(st.streetSnapshot()) };
@@ -702,6 +707,8 @@ test('#14b every size of camp, living or dead, with a full street: the raw check
   }
   for (const r of all) { r.money = 10; r.meal = 0; r.eatCd = 0; Object.assign(r.needs, { food: 40, fun: 40, social: 40, tired: 30 }); }
   assert.ok(Math.max(...sizes) < 2600, 'room to spare: ' + Math.max(...sizes));
+  console.log('# worst-case checkpoint with camp, street and politics: ' + Math.max(...sizes) + ' characters');
+  cv.initCivic();
 });
 
 test('#14c someone who died at the camp stays dead: Control cannot take them back, by name or while she rests, nor after Continue', async () => {
