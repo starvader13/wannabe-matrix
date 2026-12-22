@@ -66,7 +66,7 @@ function bowl(a, b) {
 
 // Keep characters from standing inside one another. Only those on the same level: someone up on a roof,
 // or in the air over a leap, a drop, a slide or a wall, passes over the people below.
-const aloft = e => !!(e.dodge && e.dodge.leap) || e.dropT > 0 || !!e.vault || !!e.wallRun;
+const aloft = e => !!(e.dodge && e.dodge.leap) || e.dropT > 0 || !!e.vault || !!e.wallRun || !!e.climb;
 function separate() {
   const es = G.ents;
   for (let i = 0; i < es.length; i++) {

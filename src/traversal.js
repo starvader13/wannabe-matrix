@@ -50,8 +50,54 @@ export function dropHeight(height, u, speed, total) {
   return height*(1-u*u)-speed*total*u*(1-u);
 }
 
-// Three steps up the wall, then spring away before the feet come down.
-export function wallHeight(u) {
-  const t = Math.min(1,Math.max(0,u/.78));
-  return .69*t*(2-t)-.35*Math.max(0,(u-.78)/.22)**2;
+
+// Three steps up the wall, then a crouch on the face: the push-off comes from that coil, not from mid-stride.
+// The feet are on the wall throughout, so the rise is in bursts: slow while a foot is loading, quick between steps.
+export const WALL = { top: .86, coil: .7, steps: 3, sink: .07 };
+export function wallRise(u) {
+  const t = Math.min(1,Math.max(0,u/WALL.coil)), n = WALL.steps;
+  const g = t-.45*Math.sin(2*Math.PI*n*t)/(2*Math.PI*n);
+  return WALL.top*(1-(1-g)**2);
+}
+
+// Off the wall at a Shade: a flat, floating arc that lands as the kick's follow-through ends (seconds from the push).
+// Lower gravity than a fall, so the flying kick reads in the air instead of skimming the pavement.
+export const KICK_AIR = .34, KICK_G = 24;
+export function kickHeight(t, h0) {
+  const v0 = (KICK_G*KICK_AIR*KICK_AIR/2-h0)/KICK_AIR;
+  return Math.max(0,h0+v0*t-KICK_G*t*t/2);
+}
+
+// The climb up a building's face, for a roof h tiles over the street. She plants a foot on the face, takes it in a
+// few long strides, catches the coping with both hands, hangs a beat on them, pulls up onto the parapet and steps
+// down onto the roof. Fractions of the climb's clock; lip: the coping's height over the roof, reach: from her soles
+// to her hands overhead; flat: the height used where there is none (the flat view, and tests).
+export const CLIMB = { plant: .12, catch: .48, hang: .56, over: .82, lip: .42, reach: 1, flat: 5 };
+export const climbSteps = h => h < 8 ? 2 : 3;
+// Seconds: longer for a taller building, quicker straight out of a sprint.
+export function climbTime(h, fast) {
+  return (.8+.3*Math.min(1,Math.max(0,(h-5)/13)))*(fast ? .88 : 1);
+}
+const ease3 = t => t*t*(3-2*t);
+// Her soles over the street, in tiles, at u of the climb.
+export function climbHeight(u, h) {
+  const C = CLIMB, hang = Math.max(.5,h+C.lip-C.reach);
+  if (u <= C.plant) return 0;
+  if (u < C.catch) {
+    // A stride at a time: a slow push off each planted foot, quick between. Off the ground from a standstill,
+    // and no speed left as the hands reach the coping.
+    const n = climbSteps(h), t = (u-C.plant)/(C.catch-C.plant);
+    const g = t-.5*Math.sin(2*Math.PI*n*t)/(2*Math.PI*n), x = g**.8;
+    return hang*x*x*(3-2*x);
+  }
+  if (u < C.hang) return hang-.06*Math.sin(Math.PI*(u-C.catch)/(C.hang-C.catch));    // the arms take her weight
+  if (u < C.over) return hang+(h+C.lip-hang)*ease3((u-C.hang)/(C.over-C.hang));        // up onto the coping
+  return h+C.lip*(1-ease3((u-C.over)/(1-C.over)));                                    // and down onto the roof
+}
+// How far out from the face her feet are (pixels; below zero is over the roof). She keeps d0 off it on the way up.
+export function climbOut(u, d0, inset) {
+  const C = CLIMB;
+  if (u < C.hang) return d0;
+  if (u < C.over) return d0+(-3-d0)*ease3(Math.min(1,(u-C.hang)/(C.over-C.hang)/.85));
+  return -3+(-inset+3)*ease3((u-C.over)/(1-C.over));
 }

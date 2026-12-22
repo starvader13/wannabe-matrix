@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from '../../vendor/three/three.module.js';
 import { clamp, lerp } from '../util.js';
-import { PUSH, wallHeight } from '../traversal.js';
+import { PUSH, CLIMB } from '../traversal.js';
+import { climbFoot, wallFoot, climbPose } from './climb.js';
 import { smooth, mix, cycle } from './motion.js';
 
 const vector = () => new Vector3(), rotation = () => new Quaternion();
@@ -311,24 +312,57 @@ export class Foot {
   release() { this.braced = this.braking = this.pinned = false; this.weight = this.slide = this.support = 0; this.landed = this.valid = this.locked = false; this.free = true; }
 }
 
-// Roll the sole onto the wall instead of pedalling underneath the hips.
-// The wall-run clock advances 1.5 cycles. Each shoe keeps its world height
-// through the loaded part of its step while the hips continue to rise.
-function wallStep(body,f,u) {
-  const m = body.motion, phase = cycle(m.phase+(f.sign<0 ? .5 : 0));
-  const w = smooth(.01,.18,phase)*(1-smooth(.28,.45,phase))*smooth(0,.14,u)*(1-smooth(.83,1,u));
-  if (!w) return;
-  const at = u+(.23-phase)/1.5;
-  const g = body.g, foot = f.foot;
+// A shoe on a building's face (src/anim/climb.js says when, and at what height): the sole rolled flat onto the wall,
+// toes up, knee up and a little out. y: the ankle's height over the root; d: the wall's distance ahead of the root.
+function onWall(body, f, w, y, d) {
+  if (w < .002) return;
+  const g = body.g, k = g.scale.y, m = body.motion;
   yawQ.setFromAxisAngle(up,m.yaw);
-  foot.getWorldPosition(raw);
-  local.set(f.sign*.09,.36,.13).multiplyScalar(g.scale.y).applyQuaternion(yawQ).add(g.position);
-  local.y += wallHeight(at)-wallHeight(u);
-  hint.set(.26*f.sign,1,.34).normalize().applyQuaternion(yawQ);
-  solve(foot,raw.lerp(local,w),hint,false,w);
-  inv.copy(orientation(foot.parent,parentQ)).invert();
-  endQ.copy(yawQ).multiply(delta.setFromAxisAngle(line.set(1,0,0),-1.48));
-  foot.quaternion.slerp(inv.multiply(endQ).multiply(f.flat),w);
+  f.foot.getWorldPosition(raw);
+  local.set(f.sign*.1*k,y,d-.055*k).applyQuaternion(yawQ).add(g.position);
+  hint.set(.3*f.sign,1,.3).normalize().applyQuaternion(yawQ);
+  solve(f.foot,raw.lerp(local,w),hint,false,w);
+  inv.copy(orientation(f.foot.parent,parentQ)).invert();
+  endQ.copy(yawQ).multiply(delta.setFromAxisAngle(line.set(1,0,0),-1.35));
+  f.foot.quaternion.slerp(inv.multiply(endQ).multiply(f.flat),w);
+  f.foot.updateWorldMatrix(false,false);
+}
+// A shoe in the air near the face must not go into it: hold the ankle a shoe's length off the wall plane.
+function offWall(body, f, d) {
+  const g = body.g, k = g.scale.y;
+  yawQ.setFromAxisAngle(up,body.motion.yaw);
+  f.toe.getWorldPosition(tip);
+  local.subVectors(tip,g.position).applyQuaternion(inv.copy(yawQ).invert());
+  const over = local.z-(d-.02*k);
+  if (over <= 0) return;
+  f.foot.getWorldPosition(raw);
+  hint.set(0,0,-1).applyQuaternion(yawQ);
+  raw.addScaledVector(hint,over);
+  hint.set(.3*f.sign,1,.3).normalize().applyQuaternion(yawQ);
+  solve(f.foot,raw,hint,true,1);
+}
+
+// On the face: the climb up to a roof, or the wall run. Each foot is on the wall while its stride carries her, and held
+// off it while it swings. Hanging and pulling up, both toes are on the wall under the coping, walking up it.
+function wallFeet(body, s) {
+  const d = s.wallD ?? .25;
+  for (const f of body.feet) {
+    let w = 0, y = 0;
+    if (s.climb != null) {
+      const C = CLIMB, u = s.climb, on = climbFoot(u,f.sign,s.climbTop,s.climbSteps);
+      w = on.w; y = on.y-s.rise;
+      const pose = climbPose(u,body.climbPose ||= {});
+      const hang = smooth(C.catch-.03,C.catch+.02,u)*(1-smooth(C.over-.06,C.over,u));
+      if (hang > w) { w = hang; y = (f.sign > 0 ? .1 : .2)+.32*pose.tuck; }
+    } else if (s.wall != null) {
+      const on = wallFoot(s.wall,f.sign);
+      w = on.w; y = on.y-s.rise;
+    }
+    // A leg cannot reach below the soles: past full stretch the shoe peels off the wall.
+    w *= smooth(-.06,.04,y);
+    onWall(body,f,w,Math.max(.03,y),d);
+    if (w < .99) offWall(body,f,d);
+  }
 }
 
 export function feet(body, s, dt, strength) {
@@ -339,12 +373,9 @@ export function feet(body, s, dt, strength) {
   // airborne frame straightens a loaded knee before it has time to push.
   if (s.gather) strength = 1-smooth(PUSH,.19,s.leap ?? s.vault);
   if (s.drop != null) strength = Math.max(s.fromLeap ? 0 : 1-smooth(0,.105,s.drop),body.brace);
-  if (strength < .005 || (!s.gather && (s.leap != null || s.vault != null)) || s.wall != null) {
+  if (strength < .005 || (!s.gather && (s.leap != null || s.vault != null)) || s.wall != null || s.climb != null) {
     left.release(); right.release(); body.lower = 0;
-    if (s.wall != null && body.motion.p.runner) {
-      wallStep(body,left,s.wall);
-      wallStep(body,right,s.wall);
-    }
+    if ((s.wall != null || s.climb != null && s.climb < CLIMB.over) && body.motion.p.runner) wallFeet(body,s);
     return;
   }
   if (flight) strength *= 1-kick;

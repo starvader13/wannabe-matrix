@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { G } from '../src/state.js';
 import { keys, pressed, endFrame } from '../src/input.js';
-import { makePlayer, resetAction, updatePlayer } from '../src/player.js';
+import { makePlayer, resetAction, updatePlayer, CLIMB_IN } from '../src/player.js';
 import { updateGuard } from '../src/agents.js';
 import { newFighter, physics, targetable } from '../src/combat.js';
 import { knockedDown, CRASH_DOWN, CRASH_RISE } from '../src/reactions.js';
@@ -95,18 +95,30 @@ test('head-on sprint bounces from buildings, boxes, round props and cars without
 });
 
 test('only sustained pressure within 35 degrees of square climbs a building after stage 3', () => {
-  for (const fps of hz) for (const deg of [0,8,20,30,40,45,60,85]) {
+  // The push starts the climb (owner, 2026-12-22: a real climb, not a snap onto the roof). Held from rest against the
+  // face it takes CLIMB_IN.held; straight out of a sprint into the face, CLIMB_IN.fast. She is on the roof only once
+  // she has gone up the face and over its edge, about a second later.
+  for (const fps of hz) for (const deg of [0,8,20,30,40,45,60,85]) for (const sprint of [true,false]) {
     const p = scene(deg*Math.PI/180), dt = 1/fps;
+    if (!sprint) { p.vx = p.vy = 0; p.y = wall-p.r*.66-.5; }
     tiles.fill(BUILD,20*W);
-    for (let i=0;i<fps*.16;i++) { frame(dt); assert.ok(!p.roof && !p.reaction); }
-    keys.delete('ShiftLeft');
-    frame(dt);
-    assert.equal(p.climbT,0);
-    keys.add('ShiftLeft');
+    if (!sprint) {
+      // A tap of Shift is not a climb.
+      for (let i=0;i<fps*.16;i++) { frame(dt); assert.ok(!p.roof && !p.climb && !p.reaction); }
+      keys.delete('ShiftLeft');
+      frame(dt);
+      assert.equal(p.climbT,0);
+      keys.add('ShiftLeft');
+    }
     let n=0;
-    while (!p.roof && n<fps) { frame(dt); n++; assert.ok(!p.reaction); }
-    if (deg<=30) assert.ok(p.roof && n*dt>=.25 && n*dt<.4,deg+' deg at '+fps+' Hz should climb');
-    else assert.ok(!p.roof && p.x>x+32,deg+' deg at '+fps+' Hz');
+    while (!p.climb && !p.roof && n<fps) { frame(dt); n++; assert.ok(!p.reaction); }
+    const gate = sprint ? CLIMB_IN.fast : CLIMB_IN.held;
+    if (deg<=30) {
+      assert.ok(p.climb && !p.roof && n*dt>=gate-1e-9 && n*dt<gate+.1,deg+' deg at '+fps+' Hz should climb: '+n*dt);
+      while (p.climb && n<3*fps) { frame(dt); n++; }
+      assert.ok(p.roof && !p.climb && n*dt>gate+.55 && n*dt<gate+1.2,deg+' deg at '+fps+' Hz should be up in about a second: '+n*dt);
+    }
+    else assert.ok(!p.roof && !p.climb && p.x>x+32,deg+' deg at '+fps+' Hz');
     assert.equal(p.hp,100);
   }
 });
@@ -211,7 +223,7 @@ test('35 degree cone, jog, glancing shoulder and a standing push against a wall'
     const p = scene(); p.vx=p.vy=0;
     tiles.fill(BUILD,20*W);
     for(let i=0;i<fps*.3;i++) { frame(1/fps); assert.ok(!p.reaction); }
-    assert.ok(p.roof,'Shift from the foot of a building can still climb');
+    assert.ok(p.climb,'Shift from the foot of a building can still climb');
   }
 });
 
