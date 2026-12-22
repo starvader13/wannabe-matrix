@@ -32,7 +32,7 @@ const { setQuality, getQuality, QUALITY_LEVELS, onQuality } = await import('../s
 const { openPause, openSettings, updateMenu, drawMenu, menuKeys } = await import('../src/ui/menu.js');
 const { zones, zoneAt, clearZones } = await import('../src/ui/zones.js');
 const { takeTurns, turn, latest } = await import('../src/ui/notices.js');
-const { dialog, ending, title: drawTitle } = await import('../src/ui/screens.js');
+const { dialog, ending, endingLayout, title: drawTitle } = await import('../src/ui/screens.js');
 const checkpoint = await import('../src/checkpoint.js');
 const { drawTouch } = await import('../src/ui/touchpad.js');
 const { drawGlyph, hasIcon } = await import('../src/ui/glyphs.js');
@@ -911,6 +911,7 @@ test('the ending fits: the longest one keeps its footer and START AGAIN on scree
     G.over = longest(); ending(rc, w, h);
     assert.ok(G.over.footY > 0 && G.over.footY + 12 <= h, `${kind} ${w}x${h}: footer at ${G.over.footY}`);
     assert.ok(G.over.restartY + 26 <= h, `${kind} ${w}x${h}: START AGAIN at ${G.over.restartY}`);
+    if (kind === 'touch') assert.equal(endingLayout(rc, G.over, w, h, true).size, 20, 'on a phone the words keep their size: pages instead');
   }
   // Far too long for one screen: pages, each with the footer and the button, and Enter turns them.
   useDevice('touch'); clearZones();

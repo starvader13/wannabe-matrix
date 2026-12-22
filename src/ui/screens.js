@@ -290,7 +290,10 @@ export function endingLayout(c, o, w, h, touch = onTouch()) {
   const rows = s => o.lines.map(p => wrap(c, p, width, s, 400, SERIF));
   const tall = (r, lh, gap) => r.reduce((n, p) => n + p.length * lh + gap, 0);
   let tier = TIERS[TIERS.length - 1], all = null;
-  for (const t of TIERS) { const r = rows(t[0]); if (tall(r, t[1], t[2]) <= room) { tier = t; all = r; break; } }
+  // On a phone the type never steps down: it is already small there, so a long ending turns in pages instead.
+  const tiers = touch ? TIERS.slice(0, 1) : TIERS;
+  if (touch) tier = TIERS[0];
+  for (const t of tiers) { const r = rows(t[0]); if (tall(r, t[1], t[2]) <= room) { tier = t; all = r; break; } }
   const [size, lh, gap] = tier;
   all = all || rows(size);
   // Pages: whole paragraphs while they fit; a paragraph longer than a page is cut by lines.
