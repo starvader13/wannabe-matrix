@@ -71,15 +71,15 @@ test('"freed n/6" counts the six; anyone else out is welcome but does not count'
   assert.equal(G.stage, 4, 'one of six is not the district');
 });
 
-test("all six out: the last one's words first, then Charon, then the Warden (even if her dialog is pushed aside)", () => {
+test("all six out: the last one's words first, then Ruth, then the Warden (even if her dialog is pushed aside)", () => {
   for (const r of six()) if (!r.out) { r.out = true; G.freed.push(r); }
   emit('out', six()[5]);                                      // Mira walks out last: her words are waiting
   frame();
-  assert.equal(G.dialog && G.dialog.pages[0], SLEEPERS.mira.out[0][1], 'Mira has her say before Charon');
+  assert.equal(G.dialog && G.dialog.pages[0], SLEEPERS.mira.out[0][1], 'Mira has her say before Ruth');
   assert.equal(G.stage, 4);
   for (let i = 0; i < 6 && G.dialog && G.dialog.pages[0] !== SP.BEFORE_WARDEN[0]; i++) press('KeyE');
-  for (let i = 0; i < 4 && !(G.dialog && G.dialog.speaker === 'Charon'); i++) frame();
-  assert.ok(G.dialog && G.dialog.speaker === 'Charon'); assert.deepEqual(G.dialog.pages, SP.BEFORE_WARDEN);
+  for (let i = 0; i < 4 && !(G.dialog && G.dialog.speaker === 'Ruth'); i++) frame();
+  assert.ok(G.dialog && G.dialog.speaker === 'Ruth'); assert.deepEqual(G.dialog.pages, SP.BEFORE_WARDEN);
   assert.equal(G.stage, 4, 'not yet');
   G.dialog = null;                                            // something else took the screen: her onEnd never ran
   frame();

@@ -20,7 +20,7 @@ ag.spawnResidents(30); ag.spawnOda(); initHall(); initStory(); initConsole();
 G.started = true;
 const p = G.player;
 
-test('doubt stays a stage 4 idea: a Shade beaten at stage 3 moves nobody', () => {
+test('doubt stays a stage 4 idea: a Watcher beaten at stage 3 moves nobody', () => {
   const u = { kind: 'usher', id: 'u-test', x: p.x, y: p.y, alive: true, host: null };
   const near = G.residents.filter(r => !r.bot && !r.kin).slice(0, 3);
   near.forEach((r, k) => { r.x = p.x + 20 + k * 10; r.y = p.y; r.away = false; r.doubt = 0; });

@@ -3,9 +3,9 @@
 const KEYWORDS = new Set(['let', 'if', 'elif', 'else', 'end', 'each', 'while', 'on', 'every', 'rite',
   'give', 'wait', 'stop', 'cut', 'and', 'or', 'not', 'yes', 'no', 'nil']);
 const FILTERS = ['where', 'near', 'nearest', 'take', 'first', 'count'];
-const EVENTS = ['shade', 'down', 'wake', 'steady', 'lost', 'out', 'hurt', 'raid', 'call'];
-// Older names still read, so threads saved before the cast was renamed keep running: "on guard g" is "on shade g".
-const EVENT_ALIAS = { guard: 'shade' };
+const EVENTS = ['watcher', 'down', 'wake', 'steady', 'lost', 'out', 'hurt', 'raid', 'call'];
+// Older names still read, so scripts saved before the renames keep running: "on guard g" and "on shade g" are "on watcher g".
+const EVENT_ALIAS = { guard: 'watcher', shade: 'watcher' };
 const EXTRA_EVENTS = ['stand', 'act', 'cracked', 'lesson'];
 const CMP = new Set(['<', '>', '=', '!=', '<=', '>=']);
 const ADD = new Set(['+', '-']);
@@ -203,7 +203,7 @@ function parseTokens(toks) {
   const unexpected = (t, extra = '') => {
     if (t.t === 'eof') {
       if (open.length) looseEnd();
-      throw new WeftError(t.line, 'the thread stops short');
+      throw new WeftError(t.line, 'the script stops short');
     }
     throw new WeftError(t.line, `did not expect '${t.raw}'${extra}`);
   };
@@ -275,7 +275,7 @@ function parseTokens(toks) {
     const atTop = word => {
       if (top) return;
       if (open.length && t.nl && col <= open[open.length - 1].col) looseEnd();
-      fail(t, `${word} belongs at the top of a thread`);
+      fail(t, `${word} belongs at the top of a script`);
     };
     if (t.t === 'verb') { i++; return { k: 'verb', name: t.v, args: args(), line }; }
     if (t.t === 'call') {
@@ -708,7 +708,7 @@ export function createMachine(host, opts = {}) {
         }
         return v;
       }
-      default: throw new Fault('snag: unknown node ' + n.k);
+      default: throw new Fault('went wrong: unknown node ' + n.k);
     }
   }
 
@@ -816,7 +816,7 @@ export function createMachine(host, opts = {}) {
     log(th.slot, line, msg, 'fault');
     if (th.faults >= 3 && !th.dead) {
       cutThread(th);
-      log(th.slot, line, 'three faults: the thread is cut', 'fault');
+      log(th.slot, line, 'three faults: the script is stopped', 'fault');
     }
   }
 
@@ -851,7 +851,7 @@ export function createMachine(host, opts = {}) {
       else if (e === STOP || e instanceof Give) { /* ended quietly */ }
       else if (th.dead) { /* replaced or cut mid-run */ }
       else if (e instanceof Fault) fault(th, act.line, e.msg);
-      else fault(th, act.line, 'snag: ' + (e && e.message ? e.message : String(e)));
+      else fault(th, act.line, 'went wrong: ' + (e && e.message ? e.message : String(e)));
     } finally {
       leave();
     }
@@ -878,7 +878,7 @@ export function createMachine(host, opts = {}) {
       return Math.max(0.5, r.value);
     } catch (err) {
       e.off = true;
-      if (!th.dead) fault(th, act.line, err instanceof Fault ? err.msg : 'snag: ' + (err && err.message));
+      if (!th.dead) fault(th, act.line, err instanceof Fault ? err.msg : 'went wrong: ' + (err && err.message));
       return null;
     } finally {
       leave();
@@ -910,7 +910,7 @@ export function createMachine(host, opts = {}) {
     src = String(src ?? '');
     const lines = src.replace(/\s+$/, '').split('\n').length;
     if (lines - after > maxLines) {
-      return { ok: false, error: { line: maxLines + 1, msg: `too long: a thread holds ${maxLines} lines` } };
+      return { ok: false, error: { line: maxLines + 1, msg: `too long: a script holds ${maxLines} lines` } };
     }
     const p = parse(src);
     if (!p.ok) return { ok: false, error: p.error };

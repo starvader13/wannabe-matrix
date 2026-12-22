@@ -232,7 +232,7 @@ test('Ines: let her go back (she still counts as walked out), or ask her to stay
   assert.ok(member(c, 'ines').trust < t0, 'she knows now'); G.story.inesLie = false;
 });
 
-test("Argus's console: watching the street gives slack and brings raids sooner; watching the Hall blinds the Drones", () => {
+test("Max's console: watching the street gives slack and brings raids sooner; watching the Hall blinds the Drones", () => {
   let c = camp(); G.op.unlocked = true; G.op.slackMax = 100; G.op.slack = 50; c.raidIn = 2;
   C.decide(c, 'console', 'street');
   assert.equal(G.op.slackMax, 130); assert.equal(c.raidIn, 1); assert.ok(C.droneScale(c) > 1);
@@ -273,7 +273,7 @@ test('reckless unplugging: stop them in time, or the sleeper on that cot is lost
   assert.equal(s2.alive, false); assert.ok(silent.includes(s2.name));
 });
 
-test('the informer: someone who distrusts Iris and wants to go back tells Lethe; the next raid is sooner and stronger', () => {
+test('the informer: someone who distrusts Iris and wants to go back tells Control; the next raid is sooner and stronger', () => {
   const c = camp({ six: ['cass', 'mira'] }); c.raidIn = 3;
   const m = member(c, 'mira'); m.trust = 10; m.st = { ret: 0.7, brk: 0.1, kee: 0.2 };
   loaded(0.1); C._test.inform(c);
@@ -300,7 +300,7 @@ test('nothing happens in a fight or in the city; leaving mid-event stops its clo
   const c = camp({ six: ['cass', 'mira'] }); c.raidIn = 0;
   G.realm = 'sim'; C.tick(c, 1); assert.equal(c.ev, null, 'not in the city');
   G.realm = 'real'; G.dialog = { pages: ['…'], idx: 0 }; C.tick(c, 1); assert.equal(c.ev, null, 'not in a scene');
-  G.dialog = null; G.control = 'tick'; C.tick(c, 1); assert.equal(c.ev, null, 'not while she is Argus');
+  G.dialog = null; G.control = 'tick'; C.tick(c, 1); assert.equal(c.ev, null, 'not while she is Max');
   G.control = 'wren'; G.stage = 3; C.tick(c, 1); assert.equal(c.ev, null, 'not before the rescues');
   G.stage = 4; C.tick(c, 1); assert.equal(c.ev?.kind, 'raid');
   const t0 = c.ev.t;
@@ -440,7 +440,7 @@ test('#2 a save that names inherited keys reads back clean, and the lamp and the
   assert.equal(member(again, 'cass').gone, null); assert.ok(member(again, 'cass').sick);
 });
 
-test('#3 Lethe taking someone back while she rests: the camp loses them too; walked out again, they rejoin; Continue agrees', () => {
+test('#3 Control taking someone back while she rests: the camp loses them too; walked out again, they rejoin; Continue agrees', () => {
   const c = camp({ six: ['cass', 'mira'] });
   const adrian = all.find(r => r.kin);
   ag.restoreFreed(adrian); G.pending.length = 0;                   // Adrian last in the list, as at the very end
@@ -461,7 +461,7 @@ test('#3 Lethe taking someone back while she rests: the camp loses them too; wal
   for (const r of G.freed.slice()) if (r.kin) { G.freed.splice(G.freed.indexOf(r), 1); r.out = false; }
 });
 
-test('#4 a camp that is all sick mends: Charon sits with one each dawn, a dose helps without a medic, and the rations can be asked again', () => {
+test('#4 a camp that is all sick mends: Ruth sits with one each dawn, a dose helps without a medic, and the rations can be asked again', () => {
   const c = camp(); c.tins = 0; c.medicine = 0;
   for (const m of c.members) { m.sick = true; m.health = 8; m.weak = 0; }
   // A dose in Charon's hands: health back, and likely well.
@@ -484,14 +484,14 @@ test('#4 a camp that is all sick mends: Charon sits with one each dawn, a dose h
   hall.me.x = hall.camp.x; hall.me.y = hall.camp.y - 40; hall.grace = 1e9; G.dialog = null; c.t = C.DAY * 0.3;
   updateHall(0.016); INPUT.pressed.add('KeyE'); updateHall(0.016); INPUT.endFrame();
   pick(T.LAMP.recon);
-  assert.equal(G.dialog.speaker, 'Charon'); pick('Half'); assert.equal(c.ration, 'half'); G.dialog = null;
+  assert.equal(G.dialog.speaker, 'Ruth'); pick('Half'); assert.equal(c.ration, 'half'); G.dialog = null;
 });
 
-test('#5 what happens while she is away waits for her: no death, betrayal or silent line in the city, a fight, the Warden or Argus\'s chair', () => {
+test('#5 what happens while she is away waits for her: no death, betrayal or silent line in the city, a fight, the Warden or Max\'s chair', () => {
   const c = camp({ six: ['cass', 'mira'], extra: 1 });
   const p = plainOne(c); p.health = 1; p.sick = true; c.tins = 0; loaded(0.99);
   const fed0 = G.feed.length;
-  for (const [what, set] of [['city', () => { G.realm = 'sim'; }], ['Argus', () => { G.control = 'tick'; }], ['Warden', () => { G.stage = 5; }], ['scene', () => { G.dialog = { pages: ['…'], idx: 0 }; }], ['going under', () => { G.fade = { t: 0.5 }; }]]) {
+  for (const [what, set] of [['city', () => { G.realm = 'sim'; }], ['Max', () => { G.control = 'tick'; }], ['Warden', () => { G.stage = 5; }], ['scene', () => { G.dialog = { pages: ['…'], idx: 0 }; }], ['going under', () => { G.fade = { t: 0.5 }; }]]) {
     G.realm = 'real'; G.control = 'wren'; G.stage = 4; G.dialog = null; G.fade = null; set();
     c.t = C.DAY - 0.1; C.tick(c, 0.25); C.tick(c, 5);
     assert.equal(p.gone, null, 'not dead yet, as far as anyone hears: ' + what); assert.deepEqual(silent, [], what);
@@ -543,7 +543,7 @@ test('#6 Continue in the middle of every consequence, a moment before midday, an
   assert.deepEqual(k.queue, ['crash']);
 });
 
-test('#7 Argus watching the street keeps his longer leash on Continue', () => {
+test('#7 Max watching the street keeps his longer leash on Continue', () => {
   const c = camp(); G.op.unlocked = true; G.op.slackMax = 100; G.op.streetBonus = false; G.op.slack = 120;
   C.decide(c, 'console', 'street');
   assert.equal(G.op.slackMax, 130); G.op.slack = 130;
@@ -704,7 +704,7 @@ test('#14b every size of camp, living or dead, with a full street: the raw check
   assert.ok(Math.max(...sizes) < 2600, 'room to spare: ' + Math.max(...sizes));
 });
 
-test('#14c someone who died at the camp stays dead: Lethe cannot take them back, by name or while she rests, nor after Continue', async () => {
+test('#14c someone who died at the camp stays dead: Control cannot take them back, by name or while she rests, nor after Continue', async () => {
   const st = await import(S + 'street.js');
   const c = camp({ six: ['cass'] });
   const zane = all.find(r => r.name === 'Zane'), anouk = all.find(r => r.name === 'Anouk');
@@ -722,10 +722,10 @@ test('#14c someone who died at the camp stays dead: Lethe cannot take them back,
   assert.equal(st.companion(anouk, 1e9, o => o === zane), null, 'Anouk does not find him on the street');
   const k = roundTrip();
   assert.equal(k.members.find(x => x.id === zane.id)?.gone, 'died', 'the camp still has him dead after Continue');
-  assert.equal(ag.takeBackOne(zane), null, 'and Lethe still cannot have him');
+  assert.equal(ag.takeBackOne(zane), null, 'and Control still cannot have him');
 });
 
-test('#15 an old save puts the six at their own work; Argus counts only fixers who can work', () => {
+test('#15 an old save puts the six at their own work; Max counts only fixers who can work', () => {
   const c = camp({ six: ['nico', 'ines', 'bas'] });
   for (const id of ['nico', 'ines', 'bas']) G.byId.get(member(c, id).id).role = { nico: 'fixer', ines: 'forager', bas: 'fighter' }[id];
   const old = clean(JSON.parse(JSON.stringify(capture()))); delete old.camp;

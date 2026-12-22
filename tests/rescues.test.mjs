@@ -52,7 +52,7 @@ test('the six are fixed people in fixed slots, each with their own hold and camp
     assert(a.restless);
   }
   assert.equal(G.residents.filter(r => r.restless).length, 6, 'no random pool on top of the six');
-  assert.equal(G.residents[1].friend, true, 'Cass is the friend Lethe wipes');
+  assert.equal(G.residents[1].friend, true, 'Cass is the friend Control wipes');
   assert.equal(who('nico').work, world.places.cafe[0], 'Nico works the café');
   const looks = new Set(IDS.map(id => { const l = appearance({ kind: 'resident', name: SLEEPERS[id].name }); return l.model + l.top; }));
   assert.equal(looks.size, 6, 'no two of them look alike');
@@ -67,7 +67,7 @@ test('the objective names who is still asleep', () => {
   who('bas').awake = false;
 });
 
-test('one of the six cannot be disconnected; anyone else can, and Argus says which cot went quiet', () => {
+test('one of the six cannot be disconnected; anyone else can, and Max says which cot went quiet', () => {
   reset(); G.op.down = 0;
   const cass = fresh('cass');
   cass.hp = 1; hooks.onHit(p, Object.assign(cass, { hp: 0 }));
@@ -116,7 +116,7 @@ test('Nico: his own argument, and the third mark is why it is ten past four', ()
   assert.equal(G.dialog.pages[1], SLEEPERS.nico.marks[3][1][1]);
 });
 
-test('Ines: the question at her third mark; the lie lets her go with no Shades, and is remembered', () => {
+test('Ines: the question at her third mark; the lie lets her go with no Watchers, and is remembered', () => {
   reset();
   for (const lie of [false, true]) {
     G.story = {};
@@ -126,9 +126,9 @@ test('Ines: the question at her third mark; the lie lets her go with no Shades, 
     assert.deepEqual(G.dialog.options.map(o => o.label), [SLEEPERS.ines.truth.label, SLEEPERS.ines.lie.label], 'no wake until she has an answer');
     pick(lie ? /waiting outside/ : /the truth/);
     assert.equal(G.story.inesLie, lie);
-    assert.deepEqual(G.dialog.speakers, lie ? ['Iris', 'Lethe'] : ['Iris', 'Ines']);
+    assert.deepEqual(G.dialog.speakers, lie ? ['Iris', 'Control'] : ['Iris', 'Ines']);
     const w = opt(/^Wake/);
-    assert.equal(w.label, lie ? 'Wake her · Lethe will send no one' : `Wake them · Lethe will send ${pe.waveSize()} Shade${pe.waveSize() > 1 ? 's' : ''}`);
+    assert.equal(w.label, lie ? 'Wake her · Control will send no one' : `Wake them · Control will send ${pe.waveSize()} Watcher${pe.waveSize() > 1 ? 's' : ''}`);
     if (lie) {
       w.fn(); p.channel.done();
       assert(ines.dazed && ines.steady && ines.letGo && !G.stand, 'awake, steady, nobody coming');
@@ -137,16 +137,16 @@ test('Ines: the question at her third mark; the lie lets her go with no Shades, 
   }
 });
 
-test('Ines: Lethe steps a Shade out of Tobiah the first time Iris comes near', () => {
+test('Ines: Control steps a Watcher out of Tobiah the first time Iris comes near', () => {
   reset();
   const ines = fresh('ines'); ines.tobiahWorn = false;
   put(ines, { x: world.plaza.x, y: world.plaza.y + 80 }); put(p, { x: 40, y: 40 });
   for (let i = 0; i < 80 && !G.residents.some(r => r.tobiah); i++) rs.updateRescues(0.5);
   const t = G.residents.find(r => r.tobiah);
-  assert(t && t.bot, 'Tobiah: Lethe plays him, there is nobody in there');
+  assert(t && t.bot, 'Tobiah: Control plays him, there is nobody in there');
   put(t, { x: ines.x + 20, y: ines.y }); put(p, { x: ines.x + 100, y: ines.y });
   rs.updateRescues(0.1);
-  assert(G.ushers.some(u => u.host === t && u.target === p), 'a Shade steps out of him, for Iris');
+  assert(G.ushers.some(u => u.host === t && u.target === p), 'a Watcher steps out of him, for Iris');
   assert.equal(G.thought.text, SLEEPERS.ines.possessed);
   const n = G.ushers.length; rs.updateRescues(0.1); assert.equal(G.ushers.length, n, 'once');
   emit('out', ines);
@@ -196,18 +196,18 @@ test('Elias: twice the impatience, no trust, and only Iris\'s word gives the thi
   assert.deepEqual(G.dialog.pages, SLEEPERS.elias.promise.lines.map(l => l[1]));
 });
 
-test('Mira: Iris adds one mark at most; Argus, through a camera, does the rest (once Iris has met him)', () => {
+test('Mira: Iris adds one mark at most; Max, through a camera, does the rest (once Iris has met him)', () => {
   reset();
   const mira = fresh('mira');
   const cam = CAMS[0]; put(mira, { x: cam.x + 30, y: cam.y }); put(p, { x: cam.x + 50, y: cam.y });
   if (!world.lineClear(cam, mira)) put(mira, { x: cam.x, y: cam.y });
   open(mira);
-  assert(!G.dialog.speakers.includes('Argus'), 'no Argus before they have met');
-  let o = opt(/camera/); assert(o.disabled); assert.equal(o.note, 'you have not met Argus yet');
+  assert(!G.dialog.speakers.includes('Max'), 'no Max before they have met');
+  let o = opt(/camera/); assert(o.disabled); assert.equal(o.note, 'you have not met Max yet');
   pe.addDoubt(mira, 1); assert(!pe.addDoubt(mira, 1)); assert.equal(mira.doubt, 1);
   G.story.metArgus = true; mira.greeted = false;
   open(mira);
-  assert(G.dialog.pages.includes(SLEEPERS.mira.before) && G.dialog.speakers.includes('Argus'));
+  assert(G.dialog.pages.includes(SLEEPERS.mira.before) && G.dialog.speakers.includes('Max'));
   pick(/Stand her under the camera/);
   const heard = [];
   for (let i = 0; i < 10 && !G.dialog.options; i++) { heard.push([G.dialog.speakers[0], G.dialog.pages[0]]); pressed.add('KeyE'); updateDialog(); endFrame(); }

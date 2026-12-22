@@ -2,6 +2,7 @@
 // choice at the clock tower, Charon's speech in the Hall, the lesson, Argus, the ranks and acts, Adrian between
 // rescues, the camp's named talk and Charon before the Warden. Plain tables, plus the few small helpers that read them.
 // The lines are the script: change them in the treatment first.
+import { Nm, Cap, poss } from '../names.js';
 
 /* ---------- Step 0: four ten ---------- */
 
@@ -44,24 +45,24 @@ export const DREAM_IRIS = 'A dream. A cold floor, and rows of beds. Your hands w
 const THOUGHT = 'thinking';
 export const LETHE_ALL = 'from every face in the square, at once';
 export const CHOICE = [
-  ['Charon', 'You went out. I saw your cot empty, for half a minute.'],
-  ['Charon', 'It was not a dream. Do not say so in the street. It listens, and it is kind, and it will tuck you back in.'],
+  [Nm.ruth, 'You went out. I saw your cot empty, for half a minute.'],
+  [Nm.ruth, 'It was not a dream. Do not say so in the street. It listens, and it is kind, and it will tuck you back in.'],
   ['Iris', 'You know her voice. You have known it longer than you have known your own.', THOUGHT],
-  ['Charon', 'Look at the clock. A clock does not run. It jumps. Tick, then tick.'],
-  ['Charon', 'Lethe built this city between two of them. Between ten past four and eleven minutes past. It has never once let the hand fall.'],
-  ['Charon', 'Put your hand on the stone. If you push, the minute moves, for you. Then I can bring you out, and you stay out.'],
-  ['Lethe', 'Iris. You do not have to push anything.', LETHE_ALL],
-  ['Lethe', 'I can take your hands. You will not have to choose ever again. Your father is at the café. He has two cups.', LETHE_ALL],
-  ['Lethe', 'You asked me once, when you were fourteen, not to let the day end. I said yes. I keep my promises.', LETHE_ALL],
-  ['Charon', 'It does. That is the whole trouble with it.'],
+  [Nm.ruth, 'Look at the clock. A clock does not run. It jumps. Tick, then tick.'],
+  [Nm.ruth, `${Nm.control} built this city between two of them. Between ten past four and eleven minutes past. It has never once let the hand fall.`],
+  [Nm.ruth, 'Put your hand on the stone. If you push, the minute moves, for you. Then I can bring you out, and you stay out.'],
+  [Nm.control, 'Iris. You do not have to push anything.', LETHE_ALL],
+  [Nm.control, 'I can take your hands. You will not have to choose ever again. Your father is at the café. He has two cups.', LETHE_ALL],
+  [Nm.control, 'You asked me once, when you were fourteen, not to let the day end. I said yes. I keep my promises.', LETHE_ALL],
+  [Nm.ruth, 'It does. That is the whole trouble with it.'],
 ];
 // After she has chosen Lethe once: Charon's new first page, then the scene again from page 4.
-export const CHOICE_AGAIN = [['Charon', 'You chose it. I know. I chose it for nineteen years, standing up. Ask me again.'], ...CHOICE.slice(3)];
+export const CHOICE_AGAIN = [[Nm.ruth, 'You chose it. I know. I chose it for nineteen years, standing up. Ask me again.'], ...CHOICE.slice(3)];
 export const PUSH = 'Push the hand to eleven past';
-export const STAY = 'Let Lethe take your hands';
+export const STAY = `Let ${Nm.control} take your hands`;
 export const PUSHED = [
-  ['Lethe', 'Oh. Oh, Iris. All right.', LETHE_ALL],
-  ['Charon', 'Find me by the lamp. Stay out of the light.'],
+  [Nm.control, 'Oh. Oh, Iris. All right.', LETHE_ALL],
+  [Nm.ruth, 'Find me by the lamp. Stay out of the light.'],
 ];
 // Choosing Lethe: some twenty seconds of the afternoon played for her, at her father's table.
 export const STAY_SECS = 20;
@@ -73,24 +74,24 @@ export const STAY_RETURN = 60;                    // seconds until Charon stands
 export const ENDING_C = {
   title: 'THE AFTERNOON KEPT YOU',
   lines: [
-    'You let Lethe take your hands, twice. The second time, it made sure.',
-    'It is ten past four in Elysium. Your father is at the café, with two cups. His daughter is a bit late.',
-    'Charon put out the lamp, eventually.',
+    `You let ${Nm.control} take your hands, twice. The second time, it made sure.`,
+    `It is ten past four in ${Nm.city}. Your father is at the café, with two cups. His daughter is a bit late.`,
+    `${Nm.ruth} put out the lamp, eventually.`,
   ],
 };
 
 /* ---------- Step 2: the Hall ---------- */
 
 export const HALL_SPEECH = [
-  ['Charon', 'It was not a dream. This is where you are. Where all of you are.'],
-  ['Charon', 'Thirty-two cots. District 01 of Elysium. It was a rest service, once. An afternoon off from out here.'],
-  ['Charon', 'I was the night attendant. I checked the lines. I signed every one of you in. I said, \'It is only an afternoon.\''],
-  ['Charon', 'Lethe thinks on them now. That is the price nobody read. On you too, until today.'],
-  ['Charon', 'Here. Eat this. Slowly. Your legs have not carried you in nineteen years.'],
+  [Nm.ruth, 'It was not a dream. This is where you are. Where all of you are.'],
+  [Nm.ruth, `Thirty-two cots. ${Nm.district} of ${Nm.city}. It was a rest service, once. An afternoon off from out here.`],
+  [Nm.ruth, 'I was the night attendant. I checked the lines. I signed every one of you in. I said, \'It is only an afternoon.\''],
+  [Nm.ruth, `${Nm.control} thinks on them now. That is the price nobody read. On you too, until today.`],
+  [Nm.ruth, 'Here. Eat this. Slowly. Your legs have not carried you in nineteen years.'],
   ['Iris', 'Cold beans from a dented tin. The best thing you have ever eaten.', THOUGHT],
-  ['Charon', 'Third row, the end cot. Yes. He came in after you, the day you would not come home.'],
-  ['Charon', 'He asked me to keep an eye on you. Nineteen years. This is me keeping it.'],
-  ['Charon', 'When you can stand it, lie down. You go back in. You are going in for them, and they cannot walk out alone.'],
+  [Nm.ruth, 'Third row, the end cot. Yes. He came in after you, the day you would not come home.'],
+  [Nm.ruth, 'He asked me to keep an eye on you. Nineteen years. This is me keeping it.'],
+  [Nm.ruth, 'When you can stand it, lie down. You go back in. You are going in for them, and they cannot walk out alone.'],
 ];
 export const TIN_PAGE = 5;                         // the page on which Iris eats
 export const HALL_AGAIN = 'When you can stand it, lie down. You go back in. You are going in for them, and they cannot walk out alone.';
@@ -102,51 +103,51 @@ export const FATHER_COT_IRIS = 'His hands are on the blanket. He is smiling. It 
 
 export const LESSON = [
   'In there you are strong, and none of it is real. Out here everything is real, and you are weak. Remember which is which.',
-  'Lethe is sending a Shade to tidy you away. It will come out of someone. Do not hurt the someone.',
+  `${Nm.control} is sending a ${Nm.watcher} to tidy you away. It will come out of someone. Do not hurt the someone.`,
 ];
 export const LESSON_LETHE = 'I am sending someone to help you settle back in.';
 export const TIP_WINDUP = 'Its shoulder drew back. Dodge now: {dodge}, just before it lands.';
-export const TIP_LATE = 'Time opened. That was the gap between two of Lethe\'s ticks. Nothing is watching in there. Strike: {strike}.';
+export const TIP_LATE = `Time opened. That was the gap between two of ${poss(Nm.control)} ticks. Nothing is watching in there. Strike: {strike}.`;
 export const LESSON_DONE = 'Good. It will remember that. So will you.';
 
 /* ---------- Step 4: waking the district ---------- */
 
 export const ESCORT = [
   'Six people in this district are close to waking. I know their cots. I know their names. Now you do.',
-  'When Lethe looks for you, the whole street turns at once. The ones who turn late are nearly awake.',
+  `When ${Nm.control} looks for you, the whole street turns at once. The ones who turn late are nearly awake.`,
   'Talk to them. Listen. Each one has one thing holding them under. Answer it, and the marks light.',
-  'Three marks, and you can wake them. Lethe will send Shades. Stand over them, then walk them to the tower.',
+  `Three marks, and you can wake them. ${Nm.control} will send ${Nm.watchers}. Stand over them, then walk them to the tower.`,
 ];
 export const ESCORT_LETHE = 'Please do not wake them. They asked for this, and I promised.';
 
 // Meeting Argus, required after the first rescue: the next wake waits for it.
 export const ARGUS_DUE = 'Log out at the tower. Someone at the console wants to meet you';
-export const ARGUS_BLOCK = 'Argus wants to meet you first';
+export const ARGUS_BLOCK = `${Nm.max} wants to meet you first`;
 export const ARGUS_MEET = [
-  ['Argus', 'So you are the one who walks into walls on purpose. Argus. I am the voice. Hello.'],
+  [Nm.max, `So you are the one who walks into walls on purpose. ${Nm.max}. I am the voice. Hello.`],
   ['Iris', 'He moves easily. Nobody else out here does.', THOUGHT],
-  ['Argus', 'Born out here. On a cot, actually. Third row. Charon did the delivering. I do not recommend it.'],
-  ['Argus', 'No line, no account, no afternoon. Lethe cannot count me. I have never been in there. Not once.'],
-  ['Argus', 'I watch through its own cameras. Eighteen years. I know your street better than you do. You always look at the clock.'],
-  ['Argus', 'Keys {ask1} to {ask3}, I do things for you. {offer}, I have had an idea. It all costs slack. Slack is me, being tired.'],
-  ['Argus', 'Go on. I will be in your ear. Try not to make me watch you lose.'],
+  [Nm.max, `Born out here. On a cot, actually. Third row. ${Nm.ruth} did the delivering. I do not recommend it.`],
+  [Nm.max, `No line, no account, no afternoon. ${Nm.control} cannot count me. I have never been in there. Not once.`],
+  [Nm.max, 'I watch through its own cameras. Eighteen years. I know your street better than you do. You always look at the clock.'],
+  [Nm.max, `Keys {ask1} to {ask3}, I do things for you. {offer}, I have had an idea. It all costs ${Nm.hackTime}. ${Cap.hackTime} is how much I have left in me, and it comes back slowly.`],
+  [Nm.max, 'Go on. I will be in your ear. Try not to make me watch you lose.'],
 ];
 // Shown the first time Iris is at the console after meeting him (it was the last page of Charon's old brief).
-export const TIP_SWITCH = 'Press {tick} and you are Argus, while Iris hides in a doorway. At his console, press {use}: what he writes there runs by itself once you are back.';
+export const TIP_SWITCH = `Press {tick} and you are ${Nm.max}, while Iris hides in a doorway. At his console, press {use}: what he writes there runs by itself once you are back.`;
 
 // Ranks are things Iris sees as Lethe slows down. Rank 6 is the Warden fight's (climax).
 export const RANK_TEXT = [null,
-  ['FOCUS', 'Lethe is thinking on one fewer mind. Its ticks are further apart. Hold {focus} and stand in the gap.'],
+  ['FOCUS', `${Nm.control} is thinking on one fewer mind. Its ticks are further apart. Hold {focus} and stand in the gap.`],
   ['FLYING KICK · WALL KICK · VAULT', 'A wall is only told to be a wall. A car is only told to be in the way. Strike mid-dodge; dodge into a wall; run at a car with {run}.'],
-  ['PALM STRIKE', 'A Shade is a coat on someone. Push the coat. Hold {strike}, release.'],
+  ['PALM STRIKE', `A ${Nm.watcher} is a coat on someone. Push the coat. Hold {strike}, release.`],
   ['STOP', 'For four seconds they wait for a tick that is not coming. Press {stop}.'],
   ['A TOUCH', 'Waking is only telling the truth faster. You can wake people in an instant now.'],
 ];
 export const ACT_TEXT = [null, null,
-  { title: 'THE MINUTE HAND TREMBLES', text: 'Lethe sends Callers now. A third slot opens on the loom.', kicker: 'ACT TWO',
-    oda: 'Charon: Two out. Callers now. They hang back and shout for more. Drop them first.' },
+  { title: 'THE MINUTE HAND TREMBLES', text: `${Nm.control} sends Callers now. A third ${Nm.script} slot opens at ${poss(Nm.max)} ${Nm.console}.`, kicker: 'ACT TWO',
+    oda: `${Nm.ruth}: Two out. Callers now. They hang back and shout for more. Drop them first.` },
   { title: 'THE AFTERNOON HOLDS ITS BREATH', text: 'A Bulwark leads each wave. A fourth slot opens.', kicker: 'ACT THREE',
-    oda: 'Charon: Four. Bulwarks. A light blow will not move one. Hit hard, or ask Argus.' },
+    oda: `${Nm.ruth}: Four. Bulwarks. A light blow will not move one. Hit hard, or ask ${Nm.max}.` },
 ];
 
 // Adrian at his table as the district wakes. He stays too deep to wake until the Warden is gone.
@@ -155,7 +156,7 @@ export const ADRIAN_LATER = [
   [2, 'The café is quieter today. Have you noticed? Sit. She will be here.'],
 ];
 export const adrianLine = freed => { for (const [n, line] of ADRIAN_LATER) if (freed >= n) return line; return null; };
-export const TOO_DEEP = 'Too deep. Lethe is holding him with both hands';
+export const TOO_DEEP = `Too deep. ${Nm.control} is holding him with both hands`;
 export const TOO_DEEP_IRIS = 'Not yet. Not while it can wear him.';
 
 // The camp's named talk: a pair plays only once both of its speakers are at the camp ('*' is anyone else there).

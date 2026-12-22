@@ -16,6 +16,7 @@ import { takeBackOne, restoreFreed, relOf } from './agents.js';
 import { belief } from './mind/memory.js';
 import { tickSay } from './tick.js';
 import * as C from './script/camp.js';
+import { Nm, poss } from './names.js';
 
 export const DAY = 480;                      // seconds of play to a Hall day (§1: about eight minutes)
 export const DUSK = 0.62, NIGHT = 0.78, DAWN = 0.04;
@@ -377,8 +378,8 @@ function reclaimed(r) {
 const VOICES = { by: new Map(), anyone: [] };
 function voices(lamp = false) {
   const by = VOICES.by, anyone = VOICES.anyone;
-  by.clear(); anyone.length = 0; by.set('charon', 'Charon');
-  if (G.op.unlocked && !(G.op.down > 0)) by.set('argus', 'Argus');
+  by.clear(); anyone.length = 0; by.set('charon', Nm.ruth);
+  if (G.op.unlocked && !(G.op.down > 0)) by.set('argus', Nm.max);
   const c = G.camp;
   if (lamp) campSpots(c);
   for (const m of c.members) {
@@ -396,7 +397,7 @@ const atLamp = m => { const s = pool.get(m.id); return !!s && SITTING.has(s.pose
 function take(line, v, said, o) {
   for (const [id, text] of line) {
     if (id === '*') {
-      const pool = v.anyone.length ? v.anyone : [...v.by.values()].filter(n => n !== 'Charon' && n !== 'Argus');
+      const pool = v.anyone.length ? v.anyone : [...v.by.values()].filter(n => n !== Nm.ruth && n !== Nm.max);
       const who = pool.find(n => !said.has(n)) || pool[0];
       if (who) { said.add(who); return [who, fill(text, o)]; }
       continue;
@@ -439,7 +440,7 @@ export function meeting(c = G.camp) {
   const why = c.queue[0], key = pickIssue(c, why), I = C.ISSUES[key], man = key === 'oldman' ? oldMan(c) : null;
   const lied = key === 'ines' && G.story?.inesLie === true;
   const o = { tins: tinWord(Math.floor(c.tins)), mouths: headcount(c) + 1 + ' of us', days: daysWord(c.tins / Math.max(0.01, (headcount(c) + 1))), name: man?.name, cot: man ? cotOf(man) : '' };
-  const lines = [['Charon', C.CALLED[why] || C.CALLED.crash], ...linesOf(lied ? I.liedLines : I.lines, o)];
+  const lines = [[Nm.ruth, C.CALLED[why] || C.CALLED.crash], ...linesOf(lied ? I.liedLines : I.lines, o)];
   const options = (lied ? [I.options[0], I.liedStay] : I.options).map(x => ({ key: x.key, label: fill(x.label, o) }));
   return { why, key, title: fill(I.title, o), lines, options };
 }
@@ -767,7 +768,7 @@ export function lampPage(c = G.camp) {
   const ph = phase(c), sick = active(c).filter(m => m.sick).map(nameOf), sp = campSpots(c), out = sp.filter(s => s.pose === 'away').map(s => nameOf(s.m));
   const here = sp.filter(s => ph === 3 ? s.pose === 'lie' && !s.m.sick : s.pose === 'sit').length, d = daysLeft(c), t = Math.floor(c.tins + 1e-6);
   const n = NUM[here] || String(here);
-  const parts = [ph === 3 ? `${n} asleep in a row along the wall. Charon keeps the lamp.` : here ? `${n} round the lamp, and Charon.` : 'Charon alone at the lamp. Everyone else is at work.'];
+  const parts = [ph === 3 ? `${n} asleep in a row along the wall. ${Nm.ruth} keeps the lamp.` : here ? `${n} round the lamp, and ${Nm.ruth}.` : `${Nm.ruth} alone at the lamp. Everyone else is at work.`];
   parts.push(`${t === 1 ? 'One tin' : (NUM[t] || t) + ' tins'} in the crate` + (G.bodyOff ? '.' : `, ${C.RATION_NAME[c.ration].toLowerCase()} rations: ` + (d === Infinity ? 'the foragers are keeping up.' : d < 1 ? 'gone by morning.' : `enough for ${daysWord(d)}.`)));
   if (sick.length) parts.push(`${and(sick)} ${sick.length > 1 ? 'are' : 'is'} sick.`);
   if (out.length) parts.push(`${and(out)} ${out.length > 1 ? 'are' : 'is'} out past the east door.`);
@@ -788,12 +789,12 @@ export function campNotes(how) {
     ['Day ' + c.day, `Out here time is real. A day is about eight minutes in the Hall. ${how}: who is out, what they do, how they are.`],
     ['Food', G.bodyOff ? 'Hunger is off (Settings › Progress). Nobody goes hungry; the camp still argues and votes.' :
       `${Math.floor(c.tins + 1e-6)} tins, ${C.RATION_NAME[c.ration].toLowerCase()} rations: ` + (d === Infinity ? 'the foragers are keeping up.' : `about ${Math.max(0, Math.floor(d))} days left.`) + ' Foragers go out by the east door in the morning and come back at midday. You have one portion a day like everyone: eat it at the lamp, or give it back. You can ask the camp to think again about the rations there, once a day.'],
-    ['Work', 'Foragers bring tins. A lookout keeps Drones short-sighted. A fighter answers Iris\'s call. A fixer keeps Argus\'s loom and makes blankets. A medic treats the sick, and you; with no medic, Charon sits with one of them each dawn. A cook makes the tins go further. Anyone can be moved to other work.'],
-    ['The three', `Returners want to go back in (${pct('ret')}). Breakers want every line pulled now (${pct('brk')}). Keepers want to go slowly and look after who is here (${pct('kee')}). How it leans decides any vote you abstain from, and what the camp does when you are not looking.`],
+    ['Work', `Foragers bring tins. A lookout keeps Drones short-sighted. A fighter answers Iris\'s call. A fixer keeps ${poss(Nm.max)} console running and makes blankets. A medic treats the sick, and you; with no medic, ${Nm.ruth} sits with one of them each dawn. A cook makes the tins go further. Anyone can be moved to other work.`],
+    ['The three', `"${C.STANCE_NAME.ret}" means everyone goes back in (${pct('ret')}). "${C.STANCE_NAME.brk}" means every line pulled now (${pct('brk')}). "${C.STANCE_NAME.kee}" means going slowly and looking after who is here (${pct('kee')}). How it leans decides any vote you abstain from, and what the camp does when you are not looking.`],
     ['Councils', 'After the second rescue, after the fourth, before the Warden, and when spirits break, the camp meets at the lamp. Join it there. Nothing waits on a clock.'],
     ['At night', 'Everyone sleeps by the west wall. Low spirits keep some awake: watch the cots. Whatever happens while you are away waits for you to come back.'],
   ];
-  for (const m of a) rows.push([nameOf(m), C.SKILL_NAME[m.skill] + (m.fading ? ' · very ill' : m.sick ? ' · sick' : '') + (m.weak > 0 ? ' · still weak' : '') + ' · leans ' + C.STANCE_NAME[leanOf(m)].toLowerCase().replace(/s$/, '')]);
+  for (const m of a) rows.push([nameOf(m), C.SKILL_NAME[m.skill] + (m.fading ? ' · very ill' : m.sick ? ' · sick' : '') + (m.weak > 0 ? ' · still weak' : '') + ' · wants to ' + C.STANCE_NAME[leanOf(m)].toLowerCase()]);
   for (const m of c.members) if (m.gone) rows.push([nameOf(m), m.gone === 'back' ? 'went back under' : m.gone === 'died' ? 'the line went quiet' : 'taken back by a Drone']);
   return rows;
 }

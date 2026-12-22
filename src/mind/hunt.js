@@ -6,6 +6,7 @@ import { G, feed } from '../state.js';
 import { MIND, sees } from './senses.js';
 import { known, tell } from './tally.js';
 import { T, walkable } from '../world.js';
+import { Nm } from '../names.js';
 
 export const FRESH = 1.6;        // seconds a sighting keeps a Shade on her heels
 export const LOSE = 9;           // seconds of fruitless searching before it gives up
@@ -78,5 +79,5 @@ export function hunt(u, o, dt) {
 
 export function lost(u) {
   u.leaving = true;
-  if (!G.lostSaid || G.t - G.lostSaid > 6) { G.lostSaid = G.t; feed('The Shade lost you. Lethe only knows where you were.', 'good'); }
+  if (!G.lostSaid || G.t - G.lostSaid > 6) { G.lostSaid = G.t; feed(`The ${Nm.watcher} lost you. ${Nm.control} only knows where you were.`, 'good'); }
 }

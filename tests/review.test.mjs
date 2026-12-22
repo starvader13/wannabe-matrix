@@ -53,7 +53,7 @@ function inHall(stage = 2) {
   Object.assign(w, { x: m.x - 90, y: m.y, facing: 0, path: [[m.x + 400, m.y], [m.x + 400, m.y]], i: 0, speed: 0.001 });
 }
 
-test('a Drone that catches her before Charon has spoken walks her back to her cot: the speech can never be skipped', () => {
+test('a Drone that catches her before Ruth has spoken walks her back to her cot: the speech can never be skipped', () => {
   G.story.toldHall = false;
   inHall(2);
   hall.me.x += 120;                                           // out of bed
@@ -137,16 +137,16 @@ test('at the cabinet Adrian stands by it, beside her, not at the lamp', () => {
   G.freed = G.freed.filter(r => r !== a);
 });
 
-test('"Talk to Argus" is not offered while a Drone has him down: the prompt says how long instead', () => {
+test('"Talk to Max" is not offered while a Drone has him down: the prompt says how long instead', () => {
   G.stage = 4; G.realm = 'real'; G.control = 'wren'; G.dialog = null; G.story.metArgus = false;
   const someone = G.residents.find(x => x.authored === 'cass'); if (!G.freed.includes(someone)) G.freed.push(someone);
   G.op.unlocked = true; G.op.down = 30;
   hall.me.x = hall.console.x + 10; hall.me.y = hall.console.y + 20; hall.wardens.forEach(w => { w.x = 1400; w.y = 900; });
   updateHall(0);
-  assert.equal(G.hint.kind, 'argusDown'); assert.match(G.hint.text, /Argus is down for 30s/); assert.doesNotMatch(G.hint.text, /^E /);
+  assert.equal(G.hint.kind, 'argusDown'); assert.match(G.hint.text, /Max is down for 30s/); assert.doesNotMatch(G.hint.text, /^E /);
   pressed.add('KeyE'); updateHall(0); endFrame();
   assert.equal(G.dialog, null, 'nothing to talk to');
-  G.op.down = 0; updateHall(0); assert.equal(G.hint.kind, 'argus'); assert.match(G.hint.text, /E {2}Talk to Argus/);
+  G.op.down = 0; updateHall(0); assert.equal(G.hint.kind, 'argus'); assert.match(G.hint.text, /E {2}Talk to Max/);
   G.freed = G.freed.filter(r => r !== someone); G.realm = 'sim';
 });
 
@@ -167,11 +167,11 @@ function canvas() {
 test("the climax's key lines are large, centred subtitles on a phone and a desktop, and not repeated in the corner", () => {
   G.realm = 'sim'; p.away = false; G.player.away = false;
   for (const [w, h, touch] of [[1280, 720, false], [820, 380, true]]) {
-    voice('Charon', 'Iris. It only ticks.', 7, true);
+    voice('Ruth', 'Iris. It only ticks.', 7, true);
     G.t += 0.6;
     const c = canvas(), d = { touch, real: false, still: false };
     cinema(c, w, h, d);
-    const line = c.out.find(o => /only ticks/.test(o.s)), name = c.out.find(o => o.s === 'CHARON');
+    const line = c.out.find(o => /only ticks/.test(o.s)), name = c.out.find(o => o.s === 'RUTH');
     assert.ok(line && name, 'the line and the speaker');
     assert.equal(line.align, 'center'); assert.equal(line.x, w / 2);
     assert.ok(line.size >= (touch ? 21 : 28), `large (${line.size}px)`);
@@ -182,7 +182,7 @@ test("the climax's key lines are large, centred subtitles on a phone and a deskt
     assert.ok(!m.out.some(o => /only ticks/.test(o.s)), 'not also small in the corner');
   }
   // Lethe, late, a word at a time; Adrian in his own gold italic; Calm camera: no fade, it is simply there.
-  voice('Lethe', 'Iris… I…', 5, true);
+  voice('Control', 'Iris… I…', 5, true);
   const c = canvas(); cinema(c, 1280, 720, { touch: false, real: false, still: true });
   assert.ok(c.out.some(o => o.s === 'Iris… I…' && o.alpha === 1));
   G.voice.until = G.t - 1; const gone = canvas(); cinema(gone, 1280, 720, { touch: false, real: false, still: false });

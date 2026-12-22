@@ -47,6 +47,7 @@ import { appearance, nameHash } from './people_look.js';
 import { minuteHand, FATHER_COT } from './script/spine.js';
 import { campSpots, dark as campDark, eventSpot, DOOR, RAIL } from './camp.js';
 import { dressBody, flashMaterial, groundPeople, peopleDetail } from './people_material.js';
+import { Nm, Up } from './names.js';
 
 const S = 1 / T;                                   // pixels -> units: one tile is one unit
 const CYAN = '#2aa7c9', CORAL = '#e0604a';
@@ -171,7 +172,7 @@ export async function initRender(hudCanvas) {
   // Everything fetched below ticks the loading bar: the sky, three pictures for each surface, every model and person.
   const total = 1 + SURF.length * (limits.maps === 'all' ? 3 : 2) + MODELS.length + EXTRA.length + PEOPLE.length + 1;
   let got = 0; const tick = () => loading.progress(0.04 + 0.8 * ++got / total), tk = p => p.then(v => (tick(), v), e => { tick(); throw e; });
-  limits.onLoad = tick; loading.progress(0.04, 'Loading Elysium');
+  limits.onLoad = tick; loading.progress(0.04, `Loading ${Nm.city}`);
   renderer.localClippingEnabled = true;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
@@ -630,7 +631,7 @@ const PANTS = ['#3b3f4a', '#5a4a3c', '#2f3b40', '#4a3f52', '#6b6456', '#39424f']
 class Actor {
   constructor(scene, person) {
     this.person = person;
-    this.identity = person.name || (person === 'oda' ? 'Charon' : person === 'tick' ? 'Argus' : 'Iris');
+    this.identity = person.name || (person === 'oda' ? Nm.ruth : person === 'tick' ? Nm.max : 'Iris');
     this.input = {}; this.point = new THREE.Vector3(); this.scan = 0;
     this.scene = scene; this.n = {}; this.m = {}; this.meshes = [];
     this.g = M.character.clone(true);
@@ -1673,8 +1674,8 @@ function hallShot() {
   const d = G.dialog, m = hall.me;
   if (!d || !d.locked || !m) { hallSpeaker = null; return null; }
   const cp = hall.camp, cs = hall.console;
-  if (d.speaker === 'Charon') hallSpeaker = { x: cp.x + Math.cos(-2.4) * 34, y: cp.y + Math.sin(-2.4) * 34 };
-  else if (d.speaker === 'Argus' && cs) hallSpeaker = { x: cs.x, y: cs.y + 24 };
+  if (d.speaker === Nm.ruth) hallSpeaker = { x: cp.x + Math.cos(-2.4) * 34, y: cp.y + Math.sin(-2.4) * 34 };
+  else if (d.speaker === Nm.max && cs) hallSpeaker = { x: cs.x, y: cs.y + 24 };
   const o = hallSpeaker;
   if (!o) return null;
   // A two-shot from the side of the line between them, standing back far enough for both, and looking a little
@@ -2539,7 +2540,7 @@ function drawHall(sw, sh, flash) {
     ctx.fillText(r.kin ? FATHER_COT : r.name.toUpperCase(), q.x, q.y);
     ctx.globalAlpha = 1;
   }
-  { const q = project(cab.x, cab.y + 60, 0); ctx.fillStyle = '#6fc7de'; ctx.font = `700 11px ${MONO}`; ctx.fillText('LETHE', q.x, q.y); }
+  { const q = project(cab.x, cab.y + 60, 0); ctx.fillStyle = '#6fc7de'; ctx.font = `700 11px ${MONO}`; ctx.fillText(Up.control, q.x, q.y); }
   const line = hall.talk.lines[hall.talk.i];                 // camp talk
   if (line && !flash) {
     const q = project(cp.x, cp.y, 1.5);

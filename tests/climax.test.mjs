@@ -77,7 +77,7 @@ function caught(K) {
   assert(until(() => G.filing && G.filing.phase === 'held', 15, i => { p.hp = p.maxHp; if (dist(p, K) > 40) put(p, { x: K.x + 26, y: K.y }); }), 'the grab comes');
 }
 
-test('at a quarter the Warden catches her: gold, no HUD, the stick does nothing, and focus is not taken until Charon has spoken', () => {
+test('at a quarter the Warden catches her: gold, no HUD, the stick does nothing, and focus is not taken until Ruth has spoken', () => {
   const { K } = warden();
   K.hp = 2; p.atk.phase = 'idle';
   // Before the Filing it does not go down: a finishing blow leaves it on its feet, reaching for her.
@@ -90,9 +90,9 @@ test('at a quarter the Warden catches her: gold, no HUD, the stick does nothing,
   assert(dist(p, at) < 30, 'her keys do not move her'); assert(K.grip && p.raised > 0.5, 'held up');
   assert(G.wash > 0.5, 'the picture washes gold');
   press('KeyQ'); frame();
-  assert.equal(G.filing.phase, 'held', 'too early: Lethe is still talking');
+  assert.equal(G.filing.phase, 'held', 'too early: Control is still talking');
   run(8.2);
-  assert(G.voice && G.voice.who === 'Charon' && G.voice.text === 'Iris. It only ticks.', "Charon's line");
+  assert(G.voice && G.voice.who === 'Ruth' && G.voice.text === 'Iris. It only ticks.', "Ruth's line");
   assert.equal(G.filing.cue, 0, 'no prompt for four seconds');
   run(4.2); assert.equal(G.filing.cue, 1, 'then the soft one');
   press('KeyQ'); frame(); frame();
@@ -109,11 +109,11 @@ test('at a quarter the Warden catches her: gold, no HUD, the stick does nothing,
   assert(G.between);
 });
 
-test('if the press never comes: the hint gets louder, then Lethe files her, and the Warden is still waiting', () => {
+test('if the press never comes: the hint gets louder, then Control files her, and the Warden is still waiting', () => {
   const { K } = warden();
   caught(K);
   run(8.8 + 14.2);
-  assert.equal(G.filing.cue, 2, 'the plain prompt'); assert(/The clock/.test(G.tickLine.text), 'Argus says it');
+  assert.equal(G.filing.cue, 2, 'the plain prompt'); assert(/The clock/.test(G.tickLine.text), 'Max says it');
   run(20.5);
   assert(!G.filing || G.filing.phase === 'reach' || G.filing === null, 'the Filing is over');
   assert(!K.grip && !(p.raised > 0), 'nothing left holding her');
@@ -148,7 +148,7 @@ test('between ticks: the late-dodge window is wider, Stop is nearly free; then i
   assert.equal(G.stage, 6, 'it came apart');
 });
 
-test('four eleven: Lethe sends nobody, he goes back to his table, she sits, the clock moves, and he walks out on his own', () => {
+test('four eleven: Control sends nobody, he goes back to his table, she sits, the clock moves, and he walks out on his own', () => {
   const { K, sol } = warden();
   caught(K); run(13); press('KeyQ'); frame(); run(5);
   K.hp = 0; G.on.wardenDown(K); put(p, { x: K.x + 24, y: K.y }); G.hold = 0; G.ushers.forEach(u => { u.leaving = true; }); frame();
@@ -156,7 +156,7 @@ test('four eleven: Lethe sends nobody, he goes back to his table, she sits, the 
   press('KeyE'); frame(); run(1.7, readScenes);
   assert.equal(G.stage, 6);
   ag.spawnGuard(p); run(1);
-  assert(!G.ushers.some(u => u.target === p && !u.leaving), 'no Shades in step 6');
+  assert(!G.ushers.some(u => u.target === p && !u.leaving), 'no Watchers in step 6');
   assert.equal(G.objective, L.STEP6.sit);
   const seat = C.seatOf(sol);
   assert(until(() => dist(sol, seat) < 40, 40, readScenes), 'he goes back to the window table');
@@ -214,7 +214,7 @@ test("the cabinet: pages follow the other builds' flags, and skip the ones that 
   G.story = { stayed: 1, inesLie: true, silent: ['Ruth'], eliasPromise: true }; G.arc.clean = 1; G.arc.splinters = 2;
   G.on.cabinet();
   const all = G.dialog.pages.join('\n');
-  for (const re of [/could not find you in it/, /pulled threads out of the Warden/, /You chose me once, at the tower/, /You told Ines he was waiting/, /Ruth's line is silent\. I held Ruth/]) assert.match(all, re);
+  for (const re of [/could not find you in it/, /unpicked the Warden's seams/, /You chose me once, at the tower/, /You told Ines he was waiting/, /Ruth's line is silent\. I held Ruth/]) assert.match(all, re);
   assert.deepEqual(G.dialog.options.map(o => o.label), [L.CHOICES.breaker, L.CHOICES.door, L.CHOICES.back]);
   G.dialog.idx = G.dialog.pages.length - 1;
   G.dialog.options[0].fn();

@@ -175,7 +175,7 @@ test('a full queue sends people elsewhere; a customer who cannot pay is turned a
   poor.money = 10;
 });
 
-test('with nobody behind the counter the café asks for staff, and after a while Lethe serves anyway', () => {
+test('with nobody behind the counter the café asks for staff, and after a while Control serves anyway', () => {
   for (const x of cafe.spots) x.who = null;
   assert.ok(st.unstaffed(cafe.b));
   cafe.queue.length = 0;
@@ -421,9 +421,9 @@ test('#4 an evening meeting never breaks off a fight, a run, a report or a scrip
   for (const [what, set] of [
     ['fighting Iris', () => { O.act = { type: 'fight', phase: 'do', t: 0, age: 0, other: p }; O.target = p; }],
     ['running', () => { O.act = { type: 'flee', t: 3, age: 0 }; }],
-    ['telling Lethe', () => { O.act = { type: 'report', t: 1.2, age: 0, phase: 'do' }; }],
+    ['telling Control', () => { O.act = { type: 'report', t: 1.2, age: 0, phase: 'do' }; }],
     ['steered by a script', () => { idle(O); mindOf(O).dir = { by: 'test' }; }],
-    ['in Lethe\'s step', () => { idle(O); O.inStep = { from: G.t - 1, until: G.t + 5, at: p }; }],
+    ['in Control\'s step', () => { idle(O); O.inStep = { from: G.t - 1, until: G.t + 5, at: p }; }],
     ['knocked off balance', () => { idle(O); O.stun = 2; }],
   ]) {
     meet(); set(); const before = O.act;
@@ -436,7 +436,7 @@ test('#4 an evening meeting never breaks off a fight, a run, a report or a scrip
   idle(P); idle(O);
 });
 
-test('#5 no panic and no phones while Iris is in the Hall, Argus has the controls, the gap holds, or a scene plays', () => {
+test('#5 no panic and no phones while Iris is in the Hall, Max has the controls, the gap holds, or a scene plays', () => {
   crowd();
   const at = open(), F = who('Hugo'), u = { kind: 'usher', id: 'u2', x: at.x + 20, y: at.y, alive: true };
   const cam = who('Ravi'); put(cam, at.x - 180, at.y); cam.facing = 0; cam.traits.timid = 0; mindOf(cam).h = 1;
@@ -444,9 +444,9 @@ test('#5 no panic and no phones while Iris is in the Hall, Argus has the control
   const ev = () => ({ kind: 'fight', x: at.x, y: at.y, seq: ++seq, who: u, on: F });
   const runner = who('Teo');
   for (const [where, on, off] of [
-    ['in the Hall with Argus at the controls', () => { G.realm = 'real'; G.control = 'tick'; p.away = true; }, () => { G.realm = 'sim'; G.control = 'wren'; p.away = false; }],
+    ['in the Hall with Max at the controls', () => { G.realm = 'real'; G.control = 'tick'; p.away = true; }, () => { G.realm = 'sim'; G.control = 'wren'; p.away = false; }],
     ['in the stopped gap', () => { G.gapStop = 2; }, () => { G.gapStop = 0; }],
-    ['under one of the story\'s large lines', () => { G.voice = { who: 'Lethe', text: 'x', until: G.t + 5, t0: G.t, cine: true }; }, () => { G.voice = null; }],
+    ['under one of the story\'s large lines', () => { G.voice = { who: 'Control', text: 'x', until: G.t + 5, t0: G.t, cine: true }; }, () => { G.voice = null; }],
   ]) {
     ST.inc.length = 0; on();
     assert.notEqual(st.watchStyle(cam, ev(), true).style, 'film', 'no phone ' + where);
@@ -477,7 +477,7 @@ function counter() {
 const queue = (c, money = 10) => { idle(c); c.money = money; c.needs.food = 80; c.eatCd = 0; put(c, cafe.serve.x, cafe.serve.y); c.act = { type: 'eat', phase: 'travel', t: 99, cafe }; st.joinQueue(c, cafe); };
 const tick = (secs, also = () => {}) => { for (let i = 0; i < secs * 60; i++) { st.updateStreet(1 / 60); also(); MIND.now += 1 / 60; G.t += 1 / 60; } };
 
-test('#6 an order is charged only at the counter: a customer who walks off pays nothing; a stuck head gives up; Lethe waits too', () => {
+test('#6 an order is charged only at the counter: a customer who walks off pays nothing; a stuck head gives up; Control waits too', () => {
   const w = counter(), c = who('Ravi'); queue(c);
   tick(0.5);
   assert.equal(c.act.served, w, 'being served');
@@ -568,7 +568,7 @@ test('#11 Continue keeps today\'s favour, a large purse, and the ties of two peo
   V.out = E.out = false; V.alive = E.alive = true; o.money = 10; a.money = 10;
 });
 
-test('#12 Lethe\'s look turns a filmer\'s head in 3D (the phone stays on the fight), and the whole body in the flat view', () => {
+test('#12 Control\'s look turns a filmer\'s head in 3D (the phone stays on the fight), and the whole body in the flat view', () => {
   crowd();
   const a = who('Ravi'); put(a, 600, 600); a.facing = 0;
   a.act = { type: 'watch', style: 'film', t: 5, phase: 'do', other: { x: 700, y: 600 } };
@@ -615,22 +615,22 @@ test('#14 a meal that cannot be paid for, or is not wanted yet, is never chosen 
   a.eatCd = 0; idle(a);
 });
 
-test('#15 lines say he or she by who it is about, and nothing incidental is said over Argus or the story', () => {
+test('#15 lines say he or she by who it is about, and nothing incidental is said over Max or the story', () => {
   assert.match(st.LINES.standIn.couple(who('Zane'))[0], /^He asked/);
   assert.match(st.LINES.standIn.couple(who('Anouk'))[0], /^She asked/);
   assert.match(st.LINES.standIn.friend(who('Hugo'))[0], /^He shook my hand\. He has/);
   assert.match(st.LINES.standIn.family(who('Odette'))[0], /sister/);
   crowd(); G.realm = 'sim'; G.dialog = null; G.tallyLine = null; ST.lineT = -99; G.feed.length = 0; G.ushers.length = 0;
   const a = who('Ravi'); put(p, 700, 700); put(a, 710, 700);
-  G.tickLine = { text: 'Argus', until: G.t + 5, t0: G.t };
-  assert.equal(st.say(a, 'hello', 100), false, 'not over Argus');
+  G.tickLine = { text: 'Max', until: G.t + 5, t0: G.t };
+  assert.equal(st.say(a, 'hello', 100), false, 'not over Max');
   // Lethe's order at an empty counter, too.
   const c = who('Teo'); counter(); for (const x of cafe.spots) x.who = null; idle(staffOf(cafe)[0]);
   put(p, cafe.b.door.x, cafe.b.door.y + 40); ST.orderT = -999; queue(c, 9);
-  tick(14, () => { G.tickLine = { text: 'Argus', until: G.t + 5, t0: G.t }; });
+  tick(14, () => { G.tickLine = { text: 'Max', until: G.t + 5, t0: G.t }; });
   assert.equal(c.money, 6, 'served');
-  assert.ok(!G.feed.some(f => /Nobody is behind the counter/.test(f.text)), 'but not announced over Argus');
-  G.tickLine = null; put(a, p.x + 10, p.y); assert.equal(st.say(a, 'hello', 100), true, 'and once Argus is done, it is');
+  assert.ok(!G.feed.some(f => /Nobody is behind the counter/.test(f.text)), 'but not announced over Max');
+  G.tickLine = null; put(a, p.x + 10, p.y); assert.equal(st.say(a, 'hello', 100), true, 'and once Max is done, it is');
   idle(c); away();
 });
 

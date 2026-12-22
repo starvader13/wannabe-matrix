@@ -1,11 +1,12 @@
 // The phone's desk. It owns only unfinished choices. The same host that runs
-// the editor grades the work, records progress, spends slack and tells the story.
+// the editor grades the work, records progress, spends hack time and tells the story.
 import { G } from '../state.js';
 import * as H from '../weft_host.js';
 import { parse } from '../weft.js';
 import { LESSONS } from '../weft_book.js';
 import * as D from '../deep.js';
 import { tiles } from '../loom_tiles.js';
+import { Nm, Cap, Up } from '../names.js';
 
 export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
   const d = D.deep;
@@ -14,7 +15,7 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
   const action = (id, text, off = false, main = false) =>
     `<button data-tap="${id}"${main ? ' class="lm-main"' : ''}${disabled(off)}>${text}</button>`;
   const message = (text, bad = false) => `<div role="status" class="lt-reply${bad ? ' bad' : ''}">${esc(text)}</div>`;
-  // Story text that names Weft words: never break a line between a sigil and its word ("?shades").
+  // Story text that names script words: never break a line between a sigil and its word ("?watchers").
   const prose = text => esc(String(text).replace(/([?!#@&])(?=\w)/g, '$1\u2060'));
   const current = () => page === 'book' ? book : key;
   const list = () => d.down === 2 || d.down === 4;
@@ -53,13 +54,13 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
     const l = H.lessonNow();
     if (!l) {
       const next = LESSONS.find(l => !H.operator.done.has(l.id));
-      return paper(`<h4>BOOK · ${H.operator.done.size} / ${LESSONS.length}</h4><h3>${next ? 'Caught up' : 'The loom is yours'}</h3>
+      return paper(`<h4>BOOK · ${H.operator.done.size} / ${LESSONS.length}</h4><h3>${next ? 'Caught up' : `The ${Nm.scripts} are yours`}</h3>
         <p>${next ? 'The next lesson opens in act ' + next.act + '.' : 'Every lesson is done.'}</p>`, action('wall', 'Go to Wall'));
     }
     const error = parse(l.starter).error;
     return paper(`<h4>LESSON ${l.id} / ${LESSONS.length} · ACT ${l.act}</h4><h3>${esc(l.title)}</h3>
       <strong>Earn ${esc(l.reward)}</strong>${error ? message('Starter · line ' + error.line + ' · ' + error.msg, true) : ''}
-      <p>${prose(l.ask)}</p><p class="lt-note">Tap a gap to revise it. Practice leaves your live threads alone.</p>`,
+      <p>${prose(l.ask)}</p><p class="lt-note">Tap a gap to revise it. Practice leaves your running scripts alone.</p>`,
     action('practice', 'Practice', !book.complete, true)) + program(book);
   }
 
@@ -69,7 +70,7 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
     const empty = calls ? code.length !== 3 : (!knock && d.down !== 4) || knock.endsWith(',');
     const label = calls ? 'Poke' : 'Knock';
     return `<div class="lt-game lt-pad">
-      <div class="lt-display"><h4>${calls ? 'CALL · 12 SLACK' : list() ? 'LIST · USE A COMMA' : 'NUMBER'}</h4>
+      <div class="lt-display"><h4>${calls ? `CALL · 12 ${Up.hackTime}` : list() ? 'LIST · USE A COMMA' : 'NUMBER'}</h4>
       <b>${calls ? code.padEnd(3, '·') : input() || '··'}</b></div>
       <div class="lt-digits">${digits}</div><div class="lt-actions">
       ${action('erase', 'Undo', !text)}${!calls && list() ? action('comma', ', Next', !knock || knock.endsWith(',') || knock.split(',').length >= 5) : ''}
@@ -80,16 +81,16 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
     if (!w) return paper(bars() + '<h3>ROOT</h3><p>Every deep call is open. The two strongest amounts are yours, and calls last twice as long.</p>', action('calls', 'Deep calls'));
     const heard = D.scraps(), pts = d.knocks, n = d.hints[i];
     const rows = records => '<div class="lm-knocks">' + records.map(k =>
-      `<span>${esc(D.shown(k.x))}<b>→ ${esc(k.y)}</b>${k.city ? ' · slack ' + esc(k.city.slack) + ' · door ' + esc(k.city.door) : ''}</span>`).join('') + '</div>';
+      `<span>${esc(D.shown(k.x))}<b>→ ${esc(k.y)}</b>${k.city ? ` · ${Nm.hackTime} ` + esc(k.city.slack) + ' · door ' + esc(k.city.door) : ''}</span>`).join('') + '</div>';
     let body = bars() + `<h3>${w.name}</h3>`;
     if (pts.length) body += '<h4>KNOCKS · NEWEST FIRST</h4>' + rows(pts.slice().reverse());
     if (heard.length) body += '<h4>OVERHEARD</h4>' + rows(heard);
     if (i < 2 && pts.length > 1) body += plot(pts);
     if (i === 3) {
       const c = D.city(G);
-      body += `<p>Slack ${c.slack} · door ${c.door}s</p><div class="lt-actions"><button data-run="blind 10">Blind · 5</button><button data-run="door 60">Door · 30</button></div>`;
+      body += `<p>${Cap.hackTime} ${c.slack} · door ${c.door}s</p><div class="lt-actions"><button data-run="blind 10">Blind · 5</button><button data-run="door 60">Door · 30</button></div>`;
     }
-    body += `<p>${prose(w.says)} It wants ${esc(D.shapeNow())}.</p><p>Knock to learn its rule. Match every reply with your key. Lethe hears each knock and every wrong key.</p>`;
+    body += `<p>${prose(w.says)} It wants ${esc(D.shapeNow())}.</p><p>Knock to learn its rule. Match every reply with your key. ${Nm.control} hears each knock and every wrong key.</p>`;
     if (building) body += i === 2 ? '<p class="lt-note">#x counts the numbers on the list.</p>'
       : i === 3 ? '<p class="lt-note">?door counts the seconds the door stays open.</p>'
       : '<p class="lt-note">% gives the remainder after division.</p>';
@@ -106,7 +107,7 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
       action('next', 'Continue', false, true) + (page === 'wall' ? action('calls', 'Deep calls') : ''))
       + `<div class="lt-game"><pre class="lt-source">${esc(cleared.src)}</pre></div>`;
     if (page === 'book') return lesson();
-    const cut = d.shut > 0 ? message('Lethe cut the line. Leave the loom to let the city run.', true) : '';
+    const cut = d.shut > 0 ? message(`${Nm.control} cut the line. Leave the console to let the city run.`, true) : '';
     if (page === 'calls') return paper(cut + callsHtml(), d.down ? '' : action('wall', 'Go to Wall')) + (d.down ? pad(true) : '');
     return wall(cut);
   }
@@ -118,7 +119,7 @@ export function tapLoom({ esc, bars, plot, callsHtml, play, fall }) {
       const l = H.lessonNow();
       if (l?.id !== book.id) return;
       const r = H.practice(src, l.id);
-      if (r.passed) cleared = { title: l.title, reward: l.reward + (l.unlock.length ? ' · available in Threads' : ' is yours'), src };
+      if (r.passed) cleared = { title: l.title, reward: l.reward + (l.unlock.length ? ` · available in ${Cap.scripts}` : ' is yours'), src };
       reply = message((r.passed ? r.lines.slice(0, -1) : r.lines).join('\n'), !r.passed);
     } else {
       const r = H.breakWall(src, { saveKey: false });

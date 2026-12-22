@@ -38,12 +38,12 @@ test('a car is cover, until you step round it', () => {
   assert.equal(covered({ x: at.x, y: at.y - 60 }, { x: at.x, y: at.y + 60 }), c);
   assert.equal(covered({ x: at.x + 90, y: at.y - 60 }, { x: at.x + 90, y: at.y + 60 }), null);
 });
-test('a Shade knocked into a car is hurt, stunned and leaves a dent', () => {
+test('a Watcher knocked into a car is hurt, stunned and leaves a dent', () => {
   const c = scene(), g = newFighter('usher', at.x, at.y + 44, { ky: -430, lastHitBy: G.player, hp: 60 });
   for (let i = 0; i < 20; i++) physics(g, 1 / 60);
   assert.equal(g.hp, 44); assert.ok(g.stun > 0.4); assert.equal(c.dents.length, 1); assert.ok(g.y > c.y + c.wid / 2);
 });
-test('a kicked bin flies at the Shade behind it, then puts itself back', () => {
+test('a kicked bin flies at the Watcher behind it, then puts itself back', () => {
   scene(); cars.length = 0;
   const solid = { off: false }, b = addThing('bin', at.x, at.y, 8, 8, 0, [solid]), g = newFighter('usher', at.x + 90, at.y, {});
   G.player.x = at.x - 24; G.player.y = at.y; G.ushers = [g];

@@ -9,6 +9,7 @@ import { deep } from '../deep.js';
 import { hall } from '../hall.js';
 import { T, BUILD, tileAt } from '../world.js';
 import { BONE, RED, BLUE, MONO, rect, text, label, limit, TAU } from './paint.js';
+import { Nm, Up, poss, up } from '../names.js';
 
 export const GREEN = '#7dffb0';
 const G_RGB = '125,255,176', R_RGB = '255,80,52', B_RGB = '172,222,241';
@@ -51,7 +52,7 @@ export function drawHackWorld(c, P) {
     let lit = null;
     for (const at of [d.front, d.far]) if (!P.seen || P.seen(at.x, at.y, 1.2)) { frame(c, P, d, at, `rgba(${G_RGB},${0.9 * k})`, 2.2); lit = lit || at; }
     const q = lit && P.proj(lit.x, lit.y, 2.6);
-    if (q && !q.behind) tag(c, q.x, q.y, "ARGUS'S DOOR " + Math.ceil(d.open) + 's', GREEN);
+    if (q && !q.behind) tag(c, q.x, q.y, `${up(poss(Nm.max))} DOOR ` + Math.ceil(d.open) + 's', GREEN);
   }
   // Jammed junctions: a ring of hazard marks on the road.
   for (const j of s.jams) {
@@ -136,7 +137,7 @@ function feedMarks(c, P, f) {
     if (!q.behind) {
       brackets(c, q.x, q.y, 17 * pulse, no ? RED : GREEN, 2.5);
       const h = HACKS[id];
-      tag(c, q.x, q.y + 30, `${NAME[id]} · ${h.label} · ${h.cost} SLACK · +${h.trace} TRACE`, no ? BONE : GREEN);
+      tag(c, q.x, q.y + 30, `${NAME[id]} · ${h.label} · ${h.cost} ${Up.hackTime} · +${h.trace} TRACE`, no ? BONE : GREEN);
       if (no) tag(c, q.x, q.y + 50, no.toUpperCase(), RED);
     }
   }
@@ -146,7 +147,7 @@ function feedMarks(c, P, f) {
       const k = limit(up.t / up.dur);
       c.strokeStyle = `rgba(${G_RGB},0.25)`; c.lineWidth = 4; c.beginPath(); c.arc(q.x, q.y, 24, 0, TAU); c.stroke();
       c.strokeStyle = GREEN; c.beginPath(); c.arc(q.x, q.y, 24, -Math.PI / 2, -Math.PI / 2 + k * TAU); c.stroke();
-      tag(c, q.x, q.y - 38, up.noticed ? 'UPLOADING · A SHADE IS WATCHING' : 'UPLOADING', up.noticed ? RED : GREEN);
+      tag(c, q.x, q.y - 38, up.noticed ? `UPLOADING · A ${Up.watcher} IS WATCHING` : 'UPLOADING', up.noticed ? RED : GREEN);
     }
   }
   // The cursor itself, on the ground.
@@ -156,7 +157,7 @@ function feedMarks(c, P, f) {
 
 /* ---------- the feed's HUD ---------- */
 
-const STATE = { ready: 'READY', dry: 'NO SLACK', cooling: '', uploading: 'UPLOADING', locked: 'LOCKED' };
+const STATE = { ready: 'READY', dry: `NO ${Up.hackTime}`, cooling: '', uploading: 'UPLOADING', locked: 'LOCKED' };
 export function drawWatch(c, w, h, d) {
   const f = G.watch, still = G.calm || d.still, now = G.t;
   // A console screen: scanlines, a green cast, and now and then a band that rolls.
@@ -169,11 +170,11 @@ export function drawWatch(c, w, h, d) {
   // Top left: whose screen this is.
   const blink = Math.floor(now * 2) % 2 || still;
   if (blink) { c.fillStyle = RED; c.beginPath(); c.arc(26, 26, 5, 0, TAU); c.fill(); }
-  label(c, "ARGUS  /  STREET FEED  /  IRIS'S BLOCK", 40, 27, GREEN, 'left', w * 0.5, 12);
+  label(c, `${Up.max}  /  STREET FEED  /  IRIS'S BLOCK`, 40, 27, GREEN, 'left', w * 0.5, 12);
   // Top right: what he has, and how loud he has been.
   // On a phone the hacks are the pills under the thumb, so only the two meters are drawn, under the title.
   const op = G.op, mw = d.compact ? 150 : 210, mx = d.touch ? 40 : w - mw - 24, my = d.touch ? 34 : 0;
-  meter(c, mx, 18 + my, mw, 'SLACK', op.slack / op.slackMax, Math.floor(op.slack) + '/' + op.slackMax, BLUE);
+  meter(c, mx, 18 + my, mw, Up.hackTime, op.slack / op.slackMax, Math.floor(op.slack) + '/' + op.slackMax, BLUE);
   const tr = deep.trace, hot = tr >= HK.hot;
   meter(c, mx, 50 + my, mw, 'TRACE', tr / 100, deep.shut > 0 ? 'LINE CUT ' + Math.ceil(deep.shut) + 's' : Math.round(tr) + (hot ? ' · HOT' : ''), hot || deep.shut > 0 ? RED : '#ffc446', HK.hot / 100);
   // The three hacks, down the right.
@@ -184,7 +185,7 @@ export function drawWatch(c, w, h, d) {
     if (lit) rect(c, mx - 4, y - 4, 3, 46, GREEN);
     text(c, '{hack' + r.n + '}', mx + 6, y + 9, 13, ready ? GREEN : BONE, 700);
     label(c, r.label, mx + 34, y + 9, r.state === 'locked' ? 'rgba(255,245,220,0.45)' : BONE, 'left', mw - 40, 11);
-    const sub = r.state === 'locked' ? r.from : r.state === 'cooling' ? `cooling ${Math.ceil(r.cool)}s` : `${r.cost} slack  ·  +${r.trace} trace  ·  ${STATE[r.state]}`;
+    const sub = r.state === 'locked' ? r.from : r.state === 'cooling' ? `cooling ${Math.ceil(r.cool)}s` : `${r.cost} ${Nm.hackTime}  ·  +${r.trace} trace  ·  ${STATE[r.state]}`;
     text(c, sub, mx + 34, y + 27, 11, r.state === 'dry' ? RED : r.state === 'locked' ? 'rgba(255,245,220,0.45)' : 'rgba(255,245,220,0.8)', 500, 'left', mw - 40, MONO);
     if (r.state === 'cooling') rect(c, mx + 34, y + 36, (mw - 40) * (1 - r.cool / r.coolOf), 2, GREEN);
     y += 52;
@@ -194,10 +195,10 @@ export function drawWatch(c, w, h, d) {
     const k = limit(hall.seen);
     rect(c, w / 2 - 190, 54, 380, 34, `rgba(120,20,10,${0.6 + 0.3 * k})`);
     rect(c, w / 2 - 190, 84, 380 * k, 4, RED);
-    label(c, 'A DRONE HAS SEEN ARGUS  ·  {feedleave} TO MOVE', w / 2, 71, BONE, 'center', 370, 12);
+    label(c, `A DRONE HAS SEEN ${Up.max}  ·  {feedleave} TO MOVE`, w / 2, 71, BONE, 'center', 370, 12);
   }
   // Bottom: what just happened (his own line, or a refusal), then the controls.
-  const msg = f.no && now - f.no.t < 2 ? { text: f.no.text, color: RED } : f.line && now - f.line.t < 5 ? { text: 'Argus: ' + f.line.text, color: GREEN } : null;
+  const msg = f.no && now - f.no.t < 2 ? { text: f.no.text, color: RED } : f.line && now - f.line.t < 5 ? { text: `${Nm.max}: ` + f.line.text, color: GREEN } : null;
   const my2 = h - (d.touch ? 24 : 78), mw2 = Math.min(560, w - (d.touch ? 460 : 360));
   if (msg) { rect(c, w / 2 - mw2 / 2, my2 - 14, mw2, 28, 'rgba(8,14,20,0.75)'); text(c, msg.text, w / 2, my2, 14, msg.color, 600, 'center', mw2 - 20); }
   if (!d.touch) {

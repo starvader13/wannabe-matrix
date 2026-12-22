@@ -6,6 +6,7 @@ import { T } from './world.js';
 import { cars } from './traffic.js';
 import { things, bits } from './things.js';
 import { mulberry } from './util.js';
+import { Up } from './names.js';
 
 const S = 1 / T;
 
@@ -184,14 +185,14 @@ function poster() {
     x.fillStyle = '#1d3b36'; for (let i = 0; i < 9; i++) { const bw = 30 + (i * 37) % 26, bh = 60 + (i * 71) % 130; x.fillRect(i * 44 - 6, h * 0.562 - bh, bw, bh + 4); }
     x.fillStyle = '#f7ecd8'; x.textAlign = 'center'; x.font = '600 66px Avenir Next, Helvetica, sans-serif';
     ['Stay', 'a little', 'longer.'].forEach((s, i) => x.fillText(s, w / 2, h * 0.69 + i * 72));
-    x.font = '500 23px Avenir Next, Helvetica, sans-serif'; x.fillText('ELYSIUM', w / 2, h * 0.93); x.font = '400 18px Avenir Next, Helvetica, sans-serif'; x.fillText('another lovely day', w / 2, h * 0.955);
+    x.font = '500 23px Avenir Next, Helvetica, sans-serif'; x.fillText(Up.city, w / 2, h * 0.93); x.font = '400 18px Avenir Next, Helvetica, sans-serif'; x.fillText('another lovely day', w / 2, h * 0.955);
   });
 }
 function signFace() {
   return canvasTex(512, 380, (x, w, h) => {
     x.fillStyle = '#1f4b40'; x.fillRect(0, 0, w, h); x.strokeStyle = '#efe7d6'; x.lineWidth = 10; x.strokeRect(20, 20, w - 40, h - 40);
     x.fillStyle = '#efe7d6'; x.textAlign = 'center'; x.font = '700 64px Avenir Next, Helvetica, sans-serif'; x.fillText('NO NEED', w / 2, 148); x.fillText('TO HURRY', w / 2, 222);
-    x.font = '500 30px Avenir Next, Helvetica, sans-serif'; x.fillText('ELYSIUM', w / 2, 304);
+    x.font = '500 30px Avenir Next, Helvetica, sans-serif'; x.fillText(Up.city, w / 2, 304);
   });
 }
 

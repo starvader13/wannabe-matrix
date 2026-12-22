@@ -105,7 +105,7 @@ test('four eleven: she sits down across from Adrian, both seated, and both stand
   assert.equal(p.seated, null, 'and she stood up with him');
 });
 
-test("the stay: Lethe's autopilot sits her down at the table, and her hands come back with her still sitting", () => {
+test("the stay: Control's autopilot sits her down at the table, and her hands come back with her still sitting", () => {
   reset(); G.stage = 1; G.dreamed = true; G.story = {}; G.oda.hidden = false;
   const seat = G.cafeSeat;
   p.x = seat.hers.x - 6; p.y = seat.hers.y;
@@ -141,7 +141,7 @@ test('the clock-tower choice: the camera holds on the clock face, and the street
   G.fade = null;
 });
 
-test("Lethe's late words run down: each lower, slower, more spaced and fainter than the last (subtle)", () => {
+test("Control's late words run down: each lower, slower, more spaced and fainter than the last (subtle)", () => {
   const v = [0, 1, 2].map(i => audio.lateVoice(i, 3)), st = [0, 1, 2].map(lateStyle);
   for (let i = 1; i < 3; i++) {
     assert.ok(v[i].rate < v[i - 1].rate && v[i].freq < v[i - 1].freq && v[i].dur > v[i - 1].dur, 'voice word ' + i);
@@ -195,12 +195,12 @@ test('trees between the camera and Iris thin to a veil (as well as opening the l
   assert.match(f, /export const CROWN_VEIL = 0\.\d+/);
 });
 
-test('step 1 before the first waking: Charon points her to the seam, and no stale objective lingers', () => {
+test('step 1 before the first waking: Ruth points her to the seam, and no stale objective lingers', () => {
   reset(); G.stage = 1; G.dreamed = false; G.story = {}; G.oda.hidden = false;
   G.objective = 'Something is off  4/4  ·  try: the clock tower';
   G.hint = { kind: 'oda', ref: G.oda, x: G.oda.x, y: G.oda.y, text: 'E  Talk' }; G.on.interact();
   assert.ok(G.dialog && !G.dialog.options, 'no choice yet');
-  assert.equal(G.dialog.speaker, 'Charon'); assert.deepEqual(G.dialog.pages, [SP.SEAM_FIRST]);
+  assert.equal(G.dialog.speaker, 'Ruth'); assert.deepEqual(G.dialog.pages, [SP.SEAM_FIRST]);
   assert.match(SP.SEAM_FIRST, /seam/);
   pressed.add('Enter'); frame(); assert.equal(G.dialog, null);
   frame();

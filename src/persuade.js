@@ -9,6 +9,7 @@ import { CAMS } from './hacks.js';
 import { sfx } from './audio.js';
 import { voice } from './mind/talk.js';
 import { TOO_DEEP, TOO_DEEP_IRIS, ARGUS_BLOCK } from './script/spine.js';
+import { Nm, Up } from './names.js';
 
 const HOLD = { greedy: 'comfort', timid: 'fear', kind: 'someone', 'hot-tempered': 'pride' };
 const HOLDS = ['comfort', 'fear', 'someone', 'pride'];
@@ -151,7 +152,7 @@ export function initPersuade() {
     if (G.stage < 4) return;
     for (const r of G.residents) {
       if (r === u.host || !sleeper(r) || r.away || dist(r, u) > 260 || !lineClear(r, u) || nudged(r)) continue;
-      addDoubt(r, 1, 'saw a Shade come apart');
+      addDoubt(r, 1, `saw a ${Nm.watcher} come apart`);
     }
   });
   listen('out', a => {
@@ -163,7 +164,7 @@ export function initPersuade() {
     ensure(a);
     if (!a || a.bot) return;
     a.doubt = 1; a.argued = a.shown = false; a.shutT = 20; a.steady = a.stay = false;
-    G.banner = { title: `${a.name.toUpperCase()} WAS PUT BACK TO SLEEP`, text: 'Their doubt is down to one pip. Give them a moment, then start again.', t0: G.t, kicker: 'THE SHADES GOT THROUGH' };
+    G.banner = { title: `${a.name.toUpperCase()} WAS PUT BACK TO SLEEP`, text: 'Their doubt is down to one pip. Give them a moment, then start again.', t0: G.t, kicker: `THE ${Up.watchers} GOT THROUGH` };
     if (G.stand && G.stand.who === a) endStand();
   });
 }
@@ -274,10 +275,10 @@ export function sayAs(a, line, lead = '') { ensure(a); show(a, opening(a, line),
 function inesQuestion(a, conv, pages) {
   const S = auth(a);
   pages.push(...pagesOf(a.name, S.marks[3]));
-  const answer = lie => () => { story().inesLie = lie; sleeperMenu(a, conv, (lie ? S.lie : S.truth).lines, lie ? 'Lethe heard · ' : 'the truth · '); };
+  const answer = lie => () => { story().inesLie = lie; sleeperMenu(a, conv, (lie ? S.lie : S.truth).lines, lie ? `${Nm.control} heard · ` : 'the truth · '); };
   show(a, pages, [
     { label: S.truth.label, note: 'what happened', fn: answer(false) },
-    { label: S.lie.label, note: 'what Lethe tells her', fn: answer(true) },
+    { label: S.lie.label, note: `what ${Nm.control} tells her`, fn: answer(true) },
   ], subFor(a, 'she asked you · '));
 }
 
@@ -300,7 +301,7 @@ function letGo(a) {
   wake(a);
   if (!a.dazed) return;
   a.letGo = a.steady = a.follow = true; a.stay = false; a.insideT = 0;
-  G.banner = { title: `${a.name.toUpperCase()} IS AWAKE`, text: `Lethe let her go. Walk ${a.name} to the clock tower.`, t0: G.t, kicker: 'NOBODY CAME FOR HER' };
+  G.banner = { title: `${a.name.toUpperCase()} IS AWAKE`, text: `${Nm.control} let her go. Walk ${a.name} to the clock tower.`, t0: G.t, kicker: 'NOBODY CAME FOR HER' };
   emit('steady', a);
 }
 
@@ -321,7 +322,7 @@ function sleeperMenu(a, conv, line, lead = '') {
     // Cass, at the café: the coffee Iris has owed her since the day it rained.
     { label: coffee ? 'Buy her a coffee · 2 coins' : 'Give 2 coins', disabled: p.coins < 2, note: p.coins < 2 ? 'you are short' : a.authored === 'elias' ? trust : `+${coffee ? 30 : 18} · ${trust}`, fn() {
       p.coins -= 2; a.money += 2; addRel(a, p, coffee ? 30 : 18); sfx('coin'); checkTrust(a);
-      sleeperMenu(a, conv, coffee ? S.coffee : a.authored === 'elias' ? S.chat[0] : 'How thoughtful. Lethe will note it down.');
+      sleeperMenu(a, conv, coffee ? S.coffee : a.authored === 'elias' ? S.chat[0] : `How thoughtful. ${Nm.control} will note it down.`);
     } },
     { label: 'Make your case', disabled: a.argued || a.doubt >= 3 || !!S?.noCase || capped,
       note: a.doubt >= 3 ? 'convinced' : S?.noCase || (capped ? S.capNote : a.argued ? 'already landed' : `one will land · patience ${dots(a.patience, maxPatience(a))}`),
@@ -347,8 +348,8 @@ function sleeperMenu(a, conv, line, lead = '') {
   }
   if (a.authored === 'mira' && !a.argusSpoke) {
     const cam = cameraBy(a), met = !!story().metArgus;
-    options.push(cam ? { label: 'Stand her under the camera', disabled: !met, note: met ? 'Argus is on the line' : 'you have not met Argus yet', fn() { miraCamera(a, conv); } }
-      : { label: 'Walk her to a camera', disabled: !met, note: met ? 'she follows you a little way' : 'you have not met Argus yet', fn() {
+    options.push(cam ? { label: 'Stand her under the camera', disabled: !met, note: met ? `${Nm.max} is on the line` : `you have not met ${Nm.max} yet`, fn() { miraCamera(a, conv); } }
+      : { label: 'Walk her to a camera', disabled: !met, note: met ? 'she follows you a little way' : `you have not met ${Nm.max} yet`, fn() {
         a.escort = 40; order(a, 'follow', p); a.act.t = 40;
         show(a, pagesOf(a.name, S.walk), null, subFor(a, 'walking with you · '));
       } });
@@ -361,7 +362,7 @@ function sleeperMenu(a, conv, line, lead = '') {
   }
   const free = a.authored === 'ines' && story().inesLie;
   options.push(
-    { label: G.stage === 6 ? 'Wake them · Lethe sends no one now' : free ? 'Wake her · Lethe will send no one' : `Wake them · Lethe will send ${n} Shade${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
+    { label: G.stage === 6 ? `Wake them · ${Nm.control} sends no one now` : free ? `Wake her · ${Nm.control} will send no one` : `Wake them · ${Nm.control} will send ${n} ${Nm.watcher}${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
       G.dialog = null;
       p.channel = { t: 0, total: a.cracked || G.rank >= 5 ? 0.35 : 1.4, label: 'Waking ' + a.name, anchor: a, done() {
         if (!sleeper(a) || !live(a) || G.stand) return;
@@ -380,10 +381,10 @@ function earlyMenu(a) {
   const able = a.doubt >= 2 || a.cracked;
   const early = G.stage < 2;
   const S = auth(a), who = S && !a.friend ? S.who : traitName(a);
-  const sub = early ? (a.friend ? 'your oldest friend' : a.kin ? 'your father' : who) : a.chose ? 'went back by choice' : a.kin ? 'your father · played by Lethe · very deep' : `${who} · played by Lethe · ${able ? 'restless: has noticed something' : 'deep asleep'}`;
+  const sub = early ? (a.friend ? 'your oldest friend' : a.kin ? 'your father' : who) : a.chose ? 'went back by choice' : a.kin ? `your father · played by ${Nm.control} · very deep` : `${who} · played by ${Nm.control} · ${able ? 'restless: has noticed something' : 'deep asleep'}`;
   const options = [
     { label: 'Chat', fn() { addRel(a, p, 8); a.needs.social = 0; const line = G.stage < 2 && !a.friend && !a.kin ? (a.said2 = a.said2 || lineFor(a)) : lineFor(a); say(a.name, [line], null, sub); if (!a.friend && !a.kin) voice(a, 'small talk', line); } },
-    { label: 'Give 2 coins', disabled: p.coins < 2, fn() { p.coins -= 2; a.money += 2; addRel(a, p, 18); sfx('coin'); say(a.name, ['How thoughtful. Lethe will note it down.'], null, sub); } },
+    { label: 'Give 2 coins', disabled: p.coins < 2, fn() { p.coins -= 2; a.money += 2; addRel(a, p, 18); sfx('coin'); say(a.name, [`How thoughtful. ${Nm.control} will note it down.`], null, sub); } },
     { label: '· · ·', disabled: true },
     { label: 'Walk away', fn() { G.dialog = null; } },
   ];
@@ -395,21 +396,21 @@ function earlyMenu(a) {
 
 function dazedMenu(a) {
   const inStand = !a.steady;
-  const sub = inStand ? 'awake · keep the Shades off them' : a.stay ? 'steady · waiting here' : 'steady · following you';
+  const sub = inStand ? `awake · keep the ${Nm.watchers} off them` : a.stay ? 'steady · waiting here' : 'steady · following you';
   const tell = { label: 'Tell them what this place is', fn() { const line = 'A game? Then... where am I really? Do not leave me here.'; say(a.name, [line], null, sub); voice(a, 'just told the town is not real', line); } };
   const leave = { label: 'Walk away', fn() { G.dialog = null; } };
   const options = inStand ? [tell, leave] : [
     a.stay ? { label: 'Come with me', note: 'they follow again', fn() { a.stay = false; G.dialog = null; feed(`${a.name} is with you again.`, 'good'); } }
-      : { label: 'Stay here', note: 'they wait on this spot', fn() { a.stay = true; G.dialog = null; feed(`${a.name} will wait here. Lethe still knows where they are.`, 'warn'); } },
+      : { label: 'Stay here', note: 'they wait on this spot', fn() { a.stay = true; G.dialog = null; feed(`${a.name} will wait here. ${Nm.control} still knows where they are.`, 'warn'); } },
     tell, leave,
   ];
-  const hello = inStand ? lineFor(a) : pick(['I am here. I am right behind you. Do not walk too fast.', 'Which way? Just say which way.', 'It is so loud without Lethe. Keep talking, would you?']);
+  const hello = inStand ? lineFor(a) : pick(['I am here. I am right behind you. Do not walk too fast.', 'Which way? Just say which way.', `It is so loud without ${Nm.control}. Keep talking, would you?`]);
   G.dialog = { speaker: a.name, sub, pages: [hello], idx: 0, options, onEnd: null };
 }
 
 export function residentMenu(a) {
   const p = G.player;
-  if (a.bot) { const line = lineFor(a); say(a.name, [line], null, 'stand-in · there is no one in there'); voice(a, 'a stand-in made by Lethe, hollow', line); return; }
+  if (a.bot) { const line = lineFor(a); say(a.name, [line], null, 'stand-in · there is no one in there'); voice(a, `a stand-in made by ${Nm.control}, hollow`, line); return; }
   ensure(a);
   if (a.dazed) { dazedMenu(a); return; }
   if (G.stage >= 4 && a.shutT > 0) { say(a.name, [pick(SHUT_HELLO)], null, `not listening · ${Math.ceil(a.shutT)}s`); return; }
@@ -424,7 +425,7 @@ export function residentMenu(a) {
     // Marks that landed while Iris was away speak first. The first time, Iris has a thought of her own.
     if (a.marksDue?.length) open = [];
     else if (!a.greeted) { a.greeted = true; open = S.think ? [hello, [THINK, S.think]] : hello; }
-    if (a.authored === 'mira' && story().metArgus && !a.heardArgus && !a.argusSpoke) { a.heardArgus = true; open = [...pagesOf(a.name, open), ['Argus', S.before]]; }
+    if (a.authored === 'mira' && story().metArgus && !a.heardArgus && !a.argusSpoke) { a.heardArgus = true; open = [...pagesOf(a.name, open), [Nm.max, S.before]]; }
   }
   if (tooDeep(a)) think(TOO_DEEP_IRIS, 6);
   sleeperMenu(a, { hello, chatted: false, tried: new Set(), order: null }, open);
@@ -447,7 +448,7 @@ export function beginStand(a) {
   if (G.stage === 6) return;                 // Lethe has let go: no wave comes, and they are steady at once
   const n = waveSize();
   G.stand = { id: 'w' + (++waveId), who: a, phase: 'warn', t: 4, n, spawned: 0, plain: false };
-  G.banner = { title: `LETHE HEARD · ${n} Shade${n > 1 ? 's' : ''} coming for ${a.name}`, text: `Stay close to ${a.name} and keep the Shades off them. They cannot run yet.`, t0: G.t, kicker: 'DEFEND' };
+  G.banner = { title: `${Up.control} HEARD · ${n} ${Nm.watcher}${n > 1 ? 's' : ''} coming for ${a.name}`, text: `Stay close to ${a.name} and keep the ${Nm.watchers} off them. They cannot run yet.`, t0: G.t, kicker: 'DEFEND' };
   sfx('alarm');
   emit('stand', a, n);
 }
@@ -469,13 +470,13 @@ function steadyNow(s) {
   const a = s.who, p = G.player, clean = !a.touched, focus = G.rank >= 1;
   G.stand = null;
   a.steady = a.follow = true; a.stay = false; a.insideT = 0;
-  G.banner = { title: `${a.name.toUpperCase()} IS STEADY`, text: `${a.name} will follow you without being asked. Walk them to the clock tower.`, t0: G.t, kicker: clean ? `CLEAN WAKE · +5 coins${focus ? ' · +30 focus' : ''}` : 'THE SHADES ARE GONE' };
+  G.banner = { title: `${a.name.toUpperCase()} IS STEADY`, text: `${a.name} will follow you without being asked. Walk them to the clock tower.`, t0: G.t, kicker: clean ? `CLEAN WAKE · +5 coins${focus ? ' · +30 focus' : ''}` : `THE ${Up.watchers} ARE GONE` };
   sfx('clear');
   G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 12, t: 0, life: 0.7, color: '#2f8f5b', owner: a });
   if (clean) {
     p.coins += 5; p.focus = Math.min(100, p.focus + 30);
     float(a, 'CLEAN WAKE');
-    feed(`Clean wake: no Shade laid a hand on ${a.name}. +5 coins${focus ? ', +30 focus' : ''}.`, 'good');
+    feed(`Clean wake: no ${Nm.watcher} laid a hand on ${a.name}. +5 coins${focus ? ', +30 focus' : ''}.`, 'good');
   } else feed(`${a.name} is steady, and following you.`, 'good');
   emit('steady', a);
 }
@@ -496,7 +497,7 @@ export function updateStand(dt) {
     if (r.insideT >= 35 && G.stage !== 6 && !r.letGo) {          // except in step 6, or someone Lethe let go of
       r.insideT = 0;
       spawnGuard(r);
-      feed(`Lethe sent a Shade for ${r.name}. Every 35s they stay inside, another comes.`, 'bad');
+      feed(`${Nm.control} sent a ${Nm.watcher} for ${r.name}. Every 35s they stay inside, another comes.`, 'bad');
     }
   }
   const s = G.stand;
@@ -534,7 +535,7 @@ export function flow() {
   const s = G.stand;
   if (s) {
     const left = (s.n - s.spawned) + waveAlive(s.id);
-    const text = s.phase === 'warn' ? `Shades are coming for ${s.who.name}. Stand by them` : `Keep the Shades off ${s.who.name} · Shades left ${left}`;
+    const text = s.phase === 'warn' ? `${Nm.watchers} are coming for ${s.who.name}. Stand by them` : `Keep the ${Nm.watchers} off ${s.who.name} · ${Nm.watchers} left ${left}`;
     return { step: 3, who: s.who, left, text };
   }
   const near = list => list.reduce((b, r) => (!b || dist(r, p) < dist(b, p) ? r : b), null);
@@ -546,8 +547,8 @@ export function flow() {
   const asleep = G.residents.filter(r => sleeper(r) && !r.away && r.doubt !== undefined);
   const ready = near(asleep.filter(r => r.doubt >= 3 && !tooDeep(r)));
   if (ready && inesAsks(ready)) return { step: 2, who: ready, left: 0, text: `${ready.name} asked you something. Answer her` + tail };
-  if (ready && ready.authored === 'ines' && story().inesLie) return { step: 2, who: ready, left: 0, text: `Wake ${ready.name}. Lethe will send no one` + tail };
-  if (ready) return { step: 2, who: ready, left: 0, text: `${ready.name} is convinced. Wake them, and be ready for ${waveSize()} Shade${waveSize() > 1 ? 's' : ''}` + tail };
+  if (ready && ready.authored === 'ines' && story().inesLie) return { step: 2, who: ready, left: 0, text: `Wake ${ready.name}. ${Nm.control} will send no one` + tail };
+  if (ready) return { step: 2, who: ready, left: 0, text: `${ready.name} is convinced. Wake them, and be ready for ${waveSize()} ${Nm.watcher}${waveSize() > 1 ? 's' : ''}` + tail };
   // The six close to waking are named until they are out; after that, anyone who will listen.
   const six = IDS.map(id => asleep.find(r => r.authored === id)).filter(Boolean);
   const top = Math.max(0, ...asleep.filter(r => !r.kin).map(r => r.doubt));

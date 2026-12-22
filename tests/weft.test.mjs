@@ -96,8 +96,8 @@ test('07 on guard g', () => {
   assert.equal(w.calls[0][1], w.g2);
 });
 
-test('07b on shade g: the new name for the event, and either name hears either emit', () => {
-  for (const [src, ev] of [['on shade g: !stun g end', 'guard'], ['on shade g: !stun g end', 'shade'], ['on guard g: !stun g end', 'shade']]) {
+test('07b on watcher g: the new name for the event, and every old name hears every emit', () => {
+  for (const [src, ev] of [['on watcher g: !stun g end', 'guard'], ['on watcher g: !stun g end', 'shade'], ['on watcher g: !stun g end', 'watcher'], ['on shade g: !stun g end', 'watcher'], ['on guard g: !stun g end', 'shade']]) {
     const w = world();
     w.ok(src);
     w.M.emit(ev, w.g2);
@@ -342,8 +342,8 @@ test('closest-name hints for queries, things, filters and events; locked verbs',
   assert.match(r.error.msg, /no thing @wern \(closest: @wren\)/);
   r = world().run('!say ?guards | frist');
   assert.match(r.error.msg, /no filter 'frist' \(closest: first\)/);
-  r = world().run('on shaed g: !say 1 end');
-  assert.match(r.error.msg, /no event 'shaed' \(closest: shade\)/);
+  r = world().run('on wacher g: !say 1 end');
+  assert.match(r.error.msg, /no event 'wacher' \(closest: watcher\)/);
   r = world().run('if yes:\n  !shed ?guards | first\nend');
   assert.deepEqual(r.error, { line: 2, msg: '!shed is not yours yet' });
   r = world().run('!zzzzzzzzzz');
@@ -420,7 +420,7 @@ test('parse: shape, stray words and misplaced blocks', () => {
   assert.equal(p.ok, true);
   assert.equal(p.ast.body.length, 2);
   assert.deepEqual(parse('!say 1\nend').error, { line: 2, msg: "did not expect 'end'" });
-  assert.deepEqual(parse('if yes:\n  on hurt: stop end\nend').error, { line: 2, msg: 'on belongs at the top of a thread' });
+  assert.deepEqual(parse('if yes:\n  on hurt: stop end\nend').error, { line: 2, msg: 'on belongs at the top of a script' });
   assert.match(parse('each g in [1]:\n every 2: stop end\nend').error.msg, /every belongs at the top/);
   assert.match(parse('x = 3').error.msg, /did not expect 'x' \(to set a name: let x = \.\.\.\)/);
   assert.match(parse('let Big = 1').error.msg, /did not expect 'B'/);

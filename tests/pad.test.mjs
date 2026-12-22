@@ -312,12 +312,12 @@ test('Focus is held on the left trigger: squeeze opens time, letting go closes i
   push(gp, 'LT', 1); run(); assert.ok(p.focusOn); p.focusOn = false; lift(gp, 'LT'); run(); assert.ok(!p.focusOn);
 });
 
-test('View is Lethe tapped and Argus held; the fighter call is a held click of the right stick, a click is zoom', () => {
+test('View is Control tapped and Max held; the fighter call is a held click of the right stick, a click is zoom', () => {
   const { gp } = street();
-  assert.deepEqual([...tap(gp, 'VIEW')], ['KeyT'], 'a tap lets Lethe play');
+  assert.deepEqual([...tap(gp, 'VIEW')], ['KeyT'], 'a tap lets Control play');
   push(gp, 'VIEW'); let all = new Set();
   for (let i = 0; i < 40; i++) { for (const c of poll()) all.add(c); endFrame(); }
-  assert.deepEqual([...all], ['Tab'], 'held, it switches to Argus, once');
+  assert.deepEqual([...all], ['Tab'], 'held, it switches to Max, once');
   lift(gp, 'VIEW'); assert.equal(poll().size, 0, 'and letting go after a hold is not also a tap'); endFrame();
   // Owner, 2026-12-20: keep the controller's usual meaning. A click of the right stick re-centres; it calls nobody.
   assert.deepEqual([...tap(gp, 'R3')], ['PadCenter'], 'a click re-centres, and calls nobody');
@@ -348,7 +348,7 @@ test('the title, a conversation, its choices and the field notes are all worked 
 
   // Pages turn with A; the last page offers choices.
   const took = [];
-  G.dialog = { speaker: 'Charon', sub: '', idx: 0, onEnd: null, pages: ['One.', 'Two.'],
+  G.dialog = { speaker: 'Ruth', sub: '', idx: 0, onEnd: null, pages: ['One.', 'Two.'],
     options: [{ label: 'a', disabled: true, fn: () => took.push('a') }, { label: 'b', fn: () => took.push('b') }, { label: 'c', disabled: true, fn: () => took.push('c') }, { label: 'd', fn: () => took.push('d') }] };
   const d = G.dialog;
   assert.equal(context(), 'dialog');
@@ -421,12 +421,12 @@ test('every hint follows the device in hand, at once, from one table', () => {
   for (const [name, row] of Object.entries(PROMPTS)) { assert.ok(row[0] && !hasGlyph(row[0]), name); assert.ok(hasGlyph(row[1]), name); }
 
   // A line written before the pad was touched changes when it is.
-  const stored = 'Beat the Shade. Dodge with {dodge} just before it strikes, then hit back with {strike}';
+  const stored = 'Beat the Watcher. Dodge with {dodge} just before it strikes, then hit back with {strike}';
   assert.match(keyed(stored), /Dodge with Space .* with J$/);
   tap(gp, 'A');
   assert.ok(onPad());
-  assert.equal(keyed(stored), `Beat the Shade. Dodge with ${GLYPH.A} just before it strikes, then hit back with ${GLYPH.X}`);
-  assert.equal(spoken(stored), 'Beat the Shade. Dodge with A just before it strikes, then hit back with X');
+  assert.equal(keyed(stored), `Beat the Watcher. Dodge with ${GLYPH.A} just before it strikes, then hit back with ${GLYPH.X}`);
+  assert.equal(spoken(stored), 'Beat the Watcher. Dodge with A just before it strikes, then hit back with X');
   // And changes back on the next key.
   send('keydown', { code: 'KeyW', target: {}, preventDefault() {} }); send('keyup', { code: 'KeyW' });
   assert.equal(device.kind, 'keys');

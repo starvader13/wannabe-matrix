@@ -6,7 +6,7 @@ It can write exactly one file: src/anim/sprint.json, when the motion lab presses
 Only a page served from here can do it (the Host, the Origin and a token handed out with the file must all match),
 and only with whole numbers inside the limits written in src/anim/tune.js.
 
-It can also, optionally, let a language model help the people of Elysium think (POST /mind). That is off unless
+It can also, optionally, let a language model help the people of the City think (POST /mind). That is off unless
 ANTHROPIC_API_KEY is set, either in the environment this server was started from:
     export ANTHROPIC_API_KEY=...   then   python3 serve.py
 or in a file named .env next to this one, holding the line  ANTHROPIC_API_KEY=...  (the environment wins if both are set).
@@ -18,7 +18,7 @@ dot-name, never a link or second name for .env, never a folder listing, never te
 The same Host, Origin and token checks apply, every request is checked against a fixed shape, and calls are capped
 per minute and per session (MIND_RPM, MIND_CAP). MIND_MODEL picks the model (default claude-sonnet-5-5).
 
-It also keeps what the Shades have learned about how Iris fights (GET and POST /hall), in one file it owns:
+It also keeps what the Watchers have learned about how Iris fights (GET and POST /hall), in one file it owns:
 save/hall.json (HALL_FILE to move it; delete it, or press X twice in the game's field notes, to forget). The page can
 only send a finished fight's summary (numbers and fixed words), the game's own proposal for the next playbook and its
 opponent-model counts, or ask for a reset; with its own token and the same Host and Origin checks. Every field is
@@ -208,23 +208,30 @@ PERSONAS = {'kind', 'greedy', 'hot-tempered', 'timid'}
 HOLDS = {'', 'comfort', 'fear', 'someone', 'pride'}
 STATES = {'asleep', 'awake', 'dazed', 'stand-in'}
 DAYPARTS = {'morning', 'lunch', 'afternoon', 'evening'}
-SITUATIONS = {'small talk', 'ready to leave', 'just told the town is not real', 'a stand-in made by Lethe, hollow'}
-# The cast was renamed (Wren is Iris, Tally is Lethe, a Guard is a Shade): a page from before then still sends the old words.
-OLD_SAYS = {'a stand-in made by Tally, hollow': 'a stand-in made by Lethe, hollow', 'Wren': 'Iris', 'a Guard': 'a Shade',
-            'a Guard vaulting a car': 'a Shade vaulting a car'}
+# The names the player reads, from the game's own table (src/names.js), so a rename there reaches the prompts too.
+with open(os.path.join(here, 'src', 'names.js'), encoding='utf-8') as _f:
+    NAMES = dict(re.findall(r"(\w+): '([^']*)'", _f.read()[:4000]))
+AI, WATCHER, CITY = NAMES['control'], NAMES['watcher'], NAMES['city']
+STAND_IN = f'a stand-in made by {AI}, hollow'
+SITUATIONS = {'small talk', 'ready to leave', 'just told the town is not real', STAND_IN}
+# The cast was renamed twice (Wren, then Iris; Tally, then Lethe, then Control; a Guard, then a Shade, then a Watcher):
+# a page from before then still sends the old words, and they are put into the current ones.
+OLD_SAYS = {'a stand-in made by Tally, hollow': STAND_IN, 'a stand-in made by Lethe, hollow': STAND_IN, 'Wren': 'Iris',
+            'a Guard': f'a {WATCHER}', 'a Shade': f'a {WATCHER}',
+            'a Guard vaulting a car': f'a {WATCHER} vaulting a car', 'a Shade vaulting a car': f'a {WATCHER} vaulting a car'}
 NAME = re.compile(r'^[A-Z][a-z]{1,15}$')          # one capitalised word: a name can carry no instructions
 # Memories arrive as fixed tokens and are put into words here, never as text from the page.
 WHAT_SAYS = {'shot': 'a gunshot', 'fight': 'a fight in the street', 'crash': 'someone thrown into a car', 'alarm': 'a car alarm',
              'theft': 'a pickpocket at work', 'flee': 'someone running away', 'wake': 'someone waking up', 'vault': 'someone vaulting a car',
-             'guardvault': 'a Shade vaulting a car', 'wallrun': 'someone running up a wall', 'climb': 'someone climbing straight up a building',
+             'guardvault': f'a {WATCHER} vaulting a car', 'wallrun': 'someone running up a wall', 'climb': 'someone climbing straight up a building',
              'leap': 'someone leaping across the street', 'bullet': 'someone moving faster than the eye', 'seen': 'someone walking past'}
 HOWS = {'saw', 'heard', 'was told about'}
 AGOS = {'just now', 'a while ago'}
-WHOS = {'Iris', 'someone', 'a Shade', 'Wren', 'a Guard'}
+WHOS = {'Iris', 'someone', f'a {WATCHER}', 'Wren', 'a Guard', 'a Shade'}
 REACTIONS = {'watch', 'ignore', 'flee', 'investigate', 'report'}
 GOALS = {'work', 'eat', 'play', 'home', 'chat', 'wander', 'use'}
 EVENT_WORDS = {'a gunshot', 'a fight in the street', 'someone thrown into a car', 'a car alarm', 'a pickpocket', 'someone running away',
-               'someone waking up', 'someone vaulting a car', 'a Shade vaulting a car', 'someone running up a wall',
+               'someone waking up', 'someone vaulting a car', f'a {WATCHER} vaulting a car', 'someone running up a wall',
                'someone climbing straight up a building', 'someone leaping across the street', 'someone moving faster than the eye'}
 SAFE = re.compile(r"^[\w \.,;:'!?()\-\u2013\u2014\u2026\u00b7\"\u2019]*$")
 HOLD_SAYS = {'comfort': 'comfort: everything is easy and free here', 'fear': 'fear: the unknown outside frightens them',
@@ -279,16 +286,16 @@ def mind_problems(o):
             out.append('allowed')
         if kind == 'react':
             ev = o['event']
-            if not isinstance(ev, str) or not one_of(ev.replace(', and it was Iris', '').replace(', and it was Wren', ''), EVENT_WORDS | {'a Guard vaulting a car'}):
+            if not isinstance(ev, str) or not one_of(ev.replace(', and it was Iris', '').replace(', and it was Wren', ''), EVENT_WORDS | {'a Guard vaulting a car', 'a Shade vaulting a car'}):
                 out.append('event')
     return out
 
 
-SYSTEM = """You give voice to one person in Elysium, a sunlit town where it is always a lovely afternoon. Stay inside the town.
+SYSTEM = f"""You give voice to one person in {CITY}, a sunlit town where it is always a lovely afternoon. Stay inside the town.
 Rules you must keep:
 - Never mention games, simulations, programs, code, models, AI, servers, waking or sleeping, or any place, person or thing outside the town. Never explain what the town really is, and never contradict that it is an ordinary town.
 - You cannot change anything. You only pick from the options you are given, and say a line.
-- People in state "asleep" and stand-ins speak in Lethe's pleasant, flattened voice: content, incurious, a little repetitive, gently waving away anything odd. Lethe is the friendly assistant that organises everyone's day; they speak of it fondly.
+- People in state "asleep" and stand-ins speak in {AI}'s pleasant, flattened voice: content, incurious, a little repetitive, gently waving away anything odd. {AI} is the friendly assistant that organises everyone's day; they speak of it fondly.
 - People in state "awake" or "dazed" are frightened and raw: short, plain sentences.
 - Iris is the person in front of them; address her as "you". Use British spelling, no emoji, no stage directions, at most two short sentences and under 30 words."""
 
@@ -298,7 +305,7 @@ def mind_prompt(o):
     o = {**o, 'memories': [{**m, 'who': OLD_SAYS.get(m['who'], m['who'])} for m in o['memories']]}
     for k in ('situation', 'event'):
         if isinstance(o.get(k), str):
-            o[k] = OLD_SAYS.get(o[k], o[k]).replace('a Guard vaulting', 'a Shade vaulting').replace(', and it was Wren', ', and it was Iris')
+            o[k] = OLD_SAYS.get(o[k], o[k]).replace('a Guard vaulting', f'a {WATCHER} vaulting').replace('a Shade vaulting', f'a {WATCHER} vaulting').replace(', and it was Wren', ', and it was Iris')
     who = (f"{o['name']}: {o['persona']}, {o['state']}, feeling {o['rel']} towards Iris (-100 hostile, 100 devoted). "
            f"What keeps them content: {HOLD_SAYS[o['hold']]}. It is {o['phase']} in their day. Story stage {o['stage']} of 6.")
     said = [f"{m['how']} {WHAT_SAYS[m['what']]}{'' if m['who'] == 'someone' else ' (it was ' + m['who'] + ')'}, {m['ago']}" for m in o['memories']]
@@ -382,7 +389,7 @@ def mind_budget():
         return True
 
 
-# ---------- what the Shades have learned about Iris: /hall and save/hall.json ----------
+# ---------- what the Watchers have learned about Iris: /hall and save/hall.json ----------
 
 def read_source(rel, start, end):
     """A block of one of the game's own source files, for the lists the game and this server must agree on."""
@@ -615,32 +622,32 @@ TACTIC_SAYS = {
     'press': 'plain pressure: a burst of two or three blows', 'feint': 'a slow load-up cut short when she commits, then the answer to her next move',
     'delay': 'a load-up held past her reaction, then a blow that follows her', 'read': 'drifting to the side she usually dodges to while loading a blow',
     'space': 'hovering at the edge of her kick and stop-hitting it with a quick jab', 'parry': 'crossing the arms so her light strike is turned back (a kick breaks it)',
-    'flank': 'circling to her blind side before attacking', 'pincer': 'two Shades on opposite sides, the second blow timed one dodge after the first',
+    'flank': 'circling to her blind side before attacking', 'pincer': f'two {WATCHER}s on opposite sides, the second blow timed one dodge after the first',
     'shell': 'guarding up through her flurry and countering through it', 'wait': 'spreading out of reach while her slow-time Focus runs',
-    'call': 'a Caller summoning help while she is busy', 'lead': 'armed Shades aiming where she is going'}
+    'call': 'a Caller summoning help while she is busy', 'lead': f'armed {WATCHER}s aiming where she is going'}
 PARAM_SAYS = {'feintCut': 'fraction of the load-up after which an unanswered feint is dropped', 'delayHold': 'extra seconds a delayed blow is held',
-              'spaceDist': 'distance a spacing Shade hovers at (her kick reaches about 67)', 'pincerGap': 'seconds between the two blows of a pincer (a dodge protects her for 0.34)',
-              'aggression': 'how soon Shades come again; above 1.25 two may swing at once', 'lead': 'how far ahead an armed Shade aims, as a fraction of the bolt flight'}
+              'spaceDist': f'distance a spacing {WATCHER} hovers at (her kick reaches about 67)', 'pincerGap': 'seconds between the two blows of a pincer (a dodge protects her for 0.34)',
+              'aggression': f'how soon {WATCHER}s come again; above 1.25 two may swing at once', 'lead': f'how far ahead an armed {WATCHER} aims, as a fraction of the bolt flight'}
 HABIT_SAYS = {'early': 'dodges while a blow is still loading (before its glint)', 'late': 'dodges on the glint', 'left': 'dodges to her left',
               'right': 'dodges to her right', 'back': 'steps back', 'counter': 'strikes into the glint', 'kickMid': 'share of her attacks that are kicks from mid range',
               'focusLow': 'uses slow-time Focus when hurt'}
-COACH_SYSTEM = """You coach the Shades in a real-time martial-arts action game. The player character is Iris. After each fight you get the numbers
-from it and the Shades' current playbook, and you return the next playbook target: a weight for each tactic and a few timing numbers.
+COACH_SYSTEM = f"""You coach the {WATCHER}s in a real-time martial-arts action game. The player character is Iris. After each fight you get the numbers
+from it and the {WATCHER}s' current playbook, and you return the next playbook target: a weight for each tactic and a few timing numbers.
 The game moves the real playbook only part of the way toward your target, so give the target you believe in.
 Aims, in order: the fights must stay readable and fair (every tactic has a visible tell, and a player who changes style must be able to win);
-the Shades should counter the habits this player shows, favour tactics that landed blows and drop ones she punished; keep some variety:
+the {WATCHER}s should counter the habits this player shows, favour tactics that landed blows and drop ones she punished; keep some variety:
 never push every weight to its maximum. Stay inside the stated ranges. Also name up to four of her habits from the list, and the one tactic
 you most want tried next."""
 
 
 def coach_prompt(o, current):
     s = o['summary']
-    lines = [f"Fight {s['fight']}: {s['secs']} seconds against {s['guards']} Shades; she beat {s['beaten']}; "
+    lines = [f"Fight {s['fight']}: {s['secs']} seconds against {s['guards']} {WATCHER}s; she beat {s['beaten']}; "
              f"she was {'knocked out' if s['wrenDown'] else 'still standing'}. She took {s['dmgTaken']} damage and dealt {s['dmgDealt']}; "
-             f"she threw {s['thrown']} attacks and landed {s['landed']}; the Shades' first hit came at "
+             f"she threw {s['thrown']} attacks and landed {s['landed']}; the {WATCHER}s' first hit came at "
              f"{'never' if s['firstHit'] < 0 else str(s['firstHit']) + ' s'}.", 'Her moves this fight: ' + ', '.join(f'{a} {s["wren"][a]}' for a in ACTIONS) + '.',
              'Her habits this fight (0 to 1): ' + '; '.join(f'{HABIT_SAYS[k]}: {s["habits"][k]}' for k in SUMMARY_HABITS) + '.',
-             f"While a Shade held a parry the others waited (no new blow may start) for {s['parryHeld']} Shade-seconds in all, "
+             f"While a {WATCHER} held a parry the others waited (no new blow may start) for {s['parryHeld']} {WATCHER}-seconds in all, "
              f"and {s['parryFollow']} blows readied behind her meanwhile landed when it ended: a parry is worth it only if it pays for that wait.",
              'Tactics this fight (uses, blows that landed or parries that worked, times she punished it):']
     lines += [f"- {t} ({TACTIC_SAYS[t]}): {s['tactics'][t]['uses']}, {s['tactics'][t]['hits']}, {s['tactics'][t]['punished']}" for t in TACTICS]
@@ -808,7 +815,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split('?')[0] == '/hall':
-            # What the Shades have learned, and the token the page must send to add to it. Same-origin pages only can read it.
+            # What the Watchers have learned, and the token the page must send to add to it. Same-origin pages only can read it.
             if self.headers.get('Host') not in HOSTS:
                 return self.reply(403, {'ok': False, 'reason': 'forbidden'})
             with hall_lock:

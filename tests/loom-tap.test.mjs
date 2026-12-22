@@ -126,7 +126,7 @@ test('all five walls can fall by tapping, including list knocks and Watchman rea
     } else if (i === 3) {
       ui.digit(3); ui.act('knock'); ui.run('door 60'); ui.digit(3); ui.act('knock');
       assert.deepEqual(d.knocks.map(k => k.city), [{ slack: 100, door: 0 }, { slack: 70, door: 60 }]);
-      assert.match(ui.html(), /slack 70 · door 60/);
+      assert.match(ui.html(), /hack time 70 · door 60/);
     } else if (i === 4) {
       ui.act('knock'); assert.deepEqual(d.knocks[0].x, []); assert.equal(d.knocks[0].y, 12);
     }

@@ -6,6 +6,7 @@ import { title as saved, titleRows, hasChoice, pickRow } from '../checkpoint.js'
 import { drawIcon } from './glyphs.js';
 import { footer } from '../script/climax.js';
 import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe } from './paint.js';
+import { Nm, Up } from '../names.js';
 
 // Two lines cut to the same measure. The I shares the proportions of the sweep hand.
 function wordmark(c, x, y) {
@@ -108,9 +109,9 @@ function titleBase(c, w, h) {
   const up = touch ? 1.4 : 1;
   c.save(); c.translate(x, touch ? 40 : 58); c.scale(up, up);
   tally(c, 3, 0, 5, 5, RED, 5, 23);
-  label(c, 'ELYSIUM', 40, 1, BONE, 'left', 120, 13);
+  label(c, Up.city, 40, 1, BONE, 'left', 120, 13);
   line(c, 157, -6, 157, 7, BONE);
-  label(c, 'DISTRICT 01', 178, 1, BONE, 'left', 140, 13);
+  label(c, Up.district, 178, 1, BONE, 'left', 140, 13);
   c.restore();
   c.save(); c.translate(x, h / 2 - 208);
   c.scale(Math.min(1.12, w / 1220), 1);
@@ -142,7 +143,7 @@ function titleBase(c, w, h) {
     text(c, hint, tx, h - 42, 13, BONE, 500);
     tx += measure(c, hint) + 38;
   }
-  text(c, pick('V   Calm camera' + (G.calm ? ' on' : '') + '         ', '') + '{HELP}   Field notes & controls', w - x, h - 42, 13, BONE, 500, 'right');
+  text(c, pick('V   Calm camera' + (G.calm ? ' on' : '') + '         ', '') + `{HELP}   Field notes & ${Nm.buttons.toLowerCase()}`, w - x, h - 42, 13, BONE, 500, 'right');
   c.translate(w * .765, h * .49); chapter(c);
 }
 
@@ -231,7 +232,7 @@ export function dialog(c, w, h, real) {
   for (let i = 0; i < 21; i++) rect(c, right - i * 6, y, 1, i % 5 ? 5 : 12, dim);
   const start = y;
   if (split) {
-    label(c, real ? 'THE HALL' : 'ELYSIUM REGISTRY   /   FORM 7   /   STATEMENT', x, y + 27, dim, 'left', measure, 10);
+    label(c, real ? 'THE HALL' : `${Up.city} REGISTRY   /   FORM 7   /   STATEMENT`, x, y + 27, dim, 'left', measure, 10);
     line(c, x + measure + 20, y + 28, x + measure + 20, h - 28, '#fff5dc44');
   }
   y += split ? 63 : 34;
@@ -317,7 +318,7 @@ export function ending(c, w, h) {
   const n = L.pages.length, at = ((o.page | 0) % n + n) % n;
   let y = L.top;
   tally(c, x + 2, y, G.woken, Math.max(G.goal, G.woken), accent, 8, 27);
-  label(c, 'ELYSIUM   /   DISTRICT 01', x + 30 + Math.max(G.goal, G.woken) * 8, y, fg, 'left', 4096, onTouch() ? 16 : 11);
+  label(c, `${Up.city}   /   ${Up.district}`, x + 30 + Math.max(G.goal, G.woken) * 8, y, fg, 'left', 4096, onTouch() ? 16 : 11);
   label(c, o.win ? '04:11 PM' : '04:10 PM', w - x, y, fg, 'right', 200, onTouch() ? 16 : 11);      // the clock moved, or it did not
   text(c, o.title, x - 3, y + 78, 56, fg, 300, 'left', width);
   line(c, x, y + 129, w - x, y + 129, fg);

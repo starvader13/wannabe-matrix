@@ -11,6 +11,7 @@ import { report, slipping } from './tally.js';
 import { DAY, CLOCK, dayPart, offlinePlan, GOALS } from './schedule.js';
 import { catchAlarm, alarmFrom, watchStyle, late, glance } from '../street.js';
 import { ask, modelLive } from './model.js';
+import { Nm, Up } from '../names.js';
 
 // agents.js hands over the few things a mind needs to act with, so the two do not import each other.
 export const BIND = { begin: null, addHeat: null, traitName: null };
@@ -204,13 +205,13 @@ export function startReport(a, ep) {
   // again), and never stacked: in a crowd one is enough to read.
   const what = ep && ep.what + '|' + ep.who;
   if (m.sayWhat === what && G.t - (m.sayT ?? -99) < 30) return;
-  if (G.floaters.some(f => f.text === 'TELLING LETHE' && f.t < f.life && Math.hypot(f.x - a.x, f.y - a.y) < 240)) return;
+  if (G.floaters.some(f => f.text === `TELLING ${Up.control}` && f.t < f.life && Math.hypot(f.x - a.x, f.y - a.y) < 240)) return;
   // The hand still goes up for everyone; the word is for what Iris can act on: someone near her, one every few seconds.
   const p = G.player;
   if (!p || Math.hypot(p.x - a.x, p.y - a.y) > LABEL_NEAR || G.t - labelT < LABEL_GAP) return;
   labelT = G.t;
   m.sayWhat = what; m.sayT = G.t;
-  G.floaters.push({ x: a.x, y: a.y, up: 34, owner: a, text: 'TELLING LETHE', t: 0, life: 1.2 });
+  G.floaters.push({ x: a.x, y: a.y, up: 34, owner: a, text: `TELLING ${Up.control}`, t: 0, life: 1.2 });
 }
 // The feed only hears about it now and then, and only from someone near enough for Iris to have seen the hand go up.
 let saidT = -99;
@@ -219,7 +220,7 @@ export function finishReport(a) {
   if (!ep || !report(a, ep, BIND.addHeat)) return;
   if (p && G.t - saidT > 10 && Math.hypot(p.x - a.x, p.y - a.y) < 320 && G.stage >= 1) {
     saidT = G.t;
-    feed(ep.what === 'seen' ? `${a.name} told Lethe where you are.` : `${a.name} told Lethe what they saw you do.`, 'warn');
+    feed(ep.what === 'seen' ? `${a.name} told ${Nm.control} where you are.` : `${a.name} told ${Nm.control} what they saw you do.`, 'warn');
   }
 }
 
@@ -283,7 +284,7 @@ export function planMiss(a, type) {
 // What the model may know about a person: fixed tokens only, which the server puts into words. No free text, so nothing
 // a person "remembers" can carry instructions. Someone whose name is not a plain single word is not asked about at all.
 export const NAME = /^[A-Z][a-z]{1,15}$/;
-const nameOf = id => { const e = G.byId.get(id); return e && e.kind === 'usher' ? 'a Shade' : e && NAME.test(e.name) ? e.name : 'someone'; };
+const nameOf = id => { const e = G.byId.get(id); return e && e.kind === 'usher' ? `a ${Nm.watcher}` : e && NAME.test(e.name) ? e.name : 'someone'; };
 export function epToken(ep, now = MIND.now) {
   return {
     what: KINDS[ep.what] || ep.what === 'seen' ? ep.what : 'seen',

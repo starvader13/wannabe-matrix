@@ -1,0 +1,44 @@
+// Every name and term the player reads, in one place. Change a word here and the whole game says the new one.
+// Text everywhere is a template that reads from these tables: `${Nm.control} sent a ${Nm.watcher}`.
+//   Nm   as written, mid-sentence      Nm.city    'the City'
+//   Cap  at the start of a sentence    Cap.city   'The City'
+//   Up   in capitals (HUD, banners)    Up.city    'THE CITY'
+// and poss(Nm.max) gives "Max's". Articles that belong to the name ("the City") live here; articles a sentence
+// chooses ("a Watcher", "the Watchers") stay in the sentence.
+//
+// The names before 2026-12-22, kept here so nobody has to dig: Lethe is now Control, Argus is Max, Charon is Ruth,
+// the Shades are the Watchers, Elysium is the City, Slack is hack time, "Lethe's attention" is Wanted, the loom and
+// its threads of Weft are Max's scripts, and the camp's Returners, Breakers and Keepers are Go back, Break out and
+// Stay put. Internal ids never changed (usher, registrar, G.op, kind 'oda', the {tally} {tick} key tokens), and the
+// old words still run in a script so saved ones keep working (src/weft.js, src/weft_host.js).
+
+export const Nm = {
+  // The cast.
+  iris: 'Iris', irisFull: 'Iris Hale',             // the player, "she"
+  adrian: 'Adrian', adrianFull: 'Adrian Hale',     // her father
+  control: 'Control',                              // the AI that runs the city, "it", no article: "Control is watching"
+  max: 'Max',                                      // Iris's operator at the console, "he"
+  ruth: 'Ruth',                                    // the camp's mentor, "she"
+  watcher: 'Watcher', watchers: 'Watchers',        // Control's enforcers (code: usher)
+  warden: 'Warden',                                // the boss (code: registrar)
+  // Places.
+  city: 'the City', district: 'District 1', hall: 'the Hall',
+  // On-screen terms.
+  hackTime: 'hack time',                           // Max's one budget (code: G.op.slack)
+  wanted: 'wanted',                                // how hard Control is looking for Iris (code: heat)
+  power: 'Control power',                          // what each sleeper lends Control (code: compute)
+  script: 'script', scripts: 'scripts',            // what Max writes at his console (code: weft threads on the loom)
+  console: 'console',
+  buttons: 'Buttons',                              // the controls page, named so it never reads as Control
+  // The camp's three groups (code: ret, brk, kee), their HUD tags, and a member of each.
+  goBack: 'Go back', breakOut: 'Break out', stayPut: 'Stay put',
+  tagBack: 'BACK', tagOut: 'OUT', tagStay: 'STAY',
+};
+
+export const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+export const up = s => String(s).toUpperCase();
+// "Max's", "Control's", "the Watchers'".
+export const poss = s => /s$/.test(s) ? s + "'" : s + "'s";
+
+export const Cap = Object.fromEntries(Object.entries(Nm).map(([k, v]) => [k, cap(v)]));
+export const Up = Object.fromEntries(Object.entries(Nm).map(([k, v]) => [k, up(v)]));

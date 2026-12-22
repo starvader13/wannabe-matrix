@@ -16,6 +16,7 @@ import { BONE, RED, ICE, MUTED, DARK, FACE, limit, text, rect, line, label, tall
 import { drawIcon, rr } from './glyphs.js';
 import { padState } from '../pad.js';
 import { openCamp, updateCampPanel, drawCampPanel } from './camp.js';
+import { Nm, poss } from '../names.js';
 
 const queue = [];                                   // keys to press once the menu has closed (T, Tab, O)
 export const menuKeys = () => queue.splice(0);
@@ -52,13 +53,13 @@ function pauseRows() {
   const op = G.op, p = G.player, tick = G.control === 'tick';
   const rows = [
     { name: 'Resume', go: resume },
-    { name: 'Field notes', note: 'who is who, your powers, the controls', go() { G.menu = null; G.notesPage = 0; } },
-    { name: 'Settings', note: 'camera, controls, graphics', go() { openSettings('pause'); } },
+    { name: 'Field notes', note: `who is who, your powers, the ${Nm.buttons.toLowerCase()}`, go() { G.menu = null; G.notesPage = 0; } },
+    { name: 'Settings', note: `camera, ${Nm.buttons.toLowerCase()}, graphics`, go() { openSettings('pause'); } },
   ];
-  if (G.realm === 'sim' && !tick && p && !p.auto) rows.push({ name: 'Let Lethe play', note: 'she carries on by herself until you move', go() { resume(); queue.push('KeyT'); } });
+  if (G.realm === 'sim' && !tick && p && !p.auto) rows.push({ name: `Let ${Nm.control} play`, note: 'she carries on by herself until you move', go() { resume(); queue.push('KeyT'); } });
   if (op.unlocked) {
-    rows.push({ name: tick ? 'Back to Iris' : 'Play as Argus', note: tick ? '' : 'Iris hides in a doorway while you are him', go() { resume(); queue.push('Tab'); } });
-    rows.push({ name: op.auto ? 'Pause the loom' : 'Resume the loom', note: op.auto ? "Argus's threads are running" : 'no thread runs while it is paused', go() { queue.push('KeyO'); resume(); } });
+    rows.push({ name: tick ? 'Back to Iris' : `Play as ${Nm.max}`, note: tick ? '' : 'Iris hides in a doorway while you are him', go() { resume(); queue.push('Tab'); } });
+    rows.push({ name: op.auto ? `Pause ${Nm.scripts}` : `Resume ${Nm.scripts}`, note: op.auto ? `${poss(Nm.max)} ${Nm.scripts} are running` : `no ${Nm.script} runs while they are paused`, go() { queue.push('KeyO'); resume(); } });
   }
   // The camp panel, also on C, the pad's Y and a button in the Hall (src/ui/camp.js).
   if (G.camp && G.stage >= 4) rows.push({ name: 'The camp', note: 'day ' + G.camp.day + ' · who is out, the tins, the council', go() { openCamp('pause'); } });
@@ -95,7 +96,7 @@ function settingsRows(tab) {
   ];
   if (tab === 3) {
     const rows = [];
-    if (G.stage >= 3) rows.push({ name: 'Wipe what Lethe has learned', kind: 'action', note: 'the Shades forget how you fight', confirm: true, go() { resetLearning(); feed('Lethe has forgotten how you fight. The Shades start from nothing.', 'good'); } });
+    if (G.stage >= 3) rows.push({ name: `Wipe what ${Nm.control} has learned`, kind: 'action', note: `the ${Nm.watchers} forget how you fight`, confirm: true, go() { resetLearning(); feed(`${Nm.control} has forgotten how you fight. The ${Nm.watchers} start from nothing.`, 'good'); } });
     rows.push({ name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } });
     // Hunger: Iris's body and the camp's tins (src/camp.js). Off, nobody goes hungry; the camp keeps its morale, its
     // stances and its votes. (Here, not under GAME, so that tab keeps phone-sized rows.)
@@ -179,7 +180,7 @@ function marker(c, y, hgt, w, on, touched) {
 
 function drawPause(c, w, h, fg, dim) {
   const m = G.menu, rows = pauseRows();
-  head(c, w, G.control === 'tick' ? 'Paused  /  Argus' : 'Paused', fg);
+  head(c, w, G.control === 'tick' ? `Paused  /  ${Nm.max}` : 'Paused', fg);
   const top = 70, step = Math.min(50, (h - top - 12) / rows.length);
   rows.forEach((r, i) => {
     const y = top + i * step;

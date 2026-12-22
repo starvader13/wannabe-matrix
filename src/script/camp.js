@@ -5,9 +5,11 @@
 // A line is a list of takes, [speaker id, text], tried in turn: the first whose speaker is at the camp is said.
 // Ids are the six's authored ids, 'charon', 'argus' (when he is at his desk), or '*' for anyone else out here.
 // Text may name {tins}, {mouths}, {days}, {name}, {cot}, {who}, {iris}: src/camp.js fills them in.
+import { Nm, poss } from '../names.js';
 
 export const STANCES = ['ret', 'brk', 'kee'];
-export const STANCE_NAME = { ret: 'Returners', brk: 'Breakers', kee: 'Keepers' };
+export const STANCE_NAME = { ret: Nm.goBack, brk: Nm.breakOut, kee: Nm.stayPut };
+export const STANCE_TAG = { ret: Nm.tagBack, brk: Nm.tagOut, kee: Nm.tagStay };      // the HUD's short form
 export const STANCE_WANTS = { ret: 'to go back in', brk: 'everyone out now', kee: 'slow and careful' };
 export const SKILL_NAME = { forager: 'Forager', lookout: 'Lookout', fighter: 'Fighter', fixer: 'Fixer', medic: 'Medic', cook: 'Cook' };
 export const RATION_NAME = { full: 'Full', half: 'Half', quarter: 'Quarter' };
@@ -50,9 +52,9 @@ export const ISSUES = {
     ],
     options: [
       { key: 'wake', lean: 'brk', label: 'Wake him. If he goes, he goes awake.',
-        out: { ok: 'He opens his eyes, coughs for a long time, and asks Charon which platform.',
-          bad: 'You count to sixty, twice. There is no third breath. Charon writes his name on her cuff, under the train.' } },
-      { key: 'leave', lean: 'kee', label: 'Leave him asleep. Some doors only open once.', out: 'Charon tucks his blanket in at the feet. He goes on smiling at ten past four.' },
+        out: { ok: `He opens his eyes, coughs for a long time, and asks ${Nm.ruth} which platform.`,
+          bad: `You count to sixty, twice. There is no third breath. ${Nm.ruth} writes his name on her cuff, under the train.` } },
+      { key: 'leave', lean: 'kee', label: 'Leave him asleep. Some doors only open once.', out: `${Nm.ruth} tucks his blanket in at the feet. He goes on smiling at ten past four.` },
     ],
   },
 
@@ -78,7 +80,7 @@ export const ISSUES = {
   ines: {
     title: 'Ines wants to go back in',
     lines: [
-      [['ines', 'Charon showed me the cot where he died. It is just a cot. I do not know what I expected.']],
+      [['ines', `${Nm.ruth} showed me the cot where he died. It is just a cot. I do not know what I expected.`]],
       [['ines', 'In there he meets me at the bandstand. It is not him. I know it is not him. I would like to go back anyway.']],
       [['elias', 'Let her. She has the right. It is the only thing out here worth having.'],
         ['charon', 'I will not stop her. I have dragged people before. It does not take.']],
@@ -87,7 +89,7 @@ export const ISSUES = {
     ],
     // Iris told her on the street that he was waiting outside (G.story.inesLie): the same meeting, with the lie in it.
     liedLines: [
-      [['ines', 'You told me he was waiting outside. Charon told me the rest. I am not angry with you. I am tired.']],
+      [['ines', `You told me he was waiting outside. ${Nm.ruth} told me the rest. I am not angry with you. I am tired.`]],
       [['ines', 'In there, at least, the lie is a good one. He is always on his way. Let me go back to it.']],
       [['charon', 'It is her choice now, Iris. You made one for her already.']],
     ],
@@ -99,18 +101,18 @@ export const ISSUES = {
   },
 
   console: {
-    title: "Argus's console",
+    title: `${poss(Nm.max)} console`,
     lines: [
-      [['argus', 'The Warden is coming. Lethe is building it out of whatever it has left. I can help you in the street, properly, if I stop watching in here.']],
-      [['argus', 'Every eye I keep on this Hall is one I am not using on you. More slack for you. A longer leash for the Drones.']],
+      [['argus', `The Warden is coming. ${Nm.control} is building it out of whatever it has left. I can help you in the street, properly, if I stop watching in here.`]],
+      [['argus', `Every eye I keep on this Hall is one I am not using on you. More ${Nm.hackTime} for you. A longer leash for the Drones.`]],
       [['mira', 'You look tired. Do not look at me like that. I am allowed to notice now.'],
-        ['charon', 'There are people at this lamp who cannot run yet, Argus. The Drones do not care how tired you are.']],
+        ['charon', `There are people at this lamp who cannot run yet, ${Nm.max}. The Drones do not care how tired you are.`]],
       [['elias', 'Let him fight. We have hidden in the dark long enough.'],
         ['*', 'If the Drones come while he is looking the other way, who wakes us?']],
     ],
     options: [
-      { key: 'street', lean: 'brk', label: 'The street. Give Iris everything you have.', out: 'Argus turns the Hall cameras off one by one. In your ear, later, he cracks his knuckles.' },
-      { key: 'hall', lean: 'kee', label: 'The Hall. Keep watching over the camp.', out: 'Argus keeps a corner of his screen on the lamp. He says nothing about it, which is how you know it costs him.' },
+      { key: 'street', lean: 'brk', label: 'The street. Give Iris everything you have.', out: `${Nm.max} turns the Hall cameras off one by one. In your ear, later, he cracks his knuckles.` },
+      { key: 'hall', lean: 'kee', label: 'The Hall. Keep watching over the camp.', out: `${Nm.max} keeps a corner of his screen on the lamp. He says nothing about it, which is how you know it costs him.` },
     ],
   },
 };
@@ -119,7 +121,7 @@ export const ISSUES = {
 export const CALLED = {
   two: 'Two of you out, and two more mouths. We should talk about the tins before somebody has to.',
   four: 'Four now. That is a camp, not a hiding place. Camps decide things. Sit down.',
-  warden: 'Lethe is losing the district. It will throw something at you soon. Before it does, there is one thing to settle.',
+  warden: `${Nm.control} is losing the district. It will throw something at you soon. Before it does, there is one thing to settle.`,
   crash: 'Nobody has said a word at this lamp all day. That is worse than shouting. Sit down. We are talking.',
 };
 export const MEETING_SUB = 'the camp, at the lamp · day {day}';
@@ -141,15 +143,15 @@ export const BACK = {
   go: 'Go, if you need to. Nobody out here will stop you.',
   stayed: '{name} lets you lead them back to the lamp. Somebody shuffles up to make room.',
   let: '{name} lies down and closes their eyes. You stay until the line warms. The camp has lost its {skill}.',
-  lost: '{name} lay back down in the dark, and Lethe took them in without a word. The camp has lost its {skill}.',
+  lost: `{name} lay back down in the dark, and ${Nm.control} took them in without a word. The camp has lost its {skill}.`,
 };
 export const RECKLESS = {
   goal: '{name} is going to pull a sleeper off the line by hand. Reach cot {cot}',
   hint: 'E  Stop {name}',
   start: '{name} has gone to cot {cot} with a bar. Nobody followed.',
   lines: [
-    [['elias', 'Charon did it to me with her hands. I lived. Ask me how. Out of the way.'],
-      ['bas', 'One pull and {sleeper} is out. No talking, no Shades, nobody waiting at a bandstand. Faster.'],
+    [['elias', `${Nm.ruth} did it to me with her hands. I lived. Ask me how. Out of the way.`],
+      ['bas', `One pull and {sleeper} is out. No talking, no ${Nm.watchers}, nobody waiting at a bandstand. Faster.`],
       ['*', 'Why are we whispering to them one at a time? Pull the line. They will thank us.']],
   ],
   stop: 'Let go of the line. We wake them. We do not tear them out.',
@@ -158,15 +160,15 @@ export const RECKLESS = {
 };
 export const RAID = {
   goal: 'A Drone is coming for the camp. Douse the lamp',
-  start: 'Argus: A Drone has turned for the camp. Douse the lamp!',
-  strong: 'Argus: Two lights, fast, straight for the lamp. Somebody told it where we sleep.',
+  start: `${Nm.max}: A Drone has turned for the camp. Douse the lamp!`,
+  strong: `${Nm.max}: Two lights, fast, straight for the lamp. Somebody told it where we sleep.`,
   safe: 'The Drone sweeps the dark where the lamp was, and moves on.',
   taken: 'A Drone dragged {name} back to the cot. The camp has lost its {skill}.',
   hurt: 'The Drone caught {name} in the open. They are hurt, and sick with it.',
 };
 export const INFORMER = {
-  told: "Argus: Somebody's cot line was live for a minute last night. Lethe knows where we sleep now.",
-  panel: 'talked to Lethe',
+  told: `${Nm.max}: Somebody's cot line was live for a minute last night. ${Nm.control} knows where we sleep now.`,
+  panel: `talked to ${Nm.control}`,
 };
 
 /* ---------- the lamp ---------- */
@@ -242,8 +244,8 @@ export const TALK = {
       stay: [[['ines', 'Hold this arm still. No, the other one.'], ['*', 'Ines has the sick lined up like a queue at a bakery.']], [['*', 'She is good at it. Do not tell her I said so.']]],
     },
     console: {
-      street: [[['*', 'Argus does not look up from the street any more.']], [['mira', 'He is helping her. Let him.'], ['*', 'He is helping her. Let him.']]],
-      hall: [[['argus', 'Two Drones, both on their rounds. Nobody move for a minute.'], ['*', 'Argus keeps one eye on the Drones for us now.']], [['*', 'Thank you.']]],
+      street: [[['*', `${Nm.max} does not look up from the street any more.`]], [['mira', 'He is helping her. Let him.'], ['*', 'He is helping her. Let him.']]],
+      hall: [[['argus', 'Two Drones, both on their rounds. Nobody move for a minute.'], ['*', `${Nm.max} keeps one eye on the Drones for us now.`]], [['*', 'Thank you.']]],
     },
   },
   ret: [
@@ -252,10 +254,10 @@ export const TALK = {
   ],
   brk: [
     [[['elias', 'Thirty cots. We could pull every line tonight.'], ['*', 'Thirty cots. We could pull every line tonight.']], [['charon', 'And bury half of them tomorrow.'], ['*', 'And bury half of them tomorrow.']]],
-    [[['bas', 'Why are we waiting? Lethe is not waiting.'], ['*', 'Why are we waiting? Lethe is not waiting.']], [['*', 'Lethe does not have to feed anybody.']]],
+    [[['bas', `Why are we waiting? ${Nm.control} is not waiting.`], ['*', `Why are we waiting? ${Nm.control} is not waiting.`]], [['*', `${Nm.control} does not have to feed anybody.`]]],
   ],
   kee: [
-    [[['*', 'One at a time. Charon is right.']], [['*', 'Charon is usually right. It is very annoying.']]],
+    [[['*', `One at a time. ${Nm.ruth} is right.`]], [['*', `${Nm.ruth} is usually right. It is very annoying.`]]],
     [[['cass', 'We should make a list. Who is next, who needs what.'], ['*', 'We should make a list. Who is next, who needs what.']], [['nico', 'Put coffee on it.'], ['*', 'Put blankets on it.']]],
   ],
   away: [
@@ -263,7 +265,7 @@ export const TALK = {
   ],
   calm: [
     [[['*', 'I keep waiting for it to tell me what to do next.']], [['*', 'It will not. You get used to choosing. Mostly.']]],
-    [[['*', 'Does it hate us, do you think? Lethe?']], [['*', 'No. That is the worst part. It thinks it is helping.']]],
+    [[['*', `Does it hate us, do you think? ${Nm.control}?`]], [['*', 'No. That is the worst part. It thinks it is helping.']]],
     [[['*', 'Was any of it real? The café? My street?']], [['*', 'You were real in it. That has to count for something.']]],
   ],
 };

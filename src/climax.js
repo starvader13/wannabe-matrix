@@ -27,6 +27,7 @@ import { checkpoint } from './checkpoint.js';
 import * as L from './script/climax.js';
 import { lead } from './camp.js';
 import { CABINET_CAMP, END_CAMP } from './script/camp.js';
+import { Nm } from './names.js';
 
 export const story = () => (G.story ??= {});
 const FOCUS_AT = L.FILING[L.FILING.length - 1][0];      // the press is taken from Charon's line on
@@ -49,7 +50,7 @@ export function initClimax() {
 
 /* ---------- the Warden's last quarter ---------- */
 
-const say1 = (who, text) => voice(who === 'lethe' ? 'Lethe' : who === 'adrian' ? 'Adrian' : 'Charon', text, who === 'charon' ? 7 : who === 'lethe' ? 6 : 5.5, true);
+const say1 = (who, text) => voice(who === 'lethe' ? Nm.control : who === 'adrian' ? 'Adrian' : Nm.ruth, text, who === 'charon' ? 7 : who === 'lethe' ? 6 : 5.5, true);
 
 function wardenStep(dt, K, p) {
   const f = G.filing;
@@ -104,10 +105,10 @@ function filing(dt, f, K, p) {
   const n = Math.min(L.GAP.lethe.length, 1 + Math.floor(f.t / 1.1));
   if (n !== f.words) {
     // Lethe arrives late, one word at a time, in the same large subtitle (it fades in once, then grows).
-    const t0 = f.words && G.voice && G.voice.who === 'Lethe' ? G.voice.t0 : G.t;
-    f.words = n; G.voice = { who: 'Lethe', text: L.GAP.lethe.slice(0, n).join(' '), words: L.GAP.lethe.slice(0, n), until: G.t + 5, t0, cine: true, late: true };
+    const t0 = f.words && G.voice && G.voice.who === Nm.control ? G.voice.t0 : G.t;
+    f.words = n; G.voice = { who: Nm.control, text: L.GAP.lethe.slice(0, n).join(' '), words: L.GAP.lethe.slice(0, n), until: G.t + 5, t0, cine: true, late: true };
     lateWord(n - 1, L.GAP.lethe.length);                   // and each word lower and slower than the last
-    if (n === L.GAP.lethe.length) feed(`Lethe: "${G.voice.text}"`);
+    if (n === L.GAP.lethe.length) feed(`${Nm.control}: "${G.voice.text}"`);
   }
   p.raised = Math.max(0, (p.raised || 0) - dt * 4);
   if (f.t >= STOP + 2 && !f.laughed) { f.laughed = true; tickSay(L.GAP.argus, { dur: 6, log: true }); G.filing = null; }
@@ -331,11 +332,11 @@ export function cabinet() {
   if (G.stage === 6 && !isOut()) { think(story().met411 ? L.STEP6.notOut : L.STEP6.notYet, 6); return; }
   const S = story(), promised = S.eliasPromise === true;
   const last = (word, ending) => () => {
-    G.dialog = { speaker: 'Lethe', sub: L.CABINET_SUB, pages: [word], idx: 0, options: null, onEnd: () => end(true, ending.title, ending.lines) };
+    G.dialog = { speaker: Nm.control, sub: L.CABINET_SUB, pages: [word], idx: 0, options: null, onEnd: () => end(true, ending.title, ending.lines) };
   };
   const lean = campLean();
   G.dialog = {
-    speaker: 'Lethe', sub: L.CABINET_SUB, idx: 0, onEnd: null,
+    speaker: Nm.control, sub: L.CABINET_SUB, idx: 0, onEnd: null,
     pages: campPage(L.cabinetPages({
       n: G.freed.length, clean: !!(G.arc && G.arc.clean), seams: !!(G.arc && G.arc.splinters), stayed: (S.stayed | 0) >= 1, inesLie: S.inesLie === true,
       silent: Array.isArray(S.silent) ? S.silent.filter(x => typeof x === 'string' && x).slice(0, 3) : [],

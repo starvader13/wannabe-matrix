@@ -10,6 +10,7 @@ import { zone } from './zones.js';
 import { drawIcon } from './glyphs.js';
 import { openSettings } from './menu.js';
 import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate, measure, safe } from './paint.js';
+import { Nm, Cap, Up, poss, up } from '../names.js';
 
 const sheet = plate();
 
@@ -19,12 +20,12 @@ function contents(step) {
     ['Move', pick(null, null, 'Put a thumb down on the stick side and drag: {move} appears under it. A short pull walks, a longer one jogs. Push past the ring ({run}) to run, or double-tap the stick side to lock the run on (double-tap again to let go): it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she is winded and jogs, and the lock lets go: once the line stops blinking, ease inside the ring and push out again (or double-tap) to sprint. Drag anywhere on the other side to turn the camera.') || pick(null, 'The left stick moves: a light push walks, a full push jogs. Hold {run} to run, or click the stick in once: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she is winded and jogs: once the line stops blinking, let go of {run} and press it again (or click the stick in again) to sprint. {look} turns the camera; click it in ({zoom}) to swing it back behind her. How far back it stands is in Settings › Camera.') ||
       (G.is3d ? 'WASD moves. Hold Shift to run: it builds to a sprint and she goes over a bench or planter in her way. Sprinting spends her breath, the thin line under health. Empty, she is winded and jogs: once the line stops blinking, let go of Shift and press it again to sprint. C walks. Click to steer, Esc to release. Wheel zooms. ← → turn.' :
       'WASD or arrows move. Hold Shift to run. Sprinting spends her breath, the thin line under health. C walks.')],
-    ['Interact', '{use} to talk, eat, work or use. ' + pick('{tally} lets Lethe play for you.', '{tally} lets Lethe play for you.', 'It appears when there is something to use, and says what it will do. Lethe can play for you: open the menu and choose Let Lethe play.')],
+    ['Interact', '{use} to talk, eat, work or use. ' + pick(`{tally} lets ${Nm.control} play for you.`, `{tally} lets ${Nm.control} play for you.`, `It appears when there is something to use, and says what it will do. ${Nm.control} can play for you: open the menu and choose Let ${Nm.control} play.`)],
     ['Strike', pick('J or left click', '{strike}') + '. Three for a combo, five for a flurry ending in a kick. ' + pick('K or right click', '{kick}') + ' for a sweeping kick.'],
-    ['Dodge', '{dodge}. When a Shade flashes, dodge late to slow time and get your breath back. {strike} counters for double damage.'],
-    ...(G.is3d ? [['Street', pick('Running with {run}', 'Running with {run}', 'A run ({run})') + ' takes her over a bench or planter. Cars too, from rank 2. {dodge} does the same on the spot. Cars stop bolts. {kick} beside a bin kicks it at a Shade.']] : []),
+    ['Dodge', `{dodge}. When a ${Nm.watcher} flashes, dodge late to slow time and get your breath back. {strike} counters for double damage.`],
+    ...(G.is3d ? [['Street', pick('Running with {run}', 'Running with {run}', 'A run ({run})') + ` takes her over a bench or planter. Cars too, from rank 2. {dodge} does the same on the spot. Cars stop bolts. {kick} beside a bin kicks it at a ${Nm.watcher}.`]] : []),
     ['Camera', pick('{calm} turns', '{calm} turns', 'Calm camera, in Settings, turns') + ' shake and impact flashes ' + pick('', 'and the rumble ', 'and the buzz ') + (G.calm ? 'on again.' : 'off.')],
-    ...(onTouch() ? [['Menu', '{help} pauses: these notes, the settings (button size, left-handed, camera, graphics), and letting Lethe play.']] : [['Settings', '{settings} on this page: camera sensitivity, invert, vibration, graphics.']]),
+    ...(onTouch() ? [['Menu', `{help} pauses: these notes, the settings (button size, left-handed, camera, graphics), and letting ${Nm.control} play.`]] : [['Settings', '{settings} on this page: camera sensitivity, invert, vibration, graphics.']]),
     ...(MODEL.ready && device.kind === 'keys' ? [['Minds', 'M ' + (MODEL.on ? 'stops a language model helping people talk and react. They think for themselves either way.' : 'lets a language model help people talk and react again.')]] : []),
   ];
   if (G.stage < 2) return [
@@ -33,56 +34,56 @@ function contents(step) {
       ...(!G.clues.length ? [['', 'Nothing. It is a lovely afternoon. It always is.']] : []),
       ['', G.stage === 1 && !G.dreamed ? 'Something under the clock tower is humming.' :
         G.dreamed ? 'It was only a dream. Was it?' : 'Live your day. Talk to people. Go where you like.']],
-    [['CONTROLS'], ...basics,
-      ['Later', 'More moves come as you free people. ' + pick('{tick} lets you play Argus', '{tick} lets you play Argus', 'From the menu you can play Argus') + ' at the console and weave threads that watch your back.']],
+    [[Up.buttons], ...basics,
+      ['Later', 'More moves come as you free people. ' + pick(`{tick} lets you play ${Nm.max}`, `{tick} lets you play ${Nm.max}`, `From the menu you can play ${Nm.max}`) + ` at his ${Nm.console} and write ${Nm.scripts} that watch your back.`]],
   ].reverse();
   const people = [
     ['WHO IS WHO'],
-    ['Lethe', 'The assistant that runs Elysium. Everyone asleep lives their own day, makes their own choices, remembers and gossips, and Lethe is behind every one of them. Not cruel: keeping a promise.'],
-    G.stage >= 2 && ["Lethe's hold", 'Mostly it lets people be. When it looks for you, everyone it holds stops and turns at the same instant, then goes back to their day. One may speak in its voice. While its attention is high it stops whoever is nearest and makes them watch you.'],
-    ['Sleepers', later ? 'Marks above a head show doubt: how far they have slipped out of Lethe\'s hold. At two marks they no longer turn with the others, cannot be steered, and tell Lethe nothing. Three, and they are ready to wake.' :
-      'Everyone wearing a marker is asleep and played by Lethe.'],
-    ['Shades', 'White figures sent by Lethe. Some step out of the crowd: Lethe takes the hands of someone it holds. Beat that Shade and the person is left almost awake. They put people back to sleep. A dashed red line means a pistol is aimed at you. Dodge the bolt late to slow time.'],
-    G.act >= 2 && ['Callers', 'Pale amber Shades hang back and raise an arm to call another. Stop the call or reach them first.'],
-    G.act >= 3 && ['Bulwarks', 'Big grey Shades ignore light blows. Kick, palm or counter.'],
-    ['The pistol', 'Beat an armed Shade to take it. {shoot} fires at the nearest Shade in sight. Lethe hears every shot.'],
+    [Nm.control, `The assistant that runs ${Nm.city}. Everyone asleep lives their own day, makes their own choices, remembers and gossips, and ${Nm.control} is behind every one of them. Not cruel: keeping a promise.`],
+    G.stage >= 2 && [`${poss(Nm.control)} hold`, 'Mostly it lets people be. When it looks for you, everyone it holds stops and turns at the same instant, then goes back to their day. One may speak in its voice. While you are badly wanted it stops whoever is nearest and makes them watch you.'],
+    ['Sleepers', later ? `Marks above a head show doubt: how far they have slipped out of ${poss(Nm.control)} hold. At two marks they no longer turn with the others, cannot be steered, and tell ${Nm.control} nothing. Three, and they are ready to wake.` :
+      `Everyone wearing a marker is asleep and played by ${Nm.control}.`],
+    [Nm.watchers, `White figures sent by ${Nm.control}. Some step out of the crowd: ${Nm.control} takes the hands of someone it holds. Beat that ${Nm.watcher} and the person is left almost awake. They put people back to sleep. A dashed red line means a pistol is aimed at you. Dodge the bolt late to slow time.`],
+    G.act >= 2 && ['Callers', `Pale amber ${Nm.watchers} hang back and raise an arm to call another. Stop the call or reach them first.`],
+    G.act >= 3 && ['Bulwarks', `Big grey ${Nm.watchers} ignore light blows. Kick, palm or counter.`],
+    ['The pistol', `Beat an armed ${Nm.watcher} to take it. {shoot} fires at the nearest ${Nm.watcher} in sight. ${Nm.control} hears every shot.`],
     ['Stand-ins', 'Hollow squares. Copies of people who got out. They report you on sight.'],
     G.stage >= 1 && ['Everyone else', 'People remember what they see and pass it on when they chat. Heads turn when you do something no one should be able to do.' +
-      (G.stage >= 4 ? ' A raised hand means someone is telling Lethe. Shades go where they were told you were, and lose you if nobody can see you for long enough. The dashed ring on the map is where Lethe thinks you are.' : '')],
+      (G.stage >= 4 ? ` A raised hand means someone is telling ${Nm.control}. ${Nm.watchers} go where they were told you were, and lose you if nobody can see you for long enough. The dashed ring on the map is where ${Nm.control} thinks you are.` : '')],
     ['The Warden', 'Comes when the district is nearly lost.'],
     ['Drones', 'Only in the real world. Their light puts wanderers back to bed.' + (G.raids ? ' They raid the camp for people you freed.' : '')],
   ].filter(Boolean);
   const rescue = [];
   if (later) rescue.push(['FREEING SOMEONE'],
     ['01   Convince', 'Talk to a sleeper. Their greeting hints at what keeps them asleep. Answer that or point to something wrong nearby. Three marks of doubt convince them.'],
-    ['02   Wake', 'It costs nothing and cannot fail. Lethe hears it. The menu tells you how many Shades will come.'],
-    ['03   Defend', 'Keep the Shades off them inside the ring. If no Shade touches them, it is a clean wake.'],
-    ['04   Walk out', 'Once steady, they follow on their own. Walk them into the green ring by the clock tower before more Shades come.'],
-    ['WHAT LETHE DOES ABOUT YOU'],
-    ['The count', 'Lethe stops the street and counts heads. Four times, everyone it holds turns to where it thinks you are. Be out of their sight each time, on a roof, round a corner or behind Argus\'s static, and it loses you completely. Be seen, and Shades step out of the nearest people.'],
-    ['A seam', 'Argus finds a loose stitch across the district. Touch it before the clock runs out. The roofs are the short way. Each seam you pull makes the Warden arrive weaker.']);
+    ['02   Wake', `It costs nothing and cannot fail. ${Nm.control} hears it. The menu tells you how many ${Nm.watchers} will come.`],
+    ['03   Defend', `Keep the ${Nm.watchers} off them inside the ring. If no ${Nm.watcher} touches them, it is a clean wake.`],
+    ['04   Walk out', `Once steady, they follow on their own. Walk them into the green ring by the clock tower before more ${Nm.watchers} come.`],
+    [`WHAT ${Up.control} DOES ABOUT YOU`],
+    ['The count', `${Nm.control} stops the street and counts heads. Four times, everyone it holds turns to where it thinks you are. Be out of their sight each time, on a roof, round a corner or behind ${poss(Nm.max)} static, and it loses you completely. Be seen, and ${Nm.watchers} step out of the nearest people.`],
+    ['A seam', `${Nm.max} finds a loose stitch across the district. Touch it before the clock runs out. The roofs are the short way. Each seam you pull makes the Warden arrive weaker.`]);
   const camp = [['THE CAMP']];
   if (!G.freed.length) camp.push(['', 'Nobody is out yet. Everyone you free takes a job here.']);
   for (const role of SKILLS) {
     const who = G.freed.filter(r => r.role === role);
     if (who.length) camp.push([who.length + ' ' + role + (who.length > 1 ? 's' : ''),
-      (role === 'fixer' && later ? "Argus's slack refills faster" : ROLE_DOES[role]) + ' · ' + who.map(r => r.name).join(', ')]);
+      (role === 'fixer' && later ? `${poss(Nm.max)} ${Nm.hackTime} refills faster` : ROLE_DOES[role]) + ' · ' + who.map(r => r.name).join(', ')]);
   }
   const powers = [['YOUR POWERS'], ...basics, ['Roofs', pick('Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then push the stick past its ring ({run}) into it to climb. Keep it there') + ' and she leaps at the edge when there is a roof to land on. {dodge} leaps from anywhere.']];
   const ranks = [pick('Q toggles Focus.', 'Hold {focus} for Focus, let go to end it.', '{focus} opens Focus, and again closes it.') + ' You need more than 15 to start.', 'Strike mid-dodge for a flying kick. Dodge into a wall for a wall kick. ' + pick('{run} carries', '{run} carries', 'A run carries') + ' you over cars.',
-    'Hold {strike} until the ticks fill, then release for a palm strike.', 'Stop ({stop}) freezes every Shade for four seconds.', 'A touch wakes people instantly.'];
+    'Hold {strike} until the ticks fill, then release for a palm strike.', `Stop ({stop}) freezes every ${Nm.watcher} for four seconds.`, 'A touch wakes people instantly.'];
   ranks.forEach((t, i) => powers.push([G.rank > i ? 'Yours' : 'Rank ' + (i + 1), t]));
   if (tick) {
     const loom = [
-      ['ARGUS & THE LOOM'],
-      ['Argus', 'Your operator, at the console in the Hall, watching your street. He calls out what you cannot see. Everything he does costs slack, shown under his name, and slack comes back slowly.'],
-      ['{ask}', pick('', '', 'His calls unfold beside the button. ') + 'Ask him. As his threads stand: {ask1} holds every Shade still, {ask2} fills Lethe\'s eyes with static so nobody can report you, {ask3} opens your front door as a way out. The price of each is on the screen.'],
+      [`${Up.max} & HIS ${Up.scripts}`],
+      [Nm.max, `Your operator, at the console in the Hall, watching your street. He calls out what you cannot see. Everything he does costs ${Nm.hackTime}, shown under his name, and ${Nm.hackTime} comes back slowly.`],
+      ['{ask}', pick('', '', 'His calls unfold beside the button. ') + `Ask him. As his ${Nm.scripts} stand: {ask1} holds every ${Nm.watcher} still, {ask2} fills ${poss(Nm.control)} eyes with static so nobody can report you, {ask3} opens your front door as a way out. The price of each is on the screen.`],
       ['{offer}', 'Take his offer. When he sees a chance he says so and it appears under his name with its price: ring the next street to send the hunt there, patch you up, hold a seam open, trip the Warden. It lasts nine seconds.'],
-      ['Playing him', pick('{tick} to be Argus, {wren} to return.', '{tick} to be Argus, {wren} to return.', 'Open the menu and choose Play as Argus to be him; {wren} brings you back.') + ' Carry tins to Iris\'s cot. Mind the Drone: caught, he is silent for 45 seconds.'],
-      ['The console', pick(null, null, 'By the lamp: {use} opens it. Threads act on Elysium while you fight. A phone picks what each thread does from ready ones; a tablet or a computer can also write its own. Slack refills as you spend it. The menu can pause the loom.')
-        || 'By the lamp. {use} to read and write short threads of Weft that act on Elysium while you fight. Slack refills as you spend it. As Argus, {loom} pauses the loom.' + pick('', ' Writing a thread takes a keyboard.')],
-      ['The walls', pick(null, null, 'Learn Weft in BOOK. In WALL, knock to see how Lethe answers. Build a key that gives the same replies, then tap Break. Too much noise and Lethe traces you.') || 'Lethe built five walls round itself. Knock on one from the console shell, work out its rule, write a key, and break it. Too much noise and Lethe traces you.'],
-      ['Deep calls', 'Behind the walls, three-digit numbers change what people are. Find the pattern and you can build your own powers, for Iris, the crew, Argus, or against the Shades.'],
+      ['Playing him', pick(`{tick} to be ${Nm.max}, {wren} to return.`, `{tick} to be ${Nm.max}, {wren} to return.`, `Open the menu and choose Play as ${Nm.max} to be him; {wren} brings you back.`) + ' Carry tins to Iris\'s cot. Mind the Drone: caught, he is silent for 45 seconds.'],
+      ['The console', pick(null, null, `By the lamp: {use} opens it. ${Cap.scripts} act on ${Nm.city} while you fight. A phone picks what each ${Nm.script} does from ready ones; a tablet or a computer can also write its own. ${Cap.hackTime} refills as you spend it. The menu can pause the ${Nm.scripts}.`)
+        || `By the lamp. {use} to read and write short ${Nm.scripts} that act on ${Nm.city} while you fight. ${Cap.hackTime} refills as you spend it. As ${Nm.max}, {loom} pauses them.` + pick('', ` Writing a ${Nm.script} takes a keyboard.`)],
+      ['The walls', pick(null, null, `Learn to write ${Nm.scripts} in BOOK. In WALL, knock to see how ${Nm.control} answers. Build a key that gives the same replies, then tap Break. Too much noise and ${Nm.control} traces you.`) || `${Nm.control} built five walls round itself. Knock on one from the console shell, work out its rule, write a key, and break it. Too much noise and ${Nm.control} traces you.`],
+      ['Deep calls', `Behind the walls, three-digit numbers change what people are. Find the pattern and you can build your own powers, for Iris, the crew, ${Nm.max}, or against the ${Nm.watchers}.`],
     ];
     rescue.push(...loom, ...hackNotes());
   }
@@ -134,7 +135,7 @@ function draw(c, w, h) {
   const head = small ? 30 : 43;
   tally(c,margin+3,head,5,5,red,6,28);
   text(c,'Field notes',margin+46,head,small ? 28 : 36,ink,300);
-  if (!touch) label(c,real ? 'THE HALL' : 'ELYSIUM   /   DISTRICT 01',w-margin,head,ink,'right',300,12);
+  if (!touch) label(c,real ? 'THE HALL' : `${Up.city}   /   ${Up.district}`,w-margin,head,ink,'right',300,12);
   const edge = top-27;
   line(c,margin,edge,w-margin,edge,ink);
   for (let i=0;i<=120;i++) rect(c,margin+usable*i/120,edge,1,i%5 ? -4 : -10,i%30 ? rule : red);
@@ -176,15 +177,15 @@ export function reference(c, w, h, scale, create, step) {
 
 // Argus's own hacks (src/hacks.js), with the numbers they really use. A hack he does not have yet says when he gets it.
 function hackNotes() {
-  const H = HACKS, has = id => unlocked(id), when = id => has(id) ? '' : ' (Argus gets this ' + H[id].from + '.)';
-  const price = id => `${H[id].cost} slack, +${H[id].trace} trace, ${H[id].cool}s to cool.`;
+  const H = HACKS, has = id => unlocked(id), when = id => has(id) ? '' : ` (${Nm.max} gets this ` + H[id].from + '.)';
+  const price = id => `${H[id].cost} ${Nm.hackTime}, +${H[id].trace} trace, ${H[id].cool}s to cool.`;
   return [
-    ["ARGUS'S HACKS"],
-    ['Street feed', pick('{tick} to play Argus: at his console he is straight on the street feed, Iris\'s block from above. ', '{tick} to play Argus: at his console he is straight on the street feed, Iris\'s block from above. ', 'Play as Argus: at his console he is straight on the street feed, Iris\'s block from above. ')
+    [`${up(poss(Nm.max))} HACKS`],
+    ['Street feed', pick(`{tick} to play ${Nm.max}: at his console he is straight on the street feed, Iris\'s block from above. `, `{tick} to play ${Nm.max}: at his console he is straight on the street feed, Iris\'s block from above. `, `Play as ${Nm.max}: at his console he is straight on the street feed, Iris\'s block from above. `)
       + 'Everything within his reach of her is bracketed. {pan} looks along the street, {hackgo} hacks the lit target, {hacks} picks a hack by number, {hackcycle} steps through targets, {feedleave} stands him up ({watch} at the console sits him back down).'],
-    ['Freeze camera', `Lethe keeps cameras on the corners. Each sweeps its junction and reports Iris if it holds her for a moment; in a count, it counts her. Looped, it sees nothing for ${H.cam.lasts}s. ` + price('cam') + when('cam')],
-    ['Open door', `Opens a building for Iris alone for ${H.door.lasts}s: {use} at either door and she steps out of the far one. Lethe's people find it locked. ` + price('door') + when('door')],
-    ['Stop traffic', `Jams a junction for ${H.traffic.lasts}s: every car near it stops dead and he writes more into the crossing. Shades climb through at half pace; Iris goes over the bonnets. ` + price('traffic') + when('traffic')],
-    ['Trace', `Each hack is a short upload. A Shade watching the target adds ${HK.noticed} more trace and points Lethe at it; a Shade standing on it bounces the upload. At ${HK.hot} trace Lethe turns to the street he worked in and the Warden comes on faster. At 100 his line is cut and Shades come for Iris.`],
+    ['Freeze camera', `${Nm.control} keeps cameras on the corners. Each sweeps its junction and reports Iris if it holds her for a moment; in a count, it counts her. Looped, it sees nothing for ${H.cam.lasts}s. ` + price('cam') + when('cam')],
+    ['Open door', `Opens a building for Iris alone for ${H.door.lasts}s: {use} at either door and she steps out of the far one. ${poss(Nm.control)} people find it locked. ` + price('door') + when('door')],
+    ['Stop traffic', `Jams a junction for ${H.traffic.lasts}s: every car near it stops dead and he writes more into the crossing. ${Nm.watchers} climb through at half pace; Iris goes over the bonnets. ` + price('traffic') + when('traffic')],
+    ['Trace', `Each hack is a short upload. A ${Nm.watcher} watching the target adds ${HK.noticed} more trace and points ${Nm.control} at it; a ${Nm.watcher} standing on it bounces the upload. At ${HK.hot} trace ${Nm.control} turns to the street he worked in and the Warden comes on faster. At 100 his line is cut and ${Nm.watchers} come for Iris.`],
   ];
 }

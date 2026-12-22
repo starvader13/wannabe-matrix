@@ -64,7 +64,7 @@ test('book: shapes, and every word documented', () => {
   for (const a of ATS) assert.ok(WORDS['@' + a.name], `@${a.name} in WORDS`);
   for (const k of ['let', 'if', 'elif', 'else', 'end', 'each', 'in', 'while', 'on', 'every', 'rite', 'give', 'wait', 'stop', 'cut', 'and', 'or', 'not', 'yes', 'no', 'nil', 'where', 'near', 'nearest', 'take', 'first', 'count', '~', '#', '|'])
     assert.ok(WORDS[k], `${k} in WORDS`);
-  for (const p of ['hp', 'body', 'heat', 'hunted', 'dist', 'dir', 'armed', 'kind', 'held', 'oniris', 'name', 'doubt', 'hold', 'steady', 'is', 'alive'])
+  for (const p of ['hp', 'body', 'wanted', 'hunted', 'dist', 'dir', 'armed', 'kind', 'held', 'oniris', 'name', 'doubt', 'hold', 'steady', 'is', 'alive'])
     assert.ok(WORDS['.' + p], `.${p} in WORDS`);
   for (const w in WORDS) assert.ok(!WORDS[w].includes('\n'));
   const lessonVerbs = LESSONS.flatMap(l => l.unlock).sort();
@@ -76,18 +76,22 @@ test('host: known, names, queries, properties', () => {
   const w = fake(), h = w.host;
   assert.equal(h.known('verb', 'hold'), 'ok');
   assert.equal(h.known('verb', 'hodl'), 'none');
-  assert.equal(h.known('query', 'shades'), 'ok');
+  assert.equal(h.known('query', 'watchers'), 'ok');
+  assert.equal(h.known('query', 'hacktime'), 'ok');
   assert.equal(h.known('query', 'gards'), 'none');
   assert.equal(h.known('at', 'iris'), 'ok');
   assert.equal(h.known('at', 'oda'), 'none');
   assert.ok(h.names('verb').includes('shed') && h.names('query').includes('exit') && h.names('at').includes('warden'));
-  // The cast's old names still work, so threads saved before the rename keep running, but are never offered.
+  // Old names still work, so scripts saved before the renames keep running, but are never offered.
   assert.equal(h.known('query', 'guards'), 'ok');
+  assert.equal(h.known('query', 'shades'), 'ok');
+  assert.equal(h.known('query', 'slack'), 'ok');
   assert.equal(h.known('at', 'wren'), 'ok');
   assert.equal(h.known('at', 'keeper'), 'ok');
-  assert.ok(!h.names('query').includes('guards') && !h.names('at').includes('wren') && !h.names('at').includes('keeper'));
+  assert.ok(!['guards', 'shades', 'slack'].some(n => h.names('query').includes(n)) && !h.names('at').includes('wren') && !h.names('at').includes('keeper'));
   assert.equal(h.at('wren'), h.at('iris'));
-  assert.deepEqual(h.query('guards'), h.query('shades'));
+  assert.deepEqual(h.query('guards'), h.query('watchers'));
+  assert.deepEqual(h.query('shades'), h.query('watchers'));
   const locked = makeHost({ ...w.world, unlocked: new Set(['say']) });
   assert.equal(locked.known('verb', 'shed'), 'locked');
   assert.match(locked.verb('shed', [w.g.ushers[1]], {}), /not yours yet/);
@@ -104,8 +108,8 @@ test('host: known, names, queries, properties', () => {
   assert.equal(h.prop(gs[1], 'armed'), true);
   assert.equal(h.prop(gs[0], 'armed'), false);
   assert.equal(h.prop(gs[2], 'kind'), 'caller');
-  assert.equal(h.prop(gs[0], 'kind'), 'shade');
-  assert.equal(h.prop(gs[0], 'is'), 'shade');
+  assert.equal(h.prop(gs[0], 'kind'), 'watcher');
+  assert.equal(h.prop(gs[0], 'is'), 'watcher');
   assert.equal(h.prop(gs[0], 'alive'), true);
   assert.equal(h.prop(gs[0], 'nonsense'), undefined);
   assert.equal(h.prop(gs[0], 'held'), false);
@@ -113,7 +117,8 @@ test('host: known, names, queries, properties', () => {
   assert.equal(wr, w.wren);
   assert.equal(h.prop(wr, 'hp'), 50);
   assert.equal(h.prop(wr, 'body'), 20);
-  assert.equal(h.prop(wr, 'heat'), 50);
+  assert.equal(h.prop(wr, 'wanted'), 50);
+  assert.equal(h.prop(wr, 'heat'), 50, 'the old name for .wanted still reads');
   assert.equal(h.prop(wr, 'hunted'), 1);
   assert.equal(h.at('warden'), null);
   const sl = h.query('sleepers');
@@ -131,6 +136,7 @@ test('host: known, names, queries, properties', () => {
   assert.equal(h.query('wave'), 0);
   assert.equal(h.query('raid'), null);
   assert.equal(h.query('tins'), 3);
+  assert.equal(h.query('hacktime'), 100);
   assert.equal(h.query('slack'), 100);
   assert.equal(h.query('freed'), 0);
   assert.equal(h.query('act'), 1);
@@ -152,7 +158,7 @@ test('host: known, names, queries, properties', () => {
 test('verbs: say, hold, blind, door, feed, lamp', () => {
   const w = fake();
   spends(w, 'say', ['hello'], 0);
-  assert.equal(w.fed.at(-1), 'Argus: hello');
+  assert.equal(w.fed.at(-1), 'Max: hello');
   spends(w, 'say', [3], 0);
   const n = w.fed.length;
   assert.equal(w.host.verb('say', ['third in one second'], { slot: 0 }), true);
@@ -167,7 +173,7 @@ test('verbs: say, hold, blind, door, feed, lamp', () => {
   refuses(w, 'hold', ['x'], /!hold wants a number, got text/);
   refuses(w, 'hold', [11]);
   w.g.op.slack = 50;
-  refuses(w, 'hold', [10], /slack dry: !hold wants 60, has 50/);
+  refuses(w, 'hold', [10], /not enough hack time: !hold wants 60, has 50/);
   w.g.hold = 0; w.g.op.slack = 100; w.g.registrar = { kind: 'registrar', alive: true, hp: 300, x: 0, y: 0 };
   spends(w, 'hold', [3], 36);
   w.g.registrar = null;
@@ -180,7 +186,7 @@ test('verbs: say, hold, blind, door, feed, lamp', () => {
   assert.equal(w.g.tempExit, 60);
   refuses(w, 'door', [91]);
   w.g.op.slack = 12;
-  refuses(w, 'door', [90], /slack dry: !door wants 30, has 12/);
+  refuses(w, 'door', [90], /not enough hack time: !door wants 30, has 12/);
 
   w.g.op.slack = 100;
   spends(w, 'feed', [], 10);
@@ -212,8 +218,8 @@ test('verbs: mark, stun, bait, mend, shed, calm, stir, stall, drag', () => {
   assert.equal(g1.stun, 1.5);
   assert.equal(g1.atk.phase, 'idle');
   assert.equal(w.host.prop(g1, 'held'), true);
-  refuses(w, 'stun', [3], /!stun wants a shade, got number/);
-  refuses(w, 'stun', [s1], /!stun wants a shade, got sleeper/);
+  refuses(w, 'stun', [3], /!stun wants a Watcher, got number/);
+  refuses(w, 'stun', [s1], /!stun wants a Watcher, got sleeper/);
   const keeper = { kind: 'registrar', alive: true, hp: 300, x: 0, y: 0 };
   refuses(w, 'stun', [keeper], /Warden/);
 
@@ -246,7 +252,7 @@ test('verbs: mark, stun, bait, mend, shed, calm, stir, stall, drag', () => {
   assert.equal(s1.stirred, true);
   refuses(w, 'stir', [s1], /already/);
   refuses(w, 'stir', [s2], /past 2/);
-  refuses(w, 'stir', [g3], /!stir wants a sleeper, got shade/);
+  refuses(w, 'stir', [g3], /!stir wants a sleeper, got watcher/);
 
   refuses(w, 'stall', [10], /no raid/);
   w.g.raid = { t: 12, who: {} };
@@ -259,7 +265,7 @@ test('verbs: mark, stun, bait, mend, shed, calm, stir, stall, drag', () => {
   const d = w.hall.wardens[0];
   spends(w, 'drag', [d, 15], 10);
   assert.equal(d.slowT, 15);
-  refuses(w, 'drag', [g1, 5], /!drag wants a drone, got shade/);
+  refuses(w, 'drag', [g1, 5], /!drag wants a drone, got watcher/);
   refuses(w, 'drag', [d, 21]);
 });
 
@@ -356,9 +362,9 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
     state.emit('hurt', g1); state.emit('hurt', g1);
     for (let i = 0; i < 3; i++) H.updateOperator(0.1);
     const said = G.feed.map(f => f.text);
-    assert.ok(said.includes('Argus: down north'), said.join(' | '));
-    assert.ok(said.includes('Argus: lost Mara'));
-    assert.equal(said.filter(s => s === 'Argus: ow').length, 1, 'hurt at most once a second');
+    assert.ok(said.includes('Max: down north'), said.join(' | '));
+    assert.ok(said.includes('Max: lost Mara'));
+    assert.equal(said.filter(s => s === 'Max: ow').length, 1, 'hurt at most once a second');
     G.ushers = [];
   });
 
@@ -370,7 +376,7 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
     assert.equal(operator.slots[0].state, 'draft');
     r = H.installSlot(2, '!say "hi"');
     assert.equal(r.ok, false);
-    assert.match(r.error.msg, /loom full \(2\)/);
+    assert.match(r.error.msg, /only 2 script slots are open/);
     r = H.installSlot(0, 'on guard g: !shed g end');
     assert.equal(r.ok, false);
     assert.match(r.error.msg, /!shed is not yours yet/);
@@ -451,6 +457,10 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
       G.act = l.act;
       assert.equal(H.lessonNow().id, l.id);
       for (const v of l.unlock) assert.equal(operator.unlocked.has(v), false);
+      // a script written before the renames (on shade, ?shades, ?slack, .heat) still passes, before the new one counts
+      const old = SOLUTIONS[l.id].replace(/\bon watcher\b/g, 'on shade').replace(/\?watchers\b/g, '?shades').replace(/\?hacktime\b/g, '?slack').replace(/\.wanted\b/g, '.heat');
+      const was = practice(old, l.id);
+      assert.equal(was.ok && was.passed, true, `lesson ${l.id} in the old words: ${JSON.stringify(was.error)} ${was.lines.join(' / ')}`);
       const r = practice(SOLUTIONS[l.id], l.id);
       assert.equal(r.ok, true, `lesson ${l.id}: ${JSON.stringify(r.error)}`);
       assert.equal(r.passed, true, `lesson ${l.id}: ${r.lines.join(' / ')}`);
@@ -483,7 +493,7 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
     assert.equal(operator.slots[1].woven, STARTERS[1]);
     assert.equal(operator.machine.status().find(s => s.slot === 1).state, 'running');
     H.updateOperator(0.1);
-    assert.ok(!G.feed.some(f => f.text === 'Argus: kept'));
+    assert.ok(!G.feed.some(f => f.text === 'Max: kept'));
     G.op.slack = 100;
     state.emit('call', 1);
     assert.ok(G.hold > 5, 'the woven starter still answers key 1');
@@ -526,7 +536,7 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
     assert.equal(H.installSlot(1, STARTERS[1]).ok, true);
     G.op.slack = 12; G.tempExit = 0; G.feed.length = 0;
     state.emit('call', 3);
-    assert.match(G.feed.map(f => f.text).join(' | '), /key 3: slack dry: !door wants 30, has 12/);
+    assert.match(G.feed.map(f => f.text).join(' | '), /key 3: not enough hack time: !door wants 30, has 12/);
     assert.equal(H.installSlot(0, '~ just a note').ok, true);
     H.updateOperator(0.1);
     assert.notEqual(operator.slots[0].state, 'running');

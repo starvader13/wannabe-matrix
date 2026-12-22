@@ -176,7 +176,7 @@ function quiet() {
 // Charon's and Adrian's story scenes are read through, as a player would, so the town can go on.
 // The six's lines on the way out, and their camp scenes, are read the same way (and kept, to check them).
 const scenesRead = [];
-const readScenes = () => { while (G.dialog && !G.dialog.options && /^(Charon|Adrian|Cass|Nico|Ines|Bas|Elias|Mira|Argus|Lethe|Iris.*)$/.test(G.dialog.speaker)) { const d = G.dialog; scenesRead.push(...d.pages); G.dialog = null; if (d.onEnd) d.onEnd(); } };
+const readScenes = () => { while (G.dialog && !G.dialog.options && /^(Ruth|Adrian|Cass|Nico|Ines|Bas|Elias|Mira|Max|Control|Iris.*)$/.test(G.dialog.speaker)) { const d = G.dialog; scenesRead.push(...d.pages); G.dialog = null; if (d.onEnd) d.onEnd(); } };
 const calm = () => { readScenes(); G.heat.clear(); p.body = 90; hall.grace = 99; };
 // Send everyone else home, so E means the thing in front of Iris.
 function shoo(spot, keep, r = 80) {
@@ -248,7 +248,7 @@ const someone = G.residents.filter(r => !r.friend && !r.kin).sort((a, b) => dist
 const meet = a => { converse(a, false); const l = G.dialog.pages[0]; G.dialog = null; return l; };
 assert.equal(meet(someone), meet(someone), 'the same line, word for word');
 const friend = G.residents.find(r => r.friend);
-assert(friend.forgot, 'two clues and Lethe tidies the friend');
+assert(friend.forgot, 'two clues and Control tidies the friend');
 assert.match(meet(friend), /have we met/);
 put(p, { x: tower.x, y: tower.y + 60 }); shoo(p); frame();
 assert.match(G.hint.text, /clock/); press('KeyE'); frame();
@@ -271,17 +271,17 @@ assert.equal(G.realm, 'sim'); assert(G.dreamed); assert.equal(G.strikes, 0); ass
 keep('1b');
 put(p, { x: G.oda.x + 20, y: G.oda.y }); shoo(p); frame();
 assert.equal(G.hint.kind, 'oda'); press('KeyE'); frame();
-assert(G.dialog.locked && G.dialog.speaker === 'Charon', 'the choice at the tower is a locked scene');
+assert(G.dialog.locked && G.dialog.speaker === 'Ruth', 'the choice at the tower is a locked scene');
 press('Escape'); frame(); assert(G.dialog, 'Escape does not close it');
-adv(); assert.deepEqual(G.dialog.options.map(o => o.label), ['Push the hand to eleven past', 'Let Lethe take your hands']);
+adv(); assert.deepEqual(G.dialog.options.map(o => o.label), ['Push the hand to eleven past', 'Let Control take your hands']);
 press('Escape'); frame(); assert(G.dialog && G.dialog.options, 'nor the choice');
 // On some seeds she lets Lethe take her hands first: twenty seconds at her father's table, then Charon asks again.
 if (SEED % 4 === 3) {
-  choose(/Let Lethe take/); assert.equal(G.story.stayed, 1); assert(p.auto && G.oda.hidden);
-  run(2, () => press('KeyW')); assert(p.auto, 'her keys do nothing while Lethe has her');
+  choose(/Let Control take/); assert.equal(G.story.stayed, 1); assert(p.auto && G.oda.hidden);
+  run(2, () => press('KeyW')); assert(p.auto, 'her keys do nothing while Control has her');
   assert(until(() => !p.auto, 25), 'her hands come back');
   assert(dist(p, G.cafeSeat.hers) < 30, 'she was walked to the chair across from her father');
-  assert(until(() => !G.oda.hidden, 70), 'Charon is back at the tower');
+  assert(until(() => !G.oda.hidden, 70), 'Ruth is back at the tower');
   keep('1c');
   put(p, { x: G.oda.x + 20, y: G.oda.y }); shoo(p); frame();
   assert.equal(G.hint.kind, 'oda'); press('KeyE'); frame();
@@ -302,11 +302,11 @@ const L = hall.lockers[1];
 p.body = 40; put(hall.me, { x: L.x, y: L.y + 30 }); frame(); assert.match(G.hint.text, /ration tin/);
 p.body = 40; const b0 = p.body; press('KeyE'); frame(); assert(p.body > b0 + 40 && L.tins === 0, 'a tin fills the body');
 put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 30 }); frame();
-assert(!(G.hint && G.hint.kind === 'console'), 'no console for Iris before Argus is introduced');
-put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame(); assert.equal(G.hint.kind, 'dark', 'the cot waits for Charon');
+assert(!(G.hint && G.hint.kind === 'console'), 'no console for Iris before Max is introduced');
+put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame(); assert.equal(G.hint.kind, 'dark', 'the cot waits for Ruth');
 press('KeyE'); frame(); run(0.5); assert.equal(G.realm, 'real');
 put(hall.me, { x: hall.camp.x + 20, y: hall.camp.y - 20 }); frame(); press('KeyE'); frame();
-assert(G.dialog && G.dialog.locked && G.dialog.speaker === 'Charon', 'Charon at the lamp');
+assert(G.dialog && G.dialog.locked && G.dialog.speaker === 'Ruth', 'Ruth at the lamp');
 for (let i = 0; i < 12 && G.dialog; i++) { press('KeyE'); frame(); }
 assert(G.story.toldHall && hall.ateOnce, 'she has heard it, and eaten');
 put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame(); assert.equal(G.hint.kind, 'cot');
@@ -317,9 +317,9 @@ keep('3');
 /* ---------- 3: the first Shade, beaten with her own hands ---------- */
 
 adv(); assert(!G.dialog);
-assert(until(() => G.stage === 4, 60, fightAll), 'the first Shade goes down');
-say('3. Shade beaten: kills', G.usherKills, 'hp', Math.round(p.hp));
-adv(); assert(!G.dialog, 'Charon has said her piece');
+assert(until(() => G.stage === 4, 60, fightAll), 'the first Watcher goes down');
+say('3. Watcher beaten: kills', G.usherKills, 'hp', Math.round(p.hp));
+adv(); assert(!G.dialog, 'Ruth has said her piece');
 quiet(); run(1, calm);
 
 /* ---------- 4: the loom is running ---------- */
@@ -337,10 +337,10 @@ assert(G.objective.endsWith(`(freed 0/${GOAL})`), G.objective); assert([1, 2].in
   G.op.slack = 100; G.hold = 0; p.hp = 40; const mark = fed.length;
   const g = ag.spawnGuard(p); g.spawnT = 0; put(g, beside(p, 34));
   assert(until(() => G.hold > 0, 8), 'a blow under 35 hp fires !hold');
-  say('4. hurt at hp', Math.round(p.hp), '-> hold', G.hold.toFixed(1), 'slack', Math.round(G.op.slack), '|', fed.slice(mark).filter(t => /^Argus/.test(t)).join(' / '));
+  say('4. hurt at hp', Math.round(p.hp), '-> hold', G.hold.toFixed(1), 'slack', Math.round(G.op.slack), '|', fed.slice(mark).filter(t => /^Max/.test(t)).join(' / '));
   assert(G.hold > 4 && G.hold <= 5); assert(G.op.slack < 75 && G.op.slack > 65, 'hold 5 costs 30');
-  assert(said(/^Argus: one coming, (north|east|south|west)$/, mark), 'the Shade was called out');
-  const age = g.age; run(1); assert.equal(g.age, age, 'held Shades do nothing at all');
+  assert(said(/^Max: one coming, (north|east|south|west)$/, mark), 'the Watcher was called out');
+  const age = g.age; run(1); assert.equal(g.age, age, 'held Watchers do nothing at all');
   p.hp = 100; assert(until(() => !g.alive || g.leaving, 30, i => strike(g, i)));
   quiet(); run(1.5, calm); G.hold = 0;
 }
@@ -365,7 +365,7 @@ if (!G.bodyOff) {
   G.camp.ate = 0; G.camp.shared = 0; G.camp.fed = 1;
   const tins = hall.crate + hall.lockers.reduce((n, l) => n + l.tins, 0);
   p.body = 25; G.op.slack = 100;
-  assert(until(() => G.op.fetchT > 0, 7), 'body under 30 sends Argus for a tin');
+  assert(until(() => G.op.fetchT > 0, 7), 'body under 30 sends Max for a tin');
   assert.equal(hall.crate + hall.lockers.reduce((n, l) => n + l.tins, 0), tins);
   assert(until(() => p.body > 60, 14), 'the tin lands');
   assert.equal(G.camp.ate, G.camp.day, 'that was her portion today');
@@ -374,7 +374,7 @@ if (!G.bodyOff) {
 {
   press('Tab'); frame(); assert.equal(G.control, 'tick'); assert.equal(G.realm, 'real');
   // At his desk, Tab puts him straight on the street feed (src/hacks.js); F stands him up again.
-  assert(G.watch, 'Argus starts on the street feed'); press('KeyF'); frame(); assert.equal(G.watch, null, 'F leaves the feed');
+  assert(G.watch, 'Max starts on the street feed'); press('KeyF'); frame(); assert.equal(G.watch, null, 'F leaves the feed');
   put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 20 }); hall.grace = 99; frame();
   assert.equal(G.hint.kind, 'console'); press('KeyE'); frame();
   assert.equal(consoleOpen(), false); assert.equal(G.code, false, 'no page to draw on: the editor stays shut');
@@ -383,14 +383,14 @@ if (!G.bodyOff) {
   // a Drone catches Argus: he is down for 45 seconds and so are his threads
   press('Tab'); frame(); assert.equal(G.control, 'tick');
   const mark = fed.length, w = hall.wardens[0];
-  assert(until(() => G.control === 'wren', 4, () => { hall.grace = 0; put(hall.me, { x: w.x + Math.cos(w.facing) * 70, y: w.y + Math.sin(w.facing) * 70 }); }), 'the Drone sees Argus');
-  assert(said(/caught Argus/, mark)); assert(G.op.down > 43);
-  G.hold = 0; G.op.slack = 100; press('Digit1'); frame(); assert.equal(G.hold, 0, 'no thread answers while Argus is down');
+  assert(until(() => G.control === 'wren', 4, () => { hall.grace = 0; put(hall.me, { x: w.x + Math.cos(w.facing) * 70, y: w.y + Math.sin(w.facing) * 70 }); }), 'the Drone sees Max');
+  assert(said(/caught Max/, mark)); assert(G.op.down > 43);
+  G.hold = 0; G.op.slack = 100; press('Digit1'); frame(); assert.equal(G.hold, 0, 'no thread answers while Max is down');
   press('Tab'); frame(); assert.equal(G.control, 'wren', 'and Tab does not reach him');
-  assert(until(() => G.op.down <= 0, 46, calm)); assert(said(/Argus is back at the console/, mark));
+  assert(until(() => G.op.down <= 0, 46, calm)); assert(said(/Max is back at the console/, mark));
   until(() => !(p.ko > 0), 5, calm);           // a Shade may have stepped out of Tobiah meanwhile (src/rescues.js)
   press('Digit1'); frame(); assert(G.hold > 5.9, 'he answers again'); G.hold = 0;
-  say('   a Drone caught Argus: threads stopped for 45s, then came back');
+  say('   a Drone caught Max: threads stopped for 45s, then came back');
   quiet();
 }
 
@@ -448,7 +448,7 @@ function convince(a) {
 function wakeUp(a) {
   converse(a);
   const w = option(/^Wake them/), n = pe.waveSize();
-  assert.match(w.label, new RegExp(`Lethe will send ${n} Shade`));
+  assert.match(w.label, new RegExp(`Control will send ${n} Watcher`));
   const stands = seen.stands;
   for (let go = 0; go < 4 && !G.stand; go++) {
     if (go) { assert.equal(floated[floated.length - 1], 'BROKEN OFF', 'a wake that stops says so'); quiet(); converse(a); }
@@ -460,7 +460,7 @@ function wakeUp(a) {
   assert(G.stand, 'the wake cannot fail');
   assert.equal(G.stand.who, a); assert.equal(G.stand.phase, 'warn'); assert.equal(G.stand.n, n);
   assert(a.dazed && a.awake && !a.steady); assert.equal(seen.stands, stands + 1);
-  assert.match(G.banner.title, /^LETHE HEARD · \d Shades? coming for /);
+  assert.match(G.banner.title, /^CONTROL HEARD · \d Watchers? coming for /);
   assert.equal(pe.flow().step, 3);
   return n;
 }
@@ -514,7 +514,7 @@ function freeOne(a, k) {
     // dawdle, and Lethe sends another. They can be told to wait where they are meanwhile
     converse(a, false); assert.match(G.dialog.sub, /steady · following you/); choose(/Stay here/); assert(a.stay && !G.dialog);
     const mark = fed.length;
-    assert(until(() => said(/Every 35s they stay inside/, mark), 40, calm), `a Shade is sent for someone who lingers (${JSON.stringify({ steady: a.steady, dazed: a.dazed, awake: a.awake, alive: a.alive, dying: a.dying, away: a.away, insideT: a.insideT, out: a.out, x: a.x | 0, y: a.y | 0 })})`);
+    assert(until(() => said(/Every 35s they stay inside/, mark), 40, calm), `a Watcher is sent for someone who lingers (${JSON.stringify({ steady: a.steady, dazed: a.dazed, awake: a.awake, alive: a.alive, dying: a.dying, away: a.away, insideT: a.insideT, out: a.out, x: a.x | 0, y: a.y | 0 })})`);
     assert(foes().concat(G.ushers.filter(u => u.spawnT > 0)).some(u => u.target === a), 'and it is after them');
     assert(until(() => !G.ushers.some(u => !u.leaving), 40, i => { calm(); a.insideT = 0; const u = nearest(foes().filter(g => dist(g, a) < 110 || dist(g, p) < 150), p); if (u) strike(u, i); }), 'it is beaten where they stand');
     assert(a.steady && !a.out && dist(a, corner) < 60, 'and they are still steady, where they were told to wait');
@@ -575,10 +575,10 @@ function named(a) {
   } else if (id === 'ines') {
     // Tobiah is at her elbow. The first time Iris comes near, a Shade steps out of him.
     G.dialog = null;
-    const t = G.residents.find(r => r.tobiah && live(r)); assert(t, 'Lethe plays Tobiah beside her');
+    const t = G.residents.find(r => r.tobiah && live(r)); assert(t, 'Control plays Tobiah beside her');
     shoo(corner, a); put(a, corner); a.act = { type: 'idle', t: 9 }; put(t, beside(a, 30)); put(p, beside(a, 110)); a.tobiahWorn = false;
     const mark = fed.length; frame(); frame();
-    assert(G.ushers.some(u => u.host === t), 'a Shade stepped out of Tobiah'); assert(said(new RegExp(S.possessed), mark));
+    assert(G.ushers.some(u => u.host === t), 'a Watcher stepped out of Tobiah'); assert(said(new RegExp(S.possessed), mark));
     assert(until(() => !foes().length, 40, i => { calm(); fightAll(i); }), 'and was beaten'); quiet(); run(0.5, calm);
     talkAt(a); hear(); assert(hello);
     if (a.doubt < 3) { choose(/^Make your case/); pick1(/What colour are his eyes/, 1); assert(heard.includes(S.arg[1])); }
@@ -588,7 +588,7 @@ function named(a) {
     choose(lieToInes ? /waiting outside/ : /Tell her the truth/); hear();
     assert.equal(G.story.inesLie, lieToInes);
     assert(heard.includes((lieToInes ? S.lie : S.truth).lines[1][1]));
-    if (lieToInes) assert.match(option(/^Wake her/).label, /Lethe will send no one/);
+    if (lieToInes) assert.match(option(/^Wake her/).label, /Control will send no one/);
   } else if (id === 'bas') {
     assert(hello);
     if (a.doubt < 3) { choose(/^Make your case/); pick1(/When did you last lose/, 1); }
@@ -626,7 +626,7 @@ function named(a) {
     assert(heard.includes(S.promise.lines[1][1]));
   } else if (id === 'mira') {
     assert(due || (heard.includes(S.hello) && heard.includes(S.think)));
-    assert(heard.includes(S.before), 'Argus, before she says anything clever');
+    assert(heard.includes(S.before), 'Max, before she says anything clever');
     if (a.doubt < 1) arg(new Set(pe.ARGS.fear.map(x => x[0])));
     assert.equal(a.doubt, 1);
     talkAt(a); assert(option(/^Point at it/).disabled && option(/^Point at it/).note === S.capNote, 'Iris alone adds one mark at most');
@@ -643,7 +643,7 @@ function named(a) {
     for (let i = 0; i < 12 && !G.dialog.options; i++) { hear(); press('KeyE'); frame(); }
     hear();
     for (const [, line] of S.camera) assert(heard.includes(line), 'heard: ' + line);
-    assert.equal(a.doubt, 3, 'Argus talked her round');
+    assert.equal(a.doubt, 3, 'Max talked her round');
   }
   G.dialog = null;
   assert.equal(a.doubt, 3, a.name + ' is convinced');
@@ -651,7 +651,7 @@ function named(a) {
 
 // Ines, told he is waiting: Lethe lets her go, and nobody comes.
 function wakeLetGo(a) {
-  converse(a); choose(/^Wake her · Lethe will send no one/);
+  converse(a); choose(/^Wake her · Control will send no one/);
   assert(until(() => a.dazed, 3)); frame();
   assert(!G.stand && a.steady && a.follow && a.letGo, 'awake, steady, and no wave');
   assert.match(G.banner.title, /IS AWAKE$/);
@@ -667,16 +667,16 @@ function outScene(a) {
   assert(until(() => G.dialog, 1), 'a word on the way out');
   for (const [, line] of S.out) assert(G.dialog.pages.includes(line), 'out: ' + line);
   const after = fed.length; readScenes();
-  if (S.after) { run(0.2); assert(said(new RegExp(S.after.slice(0, 20)), after), 'Argus, after his mother'); }
+  if (S.after) { run(0.2); assert(said(new RegExp(S.after.slice(0, 20)), after), 'Max, after his mother'); }
 }
 
 // Before Argus has been met, Mira's camera is out of reach.
 function miraBeforeArgus() {
   const m = named6('mira');
-  converse(m); assert(!pages().includes(SLEEPERS.mira.before), 'no Argus yet');
-  const o = option(/camera/); assert(o && o.disabled && /not met Argus/.test(o.note), 'the camera waits for Argus');
+  converse(m); assert(!pages().includes(SLEEPERS.mira.before), 'no Max yet');
+  const o = option(/camera/); assert(o && o.disabled && /not met Max/.test(o.note), 'the camera waits for Max');
   G.dialog = null; m.greeted = false;
-  say('   Mira waits for Argus:', o.note);
+  say('   Mira waits for Max:', o.note);
 }
 
 // 1: one of the six
@@ -703,12 +703,12 @@ keep('4b');
   assert.equal(G.hint.kind, 'exit'); press('KeyE'); frame(); assert(until(() => G.realm === 'real' && !G.fade, 5, calm), 'logged out to meet him');
   hall.grace = 99; put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 30 }); frame();
   assert.equal(G.hint.kind, 'argus'); press('KeyE'); frame();
-  assert(G.dialog && G.dialog.locked && G.dialog.speaker === 'Argus');
+  assert(G.dialog && G.dialog.locked && G.dialog.speaker === 'Max');
   for (let i = 0; i < 10 && G.dialog; i++) { press('KeyE'); frame(); }
   assert(G.story.metArgus, 'met');
   put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame(); assert.equal(G.hint && G.hint.kind, 'cot', JSON.stringify(G.hint)); press('KeyE'); frame();
   assert(until(() => G.realm === 'sim' && !G.fade, 5, calm), 'and back in'); G.oda.hidden = false;
-  say('B. met Argus at his console');
+  say('B. met Max at his console');
   quiet(); run(1, calm);
 }
 assert.equal(G.rank, 1); assert(!G.raid, 'Drone raids are switched off');
@@ -768,7 +768,7 @@ assert.deepEqual(operator.machine.status().slice(0, 2).map(s => s.state), ['runn
 
 assert.equal(G.stage, 5);
 // The district turned when the last of the six was out: her words on the way out first, then Charon, then the Warden.
-assert(SP.BEFORE_WARDEN.every(l => scenesRead.includes(l)), 'Charon spoke before the Warden came');
+assert(SP.BEFORE_WARDEN.every(l => scenesRead.includes(l)), 'Ruth spoke before the Warden came');
 keep('5');
 const K = G.registrar, sol = G.byId.get('r0'), worn = K && K.host === sol;
 assert(K && sol.kin); assert.equal(worn, !!sol.away, 'the Warden wears Adrian if he is there to be worn');
@@ -792,7 +792,7 @@ assert(until(() => G.stage === 6, 120, i => {
 assert(caught.held && caught.early && caught.gap && caught.stopped, 'caught, waited for, and let go between ticks: ' + JSON.stringify(caught));
 assert.equal(G.rank, 6, 'rank 6, earned'); assert(G.story.filed);
 if (worn) assert(caught.knelt, 'it knelt, and she held his hand');
-assert(banners.has('LETHE IS LOSING THE DISTRICT'), 'the district turned (banner): ' + [...banners].slice(-4).join(' / '));
+assert(banners.has('CONTROL IS LOSING THE DISTRICT'), 'the district turned (banner): ' + [...banners].slice(-4).join(' / '));
 say('F. stage', G.stage, '| Adrian back', !sol.away, 'cracked', !!sol.cracked, 'doubt', sol.doubt, '|', G.objective);
 keep('6');
 if (worn) { assert(!sol.away && sol.cracked); assert.equal(sol.doubt, 3, 'Adrian is convinced once the Warden is gone'); }
@@ -804,7 +804,7 @@ say('G. twenty more seconds: no errors');
 /* ---------- 6: Adrian at four eleven, and the cabinet ---------- */
 
 run(3, calm);
-assert(!G.ushers.some(u => live(u) && !u.leaving && u.target === p), 'Lethe sends nobody in step 6');
+assert(!G.ushers.some(u => live(u) && !u.leaving && u.target === p), 'Control sends nobody in step 6');
 if (worn && live(sol)) {
   assert.match(G.objective, /Sit with your father/);
   const seat = seatOf(sol);
@@ -858,10 +858,10 @@ if (GOAL >= 6) {
 }
 put(hall.me, { x: hall.cabinet.x, y: hall.cabinet.y + 55 }); hall.grace = 99; frame();
 assert.equal(G.hint.kind, 'cabinet'); press('KeyE'); frame(); adv();
-assert(G.dialog.pages.some(pg => Object.values(CAMP_LINES).includes(pg)), 'Lethe speaks of the camp');
-assert.equal(G.dialog.speaker, 'Lethe');
+assert(G.dialog.pages.some(pg => Object.values(CAMP_LINES).includes(pg)), 'Control speaks of the camp');
+assert.equal(G.dialog.speaker, 'Control');
 choose(SEED % 2 ? /Leave it running and open the door/ : /Pull the breaker/);       // both endings, between them, over the seeds
-assert(G.dialog && !G.over, 'Lethe has one last word'); adv(); press('KeyE'); frame();
+assert(G.dialog && !G.over, 'Control has one last word'); adv(); press('KeyE'); frame();
 assert(G.over && G.over.win);
 run(1);
 say('H. ending:', G.over.title, '· freed', G.freed.length, '·', Math.round(G.t), 'seconds of play');

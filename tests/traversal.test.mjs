@@ -54,7 +54,7 @@ test('Space gates cars at rank two, including the full blocked dodge at lower ra
   }
 });
 
-test('all low props still vault at rank zero and Shades still vault a sedan', () => {
+test('all low props still vault at rank zero and Watchers still vault a sedan', () => {
   for (const kind of ['bench','bin','planter','hydrant']) {
     const p = scene(); G.rank = 0;
     const prop = addThing(kind,x,wall+8,9,8,0);

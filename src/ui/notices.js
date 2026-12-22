@@ -4,21 +4,22 @@ import { G } from '../state.js';
 import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow, measure, safe } from './paint.js';
 import { drawAction } from './action.js';
 import { WON } from '../script/climax.js';
+import { Nm, Up } from '../names.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
 export function controls(c, w, h, d) {
   const p = G.player, tick = G.control === 'tick';
   if (p.auto || p.ko > 0 || G.fade || d.touch) return 0;     // on a phone the buttons are their own labels
-  const where = d.real ? tick ? 'THE HALL   /   You are Argus, at the loom' : G.stage < 2 ? '' : 'THE HALL   /   The real world'
-    : G.stage < 2 ? 'ELYSIUM   /   A lovely afternoon' : 'ELYSIUM   /   Inside the game';
+  const where = d.real ? tick ? `THE HALL   /   You are ${Nm.max}, at his ${Nm.console}` : G.stage < 2 ? '' : 'THE HALL   /   The real world'
+    : G.stage < 2 ? `${Up.city}   /   A lovely afternoon` : `${Up.city}   /   Inside the game`;
   let keys;
-  if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(G.on.canWatch?.() ? ['{WATCH}  Street feed'] : []),'{WREN}  Iris','{LOOM}  Loom'];
+  if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(G.on.canWatch?.() ? ['{WATCH}  Street feed'] : []),'{WREN}  Iris',`{LOOM}  ${G.op.auto === false ? 'Resume' : 'Pause'} ${Nm.scripts}`];
   else if (d.real) keys = G.stage <= 2 ? [] : ['{MOVE}  Move','{USE}  Interact',...(G.camp && G.stage >= 4 ? ['{CAMP}  Camp'] : []),'{HELP}  Help'];
   else if (p.roof) keys = ['{RUN}  Leap at the edge','{DODGE}  Leap now','{STRIKE}  Strike','{KICK}  Kick','{HELP}  Help'];
-  else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge','{TALLY}  Let Lethe play','{HELP}  Help'];
+  else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge',`{TALLY}  Let ${Nm.control} play`,'{HELP}  Help'];
   else if (p.hadGun) keys = ['{SHOOT}  Shoot ('+p.ammo+')','{DODGE}  Dodge','{HELP}  Help'];
-  else if (G.stage >= 4) keys = ['{DODGE}  Dodge','{ASK}  Ask Argus','{OFFER}  His offer','{HELP}  Help'];
+  else if (G.stage >= 4) keys = ['{DODGE}  Dodge',`{ASK}  Ask ${Nm.max}`,'{OFFER}  His offer','{HELP}  Help'];
   else keys = ['{STRIKE}  Strike','{KICK}  Kick','{DODGE}  Dodge','{HELP}  Help'];
   // Count visible time, not street age. Esc starts a fresh interval.
   const remind = G.is3d && !onPad() && !locked() && look.hint > 0;   // a pad needs no mouse
@@ -122,7 +123,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   const x = d.touch ? left + 26 : d.compact ? 96 : w/2 + 110 - max/2;
   if (calling) {
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - tk.t0) / .15, (tk.until - G.t) / .6));
-    label(c, 'ARGUS', x - 23, tickTop + 1, BLUE, 'right');
+    label(c, Up.max, x - 23, tickTop + 1, BLUE, 'right');
     rect(c, x - 14, tickTop - 9, 2, (said.length-1)*20 + 18, BLUE);
     for (let i = 0; i < said.length; i++) text(c, said[i], x, tickTop + i * 20, 16, ICE, 500, 'left', max);
     c.globalAlpha = 1;
@@ -140,7 +141,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   }
   if (!speaking) return;
   c.globalAlpha = d.still ? 1 : limit((tl.until - G.t) / .6);
-  label(c, 'LETHE', x - 23, top + 1, BONE, 'right');
+  label(c, Up.control, x - 23, top + 1, BONE, 'right');
   rect(c, x - 14, top - 9, 2, bottom - top + 18, d.accent);
   for (let i = 0; i < lines.length; i++) text(c, lines[i], x, top + i * 20, 16, BONE, 500, 'left', max);
   c.globalAlpha = 1;
@@ -191,7 +192,7 @@ export function announce(c, w, h, top, d) {
     c.globalAlpha = d.still ? .85 : limit((2.4 - p.ko) / 1.2, .62, .93);
     rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, DARK); c.globalAlpha = 1;
     tally(c, x - 12, h / 2 - 36, G.strikes, 3, d.fg, 12, 32);
-    text(c, 'Lethe is tidying up.', x, h / 2 + 20, 38, d.fg, 400, 'center', w - 60, SERIF);
+    text(c, `${Nm.control} is tidying up.`, x, h / 2 + 20, 38, d.fg, 400, 'center', w - 60, SERIF);
     return;
   }
   const win = G.won && G.t - G.wonT < 9;

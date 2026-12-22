@@ -62,7 +62,7 @@ function run(secs, each, guards = true) {
   }
 }
 
-test("the look: everyone Lethe holds turns in the same instant, then goes on with their day", () => {
+test("the look: everyone Control holds turns in the same instant, then goes on with their day", () => {
   const a = sleeper(0), b = sleeper(1, 1), c = sleeper(2, 2); reset([a, b, c]);
   put(p, inView.a); put(a, inView.b); put(b, { x: inView.b.x, y: inView.b.y + 24 }); put(c, { x: inView.b.x, y: inView.b.y - 24 });
   a.facing = b.facing = c.facing = 0;                                  // all looking away from her
@@ -71,15 +71,15 @@ test("the look: everyone Lethe holds turns in the same instant, then goes on wit
   assert.equal(r.n, 2); assert.deepEqual(r.missed, [c], 'two marks of doubt: they miss the beat');
   run(0.1);
   assert(grip.inStep(a), 'held'); assert(!grip.inStep(b), 'one mark of doubt is a beat late'); assert(!c.inStep);
-  assert(Math.abs(Math.cos(a.facing) - Math.cos(Math.atan2(p.y - a.y, p.x - a.x))) < 0.01, 'turned to face where Lethe thinks she is');
+  assert(Math.abs(Math.cos(a.facing) - Math.cos(Math.atan2(p.y - a.y, p.x - a.x))) < 0.01, 'turned to face where Control thinks she is');
   assert.equal(ag.describe(a), 'stopped, in step with the others');
-  assert.equal(act.t, 5, 'their own day does not advance while Lethe has them');
+  assert.equal(act.t, 5, 'their own day does not advance while Control has them');
   run(0.5); assert(grip.inStep(b), 'and then the late one turns too');
   run(1.6);
   assert(!a.inStep && !b.inStep, 'let go'); assert.equal(a.act, act, 'and back to exactly what they were doing'); assert(act.t < 5);
 });
 
-test('the look points at where Lethe believes she is, not where she is', () => {
+test('the look points at where Control believes she is, not where she is', () => {
   const a = sleeper(0); reset([a]);
   put(p, inView.a); put(a, inView.b);
   M.tell('player', a.x, a.y + 200, M.MIND.now, 'x', true);
@@ -87,14 +87,14 @@ test('the look points at where Lethe believes she is, not where she is', () => {
   assert(Math.abs(a.facing - Math.PI / 2) < 0.01, 'south, at the old sighting');
 });
 
-test('slipping: two marks of doubt, or a Shade beaten out of them, and Lethe has lost its hold', () => {
+test('slipping: two marks of doubt, or a Watcher beaten out of them, and Control has lost its hold', () => {
   const a = sleeper(0);
   assert(!M.slipping(a)); a.doubt = 1; assert(!M.slipping(a)); a.doubt = 2; assert(M.slipping(a));
   a.doubt = 0; a.cracked = true; assert(M.slipping(a)); a.cracked = false;
-  assert(!M.slipping({ bot: true, doubt: 3 }), 'a stand-in is all Lethe');
+  assert(!M.slipping({ bot: true, doubt: 3 }), 'a stand-in is all Control');
 });
 
-test('steering: with its attention high, Lethe stops whoever is nearest and makes them watch her', () => {
+test('steering: with its attention high, Control stops whoever is nearest and makes them watch her', () => {
   const a = sleeper(0), c = sleeper(1, 2); reset([a, c]);
   put(p, inView.a); put(a, inView.b); put(c, { x: (inView.a.x + inView.b.x) / 2, y: inView.a.y });      // the doubter is nearer
   a.facing = c.facing = 0;
@@ -103,11 +103,11 @@ test('steering: with its attention high, Lethe stops whoever is nearest and make
   run(4, () => G.heat.set('player', 80), false);
   assert(a.steered > 0, 'the one it holds was stopped'); assert(!c.steered, 'the one slipping its hold was not');
   a.act = { type: 'watch', other: p, t: 3, phase: 'do' }; a.steered = G.t + 3;
-  assert.equal(ag.describe(a), 'stopped by Lethe, watching you');
+  assert.equal(ag.describe(a), 'stopped by Control, watching you');
   assert.equal(grip.attention(), 80 / 90);
 });
 
-test('the count: out of sight for every turn and Lethe loses her; seen, and Shades step out of the crowd', () => {
+test('the count: out of sight for every turn and Control loses her; seen, and Watchers step out of the crowd', () => {
   const a = sleeper(0), b = sleeper(1); reset([a, b]);
   put(p, across.n); put(a, across.s); put(b, { x: across.s.x + 20, y: across.s.y });
   G.heat.set('player', 20); p.focus = 0; G.op.slack = 10;
@@ -133,7 +133,7 @@ test('the seam: reach it in time and the Warden arrives lighter', () => {
   reset(); put(p, inView.a);
   const b = arc.startBeat('run');
   assert.equal(b.kind, 'run'); assert(Math.hypot(b.at.x - p.x, b.at.y - p.y) > 400, 'a fair run away');
-  assert(G.marks.some(m => m.ref === b.at), 'marked on her screen'); assert((G.heat.get('player') || 0) >= 30, 'and Lethe is looking');
+  assert(G.marks.some(m => m.ref === b.at), 'marked on her screen'); assert((G.heat.get('player') || 0) >= 30, 'and Control is looking');
   assert.match(arc.beatText(), /^Reach the seam, (north|east|south|west) · \d+s$/);
   run(1); put(p, b.at); run(0.2);
   assert.equal(G.beat, null); assert.equal(G.arc.splinters, 1); assert(!G.marks.some(m => m.ref === b.at));
@@ -145,7 +145,7 @@ test('the seam: reach it in time and the Warden arrives lighter', () => {
   assert.equal(G.beat, null); assert.equal(G.arc.splinters, 0); assert.match(G.tallyLine.text, /All mended/);
 });
 
-test('Argus: keys 1 2 3 are named and priced from the threads on his loom', () => {
+test('Max: keys 1 2 3 are named and priced from the threads on his loom', () => {
   reset();
   assert.deepEqual(tk.callNames().map(k => [k.n, k.label, k.cost]), [[1, 'HOLD 6s', 36], [2, 'STATIC 30s', 15], [3, 'DOOR', 30]]);
   G.registrar = { alive: true }; G.tick.names = null;
@@ -153,7 +153,7 @@ test('Argus: keys 1 2 3 are named and priced from the threads on his loom', () =
   G.registrar = null;
 });
 
-test('Argus: he offers what the moment needs, key 4 takes it, and it costs slack', async () => {
+test('Max: he offers what the moment needs, key 4 takes it, and it costs slack', async () => {
   reset(); put(p, inView.a);
   p.hp = 30; run(8);
   assert.equal(G.tick.offer?.id, 'patch'); assert.match((await import(S + 'prompts.js')).keyed(G.tickLine.text), /Press 4/);   // hints name actions; keyed() spells the key
@@ -167,16 +167,16 @@ test('Argus: he offers what the moment needs, key 4 takes it, and it costs slack
   assert.equal(G.tick.offer, null); assert.equal(tk.tickSay('anything'), false);
 });
 
-test('Argus: ringing the next street sends the hunt to where she is not', () => {
+test('Max: ringing the next street sends the hunt to where she is not', () => {
   reset(); put(p, across.n);
   const g = ag.spawnGuard(p, { at: { x: across.s.x, y: across.s.y } }); g.spawnT = 0; put(g, across.s);
   M.tell('player', across.s.x + 30, across.s.y, M.MIND.now, 'x', true);
   run(8, () => { put(g, across.s); g.leaving = false; });
-  assert.equal(G.tick.offer?.id, 'ring', 'a Shade hunting her on reports, not yet on top of her');
+  assert.equal(G.tick.offer?.id, 'ring', 'a Watcher hunting her on reports, not yet on top of her');
   const heat = G.heat.get('player') || 0;
   pressed.add('Digit4'); run(0.04);
   const k = M.known('player');
-  assert(k && k.by === 'tick' && Math.hypot(k.x - p.x, k.y - p.y) > 200, 'Lethe now believes she is a street away');
+  assert(k && k.by === 'tick' && Math.hypot(k.x - p.x, k.y - p.y) > 200, 'Control now believes she is a street away');
   assert(G.scramble > 7, 'and nobody can correct it for a few seconds'); assert.equal(Math.round(G.op.slack), 80);
   assert((G.heat.get('player') || 0) <= heat);
 });

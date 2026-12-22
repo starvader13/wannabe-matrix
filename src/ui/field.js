@@ -3,6 +3,7 @@ import { PW, PH, T, buildings, parks, plaza } from '../world.js';
 import { BONE, INK, RED, ICE, DARK, TAU, limit, text, rect, dot, line, label, tally, marks, font, shadow, plate, safe } from './paint.js';
 import { known } from '../mind/tally.js';
 import { turn } from './notices.js';
+import { Nm } from '../names.js';
 
 // SEAM: the gold every seam in the game is drawn in (the gap's outlines, the district's curtain), never green.
 const EXIT = '#a4ebbe', SEAM = '#ffd27a', XY = new Float64Array(82);
@@ -202,7 +203,7 @@ function residents(c, fl, d) {
     if (there(who) && !arrow(c, who, BONE, who.name)) {
       const warn = st.phase === 'warn', q = over(who, 2.05, who.r + 42);
       ground(c, who.x, who.y, 44, warn ? BONE : RED, warn);
-      tag(c, warn ? st.n + (st.n === 1 ? ' Shade' : ' Shades') + ' coming · ' + Math.ceil(st.t) + 's' : 'Shades left ' + fl.left, q.x, q.y);
+      tag(c, warn ? st.n + (st.n === 1 ? ` ${Nm.watcher}` : ` ${Nm.watchers}`) + ' coming · ' + Math.ceil(st.t) + 's' : `${Nm.watchers} left ` + fl.left, q.x, q.y);
     }
   }
   for (const m of G.marks) {

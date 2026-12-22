@@ -4,6 +4,7 @@
 // assumes another rescue has happened.
 //
 // A line is a string (the sleeper speaking) or [speaker, text]. THINK marks one of Iris's own thoughts.
+import { Nm } from '../names.js';
 export const THINK = 'Iris, thinking';
 
 // Fixed resident slots, so a checkpoint's freed ids ('r1'...'r6') always mean the same people.
@@ -44,10 +45,10 @@ export const SLEEPERS = {
     arg: ['What colour are his eyes?', 'Brown. Going green at the edge, in the sun. I know every fleck of them. Of course I know.'],
     possessed: 'It wore her husband to come for you. She did not even look up.',
     marks: { 3: 'Is he out there? Iris. Look at me. Is he out there?' },
-    truth: { label: 'Tell her the truth.', lines: [['Iris', 'No. He died six years ago. Charon was with him.'], ['Ines', 'Then I want to see where. Take me.']] },
-    lie: { label: 'Tell her he is waiting outside.', lines: [['Iris', 'He is waiting for you.'], ['Lethe', 'That is what I tell her. Welcome, Iris.']] },
+    truth: { label: 'Tell her the truth.', lines: [['Iris', `No. He died six years ago. ${Nm.ruth} was with him.`], ['Ines', 'Then I want to see where. Take me.']] },
+    lie: { label: 'Tell her he is waiting outside.', lines: [['Iris', 'He is waiting for you.'], [Nm.control, 'That is what I tell her. Welcome, Iris.']] },
     out: [['Ines', 'Thank you for not doing what it does.']],
-    outLie: [['Ines', 'You meant it kindly. So did Lethe.']],          // at the camp, after Charon has told her
+    outLie: [['Ines', `You meant it kindly. So did ${Nm.control}.`]],          // at the camp, after Charon has told her
   },
   bas: {
     early: true,
@@ -76,21 +77,21 @@ export const SLEEPERS = {
     },
     promise: { label: 'Promise him the door back in, if he wants it.',
       lines: [['Iris', 'Come out. If you hate it, I will walk you back to your cot myself.'], ['Elias', 'Your word. Not hers. Yours. …All right. I want to tell her to her face.']] },
-    camp: [['Elias', 'You could have asked.'], ['Charon', 'Yes.'], ['Elias', 'Well. She asked.']],
+    camp: [['Elias', 'You could have asked.'], [Nm.ruth, 'Yes.'], ['Elias', 'Well. She asked.']],
   },
   mira: {
     early: true,
     name: 'Mira', full: 'Mira Sato', who: 'keeps to the walls', hold: 'fear', trait: 'timid', doubt: 0,
     hello: 'Keep your voice down. There is a baby crying somewhere. There is always a baby crying somewhere.',
-    think: 'There is no baby in Elysium. You have looked.',
+    think: `There is no baby in ${Nm.city}. You have looked.`,
     chat: ['Can you hear it? No. Nobody ever can.'],
     capNote: 'it is not your voice she needs',
     walk: 'Only if we keep to the wall. And you keep talking.',
     before: 'That is my mother. Do not say anything clever. Get her under a camera.',
     // Through the camera's speaker. Each of Argus's pages is a mark; Iris on her own can add at most one.
-    camera: [['Argus', 'Hello. You do not know my voice. It got lower.', 1], ['Mira', 'Who is that? Where is that coming from?'],
-      ['Argus', 'Eighteen. Third row. You held me for one night. It was a good night, Charon says. I would not know.', 1],
-      ['Mira', 'I left you in the dark.'], ['Argus', 'I have got a lamp now. Come and see it.', 1]],
+    camera: [[Nm.max, 'Hello. You do not know my voice. It got lower.', 1], ['Mira', 'Who is that? Where is that coming from?'],
+      [Nm.max, `Eighteen. Third row. You held me for one night. It was a good night, ${Nm.ruth} says. I would not know.`, 1],
+      ['Mira', 'I left you in the dark.'], [Nm.max, 'I have got a lamp now. Come and see it.', 1]],
     out: [['Mira', 'Is he tall?'], ['Iris', 'He talks with his hands.'], ['Mira', '…So did my father.']],
     after: 'She is at the lamp. She is just… there. Give me a minute, Iris.',
   },
@@ -99,7 +100,7 @@ export const SLEEPERS = {
 // Argus, when a line goes quiet for good. Cot numbers count from 1, along the rows.
 export const silentLine = n => `Line's gone quiet on cot ${n}. That was a person, Iris.`;
 // What Iris sees when one of the six is knocked down: a name cannot be disconnected, only dazed.
-export const knockedLine = name => `${name} is down, dazed. Lethe will not let go of a name that easily.`;
+export const knockedLine = name => `${name} is down, dazed. ${Nm.control} will not let go of a name that easily.`;
 
 // The objective, naming whoever is still asleep.
 export function stillAsleep(names) { return names.length ? `Still asleep: ${names.join(', ')}` : ''; }

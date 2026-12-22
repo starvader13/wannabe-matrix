@@ -118,7 +118,7 @@ const SCENES = {
     await wait(500);
   },
   dialog: async () => {
-    await run(() => { G.help = false; G.menu = null; M.ui.say('Charon', ['The street will keep. Listen first.', 'Then move.'], null); });
+    await run(() => { G.help = false; G.menu = null; M.ui.say('Ruth', ['The street will keep. Listen first.', 'Then move.'], null); });
     await wait(500);
   },
   // A busy lunch: a dozen hungry people sent to the first café at lunchtime, Iris standing outside it.

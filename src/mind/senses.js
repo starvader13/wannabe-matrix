@@ -3,6 +3,7 @@
 // here for a moment, so each mind can pick them up on its own next thought.
 import { G, listen } from '../state.js';
 import { lineClear } from '../world.js';
+import { Nm } from '../names.js';
 
 export const MIND = { now: 0, seq: 0 };              // the minds' own clock: world seconds, slowed by bullet time like everything else
 
@@ -17,7 +18,7 @@ export const KINDS = {
   flee:     { r: 150, sal: 0.3, fear: 0.2, odd: false, say: 'someone running away' },
   wake:     { r: 220, sal: 0.8, fear: 0.3, odd: true, say: 'someone waking up' },
   vault:    { r: 0, sal: 0.55, fear: 0, odd: true, say: 'someone vaulting a car' },
-  guardvault: { r: 0, sal: 0.6, fear: 0.3, odd: true, say: 'a Shade vaulting a car' },
+  guardvault: { r: 0, sal: 0.6, fear: 0.3, odd: true, say: `a ${Nm.watcher} vaulting a car` },
   wallrun:  { r: 0, sal: 0.9, fear: 0.1, odd: true, say: 'someone running up a wall' },
   climb:    { r: 0, sal: 0.8, fear: 0, odd: true, say: 'someone climbing straight up a building' },
   leap:     { r: 0, sal: 0.9, fear: 0, odd: true, say: 'someone leaping across the street' },

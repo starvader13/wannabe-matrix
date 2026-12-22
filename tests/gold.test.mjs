@@ -44,7 +44,7 @@ test('the district edge is a curtain of gold threads: no glyph atlas, no green c
   assert.match(e, /seen \* code \+ vec3\(1\.0, 0\.93, 0\.8\) \* haze \* \(1\.0 - code\)/, 'the pale heat shimmer before she knows');
 });
 
-test('a seam Argus finds is marked in gold', () => {
+test('a seam Max finds is marked in gold', () => {
   const f = src('ui/field.js');
   assert.match(f, /SEAM = '#ffd27a'/);
   assert.match(f, /color = seam \? SEAM : BONE/);

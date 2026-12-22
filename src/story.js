@@ -24,6 +24,7 @@ import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cab
 import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes } from './rescues.js';
 import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './camp.js';
 import { getSetting } from './settings.js';
+import { Nm, Up, poss } from './names.js';
 
 /* Story stages
    0  A perfect day: Lethe offers to play for you.
@@ -47,7 +48,7 @@ export const CLUES = {
   father: SP.FATHER_CLUE,
   work: 'Three shifts today. You could not say what the workshop makes.',
   score: 'A new high score. It is always a new high score.',
-  hands: 'You took your hands back from Lethe. They kept moving for a moment on their own.',
+  hands: `You took your hands back from ${Nm.control}. They kept moving for a moment on their own.`,
 };
 const NEED = 4;
 // Where to look, in the order the screen suggests them. Any four will do.
@@ -57,7 +58,7 @@ const LEADS = [
   ['hungry', 'eat at the café'],
   ['echo', 'talk to someone twice'],
   ['edge', 'the edge of town'],
-  ['hands', 'let Lethe play ({tally}), then stop her'],
+  ['hands', `let ${Nm.control} play ({tally}), then stop her`],
   ['work', 'work some shifts'],
   ['cloud', 'watch the sky'],
 ];
@@ -86,7 +87,7 @@ const TIPS = {
 
 // What Iris gains as people walk out, and how many it takes.
 const RANKS = [...SP.RANK_TEXT,
-  ['BETWEEN TICKS', 'Lethe looks once a tick. You live in between. Focus no longer drains while the Warden stands.'],     // not counted: earned in the Warden's hand (src/climax.js)
+  ['BETWEEN TICKS', `${Nm.control} looks once a tick. You live in between. Focus no longer drains while the Warden stands.`],     // not counted: earned in the Warden's hand (src/climax.js)
 ];
 const RANK_AT = [0, 1, 2, 3, 4, 5];
 const ACTS = SP.ACT_TEXT;
@@ -109,13 +110,13 @@ function setStage(s) {
     feed('...', 'info');
   } else if (s === 3) {
     G.unlocked = true; p.focus = 100;
-    G.objective = 'Beat the Shade. Dodge with {dodge} just before it strikes, then hit back with {strike}';
-    say('Charon', SP.LESSON, () => { tally(SP.LESSON_LETHE, 8); look({ speak: false }); spawnGuard(p); });
+    G.objective = `Beat the ${Nm.watcher}. Dodge with {dodge} just before it strikes, then hit back with {strike}`;
+    say(Nm.ruth, SP.LESSON, () => { tally(SP.LESSON_LETHE, 8); look({ speak: false }); spawnGuard(p); });
   } else if (s === 4) {
     G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.op.unlocked = true;
     startLoom();
-    say('Charon', [SP.LESSON_DONE, ...SP.ESCORT], () => tally(SP.ESCORT_LETHE, 8));
+    say(Nm.ruth, [SP.LESSON_DONE, ...SP.ESCORT], () => tally(SP.ESCORT_LETHE, 8));
   } else if (s === 5) {
     G.objective = 'The Warden has come to reconcile you';
     tally('I have asked the Warden to reconcile you. It will use someone you know. I am sorry, Iris.', 10);
@@ -194,8 +195,8 @@ function takenBack(line, quiet = false) {
   G.heat.delete('player');
   if (SIDE && G.strikes >= 3) {
     end(false, 'YOU NEVER LOGGED OUT AGAIN', [
-      'Lethe tucked you in for the third time, and this time it made sure.',
-      'It is a lovely afternoon in Elysium. It always is. You have lunch at the Café. Lethe handles it.',
+      `${Nm.control} tucked you in for the third time, and this time it made sure.`,
+      `It is a lovely afternoon in ${Nm.city}. It always is. You have lunch at the Café. ${Nm.control} handles it.`,
     ]);
     return;
   }
@@ -212,8 +213,8 @@ export function switchControl() {
   const p = G.player, op = G.op;
   if (!op.unlocked || G.fade || G.over) return;
   if (G.control === 'tick') { backToWren(); return; }
-  if (G.realm !== 'sim') { feed('Argus is right here beside you. Go back in first.'); return; }
-  if (op.down > 0) { feed(`Argus is down for another ${Math.ceil(op.down)} seconds.`, 'warn'); return; }
+  if (G.realm !== 'sim') { feed(`${Nm.max} is right here beside you. Go back in first.`); return; }
+  if (op.down > 0) { feed(`${Nm.max} is down for another ${Math.ceil(op.down)} seconds.`, 'warn'); return; }
   if (p.ko > 0 || p.reaction?.fall) return;
   // She can duck out of sight round a corner even with them about; not in front of one, and not at arm's length.
   if (onHer(p)) { feed('You cannot hide with them this close. Break their line of sight first.', 'warn'); return; }
@@ -227,8 +228,8 @@ export function switchControl() {
   hall.me.x = op.x; hall.me.y = op.y; hall.daze = 0; hall.seen = 0; hall.grace = 1.5;
   // At his desk with a hack in hand, he is straight onto the street feed: the quick way to help her.
   const desk = Math.hypot(hall.me.x - hall.console.x, hall.me.y - hall.console.y) < 70;
-  if (desk && openFeed()) feed('Iris ducks into a doorway and holds still. You are Argus, at the console, watching her street.');
-  else feed('Iris ducks into a doorway and holds still. You are Argus now.');
+  if (desk && openFeed()) feed(`Iris ducks into a doorway and holds still. You are ${Nm.max}, at the console, watching her street.`);
+  else feed(`Iris ducks into a doorway and holds still. You are ${Nm.max} now.`);
   if (piece) feed(G.beat.kind === 'count' ? 'The count is still on, and she can still be seen. Loop the camera that has her.' : 'The seam is still closing. Every second here is a second she is not running.', 'warn');
   sfx('ui');
 }
@@ -250,7 +251,7 @@ export function watchOverHer() {
   if (!onHer(p) && !aimed && !(p.ko > 0) && !(p.hp < (p.leftHp ?? p.hp))) return;
   backToWren();
   p.iframes = Math.max(p.iframes || 0, 0.4);
-  feed('Argus pulls you back: one of them is on her.', 'bad');
+  feed(`${Nm.max} pulls you back: one of them is on her.`, 'bad');
   tickSay('They are on you. Go. Go!', { dur: 3 });
 }
 
@@ -270,7 +271,7 @@ function tickCaught() {
   backToWren();
   const op = G.op;
   op.down = 45; op.carrying = false; op.x = 96; op.y = 770; op.fetchT = 0;
-  feed('The Drone caught Argus and put him under. His threads stop until he is back.', 'bad');
+  feed(`The Drone caught ${Nm.max} and put him under. His ${Nm.scripts} stop until he is back.`, 'bad');
 }
 
 /* ---------- growing stronger, and Lethe hitting back ---------- */
@@ -317,7 +318,7 @@ function updateRaid(dt) {
   rd.t -= dt;
   if (rd.t <= 22 && !rd.warned) {
     rd.warned = true; sfx('glitch');
-    feed(`Argus: A Drone is coming for ${rd.who.name}. Someone has to douse the camp lamp!`, 'bad');
+    feed(`${Nm.max}: A Drone is coming for ${rd.who.name}. Someone has to douse the camp lamp!`, 'bad');
     emit('raid', rd.who);
   }
   if (rd.t > 0) return;
@@ -348,7 +349,7 @@ function goBack(who, blessed) {
   takeBackOne(who); who.cracked = false; who.chose = true;
   who.doubt = 0; who.argued = who.shown = who.trusted = false; who.steady = false; who.follow = false;
   if (blessed) feed(`${who.name} lay back down, and thanked you for asking. The camp has lost its ${role}.`, 'warn');
-  else { addHeat(G.player, 60); feed(`${who.name} lay back down without a word, and told Lethe about you on the way in. The camp has lost its ${role}.`, 'bad'); }
+  else { addHeat(G.player, 60); feed(`${who.name} lay back down without a word, and told ${Nm.control} about you on the way in. The camp has lost its ${role}.`, 'bad'); }
 }
 
 function doubter() {
@@ -388,7 +389,7 @@ function choice() {
   const p = G.player, again = (G.story.stayed || 0) >= 1;
   resetAction(p); p.auto = false;
   scene(again ? SP.CHOICE_AGAIN : SP.CHOICE, null, { locked: true,
-    onPage(d) { const lethe = d.speaker === 'Lethe'; if (lethe !== !!d.choir) { d.choir = lethe; choir(lethe); } },
+    onPage(d) { const lethe = d.speaker === Nm.control; if (lethe !== !!d.choir) { d.choir = lethe; choir(lethe); } },
     options: [{ label: SP.PUSH, fn: pushHand }, { label: SP.STAY, fn: letLethe }] });
   G.dialog.shot = 'clock';           // the camera holds on the clock face, the street drops to the tower's hum (render3d, audio)
 }
@@ -438,12 +439,12 @@ function meetArgus() {
 function talkOda() {
   // Once she has pushed the hand, the choice is made for good: it is never offered again.
   // The choice waits for the first waking: until she has touched the seam, Charon only points her to it.
-  if (G.stage === 1) { if (G.story.pushed) go('real'); else if (!G.dreamed) say('Charon', [SP.SEAM_FIRST]); else choice(); return; }
+  if (G.stage === 1) { if (G.story.pushed) go('real'); else if (!G.dreamed) say(Nm.ruth, [SP.SEAM_FIRST]); else choice(); return; }
   const line = G.stage === 3 ? 'Watch its shoulder. When it draws back, that is your moment to dodge.'
-    : G.stage === 4 ? `Convince, wake, defend, walk out. Bring them here, to the tower. ${Math.max(0, G.goal - freedCount())} more and Lethe cannot hold this district.`
+    : G.stage === 4 ? `Convince, wake, defend, walk out. Bring them here, to the tower. ${Math.max(0, G.goal - freedCount())} more and ${Nm.control} cannot hold this district.`
     : G.stage === 5 ? 'It does not flinch. Dodge the big swing, then hit it while it recovers.'
     : 'It is waiting for you out there. Go and finish it.';
-  say('Charon', [line]);
+  say(Nm.ruth, [line]);
 }
 
 // Teach the fight one move at a time, the moment each move is wanted.
@@ -471,7 +472,7 @@ function interact() {
   if (h.kind === 'slip') { slip(p); return; }
   if (h.kind === 'exit') {
     const hunted = G.ushers.some(u => u.target === p && !u.leaving) || (!!G.registrar && G.stage === 5);       // Lethe holds the door when it is after you
-    p.channel = { t: 0, total: hunted ? 3.2 : 1.5, label: hunted ? 'Logging out · Lethe is holding the door' : 'Logging out', done() { go('real'); } };
+    p.channel = { t: 0, total: hunted ? 3.2 : 1.5, label: hunted ? `Logging out · ${Nm.control} is holding the door` : 'Logging out', done() { go('real'); } };
     return;
   }
   const b = h.ref;
@@ -502,14 +503,14 @@ function findHint() {
   const ch = climaxHint(p);                      // the Warden on its knees, Adrian at his table
   if (ch) { G.hint = ch; return; }
   const o = G.oda, canExit = G.stage >= 3;
-  if (!o.hidden && dist(p, o) < 58) { G.hint = { kind: 'oda', ref: o, x: o.x, y: o.y, text: G.stage >= 2 ? 'E  Talk to Charon' : 'E  Talk to the stranger' }; return; }
+  if (!o.hidden && dist(p, o) < 58) { G.hint = { kind: 'oda', ref: o, x: o.x, y: o.y, text: G.stage >= 2 ? `E  Talk to ${Nm.ruth}` : 'E  Talk to the stranger' }; return; }
   const ex = exitPoint();
   if (G.stage === 1 && dist(p, ex) < 42) { G.hint = G.dreamed ? { kind: 'stone', x: ex.x, y: ex.y, text: 'E  Touch the stone' } : { kind: 'seam', x: ex.x, y: ex.y, text: 'E  Touch the seam in the stone' }; return; }
   if (canExit && dist(p, ex) < 42) { G.hint = { kind: 'exit', x: ex.x, y: ex.y, text: 'E  Log out to the real world' }; return; }
-  if (canExit && G.tempExit > 0 && dist(p, p.home.door) < 36) { G.hint = { kind: 'exit', x: p.home.door.x, y: p.home.door.y, text: `E  Log out here · Argus is holding it open (${Math.ceil(G.tempExit)}s)` }; return; }
+  if (canExit && G.tempExit > 0 && dist(p, p.home.door) < 36) { G.hint = { kind: 'exit', x: p.home.door.x, y: p.home.door.y, text: `E  Log out here · ${Nm.max} is holding it open (${Math.ceil(G.tempExit)}s)` }; return; }
   // A building Argus has opened for her: in this door, out of the far one.
   const dr = doorAt(p);
-  if (dr) { G.hint = { kind: 'slip', ref: dr.door, x: dr.from.x, y: dr.from.y, text: `E  Slip through · Argus's door, ${Math.ceil(dr.door.open)}s` }; return; }
+  if (dr) { G.hint = { kind: 'slip', ref: dr.door, x: dr.from.x, y: dr.from.y, text: `E  Slip through · ${poss(Nm.max)} door, ${Math.ceil(dr.door.open)}s` }; return; }
   // Everything else in reach competes: what is in front of Iris wins, the current prompt is sticky,
   // and someone just walking past does not snatch it from the thing you came to look at.
   const look = G.is3d && !p.moving ? (G.moveYaw ?? G.camYaw) : p.facing, fx = Math.cos(look), fy = Math.sin(look);
@@ -527,7 +528,7 @@ function findHint() {
     const d = dist(p, r);
     if (d > 52) continue;
     // Once Iris knows what this place is, every sleeper's label says whose hand is on them, then what they are doing.
-    const hold = G.stage < 2 || r.bot || r.awake || r.dazed ? '' : slipping(r) ? "slipping Lethe's hold · " : 'held by Lethe · ';
+    const hold = G.stage < 2 || r.bot || r.awake || r.dazed ? '' : slipping(r) ? `slipping ${poss(Nm.control)} hold · ` : `held by ${Nm.control} · `;
     let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${describe(r)}`;
     if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
     add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, r.moving ? 1.5 : 1);
@@ -577,7 +578,7 @@ export function initStory() {
   G.on.doubter = doubter;
   G.on.douse = () => { hall.lampOff = 25; sfx('ui'); feed('You douse the lamp. The camp goes dark and quiet.', 'good'); };
   G.on.tickCaught = tickCaught;
-  G.on.watch = () => { if (openFeed()) feed('Argus pulls the street up on the console.'); };
+  G.on.watch = () => { if (openFeed()) feed(`${Nm.max} pulls the street up on the console.`); };
   G.on.canWatch = anyUnlocked;
   G.on.respawn = () => {
     if (G.stage >= 3) { takenBack('You were knocked down, so I tidied you away. Rest now.', true); return; }
@@ -608,14 +609,14 @@ export function initStory() {
   initGrip(); initTick(); initArc({ banner }); initClimax();
   initOperator({ hall, sfx, exit: exitPoint, traced: () => {
     G.op.owed = 2; G.stutter = Math.max(G.stutter, 0.8); sfx('glitch');
-    feed('Lethe heard the knocking. It has cut Argus\'s line, and it is sending Shades to ask Iris about it.', 'bad');
+    feed(`${Nm.control} heard the knocking. It has cut ${poss(Nm.max)} line, and it is sending ${Nm.watchers} to ask Iris about it.`, 'bad');
     tally('Someone is at my door, Iris. Is it a friend of yours?', 8);
   } });
   listen('wallDown', n => {
     const w = WALLS[n - 1];
-    banner({ title: w.name + ' IS DOWN', text: `Deep calls for ${w.opens} are open. Argus can keep ${n} for good.`, kicker: `CLEARANCE ${n} OF 5` });
+    banner({ title: w.name + ' IS DOWN', text: `Deep calls for ${w.opens} are open. ${Nm.max} can keep ${n} for good.`, kicker: `CLEARANCE ${n} OF 5` });
     G.stutter = Math.max(G.stutter, 1.6); sfx('glitch');
-    tally(n < 5 ? 'Something of mine just stopped working. I am sure it is nothing.' : 'You are in my hands now, Argus. Please be careful with them. I have had to be.', 10);
+    tally(n < 5 ? 'Something of mine just stopped working. I am sure it is nothing.' : `You are in my hands now, ${Nm.max}. Please be careful with them. I have had to be.`, 10);
   });
   listen('seam', pulled => { if (pulled) checkpoint(); });
   G.on.capture = snap => { snap.visits = hall.visits; snap.camp = campSnapshot(); const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
@@ -668,7 +669,7 @@ export function resumeStory(s) {
   if (s.stage === 0 && G.clues.length >= NEED) G.crackIn = 3;
   if (s.stage === 1) G.objective = '';                                  // the step-0 "try: …" line must not carry over
   else if (s.stage === 2) { G.objective = ''; swap('real'); }          // she wakes on her cot in the Hall
-  else if (s.stage === 3) { G.objective = 'Beat the Shade. Dodge with {dodge} just before it strikes, then hit back with {strike}'; retryGuard = 1; }
+  else if (s.stage === 3) { G.objective = `Beat the ${Nm.watcher}. Dodge with {dodge} just before it strikes, then hit back with {strike}`; retryGuard = 1; }
   else if (s.stage === 4) G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
   else if (s.stage === 5) setStage(5);                                // the Warden walks in again, fresh, lighter for every seam pulled
   else if (s.stage === 6) a.keeper = 3;                                // src/climax.js sets the objective
@@ -702,7 +703,7 @@ function updateBody(dt) {
     p.body = Math.min(100, p.body + 4 * dt);
     if (p.autoT > 25) {
       erodeT -= dt;
-      if (erodeT <= 0) { erodeT = 15; const n = takeBackOne(); if (n) { tally(`While you rested, I helped ${n} settle back in.`, 7); feed(`${n} is back on the cot. Lethe took them while you rested.`, 'bad'); } }
+      if (erodeT <= 0) { erodeT = 15; const n = takeBackOne(); if (n) { tally(`While you rested, I helped ${n} settle back in.`, 7); feed(`${n} is back on the cot. ${Nm.control} took them while you rested.`, 'bad'); } }
     }
   } else {
     let rate = real ? 100 / 480 : 100 / 240;
@@ -717,7 +718,7 @@ function updateBody(dt) {
     bleedT -= dt;                                            // the Hall flickers through
     // Rare and brief, and never while your hands are busy: it is a warning, not an obstacle.
     const busy = p.channel || p.atk.phase !== 'idle' || p.stun > 0 || G.ushers.some(u => u.target === p && !u.leaving);
-    if (bleedT <= 0 && !busy) { G.bleed = 0.14; bleedT = rand(9, 15); sfx('glitch'); feed('Your real body is starving. For a blink you saw the Hall. Eat, or get Argus to feed you.', 'bad'); }
+    if (bleedT <= 0 && !busy) { G.bleed = 0.14; bleedT = rand(9, 15); sfx('glitch'); feed(`Your real body is starving. For a blink you saw the Hall. Eat, or get ${Nm.max} to feed you.`, 'bad'); }
   }
   if (p.body <= 0) takenBack('Your body gave out. I have you. I will keep you fed.');
 
@@ -826,8 +827,8 @@ export function updateStory(dt) {
     if (G.freed.length >= G.goal && sixOut()) {
       if (!wardenCalled) {
         if (!G.dialog && !G.fade && !streetScenes()) {
-          banner({ kicker: 'DISTRICT 01', title: 'LETHE IS LOSING THE DISTRICT', text: 'It has sent for the Warden.' });
-          say('Charon', SP.BEFORE_WARDEN, () => { if (G.stage === 4) setStage(5); }); wardenCalled = G.dialog;
+          banner({ kicker: Up.district, title: `${Up.control} IS LOSING THE DISTRICT`, text: 'It has sent for the Warden.' });
+          say(Nm.ruth, SP.BEFORE_WARDEN, () => { if (G.stage === 4) setStage(5); }); wardenCalled = G.dialog;
         }
       } else if (G.dialog !== wardenCalled) setStage(5);
     }

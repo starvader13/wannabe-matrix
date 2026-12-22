@@ -20,6 +20,7 @@ import { look } from './grip.js';
 import { tickSay, dirTo } from './tick.js';
 import { camEye } from './hacks.js';
 import { ARRIVAL, AT50, FINISH } from './script/climax.js';
+import { Nm, Up, poss } from './names.js';
 
 // Which set piece follows which rescue: the count of people out, and what Lethe does next.
 const PLAN = { 1: 'count', 2: 'run', 4: 'count', 5: 'run' };
@@ -44,7 +45,7 @@ export function initArc(opts = {}) {
 export function beatText() {
   const b = G.beat;
   if (!b) return '';
-  if (b.kind === 'count') return `Lethe is counting heads. Stay out of sight when they turn · ${Math.ceil(b.left)}s`;
+  if (b.kind === 'count') return `${Nm.control} is counting heads. Stay out of sight when they turn · ${Math.ceil(b.left)}s`;
   return `Reach the seam, ${dirTo(b.at)} · ${Math.ceil(b.left)}s`;
 }
 
@@ -53,9 +54,9 @@ export function beatText() {
 function startCount(a) {
   a.counts++;
   G.beat = { kind: 'count', left: COUNT_FOR, t: 0, pulse: 0, seen: 0, hard: a.counts > 1, check: 0 };
-  banner({ kicker: 'LETHE TAKES A COUNT', title: 'EVERYONE STOPS', text: 'Four times, everyone it holds will turn to find you, and so will its cameras. Be out of their sight each time: a roof, a corner, Argus\'s static (2), or a camera he has looped.' });
+  banner({ kicker: `${Up.control} TAKES A COUNT`, title: 'EVERYONE STOPS', text: `Four times, everyone it holds will turn to find you, and so will its cameras. Be out of their sight each time: a roof, a corner, ${poss(Nm.max)} static (2), or a camera he has looped.` });
   tally('One moment, everyone. I am only counting heads.', 7);
-  tickSay('Head count. Anything it sees that is not asleep gets a Shade. Get above them. Nobody in there looks up.', { dur: 7, log: true });
+  tickSay(`Head count. Anything it sees that is not asleep gets a ${Nm.watcher}. Get above them. Nobody in there looks up.`, { dur: 7, log: true });
   G.stutter = Math.max(G.stutter, 0.5); sfx('glitch');
 }
 
@@ -92,7 +93,7 @@ function updateCount(b, dt) {
     G.heat.delete('player'); BOARD.delete('player'); G.heatAt = null;
     for (const u of G.ushers) if (u.target === p && !u.wave) u.leaving = true;
     p.focus = 100; G.op.slack = Math.min(G.op.slackMax, G.op.slack + 30);
-    banner({ kicker: 'THE COUNT CAME UP SHORT', title: 'LETHE LOST YOU', text: 'It does not know where you are. Focus is full, and Argus has 30 more slack.' });
+    banner({ kicker: 'THE COUNT CAME UP SHORT', title: `${Up.control} LOST YOU`, text: `It does not know where you are. Focus is full, and ${Nm.max} has 30 more ${Nm.hackTime}.` });
     tally('One short. I counted twice. Iris, where are you?', 8);
     tickSay('Clean. As far as it knows, you are a rounding error.', { dur: 5, log: true });
     emit('count', true);
@@ -129,7 +130,7 @@ function startRun(a) {
   const seam = { x: at.x, y: at.y, r: 16, alive: true, name: 'the seam' };
   G.beat = { kind: 'run', left: dur, at: seam, hard, best: dist(p, seam), sendT: 6, sayT: 11, held: false };
   G.marks.push({ ref: seam, t: dur + 20 });
-  banner({ kicker: 'ARGUS FOUND A SEAM', title: 'RUN', text: `A loose stitch in the district, ${dirTo(seam)} of you. Touch it before Lethe sews it shut. Over the roofs is the short way.` });
+  banner({ kicker: `${Up.max} FOUND A SEAM`, title: 'RUN', text: `A loose stitch in the district, ${dirTo(seam)} of you. Touch it before ${Nm.control} sews it shut. Over the roofs is the short way.` });
   tickSay(`Loose stitch, ${dirTo(seam)}. It closes in ${dur}. Go over the buildings, not round them.`, { dur: 7, log: true });
   tally('That is not for you, Iris. Leave it be.', 7);
   addHeat(p, 35);
@@ -151,7 +152,7 @@ function updateRun(b, dt) {
     for (const u of G.ushers) if (u.target === p && !u.wave) u.leaving = true;
     G.heat.delete('player');
     G.stutter = Math.max(G.stutter, 1.2); G.shake = Math.max(G.shake, 6); sfx('perfect');
-    banner({ kicker: 'A THREAD PULLED  /  ' + a.splinters, title: 'THE SEAM CAME APART', text: 'Something Lethe was keeping for later just got weaker. The Shades on you have lost the thread. Focus is full.' });
+    banner({ kicker: 'SEAM PULLED  /  ' + a.splinters, title: 'THE SEAM CAME APART', text: `Something ${Nm.control} was keeping for later just got weaker. The ${Nm.watchers} on you have lost track of you. Focus is full.` });
     tally('Put that back. Please. It is holding something up.', 8);
     tickSay('Got it. That was load-bearing. Something big just got lighter.', { dur: 5, log: true });
     emit('seam', true);
@@ -184,7 +185,7 @@ function updateRun(b, dt) {
 export function keeperArrives(K) {
   const a = G.arc, cut = Math.min(2, a.splinters) * 0.15;
   G.beat = null; a.queue.length = 0; a.keeper = 1;
-  if (K && cut) { K.maxHp = Math.round(K.maxHp * (1 - cut)); K.hp = K.maxHp; feed(`The Warden arrives ${Math.round(cut * 100)}% lighter: the threads you pulled were part of it.`, 'good'); }
+  if (K && cut) { K.maxHp = Math.round(K.maxHp * (1 - cut)); K.hp = K.maxHp; feed(`The Warden arrives ${Math.round(cut * 100)}% lighter: the seams you pulled were part of it.`, 'good'); }
   look({ r: 520, dur: 2.2 });
   if (K && K.host && K.host.kin) think(ARRIVAL.think, 9);           // it is wearing her father
   tickSay(ARRIVAL.argus, { dur: 9, log: true });

@@ -154,7 +154,7 @@ test('the title: Continue first, saying where; New game asks first, and the safe
   assert.equal(chooseRow(0), 'continue');
   chooseRow(1); assert.equal(chooseRow(0), 'new');
   assert.equal(chooseRow(5), null);
-  assert.equal(whereText({ stage: 6, t: 3725, freed: [], goal: 6 }), "Lethe's cabinet  ·  1 h 2 min played");
+  assert.equal(whereText({ stage: 6, t: 3725, freed: [], goal: 6 }), "Control's cabinet  ·  1 h 2 min played");
   assert.equal(whereText({ stage: 0, t: 5, freed: [], goal: 6 }), 'Four ten  ·  1 min played');
   forget(); assert.equal(hasChoice(), false); assert.equal(mem.size, 0);
   // Held: nothing more is written in this visit.

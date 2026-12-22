@@ -5,6 +5,7 @@
 // A deep call is a three-digit number that changes what someone is. No list of them exists anywhere in the game.
 // Every save has its own rules and its own numbers, so there is nothing to look up.
 import { G } from './state.js';
+import { Nm } from './names.js';
 
 const KEY = 'bt.deep.v1';
 export const MAX_TRACE = 100;
@@ -54,7 +55,7 @@ const BUILD = [
     const a = d.pick([2, 3, 4]), b = d.pick([1, 2, 3]), c = d.int(20, 60);
     return {
       answer: (x, city) => x * a + city.slack * b - (city.door > 0 ? c : 0),
-      solve: `let s = x * ${a} + ?slack * ${b} if ?door > 0: let s = s - ${c} end give s`, gaps: [a, b, c], ask: num(0, 40), shape: 'a number, 0 to 40', scraps: [], live: true,
+      solve: `let s = x * ${a} + ?hacktime * ${b} if ?door > 0: let s = s - ${c} end give s`, gaps: [a, b, c], ask: num(0, 40), shape: 'a number, 0 to 40', scraps: [], live: true,
     };
   },
   d => {
@@ -78,7 +79,7 @@ export const WALLS = [
     hints: ['Change one number at a time and leave the rest alone.', 'Try the same numbers in another order. If the answer moves, order matters. Then try lists of nothing but one number.', 'Ask it [0], then [0, 0], then [0, 0, 0]. That part is the length. Take it away, and look at what is left.'] },
   { name: 'THE WATCHMAN', says: 'The same knock does not always get the same answer. It is looking at something while you talk to it.',
     opens: 'clock',
-    hints: ['Knock the same number twice, and spend something in between.', 'It is reading your slack. You can read it too: ?slack', 'It also checks whether the front door is standing open. Open it and ask again: !door 60'] },
+    hints: ['Knock the same number twice, and spend something in between.', `It is reading your ${Nm.hackTime}. You can read it too: ?hacktime`, 'It also checks whether the front door is standing open. Open it and ask again: !door 60'] },
   { name: 'THE ROOT', says: 'The last one, and the only one built to be hard. Every number it reads changes how it reads the next.',
     opens: 'everything, harder and for longer',
     hints: ['Ask it about nothing at all: []. That is what it starts from.', 'It carries one number along the list. Each item is folded into it: what it had, times something, plus the item. Then %.', 'Some items are only added, never multiplied. [1], [2], [3] ... [10] will show you which.'] },
@@ -99,11 +100,11 @@ export const WHAT = ['pace', 'size', 'fist', 'weight', 'skin', 'mend', 'clock'];
 const NEEDS = { pace: 1, size: 1, fist: 2, weight: 2, skin: 3, mend: 3, clock: 4 };
 export const HOW = [0.2, 0.4, 0.7, 1.4, 2, 3];              // the two ends stay shut until the root
 // The ids above are internal (saved calls use them); this is how each is shown.
-export const SHOWN = { wren: 'Iris', crew: 'Crew', guards: 'Shades', tick: 'Argus', keeper: 'Warden', drones: 'Drones' };
-const NAMES = { wren: 'Iris', crew: 'the people you woke', guards: 'every Shade', tick: 'Argus', keeper: 'the Warden', drones: 'the Drones' };
+export const SHOWN = { wren: 'Iris', crew: 'Crew', guards: Nm.watchers, tick: Nm.max, keeper: 'Warden', drones: 'Drones' };
+const NAMES = { wren: 'Iris', crew: 'the people you woke', guards: `every ${Nm.watcher}`, tick: Nm.max, keeper: 'the Warden', drones: 'the Drones' };
 // Out in the Hall nothing is made of code but the machines, so for Argus a call changes how the console treats him.
 const MEANS = {
-  tick: { pace: 'how fast his slack comes back', weight: 'how loud his knocking is', skin: 'how well his line resists being cut', clock: 'how long his calls last' },
+  tick: { pace: `how fast his ${Nm.hackTime} comes back`, weight: 'how loud his knocking is', skin: 'how well his line resists being cut', clock: 'how long his calls last' },
   drones: { pace: 'how fast they move', size: 'how far they see' },
   any: { pace: 'how fast they move', size: 'how big they are', fist: 'how hard they hit', weight: 'how hard they are to move, and how far they knock others', skin: 'how much of a blow they shrug off', mend: 'whether they heal or fade', clock: 'how fast time runs for them' },
 };
@@ -170,7 +171,7 @@ function noise(n) {
 }
 // Argus's own hacks on the street (src/hacks.js) are heard the same way. True if this one got the line cut.
 export const raiseTrace = n => noise(n);
-const CUT = () => `the line is cut. Lethe is listening for another ${Math.ceil(deep.shut)}s: let the city run`;
+const CUT = () => `the line is cut. ${Nm.control} is listening for another ${Math.ceil(deep.shut)}s: let the city run`;
 
 /* ---------- knocking, and breaking ---------- */
 
@@ -199,7 +200,7 @@ export function challenge(n = 24, roll = dice((Math.random() * 2 ** 32) >>> 0)) 
   const w = deep.walls[deep.down];
   return Array.from({ length: n }, (_, i) => {
     const x = w.ask(roll), c = { slack: roll.int(0, 100), door: i % 2 ? roll.int(1, 90) : 0 };
-    return { x, city: c, want: w.answer(x, c), text: show(x) + (w.live ? ` (slack ${c.slack}, door ${c.door})` : '') };
+    return { x, city: c, want: w.answer(x, c), text: show(x) + (w.live ? ` (${Nm.hackTime} ${c.slack}, door ${c.door})` : '') };
   });
 }
 // run(test) gives { y } or { no }. One wrong answer and the wall holds.

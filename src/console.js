@@ -1,4 +1,4 @@
-// The loom: Argus's editor, a DOM overlay above both canvases. The world is paused while it is open.
+// Max's scripts console (code name: the loom), a DOM overlay above both canvases. The world is paused while it is open.
 import { G } from './state.js';
 import * as H from './weft_host.js';
 import * as W from './weft.js';
@@ -7,6 +7,7 @@ import * as A from './audio.js';
 import * as D from './deep.js';
 import { callNames } from './tick.js';
 import { tapLoom } from './ui/loom.js';
+import { Nm, Cap, Up, poss } from './names.js';
 
 const LINE_H = 20, PAD = 10, MAX_LINES = 60;
 const TABS = ['start', 'wall', 'calls', 'book', 'words', 'log'];
@@ -14,9 +15,9 @@ const KEYFILE = 4;              // the fifth page in the editor: the key for the
 const MARKS = '▖▗▘▙▚▛▜▝▞▟◢◣◤◥◆◇□■△▽';
 
 const PROPS = [
-  ['@iris', '.hp .body .heat .hunted'],
+  ['@iris', '.hp .body .wanted .hunted'],
   ['@warden', '.hp .dist .dir'],
-  ['?shades', '.hp .dist .dir .armed .kind .held .oniris'],
+  ['?watchers', '.hp .dist .dir .armed .kind .held .oniris'],
   ['?sleepers', '.name .doubt .hold .dist .dir'],
   ['?woken', '.name .hp .steady .dist .dir'],
   ['?standins ?drones', '.dist .dir'],
@@ -27,13 +28,13 @@ const KEYWORDS = {
   'if a: … end': 'also elif and else',
   'each g in list: … end': 'once for every item',
   'while a: … end': 'again while it holds',
-  'on event x: … end': 'when it happens: shade down wake steady lost out hurt raid call',
+  'on event x: … end': 'when it happens: watcher down wake steady lost out hurt raid call',
   'every n: … end': 'again each n seconds',
   'rite name a: … end': 'your own word, used as &name',
   'give x': 'hand a value back from a rite',
   'wait n': 'rest n seconds',
   'stop': 'end this run',
-  'cut': 'take the whole thread off the loom',
+  'cut': 'stop the whole script',
   'list | where hp < 40': 'filters: where near nearest take first count',
   '# list': 'how many',
   '~ note': 'a note to yourself',
@@ -84,10 +85,10 @@ function build() {
   root.innerHTML = `
 <div class="lm-frame">
   <div class="lm-head">
-    <span class="lm-title">THE LOOM</span>
+    <span class="lm-title">${Up.scripts}</span>
     <span class="lm-sub" data-k="sub"></span>
-    <nav class="lp-nav" aria-label="Loom">
-      <button data-page="threads">THREADS</button><button data-page="book">BOOK</button>
+    <nav class="lp-nav" aria-label="${Cap.scripts}">
+      <button data-page="threads">${Up.scripts}</button><button data-page="book">BOOK</button>
       <button data-page="wall">WALL</button><button data-page="calls">CALLS</button>
     </nav>
     <button data-do="close">Leave<kbd>Esc</kbd></button>
@@ -104,9 +105,9 @@ function build() {
       </div>
       <div class="lm-status" data-k="status"></div>
       <div class="lm-acts">
-        <button class="lm-main" data-do="weave"><span data-k="mainWord">Weave</span><kbd data-k="kWeave"></kbd></button>
+        <button class="lm-main" data-do="weave"><span data-k="mainWord">Run</span><kbd data-k="kWeave"></kbd></button>
         <button data-do="practice" data-k="bPractice">Practice<kbd data-k="kPractice"></kbd></button>
-        <button data-do="cut" data-k="bCut">Cut<kbd>Ctrl+.</kbd></button>
+        <button data-do="cut" data-k="bCut">Stop<kbd>Ctrl+.</kbd></button>
       </div>
       <div class="lm-shell" data-k="shell">
         <div class="lm-out" data-k="out" role="log"></div>
@@ -122,7 +123,7 @@ function build() {
     </div>
   </div>
   <div class="lm-foot">
-    <div class="lm-slack">SLACK <div class="lm-bar"><i data-k="slack"></i></div> <span data-k="slackN"></span></div>
+    <div class="lm-slack">${Up.hackTime} <div class="lm-bar"><i data-k="slack"></i></div> <span data-k="slackN"></span></div>
     <div class="lm-slack">TRACE <div class="lm-bar hot"><i data-k="trace"></i></div> <span data-k="traceN"></span></div>
     <div class="lm-chips" data-k="chips"></div>
     <div class="lm-keys" data-k="keys"></div>
@@ -155,7 +156,7 @@ let armed = '';          // the ready thread that was tapped once over a thread 
 const same = (a, b) => String(a || '').trim() === String(b || '').trim();
 const readyThreads = () => B.phoneThreads(op().unlocked);
 const readyOn = i => { const text = wovenText(i) ?? slotSrc(i); return readyThreads().find(r => same(r.src, text)) || null; };
-// What keys 1 2 3 would do under this thread, and what each costs in slack.
+// What keys 1 2 3 would do under this script, and what each costs in hack time.
 const KEYNAME = { hold: 'Hold', blind: 'Static', door: 'Door' };
 function keysOf(src) {
   return [1, 2, 3].map(n => {
@@ -167,17 +168,17 @@ function keysOf(src) {
 }
 function phoneHtml() {
   const n = slotCount(), on = readyOn(cur), st = slotState(cur), mine = !on && slotSrc(cur).trim();
-  let html = '<div class="lp-threads"><h4>THREADS</h4>';
+  let html = `<div class="lp-threads"><h4>${Up.scripts}</h4>`;
   for (let i = 0; i < Math.max(3, n); i++) {
     if (i >= n) { html += `<button disabled class="lp-thread"><b>${i + 1}</b><span>opens in act ${i}</span></button>`; continue; }
     const r = readyOn(i), s = slotState(i), text = slotSrc(i).trim();
-    html += `<button data-slot="${i}" class="lp-thread${i === cur ? ' on' : ''}"><b>${i + 1}</b><span>${esc(r ? r.title : text ? 'Your own thread' : 'Empty')}</span><i class="${s}">${s === 'running' ? 'running' : s === 'cut' ? 'cut' : s === 'empty' ? '' : 'not woven'}</i></button>`;
+    html += `<button data-slot="${i}" class="lp-thread${i === cur ? ' on' : ''}"><b>${i + 1}</b><span>${esc(r ? r.title : text ? 'Your own script' : 'Empty')}</span><i class="${s}">${s === 'running' ? 'running' : s === 'cut' ? 'stopped' : s === 'empty' ? '' : 'not running'}</i></button>`;
   }
-  html += `<button data-do="cut" class="lp-cut"${st === 'running' ? '' : ' disabled'}>Cut thread ${cur + 1}</button>`;
+  html += `<button data-do="cut" class="lp-cut"${st === 'running' ? '' : ' disabled'}>Stop script ${cur + 1}</button>`;
   html += '</div>';
-  html += `<div class="lp-ready"><h4>PUT ON THREAD ${cur + 1}</h4>`;
-  if (mine) html += `<p class="lp-own">Thread ${cur + 1} holds a thread you wrote${st === 'running' ? ', and it is running' : ''}. Picking a ready one replaces it.</p>`;
-  const sections = { calls: 'ANSWERS HER CALLS · what she can ask for, and its cost in slack',
+  html += `<div class="lp-ready"><h4>PUT IN SCRIPT ${cur + 1}</h4>`;
+  if (mine) html += `<p class="lp-own">Script ${cur + 1} holds one you wrote${st === 'running' ? ', and it is running' : ''}. Picking a ready one replaces it.</p>`;
+  const sections = { calls: `ANSWERS HER CALLS · what she can ask for, and its cost in ${Nm.hackTime}`,
     earned: 'FROM THE BOOK · acts by itself', watch: 'WATCHES OVER HER · acts by itself' };
   for (const [kind, title] of Object.entries(sections)) {
     const cards = readyThreads().filter(r => r.kind === kind);
@@ -188,10 +189,10 @@ function phoneHtml() {
       html += `<div class="lp-card${live ? ' live' : ''}"><div><b>${esc(r.title)}${kind === 'earned' ? ' · !' + r.id : ''}</b>`
         + (keys.length ? `<div class="lp-keys">${keys.map(k => `<span><i>${k.n}</i>${esc(k.name)}<s>${k.cost}</s></span>`).join('')}</div>` : '')
         + `<p>${esc(r.does)}</p></div>`
-        + (live ? '<em>ON THE LOOM</em>' : `<button data-ready="${r.id}" class="${armed === r.id ? 'lp-sure' : 'lm-main'}">${armed === r.id ? 'Replace mine' : 'Weave'}</button>`) + '</div>';
+        + (live ? '<em>RUNNING</em>' : `<button data-ready="${r.id}" class="${armed === r.id ? 'lp-sure' : 'lm-main'}">${armed === r.id ? 'Replace mine' : 'Run'}</button>`) + '</div>';
     }
   }
-  return html + '<p class="lp-note">Threads run by themselves while you are Iris. Writing your own takes a keyboard: open the loom on a tablet or a computer.</p></div>';
+  return html + '<p class="lp-note">Scripts run by themselves while you are Iris. Writing your own takes a keyboard: open the console on a tablet or a computer.</p></div>';
 }
 const phone = tapLoom({ esc, bars: () => bars(), plot, callsHtml, play, fall });
 let phoneKey = '';
@@ -307,7 +308,7 @@ export function openConsole(opts = {}) {
   } else {
     cur = 0;
     ta.value = marks(slotSrc(0));
-    setStatus('The weave does not read for Iris. Only Argus reads it.');
+    setStatus(`Iris cannot read the ${Nm.scripts}. Only ${Nm.max} can.`);
   }
   ta.scrollTop = 0;
   ta.setSelectionRange(0, 0);
@@ -391,24 +392,24 @@ function act(what) {
   if (cur === KEYFILE) { if (what === 'weave') breakIt(); return; }
   if (what === 'weave') {
     let res;
-    try { res = H.installSlot(cur, src); } catch (e) { res = { ok: false, error: { line: 0, msg: 'the loom is not answering' } }; }
+    try { res = H.installSlot(cur, src); } catch (e) { res = { ok: false, error: { line: 0, msg: 'the console is not answering' } }; }
     if (res && res.ok) {
       dirty[cur] = false; err = null;
       const st = slotState(cur);
-      setStatus(res.waiting ? `woven · thread ${cur + 1} starts when the loom runs again (O)`
-        : st === 'running' ? `woven · thread ${cur + 1} is running` : `woven · thread ${cur + 1} has nothing to run`, 'good');
+      setStatus(res.waiting ? `saved · script ${cur + 1} starts when the ${Nm.scripts} run again (O)`
+        : st === 'running' ? `saved · script ${cur + 1} is running` : `saved · script ${cur + 1} has nothing to run`, 'good');
       play('weave');
-    } else showError(res && res.error, 'not woven');
+    } else showError(res && res.error, 'not running');
   } else if (what === 'cut') {
     try { if (H.cutSlot) H.cutSlot(cur); } catch (e) { /* host not ready */ }
-    setStatus(`thread ${cur + 1} cut from the loom · the text stays`, '');
+    setStatus(`script ${cur + 1} stopped · the text stays`, '');
   } else if (what === 'practice') {
     let lesson = null;
     try { lesson = H.lessonNow ? H.lessonNow() : null; } catch (e) { lesson = null; }
     tab = 'book';
     if (!lesson) { result = null; setStatus('no lesson to practise right now'); drawAll(); return; }
     let res;
-    try { res = H.practice(src, lesson.id); } catch (e) { res = { ok: false, error: { line: 0, msg: 'the practice weave would not start' }, passed: false, lines: [] }; }
+    try { res = H.practice(src, lesson.id); } catch (e) { res = { ok: false, error: { line: 0, msg: 'the practice run would not start' }, passed: false, lines: [] }; }
     res = res || { ok: false, passed: false, lines: [] };
     result = { lessonId: lesson.id, title: lesson.title, reward: lesson.reward, res };
     if (res.error) showError(res.error, 'practice');
@@ -433,7 +434,7 @@ function liveCheck() {
     err = { line: res.error.line | 0, msg: String(res.error.msg) };
     setStatus(err.line > 0 ? `line ${err.line}: ${err.msg}` : err.msg, 'err');
   } else if (lineCount() > MAX_LINES) {
-    err = { line: MAX_LINES + 1, msg: `a thread holds ${MAX_LINES} lines` };
+    err = { line: MAX_LINES + 1, msg: `a script holds ${MAX_LINES} lines` };
     setStatus(`line ${err.line}: ${err.msg}`, 'err');
   } else return;
   drawGutter();
@@ -492,9 +493,9 @@ function drawSlots() {
     if (!readable && i > 0) break;
     if (i < n) {
       const st = slotState(i);
-      html += `<button data-slot="${i}" class="${i === cur ? 'on' : ''}" title="Alt+${i + 1}"><span class="lm-dot ${st}"></span>${readable ? 'thread ' + (i + 1) : marks('thread') + ' ' + MARKS[4]}</button>`;
+      html += `<button data-slot="${i}" class="${i === cur ? 'on' : ''}" title="Alt+${i + 1}"><span class="lm-dot ${st}"></span>${readable ? 'script ' + (i + 1) : marks('script') + ' ' + MARKS[4]}</button>`;
     } else {
-      html += `<button disabled title="thread ${i + 1} opens in act ${i}">act ${i}</button>`;
+      html += `<button disabled title="script ${i + 1} opens in act ${i}">act ${i}</button>`;
     }
   }
   const lines = lineCount();
@@ -530,7 +531,7 @@ function bookHtml() {
   let html = '';
   if (result) {
     const r = result.res;
-    const head = r.error ? `<span class="bad">did not weave</span>` : r.passed ? `<span class="good">PASSED</span>` : `<span class="bad">not yet</span>`;
+    const head = r.error ? `<span class="bad">did not run</span>` : r.passed ? `<span class="good">PASSED</span>` : `<span class="bad">not yet</span>`;
     html += `<h4>PRACTICE · ${esc(result.title || 'lesson ' + result.lessonId)}</h4><p>${head}`;
     if (r.error) html += ` <span class="bad">· ${r.error.line > 0 ? 'line ' + (r.error.line | 0) + ': ' : ''}${esc(r.error.msg || '')}</span>`;
     if (r.passed && result.reward) html += ` <span class="dim">· yours now: ${esc(result.reward)}</span>`;
@@ -541,12 +542,12 @@ function bookHtml() {
     html += `<h4>LESSON ${esc(lesson.id)}</h4><h3>${esc(lesson.title || '')}</h3><p class="ask">${esc(lesson.ask || '')}</p>`;
     if (lesson.teaches && lesson.teaches.length) html += `<p class="dim">new here: ${esc(lesson.teaches.join('  '))}</p>`;
     if (lesson.reward) html += `<p class="dim">passing gives: ${esc(lesson.reward)}</p>`;
-    if (lesson.starter) html += `<h4>STARTER</h4><pre>${esc(lesson.starter)}</pre><p>${cur === KEYFILE ? '<span class="dim">Open a thread to practise in.</span>' : `<button data-do="starter">Put the starter in thread ${cur + 1}</button>`}</p>`;
-    html += `<p class="dim">Practice runs your thread against a pretend city. Nothing real is spent, and nothing is woven until you Weave: the thread already on the loom keeps running.</p>`;
+    if (lesson.starter) html += `<h4>STARTER</h4><pre>${esc(lesson.starter)}</pre><p>${cur === KEYFILE ? '<span class="dim">Open a script to practise in.</span>' : `<button data-do="starter">Put the starter in script ${cur + 1}</button>`}</p>`;
+    html += `<p class="dim">Practice runs your script against a pretend city. Nothing real is spent, and nothing goes live until you press Run: the script already running keeps going.</p>`;
   } else {
     const all = (B.LESSONS || []).length, done = op().done && op().done.size || 0;
-    html += `<h4>BOOK</h4><p>${all && done >= all ? 'Every lesson is done. The loom is yours.' : 'No lesson waiting. More come as the city opens up.'}</p>`;
-    html += `<p class="dim">Threads keep running after you leave. Iris can call from inside with 1, 2 and 3.</p>`;
+    html += `<h4>BOOK</h4><p>${all && done >= all ? `Every lesson is done. The ${Nm.scripts} are yours.` : 'No lesson waiting. More come as the city opens up.'}</p>`;
+    html += `<p class="dim">${Cap.scripts} keep running after you leave. Iris can call from inside with 1, 2 and 3.</p>`;
   }
   html += backHtml();
   return html;
@@ -554,36 +555,36 @@ function bookHtml() {
 
 // The briefing: who Argus is, what is happening to Iris this second, what he can be asked for and what it costs,
 // and the three things this console is for, simplest first. It is the first pane a new player sees.
-const DOES = { hold: 'every Shade freezes where it stands', blind: 'nobody can tell Lethe where she is, and stand-ins go blind', door: 'her own front door becomes a way out, for a minute',
-  feed: 'you fetch a tin for her body', lamp: 'the camp lamp goes out', calm: "takes 30 off Lethe's attention", mend: 'gives back some health' };
+const DOES = { hold: `every ${Nm.watcher} freezes where it stands`, blind: `nobody can tell ${Nm.control} where she is, and stand-ins go blind`, door: 'her own front door becomes a way out, for a minute',
+  feed: 'you fetch a tin for her body', lamp: 'the camp lamp goes out', calm: `she is 30 less ${Nm.wanted}`, mend: 'gives back some health' };
 function startHtml() {
   const p = G.player || {}, o = G.op || {}, max = o.slackMax || 100;
   const on = (G.ushers || []).filter(u => u.target === p && u.alive && !u.leaving).length, heat = Math.round((G.heat && G.heat.get('player')) || 0);
   const running = (op().slots || []).slice(0, slotCount()).map((s, i) => (slotState(i) === 'running' ? i + 1 : 0)).filter(Boolean);
   const row = (a, b, c) => `<div class="lm-row"><b>${esc(a)}</b><s>${esc(b)}</s><span>${esc(c)}</span></div>`, two = (a, b) => `<div class="lm-row two"><b>${esc(a)}</b><span>${esc(b)}</span></div>`;
-  let html = `<h3>YOU ARE ARGUS, IRIS'S OPERATOR</h3><p>You sit out here in the Hall. She is inside Elysium. From this console you reach into the city for her: you hold Shades, blind Lethe, open doors. The city is held still while the console is open.</p>`;
+  let html = `<h3>YOU ARE ${Up.max}, IRIS'S OPERATOR</h3><p>You sit out here in the Hall. She is inside ${Nm.city}. From this console you reach into the city for her: you hold ${Nm.watchers}, blind ${Nm.control}, open doors. The city is held still while the console is open.</p>`;
   html += '<h4>RIGHT NOW</h4>'
-    + two('Iris', `${Math.ceil(p.hp || 0)} health · ${on ? on + (on === 1 ? ' Shade' : ' Shades') + ' on her' : 'nobody on her'}` + (G.registrar ? ' · the Warden is in the street' : ''))
-    + two('Lethe', heat >= 30 ? `looking for her (${heat} of 90) · Shades are coming` : heat > 0 ? `half an eye on her (${heat} of 90)` : 'not looking for her')
-    + two('The city', `act ${G.act || 1} · ${G.freed ? G.freed.length : 0} of ${G.goal || 6} people out` + (G.beat ? (G.beat.kind === 'count' ? ' · Lethe is counting heads' : ' · a seam is open') : ''))
-    + two('Your loom', (running.length ? `thread${running.length > 1 ? 's' : ''} ${running.join(' and ')} running` : 'nothing running') + (o.auto === false ? ' · PAUSED, press O outside' : '') + ` · slack ${Math.floor(o.slack || 0)} of ${max}`);
-  html += '<h4>WHAT SHE CAN ASK FOR · key, cost in slack</h4>';
-  for (const k of callNames()) html += k.label ? row(`${k.n}  ${k.label}`, k.cost == null ? '?' : String(Math.ceil(k.cost)), DOES[k.verb] || 'whatever your thread says') : row(`${k.n}  not wired`, '', 'no running thread answers this key yet. Thread 2, on the left, is where it goes.');
+    + two('Iris', `${Math.ceil(p.hp || 0)} health · ${on ? on + (on === 1 ? ` ${Nm.watcher}` : ` ${Nm.watchers}`) + ' on her' : 'nobody on her'}` + (G.registrar ? ' · the Warden is in the street' : ''))
+    + two(Nm.control, heat >= 30 ? `looking for her (${heat} of 90) · ${Nm.watchers} are coming` : heat > 0 ? `half an eye on her (${heat} of 90)` : 'not looking for her')
+    + two(Cap.city, `act ${G.act || 1} · ${G.freed ? G.freed.length : 0} of ${G.goal || 6} people out` + (G.beat ? (G.beat.kind === 'count' ? ` · ${Nm.control} is counting heads` : ' · a seam is open') : ''))
+    + two(Cap.scripts, (running.length ? `${running.length > 1 ? 'scripts' : 'script'} ${running.join(' and ')} running` : 'nothing running') + (o.auto === false ? ' · PAUSED, press O outside' : '') + ` · ${Nm.hackTime} ${Math.floor(o.slack || 0)} of ${max}`);
+  html += `<h4>WHAT SHE CAN ASK FOR · key, cost in ${Nm.hackTime}</h4>`;
+  for (const k of callNames()) html += k.label ? row(`${k.n}  ${k.label}`, k.cost == null ? '?' : String(Math.ceil(k.cost)), DOES[k.verb] || 'whatever your script says') : row(`${k.n}  not set`, '', 'no running script answers this key yet. Script 2, on the left, is where it goes.');
   html += row('4  your offer', '15+', 'you spot a chance and call it: ring the next street, patch her up, hold a seam open, trip the Warden. She has nine seconds to take it.');
-  html += `<p class="dim">Keys 1 2 3 are three lines in thread 2, on the left. Change a number or a verb, press Weave, and the key does something else.</p>`;
+  html += `<p class="dim">Keys 1 2 3 are three lines in script 2, on the left. Change a number or a verb, press Run, and the key does something else.</p>`;
   html += '<h4>WHAT IT COSTS</h4>'
-    + two('SLACK', `Your one budget, bottom left. Every call spends it and it comes back at about 3 a second. A call you cannot pay for is refused, and Iris is told.`)
-    + two('TRACE', `Only knocking on Lethe's walls raises it. If it fills, Lethe cuts your line and sends Shades to ask Iris about it.`)
+    + two(Up.hackTime, `Your one budget, bottom left. Every call spends it and it comes back at about 3 a second. A call you cannot pay for is refused, and Iris is told.`)
+    + two('TRACE', `Only knocking on ${poss(Nm.control)} walls raises it. If it fills, ${Nm.control} cuts your line and sends ${Nm.watchers} to ask Iris about it.`)
     + two('The Drone', 'Walks the Hall. If its light finds you away from the console, you are out for 45 seconds and nothing here answers.');
   html += '<h4>WHAT TO DO HERE · simplest first</h4>'
-    + two('Nothing', 'The two threads already running watch her back. Esc leaves the console, Tab makes you Iris again.')
-    + two('BOOK', 'Short lessons in Weft, the language of the threads. Each one you pass earns a new verb.')
-    + two('WALL', "The long game. Lethe built five walls round itself. Knock in the shell below, work out each wall's rule, and break it to change what people are.");
+    + two('Nothing', 'The two scripts already running watch her back. Esc leaves the console, Tab makes you Iris again.')
+    + two('BOOK', 'Short lessons in writing scripts. Each one you pass earns a new verb.')
+    + two('WALL', `The long game. ${Nm.control} built five walls round itself. Knock in the shell below, work out each wall's rule, and break it to change what people are.`);
   return html;
 }
 
 function wordsHtml() {
-  let html = '<h4>VERBS · slack</h4>';
+  let html = `<h4>VERBS · ${Nm.hackTime}</h4>`;
   const verbs = H.VERBS || [];
   let locked = 0;
   for (const v of verbs) {
@@ -591,7 +592,7 @@ function wordsHtml() {
     const name = '!' + String(v.name).replace(/^!/, '');
     html += `<div class="lm-row"><b>${esc(name + (v.args ? ' ' + v.args : ''))}</b><s>${esc(costText(v))}</s><span>${esc(v.does || '')}</span></div>`;
   }
-  if (!verbs.length) html += '<p class="dim">The loom is still warming up.</p>';
+  if (!verbs.length) html += '<p class="dim">The console is still warming up.</p>';
   if (locked) html += `<p class="dim">${locked} more ${locked === 1 ? 'verb' : 'verbs'} to earn in the BOOK.</p>`;
   html += '<h4>QUERIES · free</h4>';
   for (const q of (H.QUERIES || [])) {
@@ -609,7 +610,7 @@ function wordsHtml() {
 
 function logHtml() {
   const log = (op().log || []).slice(-40);
-  if (!log.length) return '<h4>LOG</h4><p class="dim">Nothing yet. Faults and refusals from running threads land here.</p>';
+  if (!log.length) return '<h4>LOG</h4><p class="dim">Nothing yet. Faults and refusals from running scripts land here.</p>';
   let html = '<h4>LOG · last 40</h4><div class="lm-log">';
   for (const l of log) {
     const t = Math.max(0, l.t | 0);
@@ -632,7 +633,7 @@ function print(text, tone = '') {
   el.out.scrollTop = el.out.scrollHeight;
 }
 function greet() {
-  print('elysium / district 01 / no account', 'dim');
+  print(`${Nm.city.toLowerCase()} / ${Nm.district.toLowerCase()} / no account`, 'dim');
   if (D.deep.down >= D.WALLS.length) { print('root. it is all open.', 'good'); return; }
   print(D.deep.down ? `${D.WALLS[D.deep.down].name} is in front of you. type help` : 'you are outside the wall. it answers when you knock. try: knock 0', '');
 }
@@ -643,7 +644,7 @@ const HELP = [
   ['poke 000', 'make a deep call. three digits, once THE PORCH is down'],
   ['spill @iris', 'let something random loose in someone'],
   ['keep 000 / drop 000', 'nail a working call down for good, or let it go'],
-  ['?shades  @iris.hp  2 + 2', 'anything in Weft, run at once'],
+  ['?watchers  @iris.hp  2 + 2', 'any line of script, run at once'],
   ['let n = 0 while n < 9: !knock n let n = n + 1 end', 'loops work here too'],
   ['(&key 5)', 'try your own key by hand'],
 ];
@@ -665,7 +666,7 @@ function shellLine(line) {
   drawTabs(); drawPane(); drawFoot();
 }
 function traced() {
-  print('!! LETHE HAS FOUND THE LINE. It is cut, and anything not kept is gone. Shades are on their way to Iris.', 'err');
+  print(`!! ${Up.control} HAS FOUND THE LINE. It is cut, and anything not kept is gone. ${Nm.watchers} are on their way to Iris.`, 'err');
   play('glitch');
 }
 function shellKey(e) {
@@ -761,7 +762,7 @@ function drawPane() {
   const { pane } = el;
   let html;
   if (!readable) {
-    html = `<div class="lm-marks">${esc(marks('weave thread loom slack hold blind door lamp shade sleeper woken raid '.repeat(9)))}</div>`;
+    html = `<div class="lm-marks">${esc(marks(`run script stop ${Nm.hackTime} hold blind door lamp ${Nm.watcher} sleeper woken raid `.repeat(9)))}</div>`;
   } else html = tab === 'start' ? startHtml() : tab === 'wall' ? wallHtml() : tab === 'calls' ? callsHtml() : tab === 'words' ? wordsHtml() : tab === 'log' ? logHtml() : bookHtml();
   if (html === paneKey) return;
   const stick = tab === 'log' && pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 30;
@@ -771,14 +772,14 @@ function drawPane() {
   pane.scrollTop = (tab === 'log' && readable && (stick || !keep)) ? pane.scrollHeight : keep;
 }
 
-// The text in the editor can always go back to what is on the loom, or to Argus's own first threads.
+// The text in the editor can always go back to what is running, or to Max's own first scripts.
 function backHtml() {
   if (!el || cur === KEYFILE) return '';
   const now = el.ta.value, woven = wovenText(cur), mine = (B.STARTERS || [])[cur];
   let html = '';
-  if (woven != null && woven !== now) html += `<button data-do="woven">Put back what thread ${cur + 1} is running</button> `;
-  if (mine && mine !== now && mine !== woven) html += `<button data-do="tick">Put back Argus's own thread ${cur + 1}</button>`;
-  return html ? `<h4>THREAD ${cur + 1}</h4><p>${html}</p>` : '';
+  if (woven != null && woven !== now) html += `<button data-do="woven">Put back what script ${cur + 1} is running</button> `;
+  if (mine && mine !== now && mine !== woven) html += `<button data-do="tick">Put back ${poss(Nm.max)} own script ${cur + 1}</button>`;
+  return html ? `<h4>SCRIPT ${cur + 1}</h4><p>${html}</p>` : '';
 }
 
 function putBack(what) {
@@ -790,7 +791,7 @@ function putBack(what) {
   insert(text);
   ta.setSelectionRange(0, 0);
   ta.scrollTop = 0;
-  setStatus(what === 'woven' ? `thread ${cur + 1} shows what is on the loom again` : `Argus's own thread ${cur + 1} is back in the editor · Weave to run it`);
+  setStatus(what === 'woven' ? `script ${cur + 1} shows what is running again` : `${poss(Nm.max)} own script ${cur + 1} is back in the editor · Run to start it`);
 }
 
 function loadStarter() {
@@ -803,14 +804,15 @@ function loadStarter() {
   insert(lesson.starter);
   ta.setSelectionRange(0, 0);
   ta.scrollTop = 0;
-  setStatus(`starter for lesson ${lesson.id} is in thread ${cur + 1} · not woven yet`);
+  setStatus(`starter for lesson ${lesson.id} is in script ${cur + 1} · not running yet`);
 }
 
+const SAY_STATE = { cut: 'stopped', draft: 'not running' };     // a slot's state, in words
 function drawChips() {
   let html = '';
   for (let i = 0; i < slotCount(); i++) {
     const st = slotState(i);
-    html += `<span class="lm-chip ${st}">${i + 1} ${st}</span>`;
+    html += `<span class="lm-chip ${st}">${i + 1} ${SAY_STATE[st] || st}</span>`;
   }
   el.chips.innerHTML = html;
 }
@@ -819,7 +821,7 @@ function drawFoot() {
   const o = G.op || {};
   const max = o.slackMax || 100, v = Math.max(0, Math.min(max, o.slack == null ? 0 : o.slack));
   el.slack.style.width = (100 * v / max) + '%';
-  el.slackN.textContent = Math.floor(v) + '/' + max + (o.auto === false ? ' · loom paused (O)' : '');
+  el.slackN.textContent = Math.floor(v) + '/' + max + (o.auto === false ? ` · ${Nm.scripts} paused (O)` : '');
   const tr = D.deep.trace;
   el.trace.style.width = tr + '%';
   el.traceN.textContent = D.deep.shut > 0 ? `line cut ${Math.ceil(D.deep.shut)}s` : Math.round(tr) + '/100';
@@ -827,18 +829,18 @@ function drawFoot() {
   drawChips();
   el.keys.innerHTML = readable
     ? `<b>F2</b> shell or editor · <b>Alt+0..${slotCount()}</b> page · <b>F1</b> panel`
-    : '<b>Esc</b> leave · only Argus reads the weave';
+    : `<b>Esc</b> leave · only ${Nm.max} can read the ${Nm.scripts}`;
 }
 
 function drawAll() {
   const lock = !readable;
   el.root.querySelectorAll('.lm-acts button').forEach(b => { b.disabled = lock; });
   const key = cur === KEYFILE && !lock;
-  el.mainWord.textContent = key ? 'Break' : 'Weave';
+  el.mainWord.textContent = key ? 'Break' : 'Run';
   el.bPractice.hidden = el.bCut.hidden = key;
   if (key && D.deep.down >= D.WALLS.length) el.root.querySelector('.lm-main').disabled = true;
   el.sub.textContent = readable
-    ? `Argus's console · act ${G.act || 1} · the city is held still while you ${el.root.classList.contains('short') ? 'choose' : 'write'}`
+    ? `${poss(Nm.max)} console · act ${G.act || 1} · the city is held still while you ${el.root.classList.contains('short') ? 'choose' : 'write'}`
     : 'marks, nothing more';
   if (readable) el.sub.textContent += D.deep.down ? ` · clearance ${D.deep.down} of 5` : '';
   drawSlots(); drawGutter(); drawTabs(); drawPane(); drawFoot();

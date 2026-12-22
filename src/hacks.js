@@ -19,6 +19,7 @@ import { hit, down, moveAxes, mouse, device } from './input.js';
 import { mulberry, dist } from './util.js';
 import { hall } from './hall.js';
 import { tickSay } from './tick.js';
+import { Nm } from './names.js';
 
 /* ---------- the balance, in one place ----------
    slack: what it costs Argus (his pool is 100, 120 after the seventh lesson, refilling at 3 a second plus 1 per fixer).
@@ -27,7 +28,7 @@ import { tickSay } from './tick.js';
    from:  when the story hands it to him.                                                                             */
 export const HACKS = {
   //        key    name             slack trace cool  up    lasts   from
-  cam:     { n: 1, label: 'FREEZE CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: 'when Argus comes on the line' },
+  cam:     { n: 1, label: 'FREEZE CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: `when ${Nm.max} comes on the line` },
   door:    { n: 2, label: 'OPEN DOOR', cost: 35, trace: 16, cool: 14, up: 0.9, lasts: 20, from: 'from the second act, or after the first seam' },
   traffic: { n: 3, label: 'STOP TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Warden' },
 };
@@ -104,11 +105,11 @@ export const inReach = tg => reachOf(tg) <= HK.reach;
 export function refusal(id, tg) {
   const h = HACKS[id], s = G.hacks;
   if (!unlocked(id)) return 'not yet: ' + h.from;
-  if (G.op.down > 0) return `Argus is down ${Math.ceil(G.op.down)}s`;
+  if (G.op.down > 0) return `${Nm.max} is down ${Math.ceil(G.op.down)}s`;
   if (D.deep.shut > 0) return `line cut ${Math.ceil(D.deep.shut)}s`;
   if (s.up) return 'uploading';
   if (s.cool[id] > 0) return `cooling ${Math.ceil(s.cool[id])}s`;
-  if (G.op.slack < h.cost) return `needs ${h.cost} slack`;
+  if (G.op.slack < h.cost) return `needs ${h.cost} ${Nm.hackTime}`;
   if (!tg) return 'nothing in reach';
   if (!inReach(tg)) return 'out of reach';
   if (tg.kind === 'cam' && tg.frozen > 0) return 'already looped';
@@ -141,8 +142,8 @@ function land(u) {
   const on = G.ents.find(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && (tg.kind === 'door' ? Math.min(dist(e, tg.front), dist(e, tg.far)) : dist(e, tg)) < HK.onR);
   if (on) {
     G.op.slack = Math.min(G.op.slackMax, G.op.slack + h.cost / 2); s.cool[id] = 3;
-    say('A Shade is standing on it. Upload bounced. I got half of it back.', 'jam');
-    if (G.watch) G.watch.no = { text: 'Upload bounced: a Shade is on it', t: G.t };
+    say(`A ${Nm.watcher} is standing on it. Upload bounced. I got half of it back.`, 'jam');
+    if (G.watch) G.watch.no = { text: `Upload bounced: a ${Nm.watcher} is on it`, t: G.t };
     sfx('deny');
     return;
   }
@@ -179,13 +180,13 @@ function hot(tg, cut) {
   if (G.t - G.hacks.hotT > 12) {
     G.hacks.hotT = G.t;
     tally(K && K.alive ? 'Someone is fiddling with my street. Warden, would you look?' : 'Someone is fiddling with my street. I will send someone to tidy up.', 6);
-    feed('TRACE is hot: Lethe is listening to the street Argus worked in.' + (K && K.alive ? ' The Warden heard it too.' : ''), 'bad');
+    feed(`TRACE is hot: ${Nm.control} is listening to the street ${Nm.max} worked in.` + (K && K.alive ? ' The Warden heard it too.' : ''), 'bad');
   }
 }
 
 const LINES = {
   cam: ['Looped. It is showing yesterday\'s empty corner.', 'That camera is watching a still life now.', 'Blind spot. Use it.'],
-  door: ['Door is open, for her only. Lethe still thinks it is locked.', 'Unlocked. In the front, out the back.', 'There is your way through.'],
+  door: [`Door is open, for her only. ${Nm.control} still thinks it is locked.`, 'Unlocked. In the front, out the back.', 'There is your way through.'],
   traffic: ['Junction is jammed. Let them climb through that.', 'Every car in that crossing just forgot how to drive.', 'Gridlock. Not my best work, but it will hold.'],
 };
 function say(text, key) {
@@ -228,7 +229,7 @@ function updateCams(dt) {
     if (!hunted && !G.stand && (G.heat.get('player') || 0) > 0) { G.heat.set('player', (G.heat.get('player') || 0) + HK.camHeat); G.heatAt = { x: p.x, y: p.y, t: MIND.now }; }
     G.floaters.push({ x: c.x, y: c.y, up: 40, owner: c, text: 'CAMERA', t: 0, life: 1.1 });
     if (G.realm === 'sim') sfx('tick');
-    tickSay(unlocked('cam') ? 'Camera on you. Put me on ({tick}) and I will loop it.' : 'That camera just filed you with Lethe.', { key: 'cam', gap: 45, dur: 4 });
+    tickSay(unlocked('cam') ? 'Camera on you. Put me on ({tick}) and I will loop it.' : `That camera just filed you with ${Nm.control}.`, { key: 'cam', gap: 45, dur: 4 });
   }
 }
 
@@ -351,7 +352,7 @@ function feedInput(f, dt) {
     if (t) { f.x = t.x; f.y = t.y; }
     fire(id, t);
   }
-  if (G.t > f.t0 && hit('KeyF', 'Escape', 'FeedLeave')) { closeFeed(); feed('Argus pushes back from the console. The street keeps going without you watching it.'); sfx('ui'); }
+  if (G.t > f.t0 && hit('KeyF', 'Escape', 'FeedLeave')) { closeFeed(); feed(`${Nm.max} pushes back from the console. The street keeps going without you watching it.`); sfx('ui'); }
 }
 
 /* ---------- each frame ---------- */
@@ -363,7 +364,7 @@ export function updateHacks(dt) {
   // The story hands him a new one: he says so.
   for (const id of ORDER) if (!s.known.has(id) && unlocked(id)) {
     s.known.add(id);
-    feed(`Argus can ${GAINED[id]} now. Play him ({tick}) and work the street from his console.`, 'good');
+    feed(`${Nm.max} can ${GAINED[id]} now. Play him ({tick}) and work the street from his console.`, 'good');
   }
   updateCams(dt);
   for (const d of DOORS) if (d.open > 0) d.open = Math.max(0, d.open - dt);

@@ -14,6 +14,7 @@ import { callNames } from './tick.js';
 import { hackRows, kindOf } from './hacks.js';
 import { openPause } from './ui/menu.js';
 import { hasChoice } from './checkpoint.js';
+import { Up } from './names.js';
 
 // The feel, in one place. Lengths in screen pixels at size 1, times in seconds.
 export const TOUCH = {
@@ -54,7 +55,7 @@ let clock = 0, lastTap = null;                // seconds of play the pad has see
 
 // Every button wears its name until the player has used it a few times; a button that has just been unlocked is
 // shown off for a few seconds first. Both are remembered between visits. 'Keep button names' in Settings holds them.
-const NAMES = { dodge: 'DODGE', strike: 'STRIKE', kick: 'KICK', focus: 'FOCUS', shoot: 'SHOOT', stop: 'STOP', tick: 'ARGUS', swap: 'IRIS' };
+const NAMES = { dodge: 'DODGE', strike: 'STRIKE', kick: 'KICK', focus: 'FOCUS', shoot: 'SHOOT', stop: 'STOP', tick: Up.max, swap: 'IRIS' };
 let met = null, used = null;
 const intro = new Map(), fade = new Map();
 let introT = 0;

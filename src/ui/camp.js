@@ -9,7 +9,7 @@ import { sfx } from '../audio.js';
 import { onTouch, pick } from '../prompts.js';
 import { SKILLS, ROLE_DOES } from '../state.js';
 import * as camp from '../camp.js';
-import { STANCES, STANCE_NAME, SKILL_NAME, RATION_NAME, PHASE_NAME, ISSUES, INFORMER } from '../script/camp.js';
+import { STANCES, STANCE_NAME, STANCE_TAG, SKILL_NAME, RATION_NAME, PHASE_NAME, ISSUES, INFORMER } from '../script/camp.js';
 import { zone } from './zones.js';
 import { drawIcon } from './glyphs.js';
 import { RED, ICE, MUTED, FACE, pad, text, rect, line, label, tally, wrap, safe, plate, shadow } from './paint.js';
@@ -208,9 +208,9 @@ export function campStamp(c, x, y, align, fg, dim, narrow = false) {
   if (!cp || G.stage < 2) return 0;
   label(c, 'DAY ' + pad(cp.day) + '   /   ' + PHASE_NAME[camp.phase(cp)], x, y, fg, align, 260, 11);
   if (G.stage < 4 || !camp.headcount(cp)) return 22;
-  const sh = camp.balance(cp), ld = camp.lead(cp), names = { ret: 'RET', brk: 'BRK', kee: 'KEEP' };
+  const sh = camp.balance(cp), ld = camp.lead(cp);
   if (narrow) {                                   // a phone's column: only who leads, and by how much
-    const str = STANCE_NAME[ld].toUpperCase() + ' LEAD  ' + Math.round(sh[ld] * 100) + '%';
+    const str = STANCE_NAME[ld].toUpperCase() + ' LEADS  ' + Math.round(sh[ld] * 100) + '%';
     label(c, str, x, y + 22, fg, align, 186, 11);
     rect(c, align === 'right' ? x - 22 : x, y + 31, 22, 2, RED);
     return 50;
@@ -220,8 +220,8 @@ export function campStamp(c, x, y, align, fg, dim, narrow = false) {
   for (const k of STANCES) {
     const on = k === ld, col = on ? fg : dim;
     c.globalAlpha = on ? 1 : 0.6;
-    label(c, names[k], tx, y + 24, col, 'left', 40, 9);
-    tally(c, tx + (k === 'kee' ? 36 : 29), y + 24, Math.round(sh[k] * 10), 10, col, 3.4, 11);
+    label(c, STANCE_TAG[k], tx, y + 24, col, 'left', 40, 9);
+    tally(c, tx + (STANCE_TAG[k].length > 3 ? 36 : 29), y + 24, Math.round(sh[k] * 10), 10, col, 3.4, 11);
     if (on) rect(c, tx, y + 33, 22, 2, RED);
     c.globalAlpha = 1;
     tx += each;

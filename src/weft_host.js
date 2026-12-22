@@ -1,10 +1,11 @@
-// Argus's side of the loom: what Weft threads can see and do in the world, the slots they
-// live in, and the practice weaves that teach the language.
+// Max's side of the console: what his scripts can see and do in the world, the slots they live in,
+// and the practice runs that teach the language. (Code ids keep the old words: weft, loom, thread, weave.)
 import * as state from './state.js';
 import { clamp, dist } from './util.js';
 import { createMachine, fmt } from './weft.js';
 import { STARTERS, LESSONS } from './weft_book.js';
 import * as D from './deep.js';
+import { Nm, poss } from './names.js';
 
 const G = state.G;
 const KEY = 'bt.weft.v1', MAX_SLOTS = 4, LOG_MAX = 40;
@@ -17,46 +18,46 @@ export const VERBS = [
   { name: 'spill', args: 'x', cost: '12', does: 'lets one random power loose in someone awake, good or bad', unlock: 0 },
   { name: 'keep', args: 'n', cost: '0', does: 'makes a deep call you have made work permanent, one per wall down', unlock: 0 },
   { name: 'drop', args: 'n', cost: '0', does: 'lets go of a kept call', unlock: 0 },
-  { name: 'say', args: 't', cost: '0', does: "puts a line from Argus on Iris's feed", unlock: 0 },
-  { name: 'hold', args: 'n', cost: '6 x n', does: 'freezes every Shade for n seconds (1 to 10); double cost while the Warden is up', unlock: 0 },
-  { name: 'blind', args: 'n', cost: 'n / 2', does: 'static in Lethe\'s eyes for n seconds (up to 60): nobody can report Iris, and stand-ins cannot see her', unlock: 0 },
+  { name: 'say', args: 't', cost: '0', does: `puts a line from ${Nm.max} on Iris's feed`, unlock: 0 },
+  { name: 'hold', args: 'n', cost: '6 x n', does: `freezes every ${Nm.watcher} for n seconds (1 to 10); double cost while the Warden is up`, unlock: 0 },
+  { name: 'blind', args: 'n', cost: 'n / 2', does: `static in ${poss(Nm.control)} eyes for n seconds (up to 60): nobody can report Iris, and stand-ins cannot see her`, unlock: 0 },
   { name: 'door', args: 'n', cost: '30', does: "holds an exit open at Iris's front door for n seconds (up to 90)", unlock: 0 },
   { name: 'feed', args: '', cost: '10', does: "fetches a tin for Iris's body; it lands 12 seconds later", unlock: 0 },
   { name: 'lamp', args: 'n', cost: '10', does: 'puts the camp lamp out for n seconds (up to 30)', unlock: 0 },
   { name: 'mark', args: 'x', cost: '2', does: "rings a thing in the city on Iris's screen for 8 seconds", unlock: 1 },
-  { name: 'stun', args: 'g', cost: '10', does: 'stops one Shade for 1.5 seconds and breaks its wind-up', unlock: 2 },
-  { name: 'bait', args: 'g', cost: '8', does: 'turns one Shade onto Iris', unlock: 3 },
+  { name: 'stun', args: 'g', cost: '10', does: `stops one ${Nm.watcher} for 1.5 seconds and breaks its wind-up`, unlock: 2 },
+  { name: 'bait', args: 'g', cost: '8', does: `turns one ${Nm.watcher} onto Iris`, unlock: 3 },
   { name: 'mend', args: 'x', cost: '15', does: 'a woken resident gets 25 hp, or Iris 20', unlock: 3 },
-  { name: 'shed', args: 'g', cost: '30', does: 'sends away one Shade at half hp or less', unlock: 4 },
-  { name: 'calm', args: '', cost: '12', does: "takes 30 off Lethe's attention on Iris", unlock: 4 },
+  { name: 'shed', args: 'g', cost: '30', does: `sends away one ${Nm.watcher} at half hp or less`, unlock: 4 },
+  { name: 'calm', args: '', cost: '12', does: `makes Iris 30 less ${Nm.wanted}`, unlock: 4 },
   { name: 'stir', args: 's', cost: '25', does: 'one doubt for a sleeper, up to 2, once each', unlock: 5 },
   { name: 'stall', args: 'n', cost: '15', does: 'pushes a raid back n seconds (up to 20), once per raid', unlock: 6 },
   { name: 'drag', args: 'd, n', cost: '10', does: 'slows one Drone to half speed for n seconds (up to 20)', unlock: 6 },
 ];
 
 export const QUERIES = [
-  { name: 'shades', does: 'list of Shades: .hp .dist .dir .armed .kind .held .oniris' },
+  { name: 'watchers', does: `list of ${Nm.watchers}: .hp .dist .dir .armed .kind .held .oniris` },
   { name: 'sleepers', does: 'list of sleepers: .name .doubt .hold .dist .dir' },
   { name: 'woken', does: 'list of woken residents: .name .hp .steady .dist .dir' },
   { name: 'standins', does: 'list of stand-ins: .dist .dir' },
   { name: 'drones', does: 'list of Drones: .dist .dir, from the console' },
   { name: 'stand', does: 'the resident being defended, or nil' },
-  { name: 'wave', does: 'Shades left in this defence' },
+  { name: 'wave', does: `${Nm.watchers} left in this defence` },
   { name: 'raid', does: 'seconds until the Drone reaches the camp, or nil' },
   { name: 'door', does: 'seconds the front-door exit stays open' },
-  { name: 'slack', does: 'slack left to spend' },
+  { name: 'hacktime', does: `${Nm.hackTime} left to spend` },
   { name: 'tins', does: 'tins left in the crate and lockers' },
   { name: 'freed', does: 'how many people are out' },
   { name: 'act', does: 'the act: 1, 2 or 3' },
   { name: 'time', does: 'seconds since the city started' },
   { name: 'exit', does: 'the way out, as a place' },
   { name: 'reply', does: 'what the wall said to the last knock' },
-  { name: 'trace', does: 'how close Lethe is to finding you, 0 to 100' },
+  { name: 'trace', does: `how close ${Nm.control} is to finding you, 0 to 100` },
   { name: 'walls', does: 'how many walls are down' },
 ];
 
 export const ATS = [
-  { name: 'iris', does: 'Iris: .hp .body .heat .hunted' },
+  { name: 'iris', does: 'Iris: .hp .body .wanted .hunted' },
   { name: 'warden', does: 'the Warden, or nil: .hp .dist .dir' },
 ];
 for (const a of ATS) QUERIES.push({ name: '@' + a.name, does: a.does });
@@ -116,14 +117,14 @@ function stepTimers(world, dt) {
   if (g.hold > 0) g.hold = Math.max(0, g.hold - dt);
   if (g.scramble > 0) g.scramble = Math.max(0, g.scramble - dt);
   if (g.tempExit > 0) g.tempExit = Math.max(0, g.tempExit - dt);
-  if (op.down > 0) { op.down -= dt; if (op.down <= 0) { op.down = 0; fx.feed('Argus is back at the console.', 'good'); } }
+  if (op.down > 0) { op.down -= dt; if (op.down <= 0) { op.down = 0; fx.feed(`${Nm.max} is back at the console.`, 'good'); } }
   if (op.fetchT > 0) {
     op.fetchT -= dt;
     if (op.fetchT <= 0) {
       op.fetchT = 0;
       if (g.player) g.player.body = Math.min(100, (g.player.body || 0) + (op.fetchGain ?? 45));
       op.fetchGain = null;
-      fx.feed('Argus: Got a tin into you. Keep going.', 'good');
+      fx.feed(`${Nm.max}: Got a tin into you. Keep going.`, 'good');
     }
   }
   if (g.marks.length) {
@@ -143,7 +144,7 @@ const portion = g => (g === G && G.camp && G.on && G.on.portion) || null;
 export function makeHost(world) {
   const g = ensure(world.G), hall = world.hall || {}, fx = world.fx || {};
   const say = (text, tone) => { if (fx.feed) fx.feed(text, tone); if (sink && g === G) sink(text, tone); };
-  const real = () => (g === G ? null : 'that only works on the real loom');
+  const real = () => (g === G ? null : 'that only works in the real console');
   // A call that takes shows on the people it took hold of.
   const flash = (c, ref) => {
     for (const e of g.ents || []) {
@@ -169,7 +170,7 @@ export function makeHost(world) {
     if (typeof t === 'boolean') return 'truth';
     if (Array.isArray(t)) return 'list';
     if (t === p()) return 'iris';
-    if (t.kind === 'usher') return 'shade';
+    if (t.kind === 'usher') return 'watcher';
     if (t.kind === 'registrar') return 'warden';
     if (t.place) return 'exit';
     if (isDrone(t)) return 'drone';
@@ -186,7 +187,7 @@ export function makeHost(world) {
   }
 
   const queries = {
-    shades: () => g.ushers.filter(u => there(u) && !u.leaving),
+    watchers: () => g.ushers.filter(u => there(u) && !u.leaving),
     sleepers: () => g.residents.filter(r => there(r) && !r.awake && !r.bot && !r.out && !r.away),
     woken: () => g.residents.filter(r => there(r) && (r.dazed || r.awake) && !r.bot && !r.out),
     standins: () => g.residents.filter(r => there(r) && r.bot),
@@ -195,7 +196,7 @@ export function makeHost(world) {
     wave: () => waveLeft(g),
     raid: () => (g.raid ? Math.max(0, Math.round(g.raid.t * 10) / 10) : null),
     door: () => Math.ceil(g.tempExit),
-    slack: () => Math.floor(g.op.slack),
+    hacktime: () => Math.floor(g.op.slack),
     tins: () => (hall.crate || 0) + (hall.lockers || []).reduce((n, l) => n + (l.tins || 0), 0),
     freed: () => g.freed.length,
     act: () => g.act || 1,
@@ -209,8 +210,8 @@ export function makeHost(world) {
     iris: () => p() || null,
     warden: () => (there(g.registrar) ? g.registrar : null),
   };
-  // The cast's old names, so threads saved before the rename keep running. They work but are never listed or hinted.
-  const ALIAS = { query: { guards: 'shades' }, at: { wren: 'iris', keeper: 'warden' }, prop: { onwren: 'oniris' } };
+  // Old names, so scripts saved before the renames keep running. They work but are never listed or hinted.
+  const ALIAS = { query: { guards: 'watchers', shades: 'watchers', slack: 'hacktime' }, at: { wren: 'iris', keeper: 'warden' }, prop: { onwren: 'oniris', heat: 'wanted' } };
   const current = (kind, n) => { n = bareName(n); return ALIAS[kind][n] ?? n; };
 
   function prop(t, name) {
@@ -228,19 +229,19 @@ export function makeHost(world) {
     if (k === 'iris') {
       if (name === 'hp') return hp();
       if (name === 'body') return Math.round(t.body || 0);
-      if (name === 'heat') return Math.round(g.heat.get(t.id) || 0);
+      if (name === 'wanted') return Math.round(g.heat.get(t.id) || 0);
       if (name === 'hunted') return g.ushers.filter(u => there(u) && !u.leaving && u.target === t).length + (there(g.registrar) && !g.registrar.leaving && g.registrar.target === t ? 1 : 0);
       if (name === 'name') return t.name || 'Iris';
     } else if (k === 'warden') {
       if (name === 'hp') return hp();
       if (name === 'name') return 'the Warden';
-    } else if (k === 'shade') {
+    } else if (k === 'watcher') {
       if (name === 'hp') return hp();
       if (name === 'armed') return !!t.gun;
-      if (name === 'kind') return t.variant || 'shade';
+      if (name === 'kind') return t.variant || 'watcher';
       if (name === 'held') return g.hold > 0 || t.stun > 0;
       if (name === 'oniris') return t.target === p();
-      if (name === 'name') return t.name || 'a Shade';
+      if (name === 'name') return t.name || `a ${Nm.watcher}`;
     } else if (k === 'sleeper' || k === 'woken' || k === 'standin' || k === 'freed') {
       if (name === 'name') return t.name || '';
       if (name === 'hp') return hp();
@@ -257,7 +258,7 @@ export function makeHost(world) {
     if (k === 'warden') return 'the Warden';
     if (k === 'exit') return 'the exit';
     if (k === 'drone') return 'a Drone';
-    if (k === 'shade') return t.name || 'a Shade';
+    if (k === 'watcher') return t.name || `a ${Nm.watcher}`;
     return (t && t.name) || 'something';
   }
 
@@ -266,7 +267,7 @@ export function makeHost(world) {
   const num = (verb, v, lo, hi) => (typeof v !== 'number' || Number.isNaN(v) ? want(verb, 'a number', v)
     : v < lo || v > hi ? `!${verb} takes ${lo} to ${hi}, got ${fmt(v)}` : null);
   const guard = (verb, v) => (kindOf(v) === 'warden' ? `!${verb} cannot touch the Warden`
-    : kindOf(v) !== 'shade' ? want(verb, 'a shade', v) : !there(v) || v.leaving ? 'that shade is gone' : null);
+    : kindOf(v) !== 'watcher' ? want(verb, `a ${Nm.watcher}`, v) : !there(v) || v.leaving ? `that ${Nm.watcher} is gone` : null);
 
   const verbs = {
     knock: {
@@ -288,22 +289,22 @@ export function makeHost(world) {
         return r.no || (r.miss ? D.poke(a[0]).no : null);
       },
       cost: () => 12,
-      run: a => { const r = D.poke(a[0]); say('Argus: ' + r.text, 'good'); flash(r.c); if (fx.sfx) fx.sfx('weave'); },
+      run: a => { const r = D.poke(a[0]); say(`${Nm.max}: ` + r.text, 'good'); flash(r.c); if (fx.sfx) fx.sfx('weave'); },
     },
     spill: {
       check: a => real() || (!a[0] || typeof a[0] !== 'object' ? want('spill', 'someone', a[0]) : !there(a[0]) ? 'that is gone' : D.canSpill(a[0])),
       cost: () => 12,
-      run: a => { const r = D.spill(a[0]); say('Argus: ' + r.text, 'good'); flash(r.c, a[0]); if (fx.sfx) fx.sfx('weave'); },
+      run: a => { const r = D.spill(a[0]); say(`${Nm.max}: ` + r.text, 'good'); flash(r.c, a[0]); if (fx.sfx) fx.sfx('weave'); },
     },
     keep: {
       check: a => real() || (typeof a[0] !== 'number' ? want('keep', 'a number', a[0]) : (a.r = D.keep(a[0])).no || null),
       cost: () => 0,
-      run: a => say('Argus: ' + a.r.text, 'good'),
+      run: a => say(`${Nm.max}: ` + a.r.text, 'good'),
     },
     drop: {
       check: a => real() || (typeof a[0] !== 'number' ? want('drop', 'a number', a[0]) : (a.r = D.drop(a[0])).no || null),
       cost: () => 0,
-      run: a => say('Argus: ' + a.r.text),
+      run: a => say(`${Nm.max}: ` + a.r.text),
     },
     say: {
       check: a => (a.length < 1 ? '!say wants some text' : null),
@@ -314,23 +315,23 @@ export function makeHost(world) {
         times.push(g.t); said.set(key, times);
         const v = a[0], text = typeof v === 'string' ? v : v && typeof v === 'object' && !Array.isArray(v) ? label(v) : fmt(v);
         a[0] = text;
-        say('Argus: ' + text);
+        say(`${Nm.max}: ` + text);
       },
     },
     hold: {
       check: a => num('hold', a[0], 1, 10) || (g.hold >= a[0] ? 'already held' : null),
       cost: a => 6 * a[0] * (there(g.registrar) ? 2 : 1),
-      run: a => { g.hold = a[0]; say('Argus: Holding them. Move!', 'good'); },
+      run: a => { g.hold = a[0]; say(`${Nm.max}: Holding them. Move!`, 'good'); },
     },
     blind: {
       check: a => num('blind', a[0], 1, 60) || (g.scramble >= a[0] ? 'already blind' : null),
       cost: a => a[0] / 2,
-      run: a => { g.scramble = Math.max(g.scramble, a[0]); say('Argus: Static in its eyes. Nobody can tell it where you are.', 'good'); },
+      run: a => { g.scramble = Math.max(g.scramble, a[0]); say(`${Nm.max}: Static in its eyes. Nobody can tell it where you are.`, 'good'); },
     },
     door: {
       check: a => num('door', a[0], 1, 90) || (g.tempExit >= a[0] ? 'already open' : null),
       cost: () => 30,
-      run: a => { g.tempExit = Math.max(g.tempExit, a[0]); say('Argus: Your front door is an exit, for now.', 'good'); },
+      run: a => { g.tempExit = Math.max(g.tempExit, a[0]); say(`${Nm.max}: Your front door is an exit, for now.`, 'good'); },
     },
     feed: {
       // In the real Hall a tin for Iris is her one portion for the day (src/camp.js feedIris): nothing with hunger
@@ -342,19 +343,19 @@ export function makeHost(world) {
         if (P) g.op.fetchGain = P.claim();
         else { if (hall.crate > 0) hall.crate--; else (hall.lockers || []).find(l => l.tins > 0).tins--; g.op.fetchGain = 45; }
         g.op.fetchT = 12;
-        say('Argus: You are fading. I am fetching you a tin, hold on.');
+        say(`${Nm.max}: You are fading. I am fetching you a tin, hold on.`);
       },
     },
     lamp: {
       check: a => num('lamp', a[0], 1, 30) || (hall.lampOff >= a[0] ? 'already dark' : null),
       cost: () => 10,
-      run: a => { hall.lampOff = Math.max(hall.lampOff || 0, a[0]); say('Argus: Lamp is out. Everyone down.', 'good'); },
+      run: a => { hall.lampOff = Math.max(hall.lampOff || 0, a[0]); say(`${Nm.max}: Lamp is out. Everyone down.`, 'good'); },
     },
     mark: {
       check: a => {
         const k = kindOf(a[0]);
         if (k === 'drone') return '!mark only reaches things in the city';
-        if (!['iris', 'warden', 'shade', 'exit', 'sleeper', 'woken', 'standin'].includes(k)) return want('mark', 'a thing', a[0]);
+        if (!['iris', 'warden', 'watcher', 'exit', 'sleeper', 'woken', 'standin'].includes(k)) return want('mark', 'a thing', a[0]);
         return k !== 'exit' && !there(a[0]) ? 'that is gone' : null;
       },
       cost: () => 2,
@@ -390,7 +391,7 @@ export function makeHost(world) {
       run: a => { const t = a[0]; t.hp = Math.min(t.maxHp || 100, t.hp + (t === p() ? 20 : 25)); },
     },
     shed: {
-      check: a => guard('shed', a[0]) || (a[0].hp > (a[0].maxHp || 55) / 2 ? '!shed needs a shade at half hp or less' : null),
+      check: a => guard('shed', a[0]) || (a[0].hp > (a[0].maxHp || 55) / 2 ? `!shed needs a ${Nm.watcher} at half hp or less` : null),
       cost: () => 30,
       run: a => { a[0].leaving = true; },
     },
@@ -406,12 +407,12 @@ export function makeHost(world) {
       check: a => (kindOf(a[0]) !== 'sleeper' ? want('stir', 'a sleeper', a[0])
         : a[0].stirred ? 'already stirred' : (a[0].doubt || 0) >= 2 ? '!stir cannot lift doubt past 2' : null),
       cost: () => 25,
-      run: a => { a[0].doubt = Math.min(2, (a[0].doubt || 0) + 1); a[0].stirred = true; say(`Argus: I gave ${a[0].name} something to wonder about.`); },
+      run: a => { a[0].doubt = Math.min(2, (a[0].doubt || 0) + 1); a[0].stirred = true; say(`${Nm.max}: I gave ${a[0].name} something to wonder about.`); },
     },
     stall: {
       check: a => num('stall', a[0], 1, 20) || (!g.raid ? 'no raid to stall' : g.raid.stalled ? 'already stalled' : null),
       cost: () => 15,
-      run: a => { g.raid.t += a[0]; g.raid.stalled = true; say('Argus: I have sent the Drone the long way round.', 'good'); },
+      run: a => { g.raid.t += a[0]; g.raid.stalled = true; say(`${Nm.max}: I have sent the Drone the long way round.`, 'good'); },
     },
     drag: {
       check: a => (kindOf(a[0]) !== 'drone' ? want('drag', 'a drone', a[0]) : num('drag', a[1], 1, 20)),
@@ -430,7 +431,7 @@ export function makeHost(world) {
     const un = unlockedSet();
     if (un && !un.has(name)) return `!${name} is not yours yet`;
     const cost = v.cost(a), op = g.op;
-    if (cost > op.slack + 1e-9) return `slack dry: !${name} wants ${fmt(cost)}, has ${Math.floor(op.slack)}`;
+    if (cost > op.slack + 1e-9) return `not enough ${Nm.hackTime}: !${name} wants ${fmt(cost)}, has ${Math.floor(op.slack)}`;
     if (v.run(a, ctx) === 'quiet') return true;
     op.slack = Math.max(0, op.slack - cost);
     if (world.record) world.record.push({ verb: name, args: a, t: Math.round(g.t * 100) / 100, raid: g.raid ? g.raid.t : null, cost, slot: ctx && ctx.slot, line: ctx && ctx.line });
@@ -516,9 +517,9 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
   const M = createMachine(makeHost(W));
   operator.machine = M;
   M.onLog = (slot, line, text, tone) => {
-    note(`thread ${slot + 1}${line ? ', line ' + line : ''}: ${text}`, tone);
-    if (tone === 'fault' && !G.code) state.feed(`Argus: thread ${slot + 1} snagged. ${text}`, 'bad');
-    else if (tone === 'refuse' && calling && !G.code) state.feed(`Argus, to key ${calling}: ${text}`, 'warn');
+    note(`script ${slot + 1}${line ? ', line ' + line : ''}: ${text}`, tone);
+    if (tone === 'fault' && !G.code) state.feed(`${Nm.max}: script ${slot + 1} broke. ${text}`, 'bad');
+    else if (tone === 'refuse' && calling && !G.code) state.feed(`${Nm.max}, to key ${calling}: ${text}`, 'warn');
   };
   operator.log.length = 0;
   operator.unlocked = new Set(START);
@@ -531,7 +532,7 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
     wired = true;
     const pass = (bus, ev, arg = x => x) => state.listen(bus, (...a) => { if (loomRuns() && operator.machine) operator.machine.emit(ev, arg(a[0])); });
     const thing = x => (x && typeof x === 'object' ? x : null);
-    pass('guard', 'shade', thing);
+    pass('guard', 'watcher', thing);
     pass('guardDown', 'down', thing);
     pass('wake', 'wake', thing);
     pass('steady', 'steady', thing);
@@ -542,7 +543,7 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
       const op = G.op, M = operator.machine;
       if (!M || !op || !op.unlocked) return;
       if (!loomRuns()) {
-        state.feed(op.down > 0 ? `Argus cannot answer key ${n}: he is down for ${Math.ceil(op.down)}s.` : `Argus cannot answer key ${n}: the loom is paused (O).`, 'warn');
+        state.feed(op.down > 0 ? `${Nm.max} cannot answer key ${n}: he is down for ${Math.ceil(op.down)}s.` : `${Nm.max} cannot answer key ${n}: his ${Nm.scripts} are paused (O).`, 'warn');
         return;
       }
       calling = Number(n) || 0;
@@ -587,13 +588,13 @@ function weavePending() {
     if (r.ok) {
       s.woven = text;
       s.state = s.src === text ? 'running' : 'draft';
-      note(`thread ${i + 1} is on the loom`);
+      note(`script ${i + 1} is running`);
     } else {
       M.cut(i);
       s.woven = null;
       s.state = s.src.trim() ? 'draft' : 'empty';
-      const e = r.error || { line: 0, msg: 'would not weave' };
-      note(`thread ${i + 1}, line ${e.line}: ${e.msg}`, 'fault');
+      const e = r.error || { line: 0, msg: 'would not run' };
+      note(`script ${i + 1}, line ${e.line}: ${e.msg}`, 'fault');
       save();
     }
   }
@@ -633,8 +634,8 @@ export function installSlot(i, src) {
   s.src = src;
   if (i >= open) {
     s.state = src.trim() ? 'draft' : 'empty'; save();
-    note(`thread ${i + 1}: loom full (${open})`, 'refuse');
-    return { ok: false, error: { line: 0, msg: `loom full (${open})` } };
+    note(`script ${i + 1}: only ${open} script slots are open`, 'refuse');
+    return { ok: false, error: { line: 0, msg: `only ${open} script slots are open` } };
   }
   toWeave[i] = null;
   if (!src.trim()) { M.cut(i); s.state = 'empty'; s.woven = null; save(); return { ok: true, error: null }; }
@@ -644,19 +645,19 @@ export function installSlot(i, src) {
   if (r && r.ok && waiting) {
     M.cut(i);
     s.state = 'running'; s.woven = src; toWeave[i] = src;
-    note(`thread ${i + 1} is woven; it starts when the loom runs again`);
+    note(`script ${i + 1} is ready; it starts when the ${Nm.scripts} run again`);
     save();
     return { ok: true, error: null, waiting: true };
   }
   if (r && r.ok) {
     s.woven = src;
     s.state = M.status().some(x => x.slot === i && x.state === 'running') ? 'running' : 'draft';
-    note(s.state === 'running' ? `thread ${i + 1} is on the loom` : `thread ${i + 1} has nothing to run: notes only`);
+    note(s.state === 'running' ? `script ${i + 1} is running` : `script ${i + 1} has nothing to run: notes only`);
   } else {
     M.cut(i);                 // nothing half-woven stays running
     s.state = 'draft'; s.woven = null;
-    const e = (r && r.error) || { line: 0, msg: 'would not weave' };
-    note(`thread ${i + 1}, line ${e.line}: ${e.msg}`, 'fault');
+    const e = (r && r.error) || { line: 0, msg: 'would not run' };
+    note(`script ${i + 1}, line ${e.line}: ${e.msg}`, 'fault');
     save();
     return { ok: false, error: e };
   }
@@ -671,7 +672,7 @@ export function cutSlot(i) {
   toWeave[i] = null;
   s.woven = null;
   s.state = s.src.trim() ? 'cut' : 'empty';
-  note(`thread ${i + 1} cut`);
+  note(`script ${i + 1} stopped`);
   save();
 }
 
@@ -729,7 +730,7 @@ export function shellRun(line, above = '', print = () => {}) {
 function showThing(host, v) {
   if (Array.isArray(v)) return v.length ? (typeof v[0] === 'object' ? '\n' : '[') + v.slice(0, 12).map(x => showThing(host, x)).join(typeof v[0] === 'object' ? '\n' : ', ') + (v.length > 12 ? ` ... ${v.length} in all` : '') + (typeof v[0] === 'object' ? '' : ']') : '[]';
   if (!v || typeof v !== 'object') return fmt(v);
-  const ps = ['hp', 'body', 'heat', 'hunted', 'doubt', 'hold', 'armed', 'kind', 'dist', 'dir'].map(k => [k, host.prop(v, k)]).filter(p => p[1] !== undefined);
+  const ps = ['hp', 'body', 'wanted', 'hunted', 'doubt', 'hold', 'armed', 'kind', 'dist', 'dir'].map(k => [k, host.prop(v, k)]).filter(p => p[1] !== undefined);
   return host.label(v) + '  ' + ps.map(([k, x]) => `.${k} ${fmt(x)}`).join('  ');
 }
 
@@ -768,7 +769,7 @@ function practiceWorld(sc, record) {
   const g = ensure({
     t: 0, player: wren, registrar: null, stand: null, act: 3, heat: new Map(),
     ushers: (sc.guards || []).map(d => ({
-      kind: 'usher', id: d.id, name: 'a Shade', x: d.x || 0, y: d.y || 0, hp: d.hp == null ? 55 : d.hp, maxHp: d.maxHp || 55,
+      kind: 'usher', id: d.id, name: `a ${Nm.watcher}`, x: d.x || 0, y: d.y || 0, hp: d.hp == null ? 55 : d.hp, maxHp: d.maxHp || 55,
       gun: !!d.armed, variant: d.variant, target: d.onwren ? wren : null, alive: true, stun: 0, leaving: false, atk: { phase: 'idle', t: 0 },
     })),
     residents: (sc.sleepers || []).map(d => ({
@@ -794,7 +795,7 @@ export function practice(src, lessonId) {
   M.onLog = (slot, line, text, tone) => { flush(); if (tone !== 'info') lines.push(`${g.t.toFixed(1)}s  ${tone === 'refuse' ? 'refused' : 'line ' + line}: ${text}`); };
   const r = M.install(0, src);
   if (!r || !r.ok) {
-    const e = (r && r.error) || { line: 0, msg: 'would not weave' };
+    const e = (r && r.error) || { line: 0, msg: 'would not run' };
     return { ok: false, error: e, passed: false, lines: [`line ${e.line}: ${e.msg}`] };
   }
   const find = id => g.ushers.find(u => u.id === id) || g.residents.find(x => x.id === id) || world.hall.wardens.find(x => x.id === id);

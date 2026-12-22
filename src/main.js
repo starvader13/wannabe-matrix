@@ -24,6 +24,7 @@ import { frameDue, frameWait, frameNow, refreshMs, watchBattery } from './qualit
 import { makeLoop, screenRate } from './loop.js';
 import { loading } from './loading.js';
 import { initCheckpoint, updateCheckpoint, readTitle, title, titleRows, chooseRow, takePicked, writeNow, forget } from './checkpoint.js';
+import { Nm, Cap, poss } from './names.js';
 
 const cv = document.getElementById('c');
 gen();
@@ -260,8 +261,8 @@ function step(now) {
       if (hit('ArrowLeft','KeyA','PageUp')) G.notesPage--;
       // X twice: forget what Lethe has learned about how she fights (the save too).
       if (hit('KeyX')) {
-        if (G.t - (G.forgetAt ?? -9) < 3) { G.forgetAt = -9; resetLearning(); feed('Lethe has forgotten how you fight. The Shades start from nothing.', 'good'); }
-        else { G.forgetAt = G.t; feed('Press {wipe} again to wipe what Lethe has learned about you.'); }
+        if (G.t - (G.forgetAt ?? -9) < 3) { G.forgetAt = -9; resetLearning(); feed(`${Nm.control} has forgotten how you fight. The ${Nm.watchers} start from nothing.`, 'good'); }
+        else { G.forgetAt = G.t; feed(`Press {wipe} again to wipe what ${Nm.control} has learned about you.`); }
       }
       if (hit('PadCalm')) calm();                // a pad has no spare button on the street, so the switch lives on this page
     }
@@ -271,8 +272,8 @@ function step(now) {
     if (hit('KeyV')) calm();
     if (hit('Tab')) switchControl();
     // M: let a model help people think, or not. Everyone has a mind of their own either way.
-    if (hit('KeyM')) { const on = toggleModel(); feed(!MODEL.ready ? 'No model is connected. Everyone in Elysium is thinking for themselves.' : on ? 'Minds: a model is helping people talk and react again.' : 'Minds: everyone is thinking for themselves now. M brings the model back.'); }
-    if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? 'The loom is running again. Argus\'s threads are live.' : 'The loom is paused. No thread will run until you press {loom} again.'); }
+    if (hit('KeyM')) { const on = toggleModel(); feed(!MODEL.ready ? `No model is connected. Everyone in ${Nm.city} is thinking for themselves.` : on ? 'Minds: a model is helping people talk and react again.' : 'Minds: everyone is thinking for themselves now. M brings the model back.'); }
+    if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? `${poss(Cap.max)} ${Nm.scripts} are running again.` : `${poss(Cap.max)} ${Nm.scripts} are paused. None will run until you press {loom} again.`); }
   }
   if (G.over) { if (hit('KeyR')) location.reload(); else if (hit('Enter', 'PageDown')) G.over.page = (G.over.page | 0) + 1; }     // a long ending turns its pages
   else if (!G.started) titleInput();

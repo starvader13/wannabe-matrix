@@ -199,7 +199,7 @@ test('a close fight picks one side and never swings back with a step-jab rhythm'
   }
 });
 
-test('two Shades trading turns are one encounter: the view never rocks between them', () => {
+test('two Watchers trading turns are one encounter: the view never rocks between them', () => {
   for (const [a,b] of [[{x:40,y:10},{x:-30,y:35}],[{x:0,y:45},{x:45,y:0}],[{x:40,y:2},{x:-40,y:-3}]]) {
     const cam={yaw:0}, me={x:0,y:0};
     let last=0, dir=0, reversals=0;

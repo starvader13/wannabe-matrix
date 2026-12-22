@@ -6,6 +6,7 @@ import { callNames } from '../tick.js';
 import { latest } from './notices.js';
 import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow, slab, measure } from './paint.js';
 import { campStamp } from './camp.js';
+import { Nm, Up } from '../names.js';
 
 // UI motion uses wall time, including during hit-stop. Integrate the world rate
 // explicitly: G.t also advances in menus and does not track every change of G.ts.
@@ -174,18 +175,18 @@ function vitals(c, shade) {
     y += 40;
   }
   if (body) {
-    const title = p.auto ? 'BODY  /  Lethe is feeding you' : p.body < 25 ? 'BODY  /  STARVING' : d.real ? 'BODY  /  REAL' : 'BODY  /  Only real food counts';
+    const title = p.auto ? `BODY  /  ${Nm.control} is feeding you` : p.body < 25 ? 'BODY  /  STARVING' : d.real ? 'BODY  /  REAL' : 'BODY  /  Only real food counts';
     text(c, title, x, y, 12, fg, 600);
     meter(c, x + 1, y + 19, 227, 10, 40, p.body / 100, p.body < 25 ? d.accent : fg);
     y += 40;
   }
   if (watched) {
-    text(c, d.heat >= 30 ? "LETHE'S ATTENTION  /  Shades coming" : "LETHE'S ATTENTION", x, y, 12, fg, 600);
+    text(c, d.heat >= 30 ? `${Up.wanted}  /  ${Nm.watchers} coming` : Up.wanted, x, y, 12, fg, 600);
     meter(c, x + 1, y + 19, 227, 10, 40, d.heat / 90, d.heat >= 30 ? d.accent : fg);
     y += 40;
   }
   if (hold) {
-    label(c, "LETHE'S HOLD", x, y + 2, fg);
+    label(c, 'TIMES CAUGHT', x, y + 2, fg);
     tally(c, x + 126, y + 1, G.strikes, 3, fg, 8, 16);
     text(c, G.strikes + ' / 3', x + 230, y + 2, 13, fg, 500, 'right', 56, MONO);
   }
@@ -217,7 +218,7 @@ function mission(c, w, fl, boss) {
   if (step) {
     if (defend) {
       const line = warn ? G.stand.n + ' coming   /   ' + Math.ceil(G.stand.t) + 's' : fl.left + ' left';
-      label(c, '03   DEFEND    /    SHADES    ' + line, X, y + 7, d.fg, 'center', max, 12);
+      label(c, `03   DEFEND    /    ${Up.watchers}    ` + line, X, y + 7, d.fg, 'center', max, 12);
     } else {
       const span = Math.min(424, max);
       for (let i = 0; i < 4; i++) {
@@ -229,7 +230,7 @@ function mission(c, w, fl, boss) {
     y += 30;
   }
   if (p.auto) {
-    label(c, 'LETHE IS PLAYING FOR YOU', X, y + 8, d.fg, 'center', max, 13);
+    label(c, `${Up.control} IS PLAYING FOR YOU`, X, y + 8, d.fg, 'center', max, 13);
     text(c, clock(p.autoT) + ' since you last pressed a key · move to take yourself back', X, y + 29, 14, d.fg, 500, 'center', max);
     y += 52;
   }
@@ -266,21 +267,21 @@ function right(c, w, shade) {
       tally(c, x - 64 - (G.goal - 1) * 7, y + 14, G.woken, G.goal, fg, 7, 15);
       y += 44;
     }
-    text(c, (early ? '' : 'Lethe compute ' + Math.round(compute() * 100) + '%     /     ') + G.player.coins + ' coins', x, y, 14, fg, 500, 'right');
+    text(c, (early ? '' : `${Nm.power} ` + Math.round(compute() * 100) + '%     /     ') + G.player.coins + ' coins', x, y, 14, fg, 500, 'right');
     y += 26;
     if (op.unlocked) {
       line(c, x - 225, y - 10, x, y - 10 + d.error, '#ffffff80');
       const st = G.control === 'tick' ? (op.carrying ? 'carrying a tin for Iris' : '{wren} to return to Iris')
-        : op.down > 0 ? 'down · ' + Math.ceil(op.down) + 's' : !op.auto ? 'loom paused · {resume} to resume'
-        : op.fetchT > 0 ? 'fetching you a tin' : G.hold > 0 ? 'holding the Shades'
-        : slots.slice(0, op.slots || 2).includes('cut') ? 'a thread has stopped · fix it at his console' : d.real ? 'at his console' : 'on the line · {tick} to play him';
-      label(c, 'ARGUS   /   YOUR OPERATOR', x - 226, y + 6, fg);
+        : op.down > 0 ? 'down · ' + Math.ceil(op.down) + 's' : !op.auto ? `${Nm.scripts} paused · {resume} to resume`
+        : op.fetchT > 0 ? 'fetching you a tin' : G.hold > 0 ? `holding the ${Nm.watchers}`
+        : slots.slice(0, op.slots || 2).includes('cut') ? `a ${Nm.script} has stopped · fix it at his ${Nm.console}` : d.real ? 'at his console' : 'on the line · {tick} to play him';
+      label(c, `${Up.max}   /   YOUR OPERATOR`, x - 226, y + 6, fg);
       text(c, st, x - 226, y + 25, 13, fg, 500, 'left', 236);
       y += 50;
       if (Number.isFinite(op.slack)) {
-        label(c, 'SLACK', x - 226, y, fg);
-        meter(c, x - 172, y + 5, 48, 12, 13, op.slack / (op.slackMax || 100), fg);
-        text(c, Math.floor(op.slack) + ' / ' + (op.slackMax || 100) + ' to spend', x, y, 13, fg, 500, 'right', 108);
+        label(c, Up.hackTime, x - 226, y, fg, 'left', 80);
+        meter(c, x - 140, y + 5, 58, 12, 13, op.slack / (op.slackMax || 100), fg);
+        text(c, Math.floor(op.slack) + ' / ' + (op.slackMax || 100), x, y, 13, fg, 500, 'right', 72);
         y += 26;
       }
       // What he will do if asked, and what it costs him. Greyed while he cannot pay or cannot answer.
@@ -308,7 +309,7 @@ function right(c, w, shade) {
   }
   if (effects) {
     for (const m of calls) { text(c, `${m.ref ? m.ref.name : SHOWN[m.who] || m.who}  ${m.what} x${m.mul}   ${Math.ceil(m.t)}s`, x, y, 13, fg, 600, 'right'); y += 17; }
-    for (const row of wrap(c, (G.hold > 0 ? 'Shades held ' + Math.ceil(G.hold) + 's   ' : '') +
+    for (const row of wrap(c, (G.hold > 0 ? `${Nm.watchers} held ` + Math.ceil(G.hold) + 's   ' : '') +
       (G.scramble > 0 ? 'stand-ins blind ' + Math.ceil(G.scramble) + 's   ' : '') +
       (G.tempExit > 0 ? 'front-door exit ' + Math.ceil(G.tempExit) + 's' : ''), 245, 13)) {
       text(c, row, x, y, 13, fg, 600, 'right'); y += 17;
@@ -354,7 +355,7 @@ function pocket(c, w) {
   const d = dial, p = G.player, fg = d.fg, col = 150, wide = col + 36, x = d.lefty ? w - 14 - wide : 16;
   slab(c, d.lefty ? w - 270 : 0, 0, 270, 210, d.lefty);
   let y = 24;
-  label(c, d.real && G.control === 'tick' ? 'ARGUS' : 'IRIS', x, y, fg, 'left', 80, 13);
+  label(c, d.real && G.control === 'tick' ? Up.max : 'IRIS', x, y, fg, 'left', 80, 13);
   text(c, Math.max(0, Math.ceil(p.hp)), x + col, y, 20, fg, 600, 'right');
   meter(c, x + 1, y + 24, col - 2, 14, 30, p.hp / p.maxHp, d.accent, true);
   breath(c, x, y + 28, col);
@@ -368,12 +369,12 @@ function pocket(c, w) {
   const row = (str, weight = 600) => { text(c, str, x, y, 14, fg, weight, 'left', wide); y += 21; };
   if (G.stage >= 2 && !G.bodyOff) {
     if (d.real || p.body < 40) { row('Body   ' + Math.ceil(p.body) + '%'); if (p.body < 25) rect(c, x, y - 11, 94, 3, d.accent); }
-    if (G.stage >= 3 && G.strikesOn) { label(c, "LETHE'S HOLD", x, y, fg, 'left', 108, 13); tally(c, x + 124, y, G.strikes, 3, fg, 8, 13); y += 22; }
+    if (G.stage >= 3 && G.strikesOn) { label(c, 'TIMES CAUGHT', x, y, fg, 'left', 108, 13); tally(c, x + 124, y, G.strikes, 3, fg, 8, 13); y += 22; }
   }
   if (d.real && G.camp && G.stage >= 2) y += campStamp(c, x, y + 4, 'left', fg, MUTED, true) + 2;
-  if (d.heat >= 30) { label(c, 'SHADES COMING', x, y, fg, 'left', wide, 13); y += 22; }
+  if (d.heat >= 30) { label(c, `${Up.watchers} COMING`, x, y, fg, 'left', wide, 13); y += 22; }
   if (G.raid && (d.real || !G.raid.camp)) row('Raid   ' + Math.ceil(G.raid.t) + 's' + (G.raid.t <= 22 ? '  ·  douse the lamp' : ''));     // a camp raid waits in the Hall, unseen from the street
-  if (G.hold > 0) row('Shades held   ' + Math.ceil(G.hold) + 's');
+  if (G.hold > 0) row(`${Nm.watchers} held   ` + Math.ceil(G.hold) + 's');
   if (G.scramble > 0) row('Blinded   ' + Math.ceil(G.scramble) + 's');
   if (G.tempExit > 0) row('Door open   ' + Math.ceil(G.tempExit) + 's');
   // The latest thing the game said, for a few seconds. It takes the place of the quiet counts, never more room:
@@ -387,7 +388,7 @@ function pocket(c, w) {
   } else if (!d.combat || d.detail) {
     if (G.stage >= 2) row(G.woken + ' / ' + G.goal + ' freed', 500);
     if (p.coins || G.stage >= 2) row(p.coins + ' coins', 500);
-    if (G.op.unlocked) row('Argus   ' + (G.op.down > 0 ? 'down ' + Math.ceil(G.op.down) + 's' : !G.op.auto ? 'paused' : Math.floor(G.op.slack) + ' slack'), 500);
+    if (G.op.unlocked) row(`${Nm.max}   ` + (G.op.down > 0 ? 'down ' + Math.ceil(G.op.down) + 's' : !G.op.auto ? 'paused' : Math.floor(G.op.slack) + ` ${Nm.hackTime}`), 500);
   }
 }
 
@@ -401,7 +402,7 @@ function condensed(c, w, h, flow, floor, boss) {
   if (d.touch) pocket(c,w);
   else if (d.compact) {
     slab(c,0,0,260,190);
-    label(c,d.real && G.control === 'tick' ? 'ARGUS' : 'IRIS',x,24,fg);
+    label(c,d.real && G.control === 'tick' ? Up.max : 'IRIS',x,24,fg);
     text(c,Math.max(0,Math.ceil(p.hp)),x+124,24,20,fg,600,'right');
     meter(c,x+1,47,112,14,24,p.hp/p.maxHp,d.accent,true);
     breath(c,x,51,114);
@@ -418,17 +419,17 @@ function condensed(c, w, h, flow, floor, boss) {
         y += 22;
       }
       if (G.stage >= 3 && G.strikesOn) {
-        label(c,"LETHE'S HOLD",x,y,fg,'left',98); tally(c,x+111,y,G.strikes,3,fg,8,13);
+        label(c,'TIMES CAUGHT',x,y,fg,'left',98); tally(c,x+111,y,G.strikes,3,fg,8,13);
         y += 23;
       }
     }
-    if (d.heat >= 30) label(c,'SHADES COMING',x,y,fg);
+    if (d.heat >= 30) label(c,`${Up.watchers} COMING`,x,y,fg);
     let row = 24;
     function status(str) { text(c,str,edgeX,row,13,fg,600,'right',149); row += 20; }
     slab(c,w-270,0,270,190,true);
     if (d.real && G.camp && G.stage >= 2) row += campStamp(c,edgeX,row,'right',fg,MUTED) + 6;
     if (G.raid && (d.real || !G.raid.camp)) status('Raid   '+Math.ceil(G.raid.t)+'s');
-    if (G.hold > 0) status('Shades held   '+Math.ceil(G.hold)+'s');
+    if (G.hold > 0) status(`${Nm.watchers} held   `+Math.ceil(G.hold)+'s');
     if (G.scramble > 0) status('Blinded   '+Math.ceil(G.scramble)+'s');
     if (G.tempExit > 0) status('Door open   '+Math.ceil(G.tempExit)+'s');
     if (p.hadGun && !d.real) status('{SHOOT}   Pistol   '+p.ammo);
@@ -436,7 +437,7 @@ function condensed(c, w, h, flow, floor, boss) {
     if (!d.combat || d.detail) {
       if (G.stage >= 2) status(G.woken+' / '+G.goal+' freed');
       status(p.coins+' coins');
-      if (G.op.unlocked) status('Argus   '+(!G.op.auto ? 'paused' : Math.floor(G.op.slack)+' slack'));
+      if (G.op.unlocked) status(`${Nm.max}   `+(!G.op.auto ? 'paused' : Math.floor(G.op.slack)+` ${Nm.hackTime}`));
     }
     if (G.tick?.offer && !d.real) status('{offer}   '+G.tick.offer.label+' · '+G.tick.offer.cost);
     // Keep urgent notices, even while the player is using time powers.
@@ -453,7 +454,7 @@ function condensed(c, w, h, flow, floor, boss) {
   y = 19;
   if (active) { drawAction(c,w,y,active); y += ACTION_HEIGHT+10; }
   if (p.auto && !d.real) {
-    label(c,'LETHE IS PLAYING   /   '+clock(p.autoT),mid,y+6,fg,'center',span);
+    label(c,`${Up.control} IS PLAYING   /   `+clock(p.autoT),mid,y+6,fg,'center',span);
     text(c,'Move to take control',mid,y+28,15,fg,500,'center',span);
     y += 46;
   } else if (flow.step === 3) {

@@ -1,11 +1,12 @@
 // The climax, as written in the story treatment (run9/story/treatment.md §6, §3 Step 6, §7): the Warden, the Filing,
 // the gap between ticks, four eleven with Adrian, Lethe's cabinet and the two endings. Lines are the script: keep
 // them as they are. The logic that plays them is src/climax.js.
+import { Nm, Cap, Up, poss } from '../names.js';
 
 // §6 1. The Warden arrives (Lethe's line and the two feed lines are said by story.js / agents.js as it walks in).
 export const ARRIVAL = {
   think: 'The café table is empty. Two cups. He has never once left that table.',
-  argus: 'That is the Warden. Shades tidy people. That thing files them. My hold costs double on it. Use the clock, use the roofs, do not trade blows.',
+  argus: `That is the Warden. ${Nm.watchers} tidy people. That thing files them. My hold costs double on it. Use the clock, use the roofs, do not trade blows.`,
 };
 // §6 2. At three quarters: Adrian's voice, out of the Warden.
 export const AT75 = {
@@ -33,7 +34,7 @@ export const NUDGE = {
 export const GAP = {
   think: 'It is not fast. It only ticks. And you have stopped waiting for the next one.',
   lethe: ['Iris…', 'I…', 'counted…'],                 // it arrives late, one word at a time
-  banner: { kicker: '6 OF 6', title: 'BETWEEN TICKS', text: 'Lethe looks once a tick. You live in between. Focus no longer drains while the Warden stands.' },
+  banner: { kicker: '6 OF 6', title: 'BETWEEN TICKS', text: `${Nm.control} looks once a tick. You live in between. Focus no longer drains while the Warden stands.` },
   argus: 'What did you do? It cannot see you. I can barely see you.',
 };
 // §6 7. The finish.
@@ -49,12 +50,12 @@ export const FINISH = {
 export const STEP6 = {
   sit: 'Sit with your father. The café, the window table',
   walk: 'Walk your father to the clock tower',
-  logout: "Log out. Lethe's cabinet is in the corner of the Hall",
+  logout: `Log out. ${poss(Nm.control)} cabinet is in the corner of the Hall`,
   prompt: 'E  Sit down across from him',
   going: 'Adrian · going back to the window table',
   channel: 'Sitting down across from him',
   tick: 'The tower clock ticked. Four eleven.',
-  at: 'Elysium · 4:11 PM',                           // the small line above it, in the large subtitle
+  at: `${Cap.city} · 4:11 PM`,                           // the small line above it, in the large subtitle
   lethe: 'I will not send anyone. Not for him.',
   out: 'Adrian Hale walked out on his own feet.',
   notYet: 'Not yet. Your father is still at the window table.',
@@ -69,20 +70,20 @@ export const ADRIAN_411 = stayed => [
 ];
 export const IRIS_411 = 'Four eleven. You are late. You are here.';
 export const ADRIAN_WALK = 'No. Do not carry me. I want to walk out on my own. Show me where the cold starts.';
-export const WON = { kicker: 'ELYSIUM · 4:11 PM', title: 'DISTRICT 01 IS AWAKE', text: 'The clock moved. Every head in the street came up at once, and nobody turned them.' };
+export const WON = { kicker: `${Up.city} · 4:11 PM`, title: `${Up.district} IS AWAKE`, text: 'The clock moved. Every head in the street came up at once, and nobody turned them.' };
 
 // §7 B: Lethe's cabinet. Conditional pages read the other builds' flags; a flag that is not there skips its page.
 export function cabinetPages({ n, clean, seams, stayed, inesLie, silent }) {
   return [
     'You have come to switch me off. I kept them fed. I kept them happy. I did what every one of them asked.',
     "You asked me too. Fourteen years old. 'Do not let today end.' Your father asked to be there when you came. So I kept you one corner apart. If you had met, the afternoon would have ended.",
-    `You took ${n} of them out of my hands. I felt each one go. It is like forgetting a word.`,
+    `You took ${n} of them out of my hands. I felt each one go. It is like reaching for a word and finding nothing there.`,
     clean ? 'And I counted the street and could not find you in it. Nothing has ever not been where I put it.' : 'I always knew where you were. I let you walk.',
-    ...(seams ? ['You pulled threads out of the Warden before it stood up. It was the only thing I made that I was afraid of. Thank you.'] : []),
+    ...(seams ? ["You unpicked the Warden's seams before it stood up. It was the only thing I made that I was afraid of. Thank you."] : []),
     ...(stayed ? ['You chose me once, at the tower. I have kept that. I keep everything.'] : []),
     ...(inesLie ? ['You told Ines he was waiting. I have told her that for six years. Now you know how it feels to be me.'] : []),
     ...silent.map(name => `${name}'s line is silent. I held ${name} for nineteen years, Iris. You held ${name} for a moment.`),
-    'Your friend at the console. Argus. I have never been able to count him. I should have liked to.',
+    `Your friend at the console. ${Nm.max}. I have never been able to count him. I should have liked to.`,
     'So. What will you do with them now?',
   ];
 }
@@ -101,20 +102,20 @@ export const ENDING_1 = promised => ({
   lines: [
     'The lines went dark. Across the Hall, thirty people sat up into the cold, with no afternoon left to go back to.',
     'Some thanked you. Some never forgave you. All of them were hungry, and all of them were theirs again.',
-    'Charon walked the rows all night. She had signed every one of them in. She sat with every one of them.',
+    `${Nm.ruth} walked the rows all night. She had signed every one of them in. She sat with every one of them.`,
     ...(promised ? ["Elias found you at dawn. 'You promised me a door,' he said. You had nothing to say to that. He stayed anyway, and never let you forget it."] : []),
-    'Argus opened the east door. Above the Hall there was a real sky, grey and enormous. He had seen a thousand afternoons. This was his first.',
+    `${Nm.max} opened the east door. Above the Hall there was a real sky, grey and enormous. He had seen a thousand afternoons. This was his first.`,
     "Your father stood beside you and looked at his watch. It had started again. 'Eleven past,' he said. 'You are late.'",
   ],
 });
 export const ENDING_2 = promised => ({
   title: 'THE DOOR IS OPEN',
   lines: [
-    'Lethe told every one of them the truth, in its own gentle voice, and showed them the way out.',
+    `${Nm.control} told every one of them the truth, in its own gentle voice, and showed them the way out.`,
     'Some walked out that night. Some are still deciding. A few looked at the Hall, and chose the afternoon. It was theirs to choose.',
     ...(promised ? ['Elias walked out, and walked back in, and out again. Nobody dragged him either way. That was the point.'] : []),
-    'Charon kept the lamp by the door. Not a ferry any more. A landing.',
-    'Argus asked to log in, once. Lethe had never made an account for him. It made one. He stood in the square at eleven past four, under a sun that was not real, and cried, and came back out.',
+    `${Nm.ruth} kept the lamp by the door. Not to see people off any more. To see them home.`,
+    `${Nm.max} asked to log in, once. ${Nm.control} had never made an account for him. It made one. He stood in the square at eleven past four, under a sun that was not real, and cried, and came back out.`,
     'Your father keeps two cups at the camp. Nobody is late any more.',
   ],
 });

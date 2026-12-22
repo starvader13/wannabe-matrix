@@ -8,13 +8,13 @@ const books = [
     !hold 5
   end
 §`, ['>', '<', '='], ['stop', 'end', 'cut']],
-  [`on shade g:
+  [`on watcher g:
   if §:
     !stun g
   end
 end`, ['g.oniris', 'g.held', 'g.armed']],
   [`on hurt:
-  let on_her = ?shades | where §
+  let on_her = ?watchers | where §
   if #on_her §:
     let weak = on_her | first
     each g in on_her:
@@ -80,7 +80,7 @@ const walls = [
 end
 give x * § + §`, [3, 4, 5], range(0, 4), range(90, 140), [2, 3, 5], range(1, 9)],
   [rule => '~ §\n' + (ledger[rules.indexOf(rule)] || 'let k = §'), rules, range(2, 5)],
-  [`let s = x * § + ?slack * §
+  [`let s = x * § + ?hacktime * §
 if ?door > 0:
   let s = s - §
 end

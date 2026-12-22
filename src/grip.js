@@ -10,6 +10,7 @@ import { dist, clamp } from './util.js';
 import { live } from './combat.js';
 import { lineClear } from './world.js';
 import { known, slipping } from './mind/tally.js';
+import { Nm, poss } from './names.js';
 
 const BUSY = ['fight', 'flee', 'report', 'steal'];
 // What Lethe says with someone else's mouth.
@@ -47,11 +48,11 @@ export function look({ at = null, r = 330, dur = 1.3, speak = true } = {}) {
     // The first time, Iris works out for herself what she just saw.
     if (!g.told && G.stage >= 2) {
       g.told = true;
-      think(missed.length ? `They all turned at once, to where Lethe thinks you are. All but ${missed[0].name}.` : 'They all turned at once. Not to you: to where Lethe thinks you are. Then they went back to their day.', 9);
-    } else if (missed.length && dist(missed[0], p) < 260) feed(`${n} people turned in step. ${missed.map(a => a.name).slice(0, 2).join(' and ')} did not: Lethe is losing its hold there.`, 'good');
+      think(missed.length ? `They all turned at once, to where ${Nm.control} thinks you are. All but ${missed[0].name}.` : `They all turned at once. Not to you: to where ${Nm.control} thinks you are. Then they went back to their day.`, 9);
+    } else if (missed.length && dist(missed[0], p) < 260) feed(`${n} people turned in step. ${missed.map(a => a.name).slice(0, 2).join(' and ')} did not: ${Nm.control} is losing its hold there.`, 'good');
     if (speak && mouth && dist(mouth, p) < 240) {
       G.floaters.push({ x: mouth.x, y: mouth.y, up: 34, owner: mouth, text: 'IN STEP', t: 0, life: 1.2 });
-      feed(`${mouth.name}, in Lethe's voice: "${VOICE[(n + missed.length + (G.t | 0)) % VOICE.length]}"`, 'warn');
+      feed(`${mouth.name}, in ${poss(Nm.control)} voice: "${VOICE[(n + missed.length + (G.t | 0)) % VOICE.length]}"`, 'warn');
     }
   }
   emit('look', n, missed);

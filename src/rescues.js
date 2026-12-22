@@ -12,6 +12,7 @@ import { addDoubt, sayAs, cameraBy } from './persuade.js';
 import { hall } from './hall.js';
 import { tickSay } from './tick.js';
 import { SLEEPERS, IDS, pagesOf, silentLine } from './script/rescues.js';
+import { Nm } from './names.js';
 
 const story = () => (G.story ??= {});
 const sleeping = a => !!a && a.alive && !a.dying && !a.awake && !a.out && !a.bot;
@@ -34,7 +35,7 @@ export function initRescues() {
     st.rescued ??= [];
     if (!st.rescued.includes(a.authored)) st.rescued.push(a.authored);
     if (a.authored === 'ines') { const t = G.residents.find(r => r.tobiah); if (t) t.alive = false; }       // he was only ever for her
-    if (a.authored === 'ines' && st.inesLie) camp.push({ lines: S.outLie, sub: 'at the camp · Charon has told her' });
+    if (a.authored === 'ines' && st.inesLie) camp.push({ lines: S.outLie, sub: `at the camp · ${Nm.ruth} has told her` });
     else if (a.authored === 'elias') camp.push({ lines: S.camp, sub: 'at the camp · face to face' });
     else scenes.push({ lines: S.out, after: S.after || null });
   });

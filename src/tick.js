@@ -15,6 +15,7 @@ import { operator, VERBS } from './weft_host.js';
 import { MIND, stir } from './mind/senses.js';
 import { tell } from './mind/tally.js';
 import { hunts, ground } from './mind/hunt.js';
+import { Nm, Up } from './names.js';
 
 const OFFER_FOR = 9, OFFER_GAP = 10;
 const ready = () => G.op.unlocked && G.op.auto && !(G.op.down > 0);
@@ -36,7 +37,7 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false } = {}
   if (!G.op.unlocked || G.op.down > 0) return false;        // down, he says nothing: the silence is the cost
   if (key) { if (G.t - (k.said.get(key) ?? -999) < gap) return false; k.said.set(key, G.t); }
   G.tickLine = { text, until: G.t + dur, t0: G.t };
-  if (log) feed('Argus: ' + text);
+  if (log) feed(`${Nm.max}: ` + text);
   return true;
 }
 
@@ -80,7 +81,7 @@ const OFFERS = [
   // Shades that are hunting her on reports can be sent somewhere else.
   { id: 'ring', label: 'RING THE NEXT STREET', cost: 20, gap: 25,
     when: p => { const us = onWren().filter(u => hunts(u, p)); return us.length > 0 && us.every(u => dist(u, p) > 110); },
-    line: () => 'I can ring every phone one street over. Lethe will swear you are standing there.',
+    line: () => `I can ring every phone one street over. ${Nm.control} will swear you are standing there.`,
     does: p => {
       // Away from the nearest Shade, a street off: a sighting Lethe believes, and a noise the street turns to.
       const u = onWren().reduce((b, e) => (!b || dist(e, p) < dist(b, p) ? e : b), null);
@@ -113,14 +114,14 @@ function scanOffers(k, p) {
 
 function take(k, p) {
   const f = k.offer;
-  if (!ready()) { feed(G.op.down > 0 ? `Argus cannot answer {offer}: he is down for ${Math.ceil(G.op.down)}s.` : 'Argus cannot answer {offer}: the loom is paused ({resume}).', 'warn'); return; }
-  if (!f) { tickSay('Nothing worth your slack right now. I will shout when there is.', { dur: 3, key: 'none', gap: 5 }); return; }
+  if (!ready()) { feed(G.op.down > 0 ? `${Nm.max} cannot answer {offer}: he is down for ${Math.ceil(G.op.down)}s.` : `${Nm.max} cannot answer {offer}: his ${Nm.scripts} are paused ({resume}).`, 'warn'); return; }
+  if (!f) { tickSay(`Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`, { dur: 3, key: 'none', gap: 5 }); return; }
   if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { dur: 3 }); sfx('deny'); return; }
   if (!f.o.when(p)) { k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { dur: 3 }); return; }
   G.op.slack -= f.cost;
   k.offer = null; k.offerT = OFFER_GAP;
   const line = f.o.does(p);
-  G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: 'ARGUS · ' + f.label, t: 0, life: 1 });
+  G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: `${Up.max} · ` + f.label, t: 0, life: 1 });
   tickSay(line, { dur: 4, log: true });
   sfx('weave');
 }

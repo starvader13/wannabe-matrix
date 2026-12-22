@@ -11,11 +11,12 @@
 import { G, SKILLS } from './state.js';
 import { cleanCamp, campSnapshot } from './camp.js';
 import { cleanStreet } from './street.js';
+import { Nm, poss } from './names.js';
 
 export const SAVE_KEY = 'bt.story';
 export const VERSION = 1;
 export const BUILD = 'run9';                       // which build wrote a save: for reading bug reports, never for refusing one
-export const STEPS = ['Four ten', 'The stutter', 'The Hall', "Charon's lesson", 'Waking the district', 'The Warden', "Lethe's cabinet"];
+export const STEPS = ['Four ten', 'The stutter', 'The Hall', `${poss(Nm.ruth)} lesson`, 'Waking the district', 'The Warden', `${poss(Nm.control)} cabinet`];
 
 // localStorage, guarded: a private window may refuse it, a full disk may throw. Node has a storage of its own that
 // only warns when touched, so outside a browser one is used only when a test has put a plain one in place.

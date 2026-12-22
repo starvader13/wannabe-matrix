@@ -103,7 +103,7 @@ assert.deepEqual(G.freed.map(r => r.role), snap.freed.map(f => f.role), 'and the
 assert(G.freed.every(r => !G.residents.includes(r)), 'nobody who is out is still on the street');
 assert.equal(G.rank, snap.rank); assert.equal(G.act, snap.act); assert.equal(p.coins, snap.wren.coins);
 assert.deepEqual(G.clues, snap.clues); assert.equal(G.dreamed, snap.dreamed);
-assert.deepEqual(G.story, snap.story || {}, 'the story flags (choices, Argus, the six, the climax) come back as saved');
+assert.deepEqual(G.story, snap.story || {}, 'the story flags (choices, Max, the six, the climax) come back as saved');
 assert.equal(p.hp, p.maxHp, 'full health'); assert(!G.ushers.length, 'nothing is after her');
 assert.equal(G.realm, snap.stage === 2 ? 'real' : 'sim', 'the Hall for step 2, the street otherwise');
 if (G.realm === 'sim') assert(world.walkPx(p.x, p.y), 'she stands somewhere she can stand');
@@ -118,29 +118,29 @@ if (G.stage === 0) {
   if (snap.clues.length >= 4) { assert(until(() => G.stage === 1, 10), 'enough noticed: the street stutters'); note = 'stuttered'; }
 } else if (G.stage === 1) {
   if (G.dreamed) {
-    assert(!G.oda.hidden, 'Charon is by the lamp');
+    assert(!G.oda.hidden, 'Ruth is by the lamp');
     put(p, { x: G.oda.x + 20, y: G.oda.y }); frame();
     assert.equal(G.hint && G.hint.kind, 'oda'); press('KeyE'); frame();
     // The choice at the tower: read through, then push the minute hand.
     for (let i = 0; i < 14 && !(G.dialog.options && G.dialog.idx === G.dialog.pages.length - 1); i++) { press('KeyE'); frame(); }
     press('Digit' + (1 + G.dialog.options.findIndex(o => /Push the hand/.test(o.label)))); frame(); readScenes();
-    assert(until(() => G.stage === 2, 5), 'Charon takes her out'); note = 'Charon took her out';
+    assert(until(() => G.stage === 2, 5), 'Ruth takes her out'); note = 'Ruth took her out';
   } else note = 'the seam is waiting';
 } else if (G.stage === 2) {
   hall.grace = 99;
   if (!G.story.toldHall) {                         // the cot waits for Charon's speech at the lamp
     put(hall.me, { x: hall.camp.x + 20, y: hall.camp.y - 20 }); frame(); press('KeyE'); frame(); readScenes();
-    assert(G.story.toldHall, 'Charon has told her');
+    assert(G.story.toldHall, 'Ruth has told her');
   }
   put(hall.me, { x: hall.myCot.x + 36, y: hall.myCot.y }); frame();
   assert.equal(G.hint && G.hint.kind, 'cot'); press('KeyE'); frame();
-  assert(until(() => G.stage === 3 && G.realm === 'sim', 5), 'back in, and Charon\'s lesson'); note = 'back in from the Hall';
+  assert(until(() => G.stage === 3 && G.realm === 'sim', 5), 'back in, and Ruth\'s lesson'); note = 'back in from the Hall';
 } else if (G.stage === 3) {
-  assert(until(() => G.ushers.length > 0, 5), 'the Shade is sent again');
+  assert(until(() => G.ushers.length > 0, 5), 'the Watcher is sent again');
   assert(until(() => G.stage === 4, 60, i => fight(G.ushers.find(u => live(u) && !u.leaving), i)), 'and beaten');
-  note = 'the Shade beaten';
+  note = 'the Watcher beaten';
 } else if (G.stage === 4) {
-  assert(G.op.unlocked, "Argus's console is open");
+  assert(G.op.unlocked, "Max's console is open");
   if (G.freed.length) assert(until(() => G.freed.every(r => r.standIn), 3), 'stand-ins walk the street for everyone out');
   assert(!/stand-in where/.test(fed()), 'quietly');
   // Until she has met Argus at his console, nobody after the first is woken (src/hall.js argusDue).

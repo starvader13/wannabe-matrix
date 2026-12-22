@@ -1,4 +1,5 @@
 // Shared game state. Everything that more than one module needs lives here.
+import { Nm, poss } from './names.js';
 export const G = {
   t: 0, ts: 1, wt: 0,          // wt: the world's own clock. It slows in bullet time and stops when a blow lands.
   started: false,
@@ -61,7 +62,7 @@ export const ROLE_DOES = {
   forager: 'the camp crate fills faster',
   lookout: 'Drones in the Hall see less far',
   fighter: 'press {fighter} and they log in to fight beside you',
-  fixer: "Argus's loom takes up slack faster, and the camp gets blankets",
+  fixer: `${poss(Nm.max)} ${Nm.hackTime} refills faster, and the camp gets blankets`,
   medic: 'the sick get treated, and so does your own body',
   cook: 'the tins go further',
 };

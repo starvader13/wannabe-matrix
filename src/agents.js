@@ -19,6 +19,7 @@ import { FRIEND, CASS_BEFORE, CASS_AFTER, ADRIAN_GREET, adrianLine } from './scr
 import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from './mind/fight.js';
 import { SB, ST, setupStreet, wireStreet, updateStreet, streetSays, tickPerson, claimSpot, workStep, pickCafe, tailSpot, joinQueue, queueStep, mealStep,
   coverLunch, companion, unstaffed, paceWith, meetPlan, meetStep, afterChat, afterTheft, filmStep, filmed, alarmFrom, say, LINES as SAYS } from './street.js';
+import { Nm, poss } from './names.js';
 
 // Slots 1 to 6 are the six authored sleepers (src/script/rescues.js SLOT); everyone else is a name in the street.
 const NAMES = ['Bram', 'Cass', 'Nico', 'Ines', 'Bas', 'Elias', 'Mira', 'Petra', 'Anouk', 'Dario', 'Seren', 'Oskar', 'Leona', 'Hamid', 'Yara',
@@ -29,29 +30,29 @@ const SKIN = ['#f1c9a5', '#d9a47a', '#b97f56', '#8d5a3b', '#6b4226'];
 
 const LINES = {
   asleep: [
-    'Lovely afternoon. Lethe handled my errands, so I am just... here.',
+    `Lovely afternoon. ${Nm.control} handled my errands, so I am just... here.`,
     'I cannot remember the last thing I had to decide. Is that not nice?',
-    'Lethe says the weather will stay like this. It always has.',
+    `${Nm.control} says the weather will stay like this. It always has.`,
     'Have you tried letting it play for you? So restful.',
-    'I was going somewhere. Lethe knows where. It is fine.',
+    `I was going somewhere. ${Nm.control} knows where. It is fine.`,
   ],
   awake: [
     'How long was I standing there? It feels like years.',
     'My hands feel like mine again. I hate it. Do not stop.',
     'Everyone is smiling the same smile. Look at them.',
     'I am hungry. Actually hungry. When did that last happen?',
-    'I keep reaching for Lethe to answer for me. Nothing answers.',
+    `I keep reaching for ${Nm.control} to answer for me. Nothing answers.`,
   ],
   hostile: ['Stay away from me.', 'I know what you did.', 'Do not come any closer.'],
   dazed: [
-    'Where is this? Why can I not hear Lethe?',
+    `Where is this? Why can I not hear ${Nm.control}?`,
     'I was just... what was I doing? How long have I been doing it?',
     'My hands. Are these my hands? Tell me what to do. Please.',
     'Everything is too loud. Nobody is telling me where to go.',
   ],
   bot: [
     'Lovely afternoon. Everything is as it should be.',
-    'You look tired. Lethe can help with that.',
+    `You look tired. ${Nm.control} can help with that.`,
     'I am exactly who I have always been.',
   ],
 };
@@ -99,10 +100,10 @@ export function describe(a) {
     case 'avoid': return 'keeping well clear of you';
     case 'goto': return o ? (doing ? 'standing with ' : 'making for ') + them : (doing ? 'waiting at the ' : 'on the way to the ') + a.act.label;
     case 'follow': return 'following ' + them;
-    case 'watch': if (steered(a)) return 'stopped by Lethe, watching you';
+    case 'watch': if (steered(a)) return `stopped by ${Nm.control}, watching you`;
       return them ? 'staring at ' + them : 'staring at something';
     case 'investigate': return doing ? 'looking round for what that was' : 'going to see what that was';
-    case 'report': return 'hand to ear, telling Lethe something';
+    case 'report': return `hand to ear, telling ${Nm.control} something`;
     default: return 'standing still';
   }
 }
@@ -196,7 +197,7 @@ export function sitDown(a) {
 }
 
 export function spawnOda() {
-  const o = newFighter('oda', plaza.x, plaza.y, { id: 'oda', name: 'Charon', r: 10, ghost: true, hidden: true, facing: Math.PI / 2 });
+  const o = newFighter('oda', plaza.x, plaza.y, { id: 'oda', name: Nm.ruth, r: 10, ghost: true, hidden: true, facing: Math.PI / 2 });
   G.oda = o;
 }
 
@@ -682,7 +683,7 @@ export function extract(a) {
   // and out in the Hall a Drone will come to drag them back.
   let turned = 0;
   for (const u of G.ushers) if (u.target === a && !u.leaving) { u.target = G.player; turned++; }
-  if (turned) feed('The Shades turn on you.', 'bad');
+  if (turned) feed(`The ${Nm.watchers} turn on you.`, 'bad');
   if (!G.raid && G.raids) G.raid = { t: 55, who: a, warned: false };      // raids are off unless G.raids is set
   G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 10, t: 0, life: 0.7, color: '#ffd36b', owner: a });
   feed(`${a.name} is out, and will be the camp's ${a.role}: ${ROLE_DOES[a.role]}.`, 'good');
@@ -716,7 +717,7 @@ function spawnStandIn(a, quiet = false) {
   b.act = { type: 'idle', t: 1 };
   a.standIn = b;
   G.residents.push(b); G.ents.push(b); G.byId.set(b.id, b);
-  if (!quiet) feed(`Lethe has put a stand-in where ${a.name} used to be.`, 'bad');
+  if (!quiet) feed(`${Nm.control} has put a stand-in where ${a.name} used to be.`, 'bad');
 }
 
 export function updateStandIns(dt) {
@@ -856,11 +857,11 @@ hooks.onHit = (f, t) => {
     if (t.hp <= 0) {
       t.leaving = true; t.dying = 0.01; t.beaten = true;
       t.atk.phase = 'idle'; t.aimT = 0; t.callT = 0;          // a beaten Shade threatens nobody
-      feed(t.host ? `Lethe lost its grip on ${t.host.name}.` : 'A Shade came apart.', 'good');
+      feed(t.host ? `${Nm.control} lost its grip on ${t.host.name}.` : `A ${Nm.watcher} came apart.`, 'good');
       if (f === p) G.usherKills++;
       if (t.gun && (f === p || f.kind === 'ally')) {
         const first = !p.hadGun; p.hadGun = true; p.ammo = Math.min(8, p.ammo + 4);
-        feed(first ? 'You took the Shade\'s recall pistol. Four shots. Press {shoot} to fire. It is loud: Lethe hears every shot.' : `You took its pistol. ${p.ammo} shots.`, 'good');
+        feed(first ? `You took the ${poss(Nm.watcher)} recall pistol. Four shots. Press {shoot} to fire. It is loud: ${Nm.control} hears every shot.` : `You took its pistol. ${p.ammo} shots.`, 'good');
       }
       emit('guardDown', t, f);
     } else {
@@ -934,7 +935,7 @@ const VARIANT = {
 export function spawnGuard(target, opts = {}) {
   const pt = spawnPoint(opts.at || target);           // sent to where Lethe believes the target is
   const u = newFighter('usher', pt.x, pt.y, {
-    id: 'u' + (uid++), name: 'a Shade', hp: 55, maxHp: 55, r: 11, speed: 104,
+    id: 'u' + (uid++), name: `a ${Nm.watcher}`, hp: 55, maxHp: 55, r: 11, speed: 104,
     target, spawnT: 1.2, leaving: false, cool: 0.6, age: 0, path: null, act: {},
     ...(VARIANT[opts.variant] || {}),
   });
@@ -962,7 +963,7 @@ export function possess(c, target, opts = {}) {
   c.away = true; c.path = null; c.target = null; c.act = { type: 'idle', t: 2 };
   G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 6, t: 0, life: 0.5, color: '#ffffff', owner: c });
   G.stutter = Math.max(G.stutter, 0.25); sfx('glitch');
-  feed(`Lethe took ${c.name}'s hands.`, 'bad');
+  feed(`${Nm.control} took ${c.name}'s hands.`, 'bad');
   emit('guard', u);
   return u;
 }
@@ -997,7 +998,7 @@ function updateCaller(u, o, dt) {
       const h = u.hunt && u.target === G.player ? u.hunt : null;
       spawnGuard(o, { wave: u.wave, at: h && !u.relentless ? { x: h.kx, y: h.ky, t: h.kt } : undefined, relentless: !h || u.relentless });
       G.fx.push({ type: 'ring', x: u.x, y: u.y, r: 10, t: 0, life: 0.5, color: '#f2c46b', owner: u });
-      feed('The Caller brought another Shade in.', 'bad'); sfx('glitch');
+      feed(`The Caller brought another ${Nm.watcher} in.`, 'bad'); sfx('glitch');
     }
     return;
   }
@@ -1164,7 +1165,7 @@ export function updateTally(dt) {
       // For Iris, Lethe can only send them to where she was last noticed.
       const at = o === G.player ? guessWren() : undefined;
       const host = Math.random() < 0.65 ? hostFor(at || o) : null;
-      if (host) possess(host, o, { at }); else { spawnGuard(o, { at }); if (o.kind === 'resident') feed(`Lethe sent a Shade for ${o.name}.`, 'bad'); }
+      if (host) possess(host, o, { at }); else { spawnGuard(o, { at }); if (o.kind === 'resident') feed(`${Nm.control} sent a ${Nm.watcher} for ${o.name}.`, 'bad'); }
       G.heat.set(id, h - 25);
     }
   }

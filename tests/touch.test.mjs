@@ -229,10 +229,10 @@ test('only what she can do yet is on screen', () => {
   assert.equal(btn('use').label, 'Talk to the stranger', 'the interact button says what it will do');
   G.hint = { text: 'Empty locker', x: 0, y: 0 }; frame();
   assert.ok(!btn('use'), 'a sign that is only a sign has no button');
-  G.hint = { text: 'E  Log out here · Argus is holding it open (12s)', x: 0, y: 0 }; frame();
+  G.hint = { text: 'E  Log out here · Max is holding it open (12s)', x: 0, y: 0 }; frame();
   assert.equal(btn('use').label, 'Log out here', 'a long hint is cut to what the button does');
   G.hint = null; G.stage = 3; frame();
-  assert.equal(ids(), 'dodge kick menu strike', 'Shades come: strike and kick');
+  assert.equal(ids(), 'dodge kick menu strike', 'Watchers come: strike and kick');
   assert.ok(btn('strike').big && !btn('dodge').big);
   G.rank = 1; frame(); assert.ok(btn('focus'), 'rank 1: Focus');
   p.hadGun = true; p.ammo = 3; frame(); assert.equal(btn('shoot').count, 3, 'a pistol, and what is in it');
@@ -243,7 +243,7 @@ test('only what she can do yet is on screen', () => {
   assert.ok(!btn('tick'), 'no thread answers a call: no button');
   operator.slots[0] = { state: 'running', woven: 'on call n:\n  if n = 1: !hold 4 end\n  if n = 2: !blind 8 end\nend' };
   G.t += 1; frame();
-  assert.ok(btn('tick') && !btn('ask1'), "Argus's button, folded");
+  assert.ok(btn('tick') && !btn('ask1'), "Max's button, folded");
   // Knocked out, or between places: only the menu.
   p.ko = 1; frame(); assert.equal(ids(), 'menu'); p.ko = 0;
   G.fade = { t: 0, dur: 1 }; frame(); assert.equal(ids(), 'menu'); G.fade = null;
@@ -261,7 +261,7 @@ test('at every size, on every screen and for either hand: 44 px or more, on the 
   for (const [w, h, safe] of [[844, 390, [47, 47, 21]], [844, 390, [0, 0, 0]], [667, 375, [0, 0, 0]], [932, 430, [59, 59, 21]], [740, 360, [0, 0, 0]], [1024, 768, [0, 0, 20]], [1366, 1024, [0, 0, 20]]]) {
     for (const size of [.9, 1, 1.3]) for (const lefty of [false, true]) {
       const p = street({ stage: 4, rank: 4 });
-      G.op.unlocked = true; p.hadGun = true; p.ammo = 2; G.hint = { text: 'E  Talk to Charon', x: 0, y: 0 };
+      G.op.unlocked = true; p.hadGun = true; p.ammo = 2; G.hint = { text: 'E  Talk to Ruth', x: 0, y: 0 };
       operator.slots[0] = { state: 'running', woven: 'on call n:\n  if n = 1: !hold 4 end\nend' };
       globalThis.innerWidth = w; globalThis.innerHeight = h;
       setSetting('touchSize', size); setSetting('lefty', lefty);
@@ -324,7 +324,7 @@ test('every button wears its name until it is known, and a new one is shown off'
 
 test('each button holds the key the keyboard would', () => {
   const p = street({ rank: 4 });
-  p.hadGun = true; p.ammo = 2; G.hint = { text: 'E  Talk to Charon', x: 0, y: 0 }; frame();
+  p.hadGun = true; p.ammo = 2; G.hint = { text: 'E  Talk to Ruth', x: 0, y: 0 }; frame();
   press('dodge'); assert.ok(hit('Space') && down('Space')); endFrame();
   frame(3); assert.ok(down('Space') && !hit('Space'), 'held is one press');
   lift(); assert.ok(!down('Space'));
@@ -364,7 +364,7 @@ test('holding strike charges the palm, and the button shows it filling', () => {
   assert.ok(!p.charging && !btn('strike').charge);
 });
 
-test("Argus's calls and the fighters unfold from one button, and fold away again", () => {
+test("Max's calls and the fighters unfold from one button, and fold away again", () => {
   street({ stage: 4, rank: 3 });
   G.op.unlocked = true; G.op.slack = 10; G.freed = [{ name: 'Adrian', role: 'fighter' }];
   operator.slots[0] = { state: 'running', woven: 'on call n:\n  if n = 1: !hold 4 end\n  if n = 2: !blind 8 end\n  if n = 3: !door 20 end\nend' };
@@ -420,7 +420,7 @@ test('a press belongs to the screen it was made on', () => {
   touchDown(1, 190, 270, clock); touchMove(1, 190, 200, clock); press('strike', 3); frame();
   assert.ok(down('KeyJ') && moveAxes().amt > 0);
   // A conversation opens under her thumbs.
-  G.dialog = { speaker: 'Charon', pages: ['One.', 'Two.'], idx: 0, options: null };
+  G.dialog = { speaker: 'Ruth', pages: ['One.', 'Two.'], idx: 0, options: null };
   frame();
   assert.ok(!down('KeyJ', 'ShiftLeft') && moveAxes().amt === 0 && !pad.stick.on, 'everything is let go');
   touchMove(1, 190, 150, clock); assert.equal(moveAxes().amt, 0, 'the old stick finger no longer steers');
@@ -461,7 +461,7 @@ test('the title, a conversation, the notes, the ending and a lost pad are all wo
   touchDown(1, 400, 200, clock); assert.ok(!hit('Enter'), 'not on the way down'); touchUp(1, 400, 200, clock + 80);
   assert.ok(hit('Enter'), 'a tap logs in'); endFrame();
   // A conversation: a tap anywhere continues.
-  G.started = true; G.dialog = { speaker: 'Charon', sub: '', pages: ['One.', 'Two.'], idx: 0, options: null, onEnd: null }; frame();
+  G.started = true; G.dialog = { speaker: 'Ruth', sub: '', pages: ['One.', 'Two.'], idx: 0, options: null, onEnd: null }; frame();
   touchDown(1, 300, 90, clock); touchUp(1, 300, 90, clock + 60); updateDialog(); endFrame();
   assert.equal(G.dialog.idx, 1);
   // A long press or a drag is not a tap.
@@ -476,7 +476,7 @@ test('the title, a conversation, the notes, the ending and a lost pad are all wo
   touchDown(1, 40, 200, clock); touchUp(1, 40, 200, clock + 60); assert.ok(hit('PageUp'), 'left edge'); endFrame();
   touchDown(1, W / 2, 200, clock); touchUp(1, W / 2, 200, clock + 60); assert.ok(!hit('PageUp', 'PageDown', 'Escape'), 'the middle of the page does nothing');
   // The ending: only its button starts again.
-  G.help = false; G.over = { win: true, title: 'District 01 is awake', lines: ['It is over.'] }; G.woken = 2; G.goal = 6; G.pop = 30; frame();
+  G.help = false; G.over = { win: true, title: 'District 1 is awake', lines: ['It is over.'] }; G.woken = 2; G.goal = 6; G.pop = 30; frame();
   clearZones(); ending(ctx, 1024, 600);
   touchDown(1, 700, 100, clock); touchUp(1, 700, 100, clock + 60); assert.ok(!hit('KeyR'), 'a stray tap does not throw the ending away');
   const z = zones().find(z => z.key === 'restart'); assert.ok(z);
@@ -542,7 +542,7 @@ test('hints follow the device: touch names its own buttons, never a key', () => 
   // Every picture a hint can show can be drawn, in a line of text and on a button.
   for (const [k, ch] of Object.entries(GLYPH)) if (k[0] === 'T' && k.length > 1) { assert.ok(hasIcon(k), k + ' has a picture'); drawGlyph(ctx, ch, 0, 0, 13, '#fff5dc', true); }
   assert.ok(measure(ctx, 'Dodge with {dodge}') > 0); text(ctx, '{dodge}  Dodge   {ask1}', 0, 0, 13, '#fff5dc');
-  assert.ok(hasGlyph(keyed('{tally}')) && /Let Lethe play/.test(keyed('{tally}')), 'what has no button says where it is in the menu');
+  assert.ok(hasGlyph(keyed('{tally}')) && /Let Control play/.test(keyed('{tally}')), 'what has no button says where it is in the menu');
   // A key takes the hints back, a pad takes them, and a finger takes them again.
   send('keydown', { code: 'KeyW', target: {}, preventDefault() {} }); send('keyup', { code: 'KeyW' });
   assert.equal(device.kind, 'keys'); assert.equal(keyed('{dodge}'), 'Space');
@@ -554,11 +554,11 @@ test('hints follow the device: touch names its own buttons, never a key', () => 
 test('a sentence never carries a menu path on touch: it is said in words', () => {
   street();
   const line = 'Do whatever you like. Or press {tally}, and I will do it for you.';
-  assert.equal(keyed(line), 'Do whatever you like. Or open the menu and choose Let Lethe play, and I will do it for you.');
+  assert.equal(keyed(line), 'Do whatever you like. Or open the menu and choose Let Control play, and I will do it for you.');
   assert.ok(!hasGlyph(keyed(line)));
-  assert.equal(keyed('Shall I take it from here? Press {tally}.'), 'Shall I take it from here? Open the menu and choose Let Lethe play.');
-  assert.equal(keyed('Press {tick} and you are him.'), 'Open the menu and choose Play as Argus and you are him.');
-  assert.equal(keyed('press {fighter} and they log in'), "tap Argus's button and choose Fighters and they log in");
+  assert.equal(keyed('Shall I take it from here? Press {tally}.'), 'Shall I take it from here? Open the menu and choose Let Control play.');
+  assert.equal(keyed('Press {tick} and you are him.'), 'Open the menu and choose Play as Max and you are him.');
+  assert.equal(keyed('press {fighter} and they log in'), "tap Max's button and choose Fighters and they log in");
   assert.equal(keyed('At his console, press {use}.'), 'At his console, tap ' + GLYPH.TUSE + '.', 'a button on glass is tapped, not pressed');
   // In a list of controls the path is still the short way to say it; and nothing changes for keys or a pad.
   assert.ok(hasGlyph(keyed('{tally}')));
@@ -573,20 +573,20 @@ test('on a phone the voices take turns: a banner, then whoever speaks, then the 
   G.t = 100; takeTurns(d);
   G.banner = { t0: 100, title: 'THE AFTERNOON TURNS GOLD' };
   G.tallyLine = { text: 'Good afternoon.', until: 107 }; G.thought = { text: 'Hm.', until: 108 };
-  G.feed = [{ text: 'A Shade is on you.', tone: 'warn', t: 100 }, { text: 'Charon: two out.', tone: 'good', t: 100 }];
+  G.feed = [{ text: 'A Watcher is on you.', tone: 'warn', t: 100 }, { text: 'Ruth: two out.', tone: 'good', t: 100 }];
   for (let i = 0; i < 300; i++) { G.t += 1 / 60; takeTurns(d); }                    // five seconds of banner
   assert.ok(turn.banner && !turn.voice);
   assert.ok(G.tallyLine.until > 111.9 && G.thought.until > 112.9, 'held back, losing no time');
   assert.equal(latest(), null, 'the feed waits as well');
   for (let i = 0; i < 90; i++) { G.t += 1 / 60; takeTurns(d); }                     // the banner goes
-  assert.ok(!turn.banner && turn.voice, 'now Lethe');
+  assert.ok(!turn.banner && turn.voice, 'now Control');
   assert.equal(latest().tone, 'warn', 'a warning does not wait for talk');
   G.feed.shift(); assert.ok(!latest(), 'the rest of the feed does');
   const th = G.thought.until - G.t;
   for (let i = 0; i < 120; i++) { G.t += 1 / 60; takeTurns(d); }
   assert.ok(Math.abs((G.thought.until - G.t) - th) < .05, 'her thought is still waiting, whole');
   G.tallyLine.until = G.t; G.t += 1 / 60; takeTurns(d);
-  assert.ok(!turn.voice && turn.feed && latest().text === 'Charon: two out.', "then the feed's talk");
+  assert.ok(!turn.voice && turn.feed && latest().text === 'Ruth: two out.', "then the feed's talk");
   for (let i = 0; i < 120; i++) { G.t += 1 / 60; takeTurns(d); }
   assert.ok(Math.abs((G.thought.until - G.t) - th) < .1, 'and still her thought waits');
   for (let i = 0; i < 300; i++) { G.t += 1 / 60; takeTurns(d); }
@@ -601,7 +601,7 @@ test('on a phone the voices take turns: a banner, then whoever speaks, then the 
 test('the ready threads a phone weaves all read as Weft, and say what keys 1 2 3 will do', async () => {
   const W = await import('../src/weft.js'), B = await import('../src/weft_book.js');
   assert.ok(B.READY.length >= 6);
-  assert.ok(B.READY.some(r => r.src === B.STARTERS[0]) && B.READY.some(r => r.src === B.STARTERS[1]), "Argus's own two are among them");
+  assert.ok(B.READY.some(r => r.src === B.STARTERS[0]) && B.READY.some(r => r.src === B.STARTERS[1]), "Max's own two are among them");
   const early = new Set(['say', 'hold', 'blind', 'door', 'feed', 'lamp']);
   for (const r of B.READY) {
     const res = W.parse(r.src);
@@ -671,7 +671,7 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   const draw = () => { if (G.menu) G.menu.preview = 0; clearZones(); drawMenu(ctx, 750, 369); };
   const tapKey = key => { draw(); const z = zones().find(z => z.key === key); assert.ok(z, 'there is a ' + key); assert.ok(z.h >= 40, key + ' is ' + z.h + ' tall'); touchDown(1, z.x + z.w / 2, z.y + z.h / 2, clock); touchUp(1, z.x + z.w / 2, z.y + z.h / 2, clock + 50); };
   tapKey('row3');
-  assert.ok(!G.help && !G.menu, 'Let Lethe play closes the menu'); assert.deepEqual(menuKeys(), ['KeyT'], 'and presses T once the game is running again');
+  assert.ok(!G.help && !G.menu, 'Let Control play closes the menu'); assert.deepEqual(menuKeys(), ['KeyT'], 'and presses T once the game is running again');
   // Settings, from pause, by touch: a tab, a switch, a slider dragged.
   openPause(); tapKey('row2'); assert.equal(G.menu.screen, 'settings'); assert.equal(G.menu.tab, 0, 'on touch it opens on the touch tab');
   tapKey('sw2'); assert.equal(getSetting('lefty'), true); tapKey('sw2'); assert.equal(getSetting('lefty'), false);
@@ -915,7 +915,7 @@ test('the ending fits: the longest one keeps its footer and START AGAIN on scree
   }
   // Far too long for one screen: pages, each with the footer and the button, and Enter turns them.
   useDevice('touch'); clearZones();
-  G.over = { win: true, title: 'District 01 is awake', lines: Array.from({ length: 14 }, (_, i) => 'Paragraph ' + i + '. ' + 'The camp kept the lamp lit by the door, and nobody was dragged and nobody was left. '.repeat(2)) };
+  G.over = { win: true, title: 'District 1 is awake', lines: Array.from({ length: 14 }, (_, i) => 'Paragraph ' + i + '. ' + 'The camp kept the lamp lit by the door, and nobody was dragged and nobody was left. '.repeat(2)) };
   ending(rc, 1298, 600);
   const next = zones().find(z => z.key === 'endnext'); assert.ok(next, 'a NEXT PAGE button');
   assert.ok(G.over.restartY + 26 <= 600);

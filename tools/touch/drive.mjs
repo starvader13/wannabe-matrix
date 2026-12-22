@@ -117,7 +117,7 @@ try {
   await run(() => {
     const p = G.player; Object.assign(G, { stage: 4, rank: 4, act: 1 }); G.op.unlocked = true; G.op.slack = 70; p.focus = 80; p.hadGun = true; p.ammo = 4;
     G.freed.push({ name: 'Adrian', role: 'fighter' }, { name: 'Ada', role: 'lookout' }); G.woken = 2;
-    G.objective = 'Beat the Shade. Dodge with {dodge} just before it strikes, then hit back with {strike}';
+    G.objective = 'Beat the Watcher. Dodge with {dodge} just before it strikes, then hit back with {strike}';
   });
   // Argus's loom, as the story leaves it: one thread answering her three calls.
   await run(async () => { const h = await import('/src/weft_host.js'); h.operator.slots[0] = Object.assign(h.operator.slots[0] || {}, { state: 'running', woven: 'on call n:\n  if n = 1: !hold 4 end\n  if n = 2: !blind 8 end\n  if n = 3: !door 20 end\nend' }); });
@@ -130,21 +130,21 @@ try {
   check('every button is at least 44 px, inside the safe area, and none overlap', fit.length === 0, fit.join('; '));
   // Everything that can speak, all at once: on a phone they take turns. The banner first.
   await run(() => {
-    G.banner = { t0: G.t, kicker: 'ACT TWO', title: 'THE AFTERNOON TURNS GOLD', text: 'Lethe sends Callers now. A third slot opens on the loom.' };
+    G.banner = { t0: G.t, kicker: 'ACT TWO', title: 'THE AFTERNOON TURNS GOLD', text: 'Control sends Callers now. A third script slot opens at Max's console.' };
     M.state.tally('Good afternoon, Iris. Another lovely day. Do whatever you like. Or press {tally}, and I will do it for you.', 9);
     M.state.think('Another lovely day. Exactly like yesterday. Exactly like every day you can remember.', 7);
-    M.state.feed('Charon: Two out. Lethe has started sending Callers. They hang back and shout for more Shades. Drop them first.');
+    M.state.feed('Ruth: Two out. Control has started sending Callers. They hang back and shout for more Watchers. Drop them first.');
     window.until0 = G.tallyLine.until;
   });
   await frames(50);
   const n1 = await run(async () => { const n = await import('/src/ui/notices.js'); return { banner: n.turn.banner, voice: n.turn.voice, held: G.tallyLine.until - until0, think: G.thought.until - G.t }; });
-  check('a banner has the screen to itself: Lethe and her thoughts wait, losing none of their time', n1.banner && !n1.voice && n1.held > .5 && n1.think > 6.5, JSON.stringify(n1));
+  check('a banner has the screen to itself: Control and her thoughts wait, losing none of their time', n1.banner && !n1.voice && n1.held > .5 && n1.think > 6.5, JSON.stringify(n1));
   await shot('06_street_late_cluster');
   await run(() => { G.banner.t0 = G.t - 6.1; });
   await frames(30);
   const n2 = await run(async () => { const n = await import('/src/ui/notices.js'); return { banner: n.turn.banner, voice: n.turn.voice, think: G.thought.until - G.t }; });
   check('then whoever is speaking, while her thought still waits', !n2.banner && n2.voice && n2.think > 6.5, JSON.stringify(n2));
-  check('a sentence does not carry a menu path: it says it in words', await run(() => { const t = M.prompts.keyed(G.tallyLine.text); return /Or open the menu and choose Let Lethe play, and/.test(t) && !M.prompts.hasGlyph(t); }));
+  check('a sentence does not carry a menu path: it says it in words', await run(() => { const t = M.prompts.keyed(G.tallyLine.text); return /Or open the menu and choose Let Control play, and/.test(t) && !M.prompts.hasGlyph(t); }));
   await shot('06c_then_the_voice');
   await run(() => { G.tallyLine.until = G.t; });
   await frames(30);
@@ -185,11 +185,11 @@ try {
   const ammo = await run(() => G.player.ammo); await press('shoot'); await frames(6);
   check('shoot fires the pistol', await run(a => G.player.ammo === a - 1, ammo));
   await press('stop'); await frames(6);
-  check('stop freezes the Shades and starts its wait', await run(() => G.hold > 0 && G.player.stopCd > 0));
+  check('stop freezes the Watchers and starts its wait', await run(() => G.hold > 0 && G.player.stopCd > 0));
   // Argus: one button unfolds his calls, and the fighters at the camp.
   await press('tick'); await frames(8);
   const fan = await run(() => M.touch.pad.buttons.filter(b => b.pill).map(b => b.id + ':' + b.label));
-  check("Argus's button unfolds his calls and the fighters", fan.length === 4 && await run(() => M.touch.pad.fan), fan.join(' '));
+  check("Max's button unfolds his calls and the fighters", fan.length === 4 && await run(() => M.touch.pad.fan), fan.join(' '));
   await run(() => { G.tick.offer = { id: 'ring', label: 'RING NEXT STREET', cost: 20, until: G.t + 8, does() { return 'Done.'; } }; });
   await run(() => { M.state.tally('I can see you asking him for things, Iris. It will not help. Nothing out there is as kind to you as I am.', 9); });
   await frames(12);
@@ -203,7 +203,7 @@ try {
   await run(() => { G.tick.offer = null; G.hold = 0; G.player.stopCd = 0; });
 
   /* interact */
-  await run(() => M.ui.say('Charon', ['Good. Now the others.', 'Ask him with {ask1}, {ask2} and {ask3}. Press {tick} and you are him. {use} talks, {focus} holds time open.'], null, 'she has been out a long time'));
+  await run(() => M.ui.say('Ruth', ['Good. Now the others.', 'Ask him with {ask1}, {ask2} and {ask3}. Press {tick} and you are him. {use} talks, {focus} holds time open.'], null, 'she has been out a long time'));
   await frames(8);
   await shot('10_dialogue');
   check('the controls are gone under a conversation', await run(() => !M.touch.pad.on));
@@ -214,7 +214,7 @@ try {
 
   /* dialogue with choices */
   await run(() => { window.chose = null; G.dialog = { speaker: 'Remy', sub: 'he is not sure about the clock', idx: 0, onEnd: null, pages: ['You were saying?', 'Go on, then.'],
-    options: [{ label: 'The clock has said ten past four all day.', fn() { chose = 0; G.dialog = null; } }, { label: 'Give 2 coins', disabled: true, fn() { chose = 1; } }, { label: 'Wake them · Lethe will send 2 Shades', note: 'hold still beside them', fn() { chose = 2; G.dialog = null; } }, { label: 'Never mind.', fn() { chose = 3; G.dialog = null; } }] }; });
+    options: [{ label: 'The clock has said ten past four all day.', fn() { chose = 0; G.dialog = null; } }, { label: 'Give 2 coins', disabled: true, fn() { chose = 1; } }, { label: 'Wake them · Control will send 2 Watchers', note: 'hold still beside them', fn() { chose = 2; G.dialog = null; } }, { label: 'Never mind.', fn() { chose = 3; G.dialog = null; } }] }; });
   await frames(6);
   await touch.tap(300, 100); await frames(8);
   check('a tap anywhere continues', await run(() => G.dialog && G.dialog.idx === 1));
@@ -233,7 +233,7 @@ try {
   check('slide to a choice and lift: that one is chosen', await run(() => chose === 2 && !G.dialog), 'chose ' + await run(() => chose));
   // Eight choices, the longest menu in the game.
   await run(() => { chose = null; G.dialog = { speaker: 'Adrian', sub: '●●○ doubt', idx: 0, onEnd: null, pages: ['I keep the stall. I always have. Why would I want anything else?'],
-    options: ['The clock has not moved all day.', 'Nobody here has ever left town.', 'Your daughter stopped writing. When?', 'The sun has not set since you opened.', 'You count the same coins every night.', 'Give 2 coins', 'Wake them · Lethe will send 3 Shades', 'Never mind.'].map((label, i) => ({ label, disabled: i === 5, note: i === 2 ? 'what he said at the well' : '', fn() { chose = i; G.dialog = null; } })) }; });
+    options: ['The clock has not moved all day.', 'Nobody here has ever left town.', 'Your daughter stopped writing. When?', 'The sun has not set since you opened.', 'You count the same coins every night.', 'Give 2 coins', 'Wake them · Control will send 3 Watchers', 'Never mind.'].map((label, i) => ({ label, disabled: i === 5, note: i === 2 ? 'what he said at the well' : '', fn() { chose = i; G.dialog = null; } })) }; });
   await frames(40);
   await shot('13_choices_eight');
   await tapZone('choice7'); await frames(6);
@@ -328,14 +328,14 @@ try {
   const rows = await run(() => M['ui/zones'].zones().filter(z => /^row/.test(z.key)).length);
   await tapZone('row4'); await frames(80);
   s = await state();
-  check('Play as Argus, from the menu', s.control === 'tick' && s.realm === 'real', rows + ' rows; ' + s.control + '/' + s.realm + ' ' + await run(() => G.feed.slice(0, 2).map(f => f.text).join(' | ')));
+  check('Play as Max, from the menu', s.control === 'tick' && s.realm === 'real', rows + ' rows; ' + s.control + '/' + s.realm + ' ' + await run(() => G.feed.slice(0, 2).map(f => f.text).join(' | ')));
   await frames(40);
   await shot('24_hall_as_tick');
-  check('as Argus: a button back to Iris', (await run(() => M.touch.pad.buttons.map(b => b.id))).includes('swap'));
+  check('as Max: a button back to Iris', (await run(() => M.touch.pad.buttons.map(b => b.id))).includes('swap'));
   a = await run(() => ({ x: M.touch ? G.op.x : 0, y: G.op.y }));
   await touch.down(1, 170, 280); await touch.move(1, 215, 280, 4); await frames(40); await touch.up(1); await frames(4);
   b = await run(() => ({ x: G.op.x, y: G.op.y }));
-  check('the stick walks Argus about the Hall', Math.hypot(b.x - a.x, b.y - a.y) > 10 || await run(async () => { const h = await import('/src/hall.js'); return !!h.hall; }), Math.round(Math.hypot(b.x - a.x, b.y - a.y)) + 'px');
+  check('the stick walks Max about the Hall', Math.hypot(b.x - a.x, b.y - a.y) > 10 || await run(async () => { const h = await import('/src/hall.js'); return !!h.hall; }), Math.round(Math.hypot(b.x - a.x, b.y - a.y)) + 'px');
   // The loom.
   await run(() => G.on.console()); await frames(20);
   check('the loom opens', (await state()).code);
@@ -459,7 +459,7 @@ try {
   check('the Iris button goes back', s.control === 'wren' && s.realm === 'sim', s.control + '/' + s.realm);
 
   /* the ending */
-  await run(() => { G.over = { win: true, title: 'District 01 is awake', lines: ['The clock moved. Ten past four became eleven past, and nobody put it back.', 'You walked out with the ones who would come. The rest are still deciding.'] }; });
+  await run(() => { G.over = { win: true, title: 'District 1 is awake', lines: ['The clock moved. Ten past four became eleven past, and nobody put it back.', 'You walked out with the ones who would come. The rest are still deciding.'] }; });
   await frames(10);
   await shot('26_ending');
   check('the ending shows a touch hint', await run(() => M.prompts.keyed('{RESTART}') === 'TAP'));

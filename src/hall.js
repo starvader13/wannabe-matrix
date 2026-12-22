@@ -9,6 +9,7 @@ import { HALL_WOMAN, HALL_SPEECH, HALL_AGAIN, TIN_PAGE, COT_DARK, FATHER_COT, FA
 import * as camp from './camp.js';
 import { MEETING_HINT, LAMP, RATION_NAME, ISSUES } from './script/camp.js';
 import { openCamp } from './ui/camp.js';
+import { Nm, Up, poss } from './names.js';
 
 // The Hall: the real room where everyone in Elysium is actually lying.
 // Dark, cold, quiet. Out here Iris is weak, cannot fight, and has to eat.
@@ -103,10 +104,10 @@ function findHint(m) {
     return set('locker', l, !l.tins ? 'Empty locker' : tick ? (op.carrying ? 'Your hands are full' : hungerOn() && portion() ? `E  Take a tin for Iris (${l.tins} left)` : G.camp ? `E  Put the tins in the camp crate (${l.tins})` : `Ration tins (${l.tins} left)`)
       : canEat() && portion() ? `E  Take a ration tin (${l.tins} left)` : G.camp && G.stage >= 3 ? `E  Put the tins in the camp crate (${l.tins})` : `Ration tins (${l.tins} left)`, l);
   }
-  if (tick && near(hall.console, 48)) return set('console', hall.console, G.on.canWatch?.() ? 'E  Sit at the loom · F  Watch the street' : 'E  Sit at the loom');
+  if (tick && near(hall.console, 48)) return set('console', hall.console, G.on.canWatch?.() ? `E  Use the ${Nm.console} · F  Watch the street` : `E  Use the ${Nm.console}`);
   if (!tick && G.stage >= 4 && near(hall.console, 48)) {
     // A Drone caught him: he is out cold for a while, and the prompt says so instead of offering a talk he cannot have.
-    if (argusDue()) return op.down > 0 ? set('argusDown', hall.console, `Argus is down for ${Math.ceil(op.down)}s`) : set('argus', hall.console, 'E  Talk to Argus');
+    if (argusDue()) return op.down > 0 ? set('argusDown', hall.console, `${Nm.max} is down for ${Math.ceil(op.down)}s`) : set('argus', hall.console, `E  Talk to ${Nm.max}`);
     if (G.story?.metArgus) G.on.switchTip?.();
     return set('console', hall.console, 'E  Look at the console');
   }
@@ -117,11 +118,11 @@ function findHint(m) {
   if (!tick && c && c.queue.length && G.stage >= 4 && near(hall.camp, 60)) return set('council', hall.camp, MEETING_HINT);
   if (near(hall.camp, 60) && G.doubt && G.doubt !== 'done') return set('doubt', hall.camp, `E  Talk to ${G.doubt.who.name}, who is sitting apart`);
   if (near(hall.camp, 60)) {
-    if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() && portion() ? `E  Take Iris's portion from the crate` : 'E  Talk to Charon');
+    if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() && portion() ? `E  Take Iris's portion from the crate` : `E  Talk to ${Nm.ruth}`);
     if (G.stage >= 4 && c && camp.headcount(c)) return set('lamp', hall.camp, 'E  At the lamp · ' + crateWord());
     return set('camp', hall.camp, hall.crate && G.stage > 2 && canEat() && portion() ? `E  Eat your portion from the camp crate` : 'E  Talk to the woman by the lamp');
   }
-  if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, "E  Open Lethe's cabinet");
+  if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, `E  Open ${poss(Nm.control)} cabinet`);
   if (!tick && near(hall.tap, 50)) return set('tap', hall.tap, 'E  Drink');
   if (near(hall.myCot, 52) && !tick && cotDark()) return set('dark', hall.myCot, COT_DARK);
   if (near(hall.myCot, 52)) return set('cot', hall.myCot, tick ? (op.carrying ? 'E  Feed Iris' : hungerOn() ? 'Iris is under. Bring her a tin' : 'Iris is under') : G.stage < 2 ? 'E  Lie back down' : 'E  Lie down and go back in');
@@ -174,7 +175,7 @@ function atLamp() {
   if (camp.canShare(c)) opts.push({ label: LAMP.share, fn: close(camp.shareRation) });
   if (camp.canReconsider(c)) opts.push({ label: LAMP.recon, fn: close(reconsider) });
   opts.push({ label: 'Look over the camp', fn: close(openCamp) });
-  opts.push({ label: 'Talk to Charon', fn: close(() => say('Charon', [charonSays()])) });
+  opts.push({ label: `Talk to ${Nm.ruth}`, fn: close(() => say(Nm.ruth, [charonSays()])) });
   opts.push({ label: 'Leave', fn: close(() => {}) });
   G.dialog = { speaker: 'The lamp', sub: camp.fill('the camp · day {day}') + ' · ' + ['morning', 'afternoon', 'evening', 'night'][camp.phase(c)], pages: [camp.lampPage(c)], idx: 0, options: opts, onEnd: null };
 }
@@ -184,7 +185,7 @@ function reconsider() {
   const c = G.camp, I = ISSUES.rations, o = { tins: (n => n === 1 ? 'one tin' : n + ' tins')(hall.crate), mouths: camp.headcount(c) + 1 + ' of us' };
   const opts = I.options.map(x => ({ label: x.label + (x.key === c.ration ? '  (as now)' : ''), fn() { const out = camp.reconsider(x.key); G.dialog = null; if (out) say('The camp', [out]); } }));
   opts.push({ label: LAMP.reconKeep, fn() { G.dialog = null; } });
-  G.dialog = { speaker: 'Charon', sub: camp.fill(LAMP.reconSub), pages: [camp.fill(LAMP.reconAsk, o)], idx: 0, options: opts, onEnd: null };
+  G.dialog = { speaker: Nm.ruth, sub: camp.fill(LAMP.reconSub), pages: [camp.fill(LAMP.reconAsk, o)], idx: 0, options: opts, onEnd: null };
 }
 
 // A locker's tins go into the camp's crate, for everyone.
@@ -208,7 +209,7 @@ function interact() {
     else if (h.kind === 'locker' && h.ref.tins > 0 && G.camp) stash(h.ref);
     else if (h.kind === 'camp') {
       if (hall.crate > 0 && !op.carrying && hungerOn() && portion()) { if (!G.camp) hall.crate--; op.carrying = true; sfx('coin'); feed("You take Iris's portion from the crate."); }
-      else say('Charon', ['Keep her fed and keep the door open, Argus. That is the whole job. Mind the Drone.']);
+      else say(Nm.ruth, [`Keep her fed and keep the door open, ${Nm.max}. That is the whole job. Mind the Drone.`]);
     } else if (h.kind === 'cot' && op.carrying) {
       op.carrying = false; const gain = G.camp ? camp.feedIris() : 45;
       if (!gain) { feed('Iris has had her portion today. You put the tin back in the crate.'); return; }
@@ -225,8 +226,8 @@ function interact() {
   else if (h.kind === 'camp') {
     if (hall.crate > 0 && G.stage > 2 && canEat() && portion()) eat('crate');
     else if (G.stage < 2) say('A woman by a lamp', [HALL_WOMAN]);
-    else if (G.stage === 2) { if (G.story?.toldHall) say('Charon', [HALL_AGAIN]); else hallSpeech(); }
-    else say('Charon', [G.woken ? `${G.woken} of them are out and foraging with us. The more you bring, the faster this crate fills.`
+    else if (G.stage === 2) { if (G.story?.toldHall) say(Nm.ruth, [HALL_AGAIN]); else hallSpeech(); }
+    else say(Nm.ruth, [G.woken ? `${G.woken} of them are out and foraging with us. The more you bring, the faster this crate fills.`
       : 'Thirty of them in this hall, fed through the line. Nobody feeds you any more. The lockers will not last: bring people out, and they will forage with us.']);
   } else if (h.kind === 'tap') {
     if (p.body < 50) { p.body = Math.min(50, p.body + 15); feed('Water. It only gets you so far.'); sfx('ui'); }
@@ -242,14 +243,14 @@ const CHATTER = [
   ['My sister is still in there. Third row.', 'Then we get her next. Tell Iris which cot.'],
   ['I think I was happier asleep.', 'You were quieter asleep. It is not the same thing.'],
   ['Who filled the crate this morning?', 'I did. Found a store room past the east door.'],
-  ['Does it hate us, do you think? Lethe?', 'No. That is the worst part. It thinks it is helping.'],
+  [`Does it hate us, do you think? ${Nm.control}?`, 'No. That is the worst part. It thinks it is helping.'],
 ];
 // Who is at the camp, by the ids the named talk uses (src/script/spine.js CAMP_PAIRS): Charon always, Argus when he
 // is at his desk, and the people Iris brought out by their authored ids.
 // Only those sitting at the lamp now speak: not the dead, nor anyone back under, out foraging or sick in the bay.
 function atCamp() {
-  const by = new Map([['charon', 'Charon']]);
-  if (G.op.unlocked && G.op.down <= 0 && !isTick()) by.set('argus', 'Argus');
+  const by = new Map([['charon', Nm.ruth]]);
+  if (G.op.unlocked && G.op.down <= 0 && !isTick()) by.set('argus', Nm.max);
   const v = camp.lampVoices();
   if (v) { for (const [id, n] of v.by) if (id !== 'charon' && id !== 'argus') by.set(id, n); }
   else for (const r of G.freed) if (r.authored) by.set(r.authored, r.name);
@@ -260,7 +261,7 @@ function chatter(dt) {
   t.t -= dt;
   if (t.t > 0) return;
   const v = camp.lampVoices();
-  const names = ['Charon', ...(G.op.unlocked && G.op.down <= 0 && !isTick() ? ['Argus'] : []), ...(v ? [...v.by.entries()].filter(([id]) => id !== 'charon' && id !== 'argus').map(e => e[1]).concat(v.anyone) : G.freed.map(r => r.name))];
+  const names = [Nm.ruth, ...(G.op.unlocked && G.op.down <= 0 && !isTick() ? [Nm.max] : []), ...(v ? [...v.by.entries()].filter(([id]) => id !== 'charon' && id !== 'argus').map(e => e[1]).concat(v.anyone) : G.freed.map(r => r.name))];
   if (names.length < 2) { t.t = 1; return; }
   if (t.i < t.lines.length - 1) { t.i++; t.t = 4.5; return; }
   if (G.camp && camp.phase() === 3 && !G.camp.queue.length) { t.lines.length = 0; t.t = 6; return; }      // the camp is asleep
@@ -386,7 +387,7 @@ export function drawHall(ctx, sw, sh, flash) {
   ctx.fillStyle = `rgba(42,167,201,${0.5 + pulse * 0.5})`;
   for (let i = 0; i < 4; i++) ctx.fillRect(cab.x - 24, cab.y - 28 + i * 15, 48, 5);
   ctx.font = `700 9px ${MONO}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#6fc7de';
-  ctx.fillText('LETHE', cab.x, cab.y + 52);
+  ctx.fillText(Up.control, cab.x, cab.y + 52);
 
   for (const c of hall.cots) {
     ctx.fillStyle = '#2a3b41'; ctx.fillRect(c.x - 16, c.y - 31, 32, 62);
