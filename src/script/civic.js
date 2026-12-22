@@ -21,6 +21,8 @@ export const NOTICE = {
 };
 // The receipt: a line printed under the notice when Control has paid someone for telling it about Iris.
 export const RECEIPT = name => ({ head: 'WITH OUR THANKS', line: `${name} told me what they saw.`, paid: 'Lunch paid in full · 3 coins' });
+// The same slip once Iris has talked the informer into taking it back: they gave the coins back too.
+export const RECEIPT_BACK = name => ({ head: 'WITH OUR THANKS', line: `${name} has changed their mind.`, paid: 'Lunch returned · 3 coins' });
 
 // The loudspeakers. Each is short enough for one subtitle on a phone.
 export const SPEAKER = `${Up.control} · ${Up.loudspeaker}`;
@@ -63,3 +65,71 @@ export const NOTES = [
   'The street',
   `Each part of town (${Nm.west}, ${Nm.square}, ${Nm.east}) is ${Nm.calm}, ${Nm.watched} or under ${Nm.curfew}; the small line under ${Nm.wanted} says which. When someone tells ${Nm.control} about you it pays them, and the street is ${Nm.watched}. More trouble there brings a ${Nm.curfew.toLowerCase()}: shops close and everyone goes home for a while. The notice by each workplace says what it has decided, and who it paid.`,
 ];
+
+/* ---------- half 2: people push back ---------- */
+
+// How a part of town feels about Control, one plain word after its level on the corner line ("WATCHED · uneasy").
+// From -2 (glad of its help: they tell it everything and hurry home) to +2 (they look after each other instead).
+export const MOOD_WORD = [Nm.grateful, Nm.obliging, Nm.uneasy, Nm.wary, Nm.stubborn];
+
+// Someone near Iris answers the curfew announcement, in the street's own voice. One of three, by the mood there.
+export const REPLY = {
+  glad: ["Good. I was wondering how I'd get home.", 'An early finish. It thinks of everything.'],
+  quiet: ["Did you hear anything? I didn't hear anything.", "Best not to ask. Let's just go."],
+  kind: ["You go on. I'll wait at the door for the others.", "I'm finishing my coffee first. It can wait."],
+};
+// Someone who saw Iris and chose not to tell (a wary or stubborn street), when she is close enough to hear.
+export const REFUSE = ["I didn't see anything.", 'Not my business. Not today.', 'Saw what? I was looking at my shoes.'];
+export const REFUSE_FLOAT = 'LOOKS AWAY';
+// Someone in a grateful street, telling Control quickly and gladly.
+export const EAGER = ["There. I've told it. It always knows what to do.", 'Done. It said thank you. It always says thank you.'];
+
+// The person at risk: a neighbour Iris knows, named on the notice because they were near her. Excused from work, for
+// their own good. The notice while it stands, after Iris put her name down instead, and once it has gone through.
+export const LEAVE = {
+  notice: name => ({ title: 'PAID LEAVE', lines: [`${name} has been excused from work.`, 'Please let them rest at home.'] }),
+  signed: name => ({ title: 'A SECOND ACCOUNT', lines: [`${Nm.irisFull} says ${name} did nothing wrong.`, 'Thank you, Iris. I have kept your name.'] }),
+  lost: name => ({ title: 'PAID LEAVE', lines: [`${name} will not be needed today.`, 'Thank you for understanding.'] }),
+};
+// On their prompt, after what they are doing.
+export const AT_RISK_TAG = 'named on the notice';
+export const LOST_TAG = 'lost today\u2019s work';
+// What they say when Iris comes to them, and what she can do.
+export const RISK_HELLO = 'My name is on the notice. Somebody told it I was standing next to you.';
+export const RISK_THINK = 'It does not need them to be guilty. It needs a name on the paper.';
+export const SIGN = { label: 'Put my name down instead', note: 'trouble here brings a curfew sooner today', hold: 'Putting your name down' };
+export const OTHER = 'Talk about something else';
+export const LEAVE_IT = 'Leave it';
+export const SIGNED_THANKS = 'You did not have to do that.';
+export const SIGNED_CONTROL = 'Thank you, Iris. I have put your name in the space you cleared.';
+export const SIGNED_THINK = 'It did not ask who I was. It already knew.';
+// At the informer: who they named, and Iris asking them to take it back.
+export const NAMED_WHO = name => `It asked who else was there. I said ${name}.`;
+export const TAKE_BACK = { label: 'Ask them to take it back', note: 'they give back the 3 coins' };
+export const TOOK_BACK = "Fine. I'll tell it I was wrong. There goes lunch.";
+export const TOOK_BACK_CONTROL = 'People do change their minds. I have made a note of that too.';
+// When it goes through: the feed, and the person themselves if Iris asks afterwards.
+export const KEPT_FEED = name => `${name} keeps their place at work.`;
+export const LOST_FEED = name => `${name} has lost today's work. Nobody spoke up for them.`;
+export const LOST_LINES = ['They said I could rest. I did not ask to rest.', 'You were there. So was I.'];
+// Max, once, when a neighbour of Iris's is named.
+export const MAX_RISK = name => `${name} is on that notice because of you. Talk to them, or to whoever told.`;
+
+// Max's fourth hack (src/hacks.js): he rewrites the notice. The sheet he leaves, and what Control says about it.
+export const CORRECTION = (area, foot) => ({ title: 'CORRECTION', lines: ['The afternoon is open again.', 'People asked about going home: 0.'], foot: `${area} · ${foot}`, fix: true });
+export const CORRECTED_PA = 'There seems to be a mistake on the notice. I will leave it up. You all look so pleased.';
+export const MAX_FIX = ['Found the form. It only had a box for yes. I added one.', 'Notice changed. Watch the street.', 'Rewritten. They will read it before it notices.'];
+export const FIX_FROM = 'when a notice goes up';
+// Why a notice cannot be changed right now (on the street feed, under the lit notice).
+export const FIX_NO = { none: 'no notices now', calm: `nothing to change: ${Nm.calm.toLowerCase()}`, fixed: 'already changed', opening: 'already opening' };
+export const FIX_BOUNCE = ['The notice changed before I got there. I got half of it back.', 'Upload bounced: the notice changed'];
+
+// The Hall remembers (src/camp.js talk): a pair at the lamp, once, the first evening they sit there.
+export const HALL = {
+  stood: [['{name}', 'I remember you outside my work. You put your own name where mine was.'], [Nm.ruth, 'She does that. Eat something.']],
+  told: [[Nm.ruth, `{name} told ${Nm.control} about you once. Ask what it paid before you decide about them.`], ['{name}', 'Lunch. The first time it was lunch.']],
+};
+// When someone who once told on the street tells on the camp too (the camp's own rule, src/camp.js inform).
+export const TOLD_AGAIN = name => `${Nm.max}: It was ${name}. The same one who told ${Nm.control} about you on the street.`;
+// The notes page: mood and what Iris can do about a name on a notice.
+export const NOTES_MORE = `Each part of town has a mood, the word after its level: ${Nm.grateful} streets tell ${Nm.control} everything and hurry home; ${Nm.stubborn} ones look away, take their time and stay out. Hurting people makes a street more ${Nm.grateful}; standing up for people makes it more ${Nm.stubborn}. If ${Nm.control} names someone you know on a notice, talk to them or to whoever told. ${Nm.max} can change a notice from his street feed.`;

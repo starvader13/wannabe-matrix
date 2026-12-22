@@ -7,14 +7,16 @@ import { latest } from './notices.js';
 import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow, slab, measure } from './paint.js';
 import { campStamp } from './camp.js';
 import { Nm, Up } from '../names.js';
-import { AREAS, levelOf, levelWord } from '../civic.js';
+import { AREAS, levelOf, levelWord, moodOf, moodWord } from '../civic.js';
 import { cardCover } from './civic.js';
 
-// The part of town Iris is in and its level (src/civic.js), one small line under Wanted: "WEST SIDE  /  CURFEW".
+// The part of town Iris is in, its level and its mood (src/civic.js), one small line under Wanted:
+// "WEST SIDE  /  CURFEW · stubborn". The words are made again only when one of the three changes.
 // Only in the City, in stage 4, while she is herself. The level's mark: a hollow tick for Calm, a half for Watched,
 // a full one for Curfew.
 const area = () => (G.stage === 4 && G.civic && !dial.real && G.control === 'wren' ? G.civic.here : -1);
-const areaText = i => `${Up[AREAS[i]]}  /  ${levelWord(i).toUpperCase()}`;
+const said = { key: -1, text: '' };
+const areaText = i => { const k = i * 100 + levelOf(i) * 10 + moodOf(i) + 2; if (k !== said.key) { said.key = k; said.text = `${Up[AREAS[i]]}  /  ${levelWord(i).toUpperCase()} · ${moodWord(i)}`; } return said.text; };
 function areaMark(c, x, y, i, fg) {
   const lv = levelOf(i);
   c.globalAlpha = lv ? 1 : .55; rect(c, x, y - 5, 3, 10, fg);

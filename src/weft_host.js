@@ -6,6 +6,7 @@ import { createMachine, fmt } from './weft.js';
 import { STARTERS, LESSONS } from './weft_book.js';
 import * as D from './deep.js';
 import { Nm, poss } from './names.js';
+import { civicQuery } from './civic.js';
 
 const G = state.G;
 const KEY = 'bt.weft.v1', MAX_SLOTS = 4, LOG_MAX = 40;
@@ -54,6 +55,7 @@ export const QUERIES = [
   { name: 'reply', does: 'what the wall said to the last knock' },
   { name: 'trace', does: `how close ${Nm.control} is to finding you, 0 to 100` },
   { name: 'walls', does: 'how many walls are down' },
+  { name: 'curfew', does: `the street Iris is in: 0 ${Nm.calm.toLowerCase()}, 1 ${Nm.watched.toLowerCase()}, 2 ${Nm.curfew.toLowerCase()}` },
 ];
 
 export const ATS = [
@@ -205,6 +207,8 @@ export function makeHost(world) {
     reply: () => { const k = D.deep.knocks; return k.length ? k[k.length - 1].y : null; },
     trace: () => Math.round(D.deep.trace),
     walls: () => D.deep.down,
+    // Read-only: where Iris is, how Control has the street (src/civic.js). Practice has no City: always 0.
+    curfew: () => (g === state.G ? civicQuery() : 0),
   };
   const ats = {
     iris: () => p() || null,

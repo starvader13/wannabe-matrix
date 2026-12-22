@@ -17,6 +17,8 @@ import { belief } from './mind/memory.js';
 import { tickSay } from './tick.js';
 import * as C from './script/camp.js';
 import { Nm, poss } from './names.js';
+import { hallDebt, memoryOf } from './civic.js';
+import { HALL as CIVIC_HALL, TOLD_AGAIN } from './script/civic.js';
 
 export const DAY = 480;                      // seconds of play to a Hall day (§1: about eight minutes)
 export const DUSK = 0.62, NIGHT = 0.78, DAWN = 0.04;
@@ -308,6 +310,7 @@ function settle(c) {
       m.told = true; any = true;
       c.raidIn = Math.min(c.raidIn ?? TUNE.raidFirst, 0.05); c.strong = true;
       feed(C.INFORMER.told, 'bad');
+      if (memoryOf(m.id) === 'told') feed(TOLD_AGAIN(nameOf(m)), 'bad');     // they told on the street too (src/civic.js)
     }
   }
   if (c.ev && !valid(c, c.ev)) cancel(c);
@@ -346,6 +349,12 @@ export function joined(r) {
   c.held = c.held.filter(h => h.id !== r.id);
   const m = addMember(r);
   if (!m) return;
+  // What Control's paper made of them on the street (src/civic.js), once: Iris stood up for them, and they trust her
+  // more and lean to looking after people; or they were paid for telling, and they trust her a little less and lean
+  // to going back. Never twice for one person.
+  const debt = hallDebt(r.id);
+  if (debt === 'stood') { m.trust = clamp(m.trust + 10, 0, 100); push(m, 'kee', 0.08); }
+  else if (debt === 'told') { m.trust = clamp(m.trust - 6, 0, 100); push(m, 'ret', 0.06); }
   everyone(c, 6, 'kee', 0.04);
   for (const o of c.members) if (here(o)) o.trust = clamp(o.trust + 3, 0, 100);
   const n = c.joined;
@@ -810,10 +819,25 @@ function voteTalk(last) {
   const k = last.ok === false && own(by, last.pick + 'Bad') ? last.pick + 'Bad' : last.pick;
   return own(by, k) ? by[k] : null;
 }
+// Who has said their piece about Control's paper at the lamp (src/civic.js): once each, the first evening they sit there.
+const owned = new Set();
+function debtTalk(c) {
+  campSpots(c);
+  for (const m of c.members) {
+    if (!here(m) || owned.has(m.id) || !atLamp(m)) continue;
+    const k = memoryOf(m.id), name = nameOf(m);
+    if (!k) continue;
+    owned.add(m.id);
+    return CIVIC_HALL[k].map(([who, text]) => [who === '{name}' ? name : who, fill(text, { name })]);
+  }
+  return null;
+}
 export function talk(c = G.camp) {
   if (!c || phase(c) === 3) return null;
   const a = active(c), pool = [];
   if (!a.length) return null;
+  const debt = debtTalk(c);
+  if (debt) return debt;
   const add = (list, o) => { for (const t of list) pool.push([t, o]); };
   const sick = a.find(m => m.sick && !m.fading), away = a.find(m => able(m) && m.skill === 'forager');
   if (!G.bodyOff && (c.ration !== 'full' || c.tins < 2)) add(C.TALK.hungry, {});

@@ -6,6 +6,16 @@ import { G } from '../state.js';
 import { noticeOf, noticeNear, levelOf } from '../civic.js';
 
 const PAPER = '#f3ead6', SLIP = '#fbf7ee', GREEN = '#1f4b40', INK = '#2b3a34', SUN = '#e3a25a', FONT = '"Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif';
+// Max's correction (src/civic.js correctNotice) is typed on a strip of plain paper and pasted over Control's words.
+const TYPE = '"SF Mono", Menlo, Consolas, "Courier New", monospace', TAPE = '#fdfcf8';
+// The pasted strip, centred at (cx, cy), w by h.
+function strip(x, cx, cy, w, h, k) {
+  x.save(); x.translate(cx, cy); x.rotate(-0.035);
+  x.fillStyle = 'rgba(20,30,25,0.18)'; x.fillRect(-w / 2 + k, -h / 2 + 1.5 * k, w, h);
+  x.fillStyle = TAPE; x.fillRect(-w / 2, -h / 2, w, h);
+  x.strokeStyle = INK; x.lineWidth = 0.5 * k; x.setLineDash([2 * k, 1.5 * k]); x.strokeRect(-w / 2 + 2 * k, -h / 2 + 2 * k, w - 4 * k, h - 4 * k); x.setLineDash([]);
+  x.restore();
+}
 
 function wrapText(x, s, max) {
   const out = []; let row = '';
@@ -29,10 +39,12 @@ export function paintSheet(x, ox, oy, w, h, n) {
   x.fillStyle = GREEN; x.fillRect(w / 2 - 11 * u, 17 * u, 22 * u, 0.9 * u);
   x.textAlign = 'center'; x.textBaseline = 'middle';
   let y = 27 * u;
-  x.font = `700 ${9 * u}px ${FONT}`; x.fillStyle = GREEN;
+  const F = n.fix ? TYPE : FONT;
+  if (n.fix) strip(x, w / 2, 47 * u, 90 * u, 46 * u, u);
+  x.font = `700 ${9 * u}px ${F}`; x.fillStyle = n.fix ? INK : GREEN;
   for (const row of wrapText(x, n.title, 84 * u)) { x.fillText(row, w / 2, y); y += 10 * u; }
   y += 2 * u;
-  x.font = `500 ${6.6 * u}px ${FONT}`; x.fillStyle = INK;
+  x.font = `500 ${6.6 * u}px ${F}`; x.fillStyle = INK;
   for (const l of n.lines) for (const row of wrapText(x, l, 82 * u)) { x.fillText(row, w / 2, y); y += 8 * u; }
   // A slip pasted on below: who Control thanked, and what it cost.
   const band = h - 17 * u;
@@ -63,9 +75,10 @@ export const WIDE_BODY = 11.5;             // the body text of the wide card, in
 // the foot.
 export function wideHeight(x, w, n, k) {
   const col = n.receipt ? w * 0.56 : w;
-  x.font = `700 ${14.5 * k}px ${FONT}`;
+  const F = n.fix ? TYPE : FONT;
+  x.font = `700 ${14.5 * k}px ${F}`;
   let y = 37 * k + wrapText(x, n.title, col - 26 * k).length * 16 * k + 1 * k;
-  x.font = `500 ${WIDE_BODY * k}px ${FONT}`;
+  x.font = `500 ${WIDE_BODY * k}px ${F}`;
   for (const l of n.lines) y += wrapText(x, l, col - 22 * k).length * 13.5 * k;
   return Math.ceil(Math.max(y - 6.5 * k, n.receipt ? 78 * k : 0) + (n.foot ? 34 : 10) * k);
 }
@@ -78,9 +91,11 @@ export function paintWide(x, ox, oy, w, h, n, k = h / 140) {
   x.fillStyle = SUN; x.beginPath(); x.arc(col / 2, 22 * k, 7 * k, Math.PI, 0); x.fill();
   x.fillStyle = GREEN; x.fillRect(col / 2 - 14 * k, 22 * k, 28 * k, 1.2 * k);
   let y = 37 * k;
-  x.font = `700 ${14.5 * k}px ${FONT}`;
+  const F = n.fix ? TYPE : FONT;
+  if (n.fix) { const end = wideHeight(x, w, n, k) - (n.foot ? 30 : 6) * k, top = 26 * k; strip(x, col / 2, (top + end) / 2, col - 20 * k, end - top, k); }
+  x.font = `700 ${14.5 * k}px ${F}`; x.fillStyle = n.fix ? INK : GREEN;
   for (const row of wrapText(x, n.title, col - 26 * k)) { x.fillText(row, col / 2, y); y += 16 * k; }
-  x.font = `500 ${WIDE_BODY * k}px ${FONT}`; x.fillStyle = INK; y += 1 * k;
+  x.font = `500 ${WIDE_BODY * k}px ${F}`; x.fillStyle = INK; y += 1 * k;
   for (const l of n.lines) for (const row of wrapText(x, l, col - 22 * k)) { x.fillText(row, col / 2, y); y += 13.5 * k; }
   if (n.receipt) {
     const sw = w - col - 14 * k, sh = 64 * k, sx = col + sw / 2, sy = 46 * k;

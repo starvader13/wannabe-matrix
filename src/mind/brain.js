@@ -10,7 +10,7 @@ import { makeMemory, remember, forget, recall, believe, belief, fearAt, weight }
 import { report, slipping } from './tally.js';
 import { DAY, CLOCK, dayPart, offlinePlan, GOALS } from './schedule.js';
 import { catchAlarm, alarmFrom, watchStyle, late, glance } from '../street.js';
-import { civicReport } from '../civic.js';
+import { civicReport, reportLean, reportTime, refused, eager } from '../civic.js';
 import { ask, modelLive } from './model.js';
 import { Nm, Up } from '../names.js';
 
@@ -141,7 +141,8 @@ export function reactions(a, ev, saw) {
   if (scary) opts.push(['flee', t.timid * 70 + ev.fear * 30 - t.temper * 25 + j(0.3)]);
   const d = Math.hypot(ev.x - a.x, ev.y - a.y);
   if ((!scary || t.temper > 0.7) && d > 70) opts.push(['investigate', t.temper * 42 + (ev.odd ? 8 : 0) + (saw ? 0 : 12) - t.timid * 30 + j(0.4)]);
-  if (reporter(a) && ev.who === G.player && (ev.odd || ev.fear >= 0.6)) opts.push(['report', 30 + (G.stage >= 4 ? 34 : 0) + (a.bot ? 100 : 0) + j(0.5)]);
+  // The mood of the street they are standing in (src/civic.js): a grateful one tells more readily, a stubborn one less.
+  if (reporter(a) && ev.who === G.player && (ev.odd || ev.fear >= 0.6)) opts.push(['report', 30 + (G.stage >= 4 ? 34 : 0) + (a.bot ? 100 : 0) + j(0.5) + reportLean(a)]);
   return opts.sort((x, y) => y[1] - x[1]);
 }
 
@@ -154,6 +155,9 @@ function react(a, ev, saw) {
   const opts = reactions(a, ev, saw);
   m.reactSeq = ev.seq;
   perform(a, opts[0][0], ev, saw);
+  // Would have told, but this street looks after its own: they look away, and Iris may see it (src/civic.js).
+  const lean = reportLean(a), rep = lean < 0 && opts[0][0] !== 'report' && opts.find(o => o[0] === 'report');
+  if (rep && rep[1] - lean > opts[0][1]) refused(a);
   // A moment that matters: someone saw Iris do the impossible. The model may choose differently, if it answers in time.
   const f = facts(a);
   if (f && saw && ev.odd && ev.who === G.player && modelLive() && m.askCd <= 0) {
@@ -201,7 +205,7 @@ export const resetLabels = () => { labelT = -99; };
 export function startReport(a, ep) {
   const m = mindOf(a);
   m.repCd = a.bot ? 5 : 8;
-  a.act = { type: 'report', t: 1.2, age: 0, about: ep, phase: 'do', other: null }; a.path = null;
+  a.act = { type: 'report', t: reportTime(a), age: 0, about: ep, phase: 'do', other: null }; a.path = null;
   // The word over their head once per resident per report (a fresh report, not the same sighting told again and
   // again), and never stacked: in a crowd one is enough to read.
   const what = ep && ep.what + '|' + ep.who;
@@ -219,7 +223,7 @@ let saidT = -99;
 export function finishReport(a) {
   const ep = a.act.about, p = G.player;
   if (!ep || !report(a, ep, BIND.addHeat)) return;
-  civicReport(a, ep);                               // the City's side of it: a part of town grows Watched, and pays (src/civic.js)
+  if (civicReport(a, ep)) eager(a);                 // the City's side of it: a part of town grows Watched, and pays (src/civic.js)
   if (p && G.t - saidT > 10 && Math.hypot(p.x - a.x, p.y - a.y) < 320 && G.stage >= 1) {
     saidT = G.t;
     feed(ep.what === 'seen' ? `${a.name} told ${Nm.control} where you are.` : `${a.name} told ${Nm.control} what they saw you do.`, 'warn');

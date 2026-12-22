@@ -33,7 +33,7 @@ export const PROMPTS = {
   camp: ['C', g.Y, g.TCREW],
   // Argus's street feed (src/hacks.js).
   watch: ['F', g.X, 'Street feed'], pan: ['WASD or mouse', g.LS, g.TS], hackgo: ['Space or click', g.A, 'Tap'],
-  hacks: ['1 2 3', g.DA, 'Tap'], hack1: ['1', g.DU, 'Tap'], hack2: ['2', g.DL, 'Tap'], hack3: ['3', g.DR, 'Tap'],
+  hacks: ['1 2 3 4', g.DA, 'Tap'], hack1: ['1', g.DU, 'Tap'], hack2: ['2', g.DL, 'Tap'], hack3: ['3', g.DR, 'Tap'], hack4: ['4', g.DD, 'Tap'],
   hackcycle: ['Q R', g.LB + g.RB, 'Tap'], feedleave: ['F', g.B, 'Leave'],
 };
 

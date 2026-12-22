@@ -20,7 +20,7 @@ import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from '.
 import { SB, ST, setupStreet, wireStreet, updateStreet, streetSays, tickPerson, claimSpot, workStep, pickCafe, tailSpot, joinQueue, queueStep, mealStep,
   coverLunch, companion, freeToMeet, unstaffed, paceWith, meetPlan, meetStep, afterChat, afterTheft, filmStep, filmed, alarmFrom, say, LINES as SAYS } from './street.js';
 import { Nm, poss } from './names.js';
-import { sendHome, curfewToken, closedAt, homeSpot, updateCivic } from './civic.js';
+import { sendHome, curfewToken, closedAt, homeSpot, updateCivic, homePace, offWork, civicHarm } from './civic.js';
 
 // Slots 1 to 6 are the six authored sleepers (src/script/rescues.js SLOT); everyone else is a name in the street.
 const NAMES = ['Bram', 'Cass', 'Nico', 'Ines', 'Bas', 'Elias', 'Mira', 'Petra', 'Anouk', 'Dario', 'Seren', 'Oskar', 'Leona', 'Hamid', 'Yara',
@@ -249,7 +249,7 @@ function decide(a) {
     ['wander', 12 + rand(10)],
     // Someone with a job goes to it; anyone else works when short. Not straight back after a break; the café's staff
     // are needed most at lunch.
-    ['work', (closedAt(a.work) ? 0 : 1) * (job ? 62 + rand(10) : (a.money < 6 ? 75 : a.money < 14 ? 35 : 8) + rand(10)) * ((a.breakT || 0) > MIND.now ? 0.25 : 1) * (a.job === 'serve' && dayPart(a) === 'lunch' ? 4 : 1) * (a.job === 'serve' && unstaffed(a.work) ? 1.6 : 1)],
+    ['work', (closedAt(a.work) || offWork(a) ? 0 : 1) * (job ? 62 + rand(10) : (a.money < 6 ? 75 : a.money < 14 ? 35 : 8) + rand(10)) * ((a.breakT || 0) > MIND.now ? 0.25 : 1) * (a.job === 'serve' && dayPart(a) === 'lunch' ? 4 : 1) * (a.job === 'serve' && unstaffed(a.work) ? 1.6 : 1)],
     ['play', n.fun * 0.9],
     ['use', 6 + n.fun * 0.15 + rand(8) + (tired >= 70 ? 40 : 0)],
     // Home: to rest when tired, to heal when hurt, and (the evening's pull) because the day is over.
@@ -317,8 +317,8 @@ export function begin(a, type, other) {
   }
   else if (type === 'work') {
     act.dur = 7;
-    // Shut by a curfew (src/civic.js): no new shift.
-    if (closedAt(a.work)) { a.breakT = MIND.now + 12; a.act = { type: 'idle', t: 2 }; return; }
+    // Shut by a curfew, or excused from work by Control's notice (src/civic.js): no new shift.
+    if (closedAt(a.work) || offWork(a)) { a.breakT = MIND.now + 12; a.act = { type: 'idle', t: 2 }; return; }
     const s = a.work.site, sp = s && claimSpot(s, a);
     // Every place taken: come back to it after a while (no standing at the door being paid for nothing).
     if (s && !sp) { a.breakT = MIND.now + 12; a.act = { type: 'idle', t: 2 }; return; }
@@ -507,7 +507,8 @@ export function updateResident(a, dt) {
         }
         if (atKerb(a)) { a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x); }       // waiting for the lights
         // Two walking home together keep together (src/street.js paceWith).
-        else if (followPath(a, dt, act.with ? paceWith(a, act.with) : a.speed) || (act.cafe && dist(a, act.cafe.serve) < 56)) {
+        // Sent home by a curfew, at the pace of the street's mood (src/civic.js homePace).
+        else if (followPath(a, dt, (act.with ? paceWith(a, act.with) : a.speed) * (act.seat ? homePace(a) : 1)) || (act.cafe && dist(a, act.cafe.serve) < 56)) {
           act.phase = 'do'; act.t = act.dur;
           // Arrived for a shift at a place shut on the way (src/civic.js): no task to finish, so none is paid. Off home.
           if (act.type === 'work' && act.site && closedAt(act.site.b)) { if (act.spot && act.spot.who === a) act.spot.who = null; a.breakT = MIND.now + 12; decide(a); break; }
@@ -826,6 +827,7 @@ function kill(t, f) {
   }
   feed(`${t.name} was disconnected by ${f.name}.`, 'bad');
   addHeat(f, 80); witness(t, f);
+  civicHarm(t, f, 2);                          // the street it happened in is frightened (src/civic.js)
   for (const w of G.residents) {
     if (w === t || w === f || !live(w)) continue;
     if (relOf(w, t) > 30) addRel(w, f, -70);
@@ -858,6 +860,7 @@ hooks.onHit = (f, t) => {
     if (t.hp <= 0) { kill(t, f); return; }
     const selfDefence = t.act.type === 'fight' && t.act.other === f;
     addHeat(f, selfDefence ? 2 : 9); witness(t, f);
+    if (!selfDefence) civicHarm(t, f, 1);
     if (!selfDefence && t.act.type !== 'flee') {
       const will = t.bot ? 1 : t.traits.temper * eff(t) + (1 - t.traits.timid) * 0.35;
       begin(t, will > 0.62 ? 'fight' : 'flee', f);

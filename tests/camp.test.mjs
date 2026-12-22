@@ -675,9 +675,13 @@ test('#14b every size of camp, living or dead, with a full street: the raw check
     all.forEach((r, i) => { Object.assign(r.needs, { food: 96, fun: 88, social: 92, tired: 84 }); r.money = 9000 + i; r.meal = 2.5; r.eatCd = MIND.now + 20; });
     for (const t of st.ST.ties) { const A = G.byId.get(t.a), B = G.byId.get(t.b); A.rel.set(B.id, -76); B.rel.set(A.id, 62); t.fav = 35; t.miss = 35; t.gone = 2; t.waited = 1; t.said = 1; t.favBy = t.b; }
     // And Control's politics at their fullest (src/civic.js): all three parts of town under a curfew, every flag
-    // set, an informer named on each notice, everyone paid this turn. Its section is a fixed 19 characters.
+    // set, an informer named on each notice, everyone paid this turn. Its section is a fixed 51 characters (half 2).
     G.civic.areas.forEach((A, i) => { cv.setPhase(i, cv.QUIET); Object.assign(A, { left: 44.2, paid: true, again: true, told: true, receipt: { id: 'r' + (10 + i), name: 'x', read: true } }); });
     for (let i = 0; i < 36; i++) G.civic.paid.add('r' + i);
+    // Half 2 at its fullest too: every mood at an end, Iris's name down, Max's correction up, a neighbour named in
+    // each part of town, and everyone stood up for, paid, carried into the Hall and out of work. Still 51 letters.
+    G.civic.areas.forEach((A, i) => Object.assign(A, { mood: i ? 2 : -2, named: true, fixed: true, risked: true, leave: { id: 'r' + (20 + i), name: 'y', how: 'signed', left: 59.5, by: 'r1' } }));
+    for (let i = 0; i < 30; i++) for (const k of ['stood', 'told', 'carried', 'lost']) G.civic[k].add('r' + i);
   };
   const sizes = [];
   for (const [extra, dead] of [...Array.from({ length: 31 }, (_, i) => [i, false]), [30, true]]) {

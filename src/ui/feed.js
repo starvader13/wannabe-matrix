@@ -17,6 +17,7 @@ const near = (e, p, r) => Math.abs(e.x - p.x) < r && Math.abs(e.y - p.y) < r;
 // Where a target is drawn: a camera at its head, a door at the doorway she would use, a junction on the road.
 export function anchor(tg) {
   if (tg.kind === 'cam') return [tg.x, tg.y, tg.h];
+  if (tg.kind === 'notice') return [tg.x, tg.y, 1.5];             // Control's notice, at eye height on its wall
   if (tg.kind === 'door') { const p = G.player, f = Math.hypot(p.x - tg.front.x, p.y - tg.front.y) < Math.hypot(p.x - tg.far.x, p.y - tg.far.y) ? tg.front : tg.far; return [f.x, f.y, 1.3]; }
   return [tg.x, tg.y, 0.1];
 }
@@ -107,7 +108,7 @@ function sightTo(cm, a) {
   for (let d = 16; d <= HK.camRange; d += 16) if (tileAt(Math.floor((cm.x + cx * d) / T), Math.floor((cm.y + cy * d) / T)) === BUILD) return d - 8;
   return HK.camRange;
 }
-const NAME = { cam: 'CAMERA', door: 'DOOR', traffic: 'JUNCTION' };
+const NAME = { cam: 'CAMERA', door: 'DOOR', traffic: 'JUNCTION', notice: 'NOTICE' };
 function feedMarks(c, P, f) {
   const p = G.player, s = G.hacks, t = G.t;
   // Argus's reach round Iris, and Iris in her doorway.

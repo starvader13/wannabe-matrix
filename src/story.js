@@ -18,7 +18,7 @@ import { initArc, updateArc, beatText, keeperArrives, keeperFell } from './arc.j
 import { slipping } from './mind/tally.js';
 import { checkpoint, STEPS } from './checkpoint.js';
 import { restoreFreed } from './agents.js';
-import { streetSnapshot, resumeStreet, servedIris, SAVE_ROOM } from './street.js';
+import { streetSnapshot, resumeStreet, servedIris, SAVE_ROOM, say as streetSay } from './street.js';
 import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
 import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
 import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes } from './rescues.js';
@@ -623,7 +623,7 @@ export function initStory() {
   // Control's politics (src/civic.js): the three parts of town, their notices and the loudspeakers. It asks the story
   // three things: whether a scene is playing, how Max says something, and when to keep a checkpoint.
   initCivic();
-  Object.assign(CV, { scenes: streetScenes, max: text => tickSay(text, { dur: 7, log: true }), save: () => checkpoint() });
+  Object.assign(CV, { scenes: streetScenes, max: text => tickSay(text, { dur: 7, log: true }), save: () => checkpoint(), say: streetSay });
   G.on.capture = snap => { snap.visits = hall.visits; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
   G.on.resume = resumeStory;
   setStage(0);

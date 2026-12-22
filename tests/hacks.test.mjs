@@ -55,10 +55,12 @@ function near(tg, d = 120) {
 }
 
 test('the balance table: every hack has its numbers, inside the agreed ranges', () => {
-  assert.deepEqual(H.ORDER, ['cam', 'door', 'traffic']);
+  // Round 3 half 2 added a fourth: Max changes one of Control's notices (src/civic.js). It lasts until the next
+  // trouble rather than for a time, so its 'lasts' is 0.
+  assert.deepEqual(H.ORDER, ['cam', 'door', 'traffic', 'notice']);
   for (const id of H.ORDER) {
     const h = H.HACKS[id];
-    for (const k of ['cost', 'trace', 'cool', 'up', 'lasts']) assert(Number.isFinite(h[k]) && h[k] > 0, id + '.' + k);
+    for (const k of ['cost', 'trace', 'cool', 'up', 'lasts']) assert(Number.isFinite(h[k]) && (h[k] > 0 || (id === 'notice' && k === 'lasts')), id + '.' + k);
     assert(h.cool >= 6 && h.cool <= 20, id + ' cools in 6 to 20 s');
     assert(h.up >= 0.5 && h.up <= 1.5, id + ' uploads in 0.5 to 1.5 s');
     assert(h.cost >= 15 && h.cost <= 60, id + ' costs a real slice of slack, never most of it');
@@ -88,7 +90,9 @@ test('gating: cameras when Max comes on, doors in act two or after the first sea
   G.arc.runs = 1; assert(H.unlocked('door'), 'the first seam brings doors'); G.arc.runs = 0;
   G.act = 2; assert(H.unlocked('door') && !H.unlocked('traffic'));
   G.act = 3; assert(H.unlocked('traffic'));
-  G.act = 1; G.stage = 5; assert(H.ORDER.every(H.unlocked), 'all of them against the Warden');
+  assert(H.unlocked('notice'), 'notices while Control runs the City');
+  G.act = 1; G.stage = 5; assert(['cam', 'door', 'traffic'].every(H.unlocked), 'all of them against the Warden');
+  assert(!H.unlocked('notice'), 'but the City is frozen under the Warden: no notice to change');
   G.stage = 4; G.op.unlocked = false; assert(!H.unlocked('cam'), 'not before Max is on the line');
   // The street is told when a new one comes.
   reset(); G.act = 2; const n = G.feed.length; H.updateHacks(0.01);

@@ -5,6 +5,9 @@
 //                  saw her leave. Lethe's own people still find it locked.
 //   STOP TRAFFIC   Argus jams a junction: every car near it stops dead and he writes three more into the crossing.
 //                  A Shade has to climb through the cars; Iris goes over them.
+//   CHANGE NOTICE  Max rewrites one of Control's notices (src/civic.js correctNotice): a curfew lifts and places start
+//                  to reopen, a Watched street stops asking, and a neighbour named on it keeps their place. Once per
+//                  part of town per disturbance, only where there is something to change.
 // He fires them from the street feed: the console's view of the street round Iris. Each one is a short upload, costs
 // slack (his one budget, shared with the loom), has its own cooldown and raises TRACE (the meter the walls already
 // use). A hot trace turns Lethe's attention to the street; a full one cuts his line and sends Shades, as knocking does.
@@ -19,7 +22,9 @@ import { hit, down, moveAxes, mouse, device } from './input.js';
 import { mulberry, dist } from './util.js';
 import { hall } from './hall.js';
 import { tickSay } from './tick.js';
-import { Nm } from './names.js';
+import { Nm, Up, poss } from './names.js';
+import { liveNotices, noticeRefusal, correctNotice } from './civic.js';
+import { FIX_FROM, MAX_FIX, FIX_BOUNCE } from './script/civic.js';
 
 /* ---------- the balance, in one place ----------
    slack: what it costs Argus (his pool is 100, 120 after the seventh lesson, refilling at 3 a second plus 1 per fixer).
@@ -31,8 +36,9 @@ export const HACKS = {
   cam:     { n: 1, label: 'FREEZE CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: `when ${Nm.max} comes on the line` },
   door:    { n: 2, label: 'OPEN DOOR', cost: 35, trace: 16, cool: 14, up: 0.9, lasts: 20, from: 'from the second act, or after the first seam' },
   traffic: { n: 3, label: 'STOP TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Warden' },
+  notice:  { n: 4, label: Up.changeNotice, cost: 20, trace: 10, cool: 20, up: 0.8, lasts: 0, from: FIX_FROM },
 };
-export const ORDER = ['cam', 'door', 'traffic'];
+export const ORDER = ['cam', 'door', 'traffic', 'notice'];
 export const HK = {
   reach: 560,          // how far from Iris Argus's line reaches into the street
   snap: 120,           // the feed's cursor picks the nearest target this close
@@ -77,11 +83,12 @@ export function initHacks() {
   });
   // Every junction can be jammed.
   for (const x of vRoads) for (const y of hRoads) if (x > T && y > T && x < PW - T && y < PH - T) JUNCS.push({ kind: 'traffic', id: `j${JUNCS.length}`, name: 'the junction', x, y });
-  G.hacks = { cool: { cam: 0, door: 0, traffic: 0 }, up: null, jams: [], known: new Set(), fired: { cam: 0, door: 0, traffic: 0 }, hotT: 0, said: 0 };
+  G.hacks = { cool: { cam: 0, door: 0, traffic: 0, notice: 0 }, up: null, jams: [], known: new Set(), fired: { cam: 0, door: 0, traffic: 0, notice: 0 }, hotT: 0, said: 0 };
   G.watch = null;
 }
-const GAINED = { cam: 'loop the corner cameras', door: 'open a building for you', traffic: 'jam a junction' };
-const listOf = { cam: CAMS, door: DOORS, traffic: JUNCS };
+const GAINED = { cam: 'loop the corner cameras', door: 'open a building for you', traffic: 'jam a junction', notice: `change ${poss(Nm.control)} notices` };
+// What each hack can be fired at. Notices: only the ones with something to change, in a list kept between frames.
+const listOf = { cam: () => CAMS, door: () => DOORS, traffic: () => JUNCS, notice: liveNotices };
 
 // When the story gives each one to Argus. The cameras come with him; doors once the hunt gets serious (the second act,
 // or the first seam Lethe makes her run for); traffic for the last act and the Warden.
@@ -90,6 +97,7 @@ export function unlocked(id) {
   if (id === 'cam') return true;
   if (id === 'door') return G.act >= 2 || (G.arc?.runs || 0) > 0 || G.stage >= 5;
   if (id === 'traffic') return G.act >= 3 || G.stage >= 5;
+  if (id === 'notice') return G.stage === 4;               // Control's notices are only up while it runs the City
   return false;
 }
 export const anyUnlocked = () => ORDER.some(unlocked);
@@ -115,6 +123,7 @@ export function refusal(id, tg) {
   if (tg.kind === 'cam' && tg.frozen > 0) return 'already looped';
   if (tg.kind === 'door' && tg.open > 0) return 'already open';
   if (tg.kind === 'traffic' && s.jams.some(j => j.at === tg)) return 'already jammed';
+  if (tg.kind === 'notice') return noticeRefusal(tg.area);
   return null;
 }
 
@@ -147,8 +156,17 @@ function land(u) {
     sfx('deny');
     return;
   }
+  // A notice that changed under the upload (the curfew ended, or it was already changed): nothing to take hold of.
+  if (id === 'notice' && noticeRefusal(tg.area)) {
+    G.op.slack = Math.min(G.op.slackMax, G.op.slack + h.cost / 2); s.cool[id] = 3;
+    say(FIX_BOUNCE[0], 'jam');
+    if (G.watch) G.watch.no = { text: FIX_BOUNCE[1], t: G.t };
+    sfx('deny');
+    return;
+  }
   s.cool[id] = h.cool; s.fired[id]++;
   if (id === 'cam') { tg.frozen = h.lasts; tg.spot = 0; }
+  else if (id === 'notice') correctNotice(tg.area);
   else if (id === 'door') { tg.open = h.lasts; sfx('door'); }
   else {
     const held = jamJunction(tg.x, tg.y, HK.jamR, h.lasts);
@@ -188,6 +206,7 @@ const LINES = {
   cam: ['Looped. It is showing yesterday\'s empty corner.', 'That camera is watching a still life now.', 'Blind spot. Use it.'],
   door: [`Door is open, for her only. ${Nm.control} still thinks it is locked.`, 'Unlocked. In the front, out the back.', 'There is your way through.'],
   traffic: ['Junction is jammed. Let them climb through that.', 'Every car in that crossing just forgot how to drive.', 'Gridlock. Not my best work, but it will hold.'],
+  notice: MAX_FIX,
 };
 function say(text, key) {
   // Argus is the one talking: in the feed it is his own line; with Iris it comes over the line.
@@ -296,14 +315,14 @@ export function closeFeed() { G.watch = null; }
 // Everything Argus could reach from here, of the kinds he has.
 export function targetsInReach() {
   const out = [];
-  for (const id of ORDER) if (unlocked(id)) for (const t of listOf[id]) if (inReach(t)) out.push(t);
+  for (const id of ORDER) if (unlocked(id)) for (const t of listOf[id]()) if (inReach(t)) out.push(t);
   return out;
 }
-const kindOf = tg => (tg.kind === 'cam' ? 'cam' : tg.kind === 'door' ? 'door' : 'traffic');
+const kindOf = tg => (tg.kind === 'cam' ? 'cam' : tg.kind === 'door' ? 'door' : tg.kind === 'notice' ? 'notice' : 'traffic');
 // The nearest target to a point: of one kind, or of any the cursor can pick.
 export function nearest(x, y, id = null, r = Infinity) {
   let best = null, bd = r;
-  for (const t of id ? (unlocked(id) ? listOf[id] : []) : targetsInReach()) {
+  for (const t of id ? (unlocked(id) ? listOf[id]() : []) : targetsInReach()) {
     if (!inReach(t)) continue;
     const d = t.kind === 'door' ? Math.min(Math.hypot(t.x - x, t.y - y), Math.hypot(t.front.x - x, t.front.y - y), Math.hypot(t.far.x - x, t.far.y - y)) : Math.hypot(t.x - x, t.y - y);
     if (d < bd) { bd = d; best = t; }

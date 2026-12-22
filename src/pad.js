@@ -61,7 +61,7 @@ const MAP = {
   hall: { A: 'KeyE', B: 'KeyE', Y: 'KeyC', START: 'KeyH', VIEW: 'Tab', R3: 'PadCenter' },      // Y: the camp panel (src/ui/camp.js)
   tick: { A: 'KeyE', B: 'KeyE', X: 'KeyF', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO', R3: 'PadCenter' },
   // Argus's street feed: the stick moves the cursor, A takes the lit target, the D-pad picks a hack by number.
-  feed: { A: 'HackGo', B: 'FeedLeave', LB: 'HackPrev', RB: 'HackNext', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
+  feed: { A: 'HackGo', B: 'FeedLeave', LB: 'HackPrev', RB: 'HackNext', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
   play: {
     A: 'Space', B: 'KeyE', X: 'KeyJ', Y: 'KeyK', RB: 'KeyL', LB: 'KeyF',
     DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH',

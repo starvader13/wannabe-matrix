@@ -37,6 +37,9 @@ export const Nm = {
   west: 'West Side', square: 'Clock Square', east: 'East Side',
   calm: 'Calm', watched: 'Watched', curfew: 'Curfew',
   loudspeaker: 'loudspeaker',                      // how Control talks to a whole street at once
+  // How a part of town feels about Control, from glad of its help to looking after each other (src/civic.js mood).
+  grateful: 'grateful', obliging: 'obliging', uneasy: 'uneasy', wary: 'wary', stubborn: 'stubborn',
+  changeNotice: 'change notice',                   // Max's fourth hack: he rewrites one of Control's notices
 };
 
 export const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;

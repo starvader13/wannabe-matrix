@@ -208,7 +208,7 @@ test('a curfew empties a street: the task in hand is finished and paid, no new s
   // Somebody who arrives now is turned away.
   const late = G.residents.find(r => st.ordinary(r) && ![staff, ...shoppers, clerk].includes(r) && r.money >= 3);
   idle(late); late.act = { type: 'eat', phase: 'travel', cafe };
-  assert.equal(st.joinQueue(late, cafe), false, 'shut to new customers'); idle(late);
+  assert.equal(st.joinQueue(late, cafe), false, 'shut to new customers'); idle(late); late.act.t = 0.1;     // turned away, and free to go home
   assert.notEqual(st.pickCafe(Object.assign({}, late, { x: cafe.b.door.x, y: cafe.b.door.y })), cafe);
   assert.ok(cv.closedAt(cafe.b));
   const paid = shoppers.map(c => c.money);
@@ -361,14 +361,14 @@ test('the politics section round-trips every state, is tiny, and junk reads as a
   cv.setPhase(2, cv.REOPEN); A[2].left = 3;
   for (let i = 0; i < 36; i++) C().paid.add('r' + i);
   const s = cv.civicSnapshot();
-  assert.equal(s.length, 19);
+  assert.equal(s.length, 51, 'version b: half 2 adds mood, names, Max and the Hall (51 letters)');
   cv.initCivic(); cv.resumeCivic(s);
   assert.deepEqual(C().areas.map(a => a.phase), [cv.QUIET, cv.WATCHED, cv.REOPEN]);
   assert.equal(Math.round(C().areas[0].left), 32, 'rounded up');
   assert.equal(C().areas[0].receipt.id, 'r17'); assert.equal(C().areas[0].receipt.read, true);
   assert.equal(C().areas[1].pending, true); assert.equal(C().areas[0].again, true);
   assert.equal(C().paid.size, 36, 'everyone paid this turn stays paid');
-  for (const junk of [undefined, null, 7, '', 'b' + s.slice(1), s.slice(0, 18), s.replace(/./g, '!'), 'aZAAAAAAAAAAAAAAAAA', { p: s }]) {
+  for (const junk of [undefined, null, 7, '', 'c' + s.slice(1), s.slice(0, 50), s.replace(/./g, '!'), 'aZAAAAAAAAAAAAAAAAA', 'bZ' + s.slice(2), { p: s }]) {
     cv.initCivic(); cv.resumeCivic(junk);
     assert.ok(C().areas.every(a => a.phase === cv.CALM), 'calm after ' + JSON.stringify(junk));
   }
