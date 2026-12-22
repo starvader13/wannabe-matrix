@@ -8,7 +8,8 @@ import { live } from '../combat.js';
 import { MIND, KINDS, events, stir, rebuild, near, sees, hears, SIGHT } from './senses.js';
 import { makeMemory, remember, forget, recall, believe, belief, fearAt, weight } from './memory.js';
 import { report, slipping } from './tally.js';
-import { DAY, dayPart, offlinePlan, GOALS } from './schedule.js';
+import { DAY, CLOCK, dayPart, offlinePlan, GOALS } from './schedule.js';
+import { catchAlarm, alarmFrom, watchStyle, late, glance } from '../street.js';
 import { ask, modelLive } from './model.js';
 
 // agents.js hands over the few things a mind needs to act with, so the two do not import each other.
@@ -114,6 +115,11 @@ export function think(a, m = mindOf(a)) {
   // Something passed on in gossip that Lethe should hear about.
   if (m.told && reporter(a) && m.repCd <= 0 && free(a)) { const ep = m.told; m.told = null; startReport(a, ep); return; }
   if (best && bestSal >= 0.3 && !a.dazed && !directed(a)) react(a, best.ev, best.saw);
+  // The second wave: nothing happened in front of them, but the people around them are running (src/street.js).
+  else if (free(a) && !a.awake && a.act.type !== 'avoid') {
+    const al = catchAlarm(a);
+    if (al) { BIND.begin(a, 'flee', { x: al.x, y: al.y }); a.act.from = 'whatever everyone is running from'; }
+  }
   // Keep clear of Iris if what you remember of her is bad enough.
   const b = belief(m.mem, 'player');
   if (b && b.imp < -0.5 && !a.awake && !a.kin && free(a) && p && !p.away && Math.hypot(p.x - a.x, p.y - a.y) < 90 && a.traits.timid > 0.4 && a.act.type !== 'avoid') {
@@ -145,7 +151,7 @@ function react(a, ev, saw) {
   if (!free(a) || m.reactSeq === ev.seq) return;
   const opts = reactions(a, ev, saw);
   m.reactSeq = ev.seq;
-  perform(a, opts[0][0], ev);
+  perform(a, opts[0][0], ev, saw);
   // A moment that matters: someone saw Iris do the impossible. The model may choose differently, if it answers in time.
   const f = facts(a);
   if (f && saw && ev.odd && ev.who === G.player && modelLive() && m.askCd <= 0) {
@@ -162,11 +168,19 @@ function react(a, ev, saw) {
 }
 
 const STEADY = ['work', 'eat', 'home'];
-export function perform(a, what, ev) {
+export function perform(a, what, ev, saw = true) {
   const m = mindOf(a), p = { x: ev.x, y: ev.y };
   m.reaction = what;
-  if (what === 'watch') { a.act = { type: 'watch', other: ev.who && live(ev.who) ? ev.who : p, t: 2.6, age: 0, phase: 'do' }; a.path = null; }
-  else if (what === 'flee') { BIND.begin(a, 'flee', p); a.act.from = KINDS[ev.kind]?.say; }
+  // Late for work: a glance back over the shoulder, twice, and keep walking.
+  if ((what === 'watch' || what === 'investigate') && late(a)) { glance(a, p); return; }
+  if (what === 'watch') {
+    // Already watching something still going on: keep watching it (a phone stays up for the fight, not for a runner).
+    if (a.act.type === 'watch' && a.act.inc && a.act.inc.until > MIND.now && a.act.style !== 'glance') { a.act.t = Math.max(a.act.t, 1.5); return; }
+    // A glance, a sustained look, or (a particularly curious witness with a clear view of a fight) a phone held out.
+    const w = watchStyle(a, ev, saw), film = w.style === 'film';
+    a.act = { type: 'watch', other: ev.who && live(ev.who) && !film ? ev.who : p, t: film ? 5 : w.style === 'glance' ? 0.9 : 2.6, age: 0, phase: 'do', style: w.style, inc: w.inc }; a.path = null;
+  }
+  else if (what === 'flee') { BIND.begin(a, 'flee', p); a.act.from = KINDS[ev.kind]?.say; alarmFrom(a, ev); }
   else if (what === 'investigate') {
     a.act = { type: 'investigate', phase: 'travel', at: p, t: 2.4, age: 0, other: null };
     a.path = findPath(a.x, a.y, ev.x, ev.y, true);
@@ -235,7 +249,7 @@ export const newsToShare = a => { const m = a.mind; return m ? recall(m.mem, MIN
 /* ---------- the day ---------- */
 
 export function planFor(a) {
-  const m = mindOf(a), day = Math.floor(MIND.now / DAY + m.shift);
+  const m = mindOf(a), day = Math.floor((MIND.now + CLOCK.off) / DAY + m.shift);
   if (m.planDay !== day || !m.plan || !m.plan.length) {
     m.planDay = day; m.plan = offlinePlan(a); m.planBy = 'self';
     // Now and then a person thinks their day through properly.
@@ -256,7 +270,12 @@ export function planFor(a) {
 const planAsks = { day: -1, n: 0 };
 export function planDone(a, type) {
   const m = a.mind;
-  if (m && m.plan && m.plan[0] === type) m.plan.shift();
+  if (m && m.plan && m.plan[0] === type) { m.plan.shift(); m.planFail = 0; }
+}
+// A plan step is only a preference: one that has failed twice (no way there, no money, no room) is skipped.
+export function planMiss(a, type) {
+  const m = a.mind;
+  if (m && m.plan && m.plan[0] === type && (m.planFail = (m.planFail || 0) + 1) >= 2) { m.plan.shift(); m.planFail = 0; }
 }
 
 /* ---------- what is true of this person, for the model ---------- */

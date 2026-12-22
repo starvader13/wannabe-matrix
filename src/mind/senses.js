@@ -7,14 +7,14 @@ import { lineClear } from '../world.js';
 export const MIND = { now: 0, seq: 0 };              // the minds' own clock: world seconds, slowed by bullet time like everything else
 
 // What each kind of happening is. r: how far it carries as sound (0: you have to see it).
-// sal: how much it sticks. fear: how much it marks the place. odd: Lethe cannot explain it.
+// sal: how much it sticks (0.3 or more and a witness reacts: someone running past is enough to turn a head). fear: how much it marks the place. odd: Lethe cannot explain it.
 export const KINDS = {
   shot:     { r: 560, sal: 0.9, fear: 1, odd: false, say: 'a gunshot' },
   fight:    { r: 230, sal: 0.6, fear: 0.6, odd: false, say: 'a fight in the street' },
   crash:    { r: 320, sal: 0.6, fear: 0.4, odd: false, say: 'someone thrown into a car' },
   alarm:    { r: 380, sal: 0.45, fear: 0.2, odd: false, say: 'a car alarm' },
   theft:    { r: 0, sal: 0.5, fear: 0.3, odd: false, say: 'a pickpocket' },
-  flee:     { r: 150, sal: 0.25, fear: 0.2, odd: false, say: 'someone running away' },
+  flee:     { r: 150, sal: 0.3, fear: 0.2, odd: false, say: 'someone running away' },
   wake:     { r: 220, sal: 0.8, fear: 0.3, odd: true, say: 'someone waking up' },
   vault:    { r: 0, sal: 0.55, fear: 0, odd: true, say: 'someone vaulting a car' },
   guardvault: { r: 0, sal: 0.6, fear: 0.3, odd: true, say: 'a Shade vaulting a car' },

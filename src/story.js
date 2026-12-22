@@ -18,6 +18,7 @@ import { initArc, updateArc, beatText, keeperArrives, keeperFell } from './arc.j
 import { slipping } from './mind/tally.js';
 import { checkpoint, STEPS } from './checkpoint.js';
 import { restoreFreed } from './agents.js';
+import { streetSnapshot, resumeStreet, servedIris } from './street.js';
 import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
 import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
 import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes } from './rescues.js';
@@ -477,7 +478,7 @@ function interact() {
   if (b.type === 'cafe') {
     if (p.coins < 3) { feed('A meal costs 3 coins. You are short.'); return; }
     p.channel = { t: 0, total: 1.2, label: 'Eating', done() {
-      p.coins -= 3; p.hp = Math.min(p.maxHp, p.hp + 40); sfx('coin');
+      p.coins -= 3; p.hp = Math.min(p.maxHp, p.hp + 40); sfx('coin'); servedIris(b);
       feed(G.stage >= 2 ? 'It tasted wonderful. Your real stomach is still empty.' : 'Lunch at the Café. It was perfect, as always.');
       G.on.ate(false);
     } };
@@ -617,7 +618,7 @@ export function initStory() {
     tally(n < 5 ? 'Something of mine just stopped working. I am sure it is nothing.' : 'You are in my hands now, Argus. Please be careful with them. I have had to be.', 10);
   });
   listen('seam', pulled => { if (pulled) checkpoint(); });
-  G.on.capture = snap => { snap.visits = hall.visits; snap.camp = campSnapshot(); };
+  G.on.capture = snap => { snap.visits = hall.visits; snap.camp = campSnapshot(); const st = streetSnapshot(); if (st) snap.street = st; };
   G.on.resume = resumeStory;
   setStage(0);
 }
@@ -645,6 +646,7 @@ export function resumeStory(s) {
   // Everyone who walked out is out again: off the street, at the camp in their old job, a stand-in in their place.
   for (const f of s.freed) { const a = G.byId.get(f.id); if (a && a.kind === 'resident' && !a.bot && !a.out) restoreFreed(a, f.role); }
   silenceAgain(st);
+  resumeStreet(s.street);                                       // the street's people as they were (src/street.js)
   const sol = G.residents.find(r => r.kin);
   if (sol && s.sol) { sol.cracked = s.sol.cracked; sol.loosened = s.sol.loosened; if (sol.cracked) sol.doubt = 3; }
   G.woken = G.freed.length; G.glitchLv = Math.min(1, G.woken / G.goal);

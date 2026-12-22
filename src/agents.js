@@ -8,7 +8,7 @@ import { ATK, startAttack, updateAttack, hooks, newFighter, live, targetable } f
 import { mod } from './deep.js';
 import { sfx } from './audio.js';
 import { fire } from './guns.js';
-import { BIND, mindOf, mindTick, tickWorld, takeOver, handBack, directed, gossip, newsToShare, planFor, planDone, finishReport, saferPoint, wary, perform, startReport } from './mind/brain.js';
+import { BIND, mindOf, mindTick, tickWorld, takeOver, handBack, directed, gossip, newsToShare, planFor, planDone, planMiss, finishReport, saferPoint, wary, perform, startReport } from './mind/brain.js';
 import { hunt, hunts, brief, lost, ground } from './mind/hunt.js';
 import { tell, known } from './mind/tally.js';
 import { inStep, steered } from './grip.js';
@@ -17,6 +17,8 @@ import { MIND, stir, near, sees } from './mind/senses.js';
 import { pull, dayPart } from './mind/schedule.js';
 import { FRIEND, CASS_BEFORE, CASS_AFTER, ADRIAN_GREET, adrianLine } from './script/spine.js';
 import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from './mind/fight.js';
+import { SB, ST, setupStreet, wireStreet, updateStreet, streetSays, tickPerson, claimSpot, workStep, pickCafe, tailSpot, joinQueue, queueStep, mealStep,
+  coverLunch, companion, unstaffed, paceWith, meetPlan, meetStep, afterChat, afterTheft, filmStep, filmed, alarmFrom, say, LINES as SAYS } from './street.js';
 
 // Slots 1 to 6 are the six authored sleepers (src/script/rescues.js SLOT); everyone else is a name in the street.
 const NAMES = ['Bram', 'Cass', 'Nico', 'Ines', 'Bas', 'Elias', 'Mira', 'Petra', 'Anouk', 'Dario', 'Seren', 'Oskar', 'Leona', 'Hamid', 'Yara',
@@ -80,6 +82,8 @@ export function describe(a) {
   if (a.dazed) return a.steady ? (a.stay ? 'steady, waiting here' : 'steady, following you') : 'awake, lost and frightened';
   const o = a.act.other, doing = a.act.phase === 'do', part = dayPart(a);
   const them = o === G.player ? 'you' : o && o.name;
+  const own = streetSays(a);                       // the street's own words: a queue, a job, a wait, a phone held out
+  if (own) return own;
   switch (a.act.type) {
     case 'eat': return doing ? 'eating' : part === 'lunch' ? 'off to lunch at the café' : 'heading to the café';
     case 'work': return doing ? 'working' : part === 'morning' ? 'on the way to work' : 'heading to work';
@@ -150,6 +154,7 @@ export function spawnResidents(n) {
   }
   const cafe = places.cafe[0], nico = G.residents[SLOT.nico];
   if (cafe && nico) nico.work = cafe;                         // he ran the café out there, and he runs it in here
+  setupStreet(G.residents); wireStreet();                     // jobs, households, ties, the opening street (src/street.js)
 }
 
 // The window table outside the first café, along its front: his chair, the table, and the empty chair across it,
@@ -223,28 +228,57 @@ function enemyOf(a) {
 function decide(a) {
   if (directed(a)) { a.act = { type: 'idle', t: 0.5 }; return; }          // a script has this body: wait for it
   if (a.seat && !a.awake && !a.dazed) { sitDown(a); return; }     // Adrian goes back to his table
-  const n = a.needs, e = eff(a), plan = planFor(a);
+  // Routine trips start a route each; only a couple may start in one frame across the town (the rest wait a beat).
+  if (ST.paths <= 0) { a.act = { type: 'idle', t: 0.05 + (a.mind ? a.mind.h : 0.5) * 0.1 }; return; }
+  ST.paths--;
+  const n = a.needs, e = eff(a), plan = planFor(a), job = !!a.job;
+  // A meal already paid for is finished first, wherever they are. Sisters and couples meet up at the end of the day.
+  if (a.meal > 0) { begin(a, 'eat'); return; }
+  const meet = meetPlan(a);
+  if (meet) { startMeet(a, meet); return; }
+  // Hungry and broke: a close companion may cover lunch. Otherwise a paid meal is simply not on the menu.
+  if (a.money < 3 && n.food > 55) coverLunch(a);
+  const fed = (a.eatCd || 0) > MIND.now, tired = n.tired || 0;
   const opts = [
     ['wander', 12 + rand(10)],
-    ['eat', n.food * (a.money >= 3 ? 1 : 0.25)],
-    ['work', (a.money < 6 ? 75 : a.money < 14 ? 35 : 8) + rand(10)],
+    ['eat', a.money >= 3 && !fed ? n.food : 0],
+    // Someone with a job goes to it; anyone else works when short. Not straight back after a break; the café's staff
+    // are needed most at lunch.
+    ['work', (job ? 62 + rand(10) : (a.money < 6 ? 75 : a.money < 14 ? 35 : 8) + rand(10)) * ((a.breakT || 0) > MIND.now ? 0.25 : 1) * (a.job === 'serve' && dayPart(a) === 'lunch' ? 4 : 1) * (a.job === 'serve' && unstaffed(a.work) ? 1.6 : 1)],
     ['play', n.fun * 0.9],
-    ['use', 6 + n.fun * 0.15 + rand(8)],
+    ['use', 6 + n.fun * 0.15 + rand(8) + (tired >= 70 ? 40 : 0)],
+    // Home: to rest when tired, to heal when hurt, and (the evening's pull) because the day is over.
+    ['home', 8 + tired * 0.3 + (a.hp < a.maxHp * 0.6 ? 60 : 0) + (tired >= 85 ? 200 : 0)],
   ];
-  if (!a.bot) for (const o of opts) o[1] *= pull(a, o[0]);
-  if (plan && plan[0]) { const o = opts.find(x => x[0] === plan[0]); if (o) o[1] += 16; }
   const news = !a.bot && newsToShare(a);
-  const friend = nearestResident(a, news ? 420 : 320, o => relOf(a, o) > -30 && available(o));
-  if (friend) opts.push(['chat', (n.social * (0.7 + a.traits.kind * 0.5) + (news ? 28 : 0)) * (a.bot ? 1 : pull(a, 'chat')), friend]);
+  // A companion nearby is the first choice for company, and the first to be told anything.
+  const mate = !a.bot && companion(a, news ? 420 : 320, o => relOf(a, o) > -30 && available(o));
+  const friend = mate || nearestResident(a, news ? 420 : 320, o => relOf(a, o) > -30 && available(o));
+  if (friend) opts.push(['chat', n.social * (0.7 + a.traits.kind * 0.5) + (news ? 28 : 0) + (mate ? 10 : 0), friend]);
   const mark = nearestResident(a, 260, o => o.money > 2 && relOf(a, o) < 40 && available(o));
   if (mark) opts.push(['steal', a.traits.greedy * e * (a.money < 5 ? 75 : 40) + rand(10) - 6, mark]);
   const foe = enemyOf(a);
   if (foe) opts.push(['fight', a.traits.temper * e * 80 - relOf(a, foe) / 2 - a.traits.timid * 30, foe]);
-  if (a.hp < a.maxHp * 0.6) opts.push(['home', 60]);
+  // Every choice is on the table before the time of day bends them and the day's plan nudges the next step.
+  if (!a.bot) for (const o of opts) o[1] *= pull(a, o[0]);
+  if (plan && plan[0]) { const o = opts.find(x => x[0] === plan[0]); if (o) o[1] += 16; else planMiss(a, plan[0]); }
   let best = opts[0];
   for (const o of opts) if (o[1] > best[1]) best = o;
   begin(a, best[0], best[2]);
   if (best[0] === 'chat' && news) a.act.gossip = true;
+  // Someone who filmed the fight shows a friend what they got.
+  if (best[0] === 'chat' && a.filmed && MIND.now - a.filmed < 90) a.showing = true;
+}
+
+// Off to meet a sister or a partner (src/street.js meetPlan): walk there once, then wait a little.
+function startMeet(a, m) {
+  a.target = null;
+  a.act = { type: 'meet', phase: 'travel', t: m.t, age: 0, other: m.other, tie: m.tie, missing: m.missing || null, at: m.at, dur: m.t };
+  a.path = findPath(a.x, a.y, m.at.x, m.at.y, true);
+  if (!a.path) { a.act = { type: 'idle', t: 1 }; return; }
+  // Waiting outside someone's work: they finish the task in hand and come out.
+  const o = m.other;
+  if (o && !m.joining && o.act.type === 'work' && o.act.site) o.tasks = 9;
 }
 
 export function begin(a, type, other) {
@@ -252,14 +286,31 @@ export function begin(a, type, other) {
   a.target = null; a.path = null;
   let dest = null;
   if (type === 'wander') { dest = saferPoint(a, a.x, a.y, 420); act.dur = rand(0.5, 2.5); }
-  else if (type === 'eat') { dest = nearestPlace(places.cafe, a).door; act.dur = 4; }
-  else if (type === 'work') { dest = a.work.door; act.dur = 7; }
+  else if (type === 'eat') {
+    act.dur = 4;
+    if (a.meal > 0) { act.phase = 'do'; act.t = a.meal; return; }     // paid for already: finish it here
+    // The nearest café with room in its queue, to the back of that queue. Its people serve it (src/street.js).
+    const s = pickCafe(a);
+    if (s) { act.cafe = s; act.with = companion(a, 160, o => o.act.type === 'eat' && o.act.cafe === s) || null; dest = tailSpot(s); act.exact = true; }
+    else dest = nearestPlace(places.cafe, a).door;
+  }
+  else if (type === 'work') {
+    act.dur = 7;
+    const s = a.work.site, sp = s && claimSpot(s, a);
+    if (s) { act.site = s; act.spot = sp; dest = sp || a.work.door; act.exact = !!sp; }
+    else dest = a.work.door;
+  }
   else if (type === 'play') { dest = Math.random() < 0.5 ? nearestPlace(places.arcade, a).door : pick(parkSpots); if (wary(a, dest) > 0.3) dest = nearestPlace(places.arcade, a).door; act.dur = 5; }
   else if (type === 'use') {
     // Anything on the street that takes a person: a bench to sit on, a lamp post to lean against. Without the 3D
     // street there are no things, so a park path does instead.
     const t = streetThing(a);
-    if (t) { dest = { x: t.x + (t.hy > t.hx ? t.hx + 12 : 0), y: t.y + (t.hy > t.hx ? 0 : t.hy + 12) }; act.what = t.kind === 'bench' ? 'sitting on a bench' : 'leaning on a ' + t.kind.replace('_', ' '); act.thing = t; }
+    if (t) {
+      dest = { x: t.x + (t.hy > t.hx ? t.hx + 12 : 0), y: t.y + (t.hy > t.hx ? 0 : t.hy + 12) }; act.what = t.kind === 'bench' ? 'sitting on a bench' : 'leaning on a ' + t.kind.replace('_', ' '); act.thing = t;
+      // A free bench with open ground in front of it is a seat: kept for this person until they get up.
+      const seat = t.kind === 'bench' && !(t.by && t.by.act.thing === t && live(t.by)) && benchSeat(t);
+      if (seat) { t.by = a; act.seat = seat; dest = seat.front; }
+    }
     else { dest = pick(parkSpots); act.what = 'taking a break in the park'; }
     act.dur = rand(4, 8);
   }
@@ -276,13 +327,25 @@ export function begin(a, type, other) {
     stir('flee', a.x, a.y, { who: a });                 // people notice someone running
   }
   if (dest) {
-    a.path = findPath(a.x, a.y, dest.x + rand(-9, 9), dest.y + rand(-9, 9), true);
-    if (!a.path) a.act = { type: 'idle', t: 1 };
+    a.path = act.exact ? findPath(a.x, a.y, dest.x, dest.y, true) : findPath(a.x, a.y, dest.x + rand(-9, 9), dest.y + rand(-9, 9), true);
+    // No way there: give the place up, and try something nearby a little later (later still the second time).
+    if (!a.path) { if (act.spot && act.spot.who === a) act.spot.who = null; a.fails = (a.fails || 0) + 1; planMiss(a, type); a.act = { type: 'idle', t: a.fails >= 2 ? 4 : 1 }; }
+    else a.fails = 0;
   }
   if (type === 'fight') a.target = other;
 }
 
 const SEATS = ['bench', 'lamp', 'bus_stop', 'planter'];
+// Where to sit on a bench: on it, facing whichever long side has open ground (the path it was set beside).
+function benchSeat(t) {
+  const along = t.hx >= t.hy;
+  for (const s of [-1, 1]) {
+    const fx = along ? t.x : t.x + s * (t.hx + 12), fy = along ? t.y + s * (t.hy + 12) : t.y;
+    if (!roomAt(fx, fy, 7)) continue;
+    return { x: along ? t.x : t.x + s * t.hx * 0.35, y: along ? t.y + s * t.hy * 0.35 : t.y, facing: along ? s * Math.PI / 2 : (s > 0 ? 0 : Math.PI), front: { x: fx, y: fy } };
+  }
+  return null;
+}
 function streetThing(a) {
   let best = null, bd = 380;
   for (const t of things) {
@@ -375,7 +438,8 @@ export function updateResident(a, dt) {
   mindTick(a, dt);                  // a few times a second: look, listen, remember, maybe react
   if (a.raiseT > 0 && a.act.type !== 'report') a.raiseT = 0;
   const n = a.needs;
-  n.food = Math.min(100, n.food + dt * 1.1); n.fun = Math.min(100, n.fun + dt * 0.9); n.social = Math.min(100, n.social + dt);
+  tickPerson(a, dt);                // hunger and tiredness (src/street.js), a glance over the shoulder, a form changing hands
+  n.fun = Math.min(100, n.fun + dt * 0.5); n.social = Math.min(100, n.social + dt);
   a.cool -= dt; a.moving = false;
   if (a.lag > 0) { a.lag -= dt; return; }
   // As Lethe loses minds, the ones it still plays begin to stutter.
@@ -399,20 +463,31 @@ export function updateResident(a, dt) {
       if (act.t <= 0) decide(a);
       break;
 
-    case 'wander': case 'eat': case 'work': case 'play': case 'home': case 'use':
+    case 'wander': case 'eat': case 'work': case 'play': case 'home': case 'use': case 'meet':
       if (act.phase === 'travel') {
-        if (act.age > 45) { decide(a); break; }
+        if (act.age > 45) { if (act.spot && act.spot.who === a) act.spot.who = null; planMiss(a, act.type); decide(a); break; }
         if (atKerb(a)) { a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x); }       // waiting for the lights
-        else if (followPath(a, dt, a.speed)) { act.phase = 'do'; act.t = act.dur; }
-      } else {
+        // Two walking home together keep together (src/street.js paceWith).
+        else if (followPath(a, dt, act.with ? paceWith(a, act.with) : a.speed) || (act.cafe && dist(a, act.cafe.serve) < 56)) {
+          act.phase = 'do'; act.t = act.dur;
+          // At the café: into the queue (or, full, somewhere else in a little while).
+          if (act.cafe && !joinQueue(a, act.cafe)) { a.eatCd = MIND.now + 8; planMiss(a, 'eat'); decide(a); }
+        }
+      } else if (act.type === 'meet') { if (meetStep(a, dt) && a.act === act && act.t <= 0) decide(a); }
+      else if (act.type === 'eat' && act.phase === 'queue') { if (queueStep(a, dt)) decide(a); }
+      else if (act.type === 'eat' && (act.cafe || a.meal > 0)) { if (mealStep(a, dt)) decide(a); }
+      else if (act.type === 'work' && act.site) { if (workStep(a, dt)) decide(a); }
+      else {
         if (act.seat) { a.facing = act.seat.facing; a.x += (act.seat.x - a.x) * Math.min(1, dt * 4); a.y += (act.seat.y - a.y) * Math.min(1, dt * 4); }
+        if (act.thing && act.thing.hurt > 0) { decide(a); break; }          // the bench broke under them: up they get
         act.t -= dt;
         if (act.t > 0) break;
-        if (act.type === 'eat' && a.money >= 3) { a.money -= 3; n.food = 0; a.hp = Math.min(a.maxHp, a.hp + 15); }
+        // A café with nobody to serve (no counter at all): the old way, three coins at the door.
+        if (act.type === 'eat' && a.money >= 3) { a.money -= 3; n.food = Math.max(Math.min(n.food, 35), n.food - 45); a.hp = Math.min(a.maxHp, a.hp + 15); a.eatCd = MIND.now + 35; }
         else if (act.type === 'work') a.money += 6;
         else if (act.type === 'play') n.fun = 0;
-        else if (act.type === 'home') a.hp = a.maxHp;
-        else if (act.type === 'use') n.fun = Math.max(0, n.fun - 30);
+        else if (act.type === 'home') { a.hp = a.maxHp; n.tired = Math.max(0, (n.tired || 0) - 70); }
+        else if (act.type === 'use') { n.fun = Math.max(0, n.fun - 30); n.tired = Math.max(0, (n.tired || 0) - (act.seat ? 24 : 8)); }
         planDone(a, act.type);
         decide(a);
       }
@@ -429,7 +504,7 @@ export function updateResident(a, dt) {
       } else {
         a.facing = Math.atan2(o.y - a.y, o.x - a.x);
         act.t -= dt;
-        if (act.t <= 0) { finishChat(a, o); if (a.pending) { const foe = a.pending; a.pending = null; begin(a, 'fight', foe); } else decide(a); }
+        if (act.t <= 0) { finishChat(a, o); if (a.showing) { a.showing = false; a.filmed = 0; say(a, SAYS.video, 150); } if (a.pending) { const foe = a.pending; a.pending = null; begin(a, 'fight', foe); } else decide(a); }
       }
       break;
 
@@ -459,7 +534,15 @@ export function updateResident(a, dt) {
 
     case 'flee':
       act.t -= dt;
-      if (followPath(a, dt, a.speed * 1.4) || act.t <= 0) { if (a.hp < a.maxHp * 0.6) begin(a, 'home'); else decide(a); }
+      if (followPath(a, dt, a.speed * 1.4) || act.t <= 0) {
+        // Clear of it: a look back, then home if hurt, or off to find whoever they belong with, or on with the day.
+        const al = a.alarm; a.alarm = null;
+        if (al) { a.lookAt = { x: al.x, y: al.y }; a.lookUntil = G.t + 1.6; }
+        const mate = al && companion(a, 420, o => o.act.type !== 'flee' && !directed(o));
+        if (a.hp < a.maxHp * 0.6) begin(a, 'home');
+        else if (mate) { a.act = { type: 'goto', phase: 'travel', t: 3, age: 0, other: mate, dest: mate, label: mate.name }; a.path = null; }
+        else decide(a);
+      }
       break;
 
     case 'avoid':
@@ -483,11 +566,12 @@ export function updateResident(a, dt) {
       if (dist(a, o) > 46) chase(a, o, dt, a.speed * 1.15); else a.facing = Math.atan2(o.y - a.y, o.x - a.x);
       break;
 
-    // Stopped dead, turned towards whatever it was.
+    // Stopped dead, turned towards whatever it was. A filmer holds the phone up while the fight is in sight.
     case 'watch':
       act.t -= dt;
+      if (act.style === 'film' && !filmStep(a, dt)) act.t = 0;
       if (o) a.facing = Math.atan2(o.y - a.y, o.x - a.x);
-      if (act.t <= 0) decide(a);
+      if (act.t <= 0) { if (act.style === 'film') filmed(a); decide(a); }
       break;
 
     // A hand to the ear: Lethe is being told.
@@ -527,6 +611,7 @@ function finishChat(a, o) {
     addRel(a, o, g); addRel(o, a, g);
     gossip(a, o);                       // and they pass on what they have seen
   }
+  afterChat(a, o);                      // enough good afternoons make a friend; a bad enough row, a rival
 }
 
 function doSteal(a, o) {
@@ -536,7 +621,7 @@ function doSteal(a, o) {
   if (!noticed) { feed(`${a.name} lifted ${amt} coins from ${o.name}. Nobody saw.`); begin(a, 'wander'); return; }
   feed(`${a.name} stole ${amt} coins from ${o.name}.`, 'warn');
   stir('theft', a.x, a.y, { who: a });
-  addRel(o, a, -45); addHeat(a, 20);
+  addRel(o, a, -45); addHeat(a, 20); afterTheft(a, o);
   for (const w of G.residents) if (w !== a && w !== o && live(w) && dist(w, a) < 170) addRel(w, a, -15);
   if (o.traits.temper * eff(o) > 0.42 && !BUSY.includes(o.act.type)) begin(o, 'fight', a);
   begin(a, 'flee', o);
@@ -612,8 +697,9 @@ function spawnStandIn(a, quiet = false) {
     color: a.color, hair: a.hair, skin: a.skin,
     traits: { kind: 0.5, greedy: 0, temper: 0.05, timid: 0 },
     needs: { food: rand(0, 50), fun: rand(0, 50), social: rand(0, 50) },
-    money: 8, home: a.home, work: a.work, rel: new Map(), awake: false, bot: true, of: a, lag: 0, path: null, sawT: 0,
+    money: 8, home: a.home, work: a.work, job: a.job, rel: new Map(), awake: false, bot: true, of: a, lag: 0, path: null, sawT: 0,
   });
+  Object.assign(b.needs, { tired: 20 }); Object.assign(b, { meal: 0, eatCd: 0, meals: 0, mealDay: -1, tasks: 0 });
   b.act = { type: 'idle', t: 1 };
   a.standIn = b;
   G.residents.push(b); G.ents.push(b); G.byId.set(b.id, b);
@@ -714,7 +800,7 @@ hooks.onHit = (f, t) => {
     return;
   }
   if (f === p) p.focus = Math.min(100, p.focus + 8);
-  if (f && (f === p || f.kind === 'resident' || t === p)) stir('fight', t.x, t.y, { who: f });     // a blow in the street is heard
+  const ev = f && (f === p || f.kind === 'resident' || t === p) ? stir('fight', t.x, t.y, { who: f, on: t }) : null;     // a blow in the street is heard
 
   if (t.kind === 'resident') {
     addRel(t, f, -50);
@@ -739,7 +825,7 @@ hooks.onHit = (f, t) => {
       if (liking > 35 && w.traits.temper * eff(w) + (1 - w.traits.timid) * 0.3 > 0.6) {
         begin(w, 'fight', f);
         feed(`${w.name} stepped in to defend ${t.name}.`, 'warn');
-      } else if (w.traits.timid > 0.6 && Math.random() < 0.5) begin(w, 'flee', f);
+      } else if (w.traits.timid > 0.6 && Math.random() < 0.5) { begin(w, 'flee', f); alarmFrom(w, ev); }
     }
   } else if (t === p) {
     emit('hurt', f);
@@ -808,6 +894,7 @@ export function guessWren() {
   return { ...fuzz(old), t: old.t ?? MIND.now };
 }
 BIND.begin = begin; BIND.addHeat = addHeat; BIND.traitName = traitName;
+SB.decide = decide; SB.begin = begin; SB.planDone = planDone;
 
 function spawnPoint(t) {
   for (let i = 0; i < 40; i++) {
@@ -1043,6 +1130,7 @@ export function updateKeeper(r, dt) {
 let tallyT = 0;
 export function updateTally(dt) {
   tickWorld(dt);                                  // the minds' clock, the town's grid, and bullet time seen from the street
+  updateStreet(dt);                               // the café counters, the workplaces' places, a beat of the street's talk
   for (const [id, h] of G.heat) {
     const nh = h - dt * 1.5;
     if (nh <= 0) G.heat.delete(id); else G.heat.set(id, nh);

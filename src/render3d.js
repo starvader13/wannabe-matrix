@@ -33,6 +33,7 @@ import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, dista
 import { getSetting } from './settings.js';
 import { ruleLines } from './rules.js';
 import { cafeSolids } from './agents.js';
+import { propOf, busyOf } from './street.js';
 import { makeFeel, feel, sprintBoom } from './feel.js';
 import { TUNE } from './anim/tune.js';
 import { boltNear } from './guns.js';
@@ -41,7 +42,7 @@ import { cars } from './traffic.js';
 import { CAMS } from './hacks.js';
 import { drawHackWorld } from './ui/feed.js';
 import { surface as strikeSurface } from './anim/contact.js';
-import { loadPeople, Body, hasModel, residentModel, peopleRoots, MODELS as PEOPLE } from './people3d.js';
+import { loadPeople, Body, hasModel, residentModel, peopleRoots, holdProp, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
 import { minuteHand, FATHER_COT } from './script/spine.js';
 import { campSpots, dark as campDark, eventSpot, DOOR, RAIL } from './camp.js';
@@ -658,7 +659,7 @@ class Actor {
       this.scene.remove(this.g);
       if (this.body) this.body.dispose(); else for (const k in this.m) this.m[k].dispose();
       this.body = b; this.g = b.g; this.g.rotation.order = 'YXZ';
-      this.m = b.mats; this.meshes = b.meshes; this.n = { Gun: b.gun };
+      this.m = b.mats; this.meshes = b.meshes; this.n = { Gun: b.gun, Prop: b.prop };
       this.wire = false; this.flash = false;
       this.scene.add(this.g);
     }
@@ -2050,7 +2051,10 @@ function drawCity(sw, sh) {
     A.setFlash(e.hitFlash > 0 && !wire);
     A.n.Gun.visible = e.dying > 0 ? false : e.kind === 'usher' ? !!e.gun && !e.leaving : e.kind === 'player' ? e.shotCd > 0 : e.kind === 'ally' ? !!e.target : false;
     const aiming = (e.kind === 'usher' && e.aimT > 0) || (e.kind === 'player' && e.shotCd > 0) || (e.kind === 'ally' && A.n.Gun.visible);
-    const hh = e === p ? playerHeight : pose(A,e,{aim:aiming, sit: !!e.act?.seat && e.act.phase === 'do' && !e.moving});
+    // A cup, a form, a box or a phone in hand (src/street.js), and the hands held out for it.
+    const held = e.kind === 'resident' && !wire && !e.dying ? propOf(e) : null;
+    if (A.n.Prop) holdProp(A.n.Prop, held);
+    const hh = e === p ? playerHeight : pose(A,e,{aim:aiming, sit: !!e.act?.seat && e.act.phase === 'do' && !e.moving, busy: e.kind === 'resident' && busyOf(e)});
     heights.set(e, hh);
     if (e === p && koHide) A.g.visible = false;
     // Nobody is drawn when they are right up against the lens.

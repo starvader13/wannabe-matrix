@@ -4,6 +4,8 @@
 import { MIND } from './senses.js';
 
 export const DAY = 480;                                   // world seconds for one turn of Lethe's day
+// Where this visit's clock sits in the rhythm: a Continue starts the street at the point it was saved (src/street.js).
+export const CLOCK = { off: 0 };
 export const PHASES = [
   ['morning', 0.25], ['lunch', 0.4], ['afternoon', 0.75], ['evening', 1],
 ];
@@ -21,7 +23,7 @@ const SHAPE = {
 };
 
 export function dayPart(a, now = MIND.now) {
-  const f = ((now / DAY + (a && a.mind ? a.mind.shift : 0)) % 1 + 1) % 1;
+  const f = (((now + CLOCK.off) / DAY + (a && a.mind ? a.mind.shift : 0)) % 1 + 1) % 1;
   for (const [name, end] of PHASES) if (f < end) return name;
   return 'evening';
 }

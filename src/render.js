@@ -7,6 +7,7 @@ import { drawHUD } from './ui.js';
 import { drawHall } from './hall.js';
 import { drawHackWorld } from './ui/feed.js';
 import { minuteHand } from './script/spine.js';
+import { propOf } from './street.js';
 
 const CYAN = '#2aa7c9', CORAL = '#e0604a';
 const HOME_TINT = ['#f4b6a6', '#f6d58e', '#a9d3d0', '#c9b6e4', '#f2c1d8', '#b8d4f0'];
@@ -145,6 +146,7 @@ function palette(e) {
   }
 }
 
+const HELD = { phone: [4, 8, '#1d2026'], cup: [5, 5, '#f3efe6'], form: [6, 8, '#f8f5ec'], box: [8, 8, '#a87a4a'] };
 function drawFighter(e, wire) {
   const r = e.r, pal = palette(e), a = e.atk, A = a.kind ? ATK[a.kind] : null;
   const fading = e.dying ? 1 - e.dying : 1;
@@ -191,6 +193,13 @@ function drawFighter(e, wire) {
   ctx.beginPath(); ctx.ellipse(0, 0, r * 0.74, r * 1.12, 0, 0, TAU); fill(pal.coat);
   if (pal.stripe && !wire) { ctx.fillStyle = pal.stripe; ctx.fillRect(-r * 0.2, -r * 1.05, r * 0.3, r * 2.1); }
   ctx.beginPath(); ctx.arc(r * 0.14, 0, r * 0.56, 0, TAU); fill(pal.head);
+  // A cup, a form, a box or a phone held out in front (src/street.js): a small shape where the hands meet.
+  const held = e.kind === 'resident' && !wire ? propOf(e) : null;
+  if (held) {
+    const [w, h, c] = HELD[held];
+    ctx.fillStyle = c; ctx.strokeStyle = '#3a2e2a'; ctx.lineWidth = 1;
+    ctx.fillRect(r * 1.05 - w / 2, -h / 2, w, h); ctx.strokeRect(r * 1.05 - w / 2, -h / 2, w, h);
+  }
   ctx.restore();
 
   ctx.save();

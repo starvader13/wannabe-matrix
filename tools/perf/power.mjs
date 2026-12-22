@@ -121,13 +121,44 @@ const SCENES = {
     await run(() => { G.help = false; G.menu = null; M.ui.say('Charon', ['The street will keep. Listen first.', 'Then move.'], null); });
     await wait(500);
   },
+  // A busy lunch: a dozen hungry people sent to the first café at lunchtime, Iris standing outside it.
+  lunch: async () => {
+    await run(async () => {
+      M.input.keys.delete('KeyW'); dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW', key: 'w' }));
+      const W = await import('/src/world.js'), S = await import('/src/mind/senses.js'), D = await import('/src/mind/schedule.js');
+      for (const u of G.ushers) u.alive = false;
+      G.dialog = null; G.help = false; G.menu = null; G.realm = 'sim'; G.player.away = false; G.player.focusOn = false;
+      S.MIND.now += (D.DAY - ((S.MIND.now + (D.CLOCK?.off || 0)) % D.DAY)) + D.DAY * 0.3;      // lunchtime
+      const c = W.places.cafe[0].door, p = G.player; p.x = c.x; p.y = c.y + 70; p.facing = -Math.PI / 2;
+      let n = 0;
+      for (const r of G.residents) { if (r.kin || r.authored || r.bot || n >= 12) continue; n++; const a = n * 0.5; r.x = c.x + Math.cos(a) * 140; r.y = c.y + 60 + Math.sin(a) * 40; r.needs.food = 95; r.money = Math.max(r.money, 9); r.path = null; r.act = { type: 'idle', t: 0.05 * n }; W.settle(r); }
+      G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
+    });
+    await wait(5000);
+  },
+  // A panic at a crossing: a gunshot on a zebra with a crowd on both kerbs (repeated through the window).
+  panic: async () => {
+    await run(async () => {
+      const W = await import('/src/world.js');
+      G.dialog = null; G.help = false; G.menu = null; G.realm = 'sim'; G.player.away = false;
+      const p = G.player; let at = null;
+      for (let ty = 0; ty < W.H && !at; ty++) for (let tx = 0; tx < W.W && !at; tx++) if (W.crossingAt(tx, ty) === 'h' && tx > 15 && ty > 13) at = { x: (tx + 0.5) * W.T, y: (ty + 0.5) * W.T };
+      p.x = at.x + 60; p.y = at.y; window.__cross = at;
+      let n = 0;
+      for (const r of G.residents) { if (r.kin || n >= 16) continue; n++; r.x = at.x + (n % 2 ? -1 : 1) * (50 + (n % 5) * 18); r.y = at.y + ((n >> 1) % 4 - 1.5) * 26; r.path = null; r.act = { type: 'idle', t: 0.3 }; W.settle(r); }
+      G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
+    });
+    await wait(400);
+  },
   hidden: async () => {
     await run(() => { G.dialog = null; Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
     await wait(500);
   },
 };
 // Things that must hold during a scene (a fight in bullet time with nobody dying).
-const KEEP = { fight: () => { const p = G.player; p.hp = p.maxHp; p.focus = 100; p.focusOn = true; for (const u of G.ushers) { u.hp = u.maxHp; } } };
+const KEEP = { fight: () => { const p = G.player; p.hp = p.maxHp; p.focus = 100; p.focusOn = true; for (const u of G.ushers) { u.hp = u.maxHp; } },
+  // a shot on the crossing every second and a half, so the panic keeps going through the window
+  panic: async () => { const P = window.__power; P.shotN = (P.shotN || 0) + 1; if (P.shotN % 6 === 1) { const S = await import('/src/mind/senses.js'); S.stir('shot', window.__cross.x, window.__cross.y, { who: G.player }); } } };
 
 const results = [];
 for (const name of scenes) {

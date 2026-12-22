@@ -130,6 +130,36 @@ function pistol(hand, root) {
   return gun;
 }
 
+// What a townsperson has in hand (src/street.js propOf): a phone, a cup, a form or a box. One small mesh in the right
+// palm, its shape and colour swapped from a shared few, hidden unless something is held: nobody empty-handed costs a draw.
+const PROP_MAT = {
+  phone: new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: .25, metalness: .4, emissive: 0x6f9cc8, emissiveIntensity: .55 }),
+  cup: new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: .55 }),
+  form: new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: .9 }),
+  box: new THREE.MeshStandardMaterial({ color: 0xa87a4a, roughness: .85 }),
+};
+const PROP_GEO = {
+  phone: new THREE.BoxGeometry(.14, .014, .075).translate(0, .016, .075),
+  cup: new THREE.CylinderGeometry(.032, .026, .075, 10).translate(0, .02, .07),
+  form: new THREE.BoxGeometry(.13, .004, .17).translate(0, .012, .08),
+  box: new THREE.BoxGeometry(.15, .11, .13).translate(0, .06, .07),
+};
+function holdable(hand, root) {
+  const m = new THREE.Mesh(PROP_GEO.cup, PROP_MAT.cup);
+  m.name = 'Prop'; m.visible = false; m.userData.gun = true; m.castShadow = false;
+  if (!hand) return m;
+  root.updateMatrixWorld(true);
+  const k = new THREE.Vector3(); hand.getWorldScale(k);
+  m.scale.setScalar(1 / (k.x || 1));
+  hand.add(m);
+  return m;
+}
+export function holdProp(m, kind) {
+  if (!m) return;
+  m.visible = !!kind;
+  if (kind && m.userData.kind !== kind) { m.userData.kind = kind; m.geometry = PROP_GEO[kind]; m.material = PROP_MAT[kind]; }
+}
+
 export class Body {
   lower = 0; riseTime = 2; fallTime = 0; hitTime = 1;
   aim = 0; raise = 0; busy = 0; charge = 0;
@@ -158,6 +188,7 @@ export class Body {
     this.headRest = this.head?.scale.clone();
     this.soles = [bones.LeftFoot, bones.LeftToeBase, bones.RightFoot, bones.RightToeBase];
     this.gun = pistol(this.hand[1], this.g);
+    this.prop = holdable(this.hand[1], this.g);
     this.model.traverse(o => {
       if (!o.isMesh || o.userData.gun) return;
       // All the batches in these files use the same skin and joint order.

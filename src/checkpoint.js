@@ -10,6 +10,7 @@
 // This module only reads and writes. story.js applies a checkpoint (G.on.resume) and says when one is due.
 import { G } from './state.js';
 import { cleanCamp, campSnapshot } from './camp.js';
+import { cleanStreet } from './street.js';
 
 export const SAVE_KEY = 'bt.story';
 export const VERSION = 1;
@@ -92,6 +93,7 @@ export function clean(d) {
       tips: words(d.tips), visits: int(d.visits, 0, 1e6, stage >= 2 ? 1 : 0), brief: !!d.brief,
       story: storyFlags(d.story),
       camp: (c => c ? campSnapshot(c) : null)(cleanCamp(d.camp)),      // the camp (src/camp.js); none in an older save
+      street: cleanStreet(d.street),                                   // the street's people (src/street.js); none: a fresh street
     };
   } catch (e) { return salvage(d); }
 }
