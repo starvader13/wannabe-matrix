@@ -20,7 +20,7 @@ import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from '.
 import { SB, ST, setupStreet, wireStreet, updateStreet, streetSays, tickPerson, claimSpot, workStep, pickCafe, tailSpot, joinQueue, queueStep, mealStep,
   coverLunch, companion, freeToMeet, unstaffed, paceWith, meetPlan, meetStep, afterChat, afterTheft, filmStep, filmed, alarmFrom, say, LINES as SAYS } from './street.js';
 import { Nm, poss } from './names.js';
-import { sendHome, curfewToken, closedAt, homeSpot, updateCivic, homePace, offWork, civicHarm } from './civic.js';
+import { sendHome, curfewToken, closedAt, homeSpot, updateCivic, homePace, offWork, civicHarm, lingering } from './civic.js';
 
 // Slots 1 to 6 are the six authored sleepers (src/script/rescues.js SLOT); everyone else is a name in the street.
 const NAMES = ['Bram', 'Cass', 'Nico', 'Ines', 'Bas', 'Elias', 'Mira', 'Petra', 'Anouk', 'Dario', 'Seren', 'Oskar', 'Leona', 'Hamid', 'Yara',
@@ -268,6 +268,8 @@ function decide(a) {
   if (foe) opts.push(['fight', a.traits.temper * e * 80 - relOf(a, foe) / 2 - a.traits.timid * 30, foe]);
   // Every choice is on the table before the time of day bends them and the day's plan nudges the next step.
   if (!a.bot) for (const o of opts) o[1] *= pull(a, o[0]);
+  // Staying out through a curfew in a stubborn street (src/civic.js): company and a seat nearby, not a walk across town.
+  if (lingering(a)) for (const o of opts) { if (o[0] === 'chat' || o[0] === 'use') o[1] = o[1] * 2 + 40; else if (o[0] === 'wander' || o[0] === 'play') o[1] *= 0.1; }
   if (plan && plan[0]) { const o = opts.find(x => x[0] === plan[0]); if (o) o[1] += 16; else planMiss(a, plan[0]); }
   let best = opts[0];
   for (const o of opts) if (o[1] > best[1]) best = o;

@@ -40,7 +40,7 @@ export function paintSheet(x, ox, oy, w, h, n) {
   x.textAlign = 'center'; x.textBaseline = 'middle';
   let y = 27 * u;
   const F = n.fix ? TYPE : FONT;
-  if (n.fix) strip(x, w / 2, 47 * u, 90 * u, 46 * u, u);
+  if (n.fix) strip(x, w / 2, 47 * u, 84 * u, 46 * u, u);
   x.font = `700 ${9 * u}px ${F}`; x.fillStyle = n.fix ? INK : GREEN;
   for (const row of wrapText(x, n.title, 84 * u)) { x.fillText(row, w / 2, y); y += 10 * u; }
   y += 2 * u;

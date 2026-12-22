@@ -94,9 +94,10 @@ export const LEAVE = {
 // On their prompt, after what they are doing.
 export const AT_RISK_TAG = 'named on the notice';
 export const LOST_TAG = 'lost today\u2019s work';
+// Someone staying out through a curfew in a stubborn street.
+export const LINGER_TAG = 'staying out';
 // What they say when Iris comes to them, and what she can do.
 export const RISK_HELLO = 'My name is on the notice. Somebody told it I was standing next to you.';
-export const RISK_THINK = 'It does not need them to be guilty. It needs a name on the paper.';
 export const SIGN = { label: 'Put my name down instead', note: 'trouble here brings a curfew sooner today', hold: 'Putting your name down' };
 export const OTHER = 'Talk about something else';
 export const LEAVE_IT = 'Leave it';

@@ -71,7 +71,7 @@ const SAME = 8, FRESH = 6, GAP = 18, CHATTER = 90, STALE = 40, OWED = 120;
 // someone for Control to think them her friend. By mood (-2 to +2): how much more or less likely a witness is to tell,
 // how much sooner they go home in a curfew, how fast they walk there, and how many stay out.
 export const RISK = 60, KNOWN = 8;
-export const LEAN = [8, 4, 0, -16, -32], HURRY = [0.3, 0.6, 1, 1, 1], PACE = [1.25, 1.1, 1, 0.75, 0.6], LINGER = [0, 0, 0, 0.2, 0.45];
+export const LEAN = [8, 4, 0, -16, -32], HURRY = [0.3, 0.6, 1, 1, 1], PACE = [1.25, 1.1, 1, 0.75, 0.6], LINGER = [0, 0, 0, 0.25, 0.6];
 
 // Set by story.js, so this module needs nothing from the story's side: scenes playing, Max's voice, a checkpoint,
 // and a line from someone in the street (src/street.js say: only when nothing else is being said).
@@ -295,13 +295,21 @@ export function sendHome(a) {
   if ((a.doubt | 0) >= 1 || slipping(a) || (G.stand && G.stand.who === a)) return false;
   const A = C.areas[areaAt(a.x)], h = a.bot ? 0 : hashOf(a.id);
   // A wary or stubborn street: some of it stays out (the same people each time).
-  if ((A.phase === WARN || A.phase === QUIET) && !a.bot && hashOf('l' + a.id) < LINGER[A.mood + 2]) return false;
+  if (lingering(a)) return false;
   if (A.phase === WARN) return elapsed(A) >= h * 0.85 * LONG[WARN] * HURRY[A.mood + 2];
   if (A.phase === QUIET) return true;
   if (A.phase === REOPEN) return elapsed(A) < h * 0.9 * LONG[REOPEN];
   return false;
 }
 // A token for this curfew in this part of town, so sisters meet once per curfew (src/street.js meetPlan).
+// Someone in a wary or stubborn street who stays out through the curfew (the same people each time): they keep each
+// other company on the street, on a bench, at a corner (src/agents.js decide), rather than wandering off.
+export function lingering(a) {
+  const C = G.civic;
+  if (!C || G.stage !== 4 || !a || a.bot || a.kind !== 'resident') return false;
+  const A = C.areas[areaAt(a.x)];
+  return (A.phase === WARN || A.phase === QUIET) && A.mood > 0 && hashOf('l' + a.id) < LINGER[A.mood + 2];
+}
 // How fast someone sent home walks there: briskly in a grateful street, slowly in a stubborn one.
 export const homePace = a => (G.civic && G.stage === 4 && a.act && a.act.seat && a.act.type === 'home' && !a.bot ? PACE[G.civic.areas[areaAt(a.x)].mood + 2] : 1);
 export const curfewToken = a => { const i = areaAt(a.x), A = G.civic.areas[i]; return `c${i}:${Math.round(A.start)}`; };
@@ -365,7 +373,7 @@ export function receiptFor(a) {
 export function civicTag(a) {
   const r = receiptFor(a), L = leaveOf(a);
   return (r ? ' · ' + W.PAID_TAG(a.act && a.act.type === 'eat' && a.act.phase === 'do') : '')
-    + (L && L.how === 'open' ? ' · ' + W.AT_RISK_TAG : G.civic && G.stage === 4 && G.civic.lost.has(a.id) ? ' · ' + W.LOST_TAG : '');
+    + (L && L.how === 'open' ? ' · ' + W.AT_RISK_TAG : G.civic && G.stage === 4 && G.civic.lost.has(a.id) ? ' · ' + W.LOST_TAG : lingering(a) ? ' · ' + W.LINGER_TAG : '');
 }
 // Iris asks: their reason, then her own thought. Read once; the receipt stays on the notice.
 export function receiptWhy(a, trait) {
@@ -460,7 +468,7 @@ function replyNow() {
   const C = G.civic, R = C.reply, p = G.player;
   if (MIND.now < R.at) return;
   if (MIND.now - R.at > 25 || R.area !== C.here) { C.reply = null; return; }
-  let best = null, bd = 200;
+  let best = null, bd = 300;
   for (const r of G.residents) {
     if (r.kind !== 'resident' || r.bot || r.kin || r.authored || !r.alive || r.away || r.out || r.awake || r.dazed || areaAt(r.x) !== R.area) continue;
     const d = Math.hypot(r.x - p.x, r.y - p.y);
@@ -468,7 +476,7 @@ function replyNow() {
   }
   if (!best) return;
   const m = C.areas[R.area].mood, set = m < 0 ? W.REPLY.glad : m > 0 ? W.REPLY.kind : W.REPLY.quiet;
-  if (CV.say(best, set[Math.floor(hashOf(best.id) * set.length)], 220)) C.reply = null;
+  if (CV.say(best, set[Math.floor(hashOf(best.id) * set.length)], 300)) C.reply = null;
 }
 
 /* ---------- half 2: a neighbour named on the notice ---------- */
@@ -560,7 +568,7 @@ export function civicMenu(a, rest, trait) {
   const L = leaveOf(a), close = () => { G.dialog = null; };
   const show = (pages, options, onEnd = null) => { G.dialog = { speaker: a.name, speakers: pages.map(x => x[0]), sub: '', pages: pages.map(x => x[1]), idx: 0, options, onEnd }; };
   if (L && L.how === 'open') {
-    show([[a.name, W.RISK_HELLO], [THINK, W.RISK_THINK]], [
+    show([[a.name, W.RISK_HELLO]], [
       { label: W.SIGN.label, note: W.SIGN.note, fn() {
         G.dialog = null;
         p.channel = { t: 0, total: 2.5, label: W.SIGN.hold, anchor: a, done() {

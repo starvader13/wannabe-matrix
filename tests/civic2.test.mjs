@@ -121,6 +121,9 @@ test('two streets under the same order behave differently: who tells, who goes h
   assert.ok(share(2) < 1 && share(2) > 0.3, `in a stubborn street some stay out (${share(2).toFixed(2)} home)`);
   const lingers = sent(2).filter(r => !cv.sendHome(r)).map(r => r.id);
   assert.deepEqual(sent(2).filter(r => !cv.sendHome(r)).map(r => r.id), lingers, 'the same people each time');
+  assert.deepEqual(sent(2).filter(cv.lingering).map(r => r.id), lingers, 'and they are the ones keeping company outside');
+  assert.ok(sent(0).every(r => !cv.lingering(r)));
+  assert.match(cv.civicTag(sent(2).find(cv.lingering)), /staying out/);
   // And how fast they walk there.
   const walker = a => ({ ...a, act: { type: 'home', seat: {} } });
   assert.ok(cv.homePace(walker(g)) > 1 && cv.homePace(walker(s)) < 1);

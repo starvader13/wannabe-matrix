@@ -1,5 +1,6 @@
 // Headless look at Control's politics (src/civic.js), at 1280x720 (a desktop) and 844x390 (a phone with safe areas):
-// the owner's play test, moment by moment. Not part of the test suite.
+// the owner's play test, moment by moment. Not part of the test suite. Scenes 13 on are half 2: two moods under one
+// curfew, a neighbour named and Iris standing up for them, Max changing a notice, and the Hall remembering.
 //   node tools/touch/civic_scenes.mjs http://127.0.0.1:5195 <out folder> [scene,scene...] [--port 9356]
 import { phone } from './cdp.mjs';
 const args = process.argv.slice(2), pi = args.indexOf('--port'), port = pi >= 0 ? +args.splice(pi, 2)[1] : 9356;
@@ -19,7 +20,7 @@ for (const [w, h, desk] of SIZES) {
     }
     for (let i = 0; i < 120; i++) { await ph.sleep(300); try { if (await run(() => !!(window.G && G.is3d))) break; } catch (e) { /* loading */ } }
     await run(async () => {
-      window.M = {}; for (const m of ['input', 'agents', 'state', 'render3d', 'street', 'world', 'civic', 'mind/senses', 'mind/schedule', 'mind/brain', 'persuade']) M[m] = await import('/src/' + m + '.js');
+      window.M = {}; for (const m of ['input', 'agents', 'state', 'render3d', 'street', 'world', 'civic', 'mind/senses', 'mind/schedule', 'mind/brain', 'persuade', 'hacks', 'story', 'hall', 'camp']) M[m] = await import('/src/' + m + '.js');
       localStorage.clear();
       window.H = {
         clock(part) { const S = M['mind/senses'], D = M['mind/schedule'], f = { morning: 0.1, lunch: 0.3, afternoon: 0.55, evening: 0.85 }[part]; S.MIND.now += (D.DAY - ((S.MIND.now + D.CLOCK.off) % D.DAY)) + D.DAY * f; for (const r of G.residents) if (r.mind) r.mind.planDay = -1; },
@@ -141,6 +142,98 @@ for (const [w, h, desk] of SIZES) {
 
     // 12. The line in the corner, on the East Side, calm.
     await scene('12_hud_line', () => { H.quiet(); const b = window.__b, d = b.door; H.iris(d.x - 40, d.y + 120, -Math.PI / 2, 6.5, 0.32); }, () => G.civic.here === 2, 2);
+
+    /* ---------- half 2: people push back ---------- */
+    // Helpers live in the page (run() sends each function over on its own, without what is around it).
+    await run(() => {
+      Object.assign(H, {
+        // A block in part of town k with the most people living on it, seen along its pavement from one end.
+        block(k) {
+          const homes = M.world.places.home.filter(h => M.civic.areaAt(h.door.x) === k).map(h => [h, G.residents.filter(r => r.home === h && M.street.ordinary(r)).length]).sort((a, b) => b[1] - a[1]);
+          const d = homes[0][0].door, [x0, x1] = H.row(d), end = d.x - x0 > x1 - d.x ? x0 : x1, T = M.world.T; return { d, end, T };
+        },
+        // The same curfew in two parts of town, the West Side grateful and the East Side stubborn.
+        moodCurfew(k, owed) {
+          H.quiet(); M.civic.initCivic(); for (const r of G.residents) { r.doubt = 0; r.awake = false; }
+          const C = G.civic; for (let i = 0; i < 2; i++) { M.civic.nudge(0, -1); M.civic.nudge(2, 1); }
+          // Owed a curfew (as after a second disturbance): it starts at once, over the loudspeakers, where Iris is.
+          C.here = k; G.player.x = H.block(k).d.x; G.player.y = H.block(k).d.y + 20;
+          for (const i of [0, 2]) { M.civic.setPhase(i, 1); C.areas[i].pending = true; C.areas[i].owedT = M['mind/senses'].MIND.now; }
+          C.saidT = -99; C.chatT = -99; G.feed.length = 0; M.street.ST.lineT = -99;
+          // Everyone who lives in these two parts of town is out on their own pavement when it starts.
+          for (const r of G.residents) if (M.street.ordinary(r) && !r.friend && [0, 2].includes(M.civic.areaAt(r.home.door.x))) { const hd = r.home.door; H.put(r, hd.x + (Math.random() - 0.5) * 180, hd.y + 30 + Math.random() * 20); r.act = { type: 'idle', t: Math.random() * 0.5 }; }
+          H.frameBusy(k); C.here = k;
+          // Close to a few of them, to hear the answer.
+          const r = G.residents.filter(r => M.street.ordinary(r) && !r.friend && M.civic.areaAt(r.x) === k).sort((a, b) => Math.hypot(a.x - G.player.x, a.y - G.player.y) - Math.hypot(b.x - G.player.x, b.y - G.player.y))[0];
+          if (owed && r) { for (const o of G.residents) if (M.street.ordinary(o) && M.civic.areaAt(o.x) === k && Math.hypot(o.x - r.x, o.y - r.y) < 260) o.act = { type: 'idle', t: 6 + Math.random() * 4 }; H.iris(r.x - 20, r.y + 70, -Math.PI / 2 + 0.3, 3.2, 0.22); }
+        },
+        // Iris looking at whoever is staying out in part of town k, where most of them are together.
+        // Iris at the end of the busiest block in part of town k, seen from a little higher so the whole block shows.
+        frameBusy(k) {
+          const people = G.residents.filter(r => M.street.ordinary(r) && r.alive && M.civic.areaAt(r.x) === k);
+          const d = M.world.places.home.filter(h => M.civic.areaAt(h.door.x) === k).map(h => h.door).map(d => [d, people.filter(r => Math.hypot(r.x - d.x, r.y - d.y) < 300).length]).sort((a, b) => b[1] - a[1])[0][0];
+          const [x0, x1] = H.row(d), end = d.x - x0 > x1 - d.x ? x0 : x1, T = M.world.T;
+          H.iris(end, d.y + 0.7 * T, end < d.x ? 0 : Math.PI, 8.5, 0.5);
+          window.__say = { ...window.__say, out: people.filter(M.civic.lingering).map(r => r.name + ':' + r.act.type) };
+        },
+        settled(k) { const near = G.residents.filter(r => M.street.ordinary(r) && M.civic.areaAt(r.x) === k); const sent = near.filter(M.civic.sendHome), there = sent.filter(r => r.act.type === 'home' && r.act.phase === 'do'); window.__say = { mood: M.civic.moodWord(k), home: there.length, sent: sent.length, out: near.length - sent.length }; return there.length >= sent.length * 0.85; },
+        // A neighbour Iris knows, named on the notice beside the informer, outside the West Side café.
+        named() {
+          H.quiet(); M.civic.initCivic(); const T = M.world.T, b = H.cafe(), d = b.door;
+          const a = H.who('Greta'), o = [H.who('Odette'), ...G.residents].find(r => r && M.street.ordinary(r) && r !== a && r.work && !r.friend);
+          for (const x of [a, o]) { x.doubt = 0; x.awake = false; x.act = { type: 'idle', t: 99 }; }
+          o.rel.set('player', 24);
+          H.put(a, d.x - 2.9 * T, d.y + 2, Math.PI); H.put(o, d.x - 1.6 * T, d.y + 1.2 * T, Math.PI / 2);
+          H.iris(d.x - 4 * T, d.y + 10, 0, 2.7, 0.1);
+          H.report(a); window.__w = a; window.__o = o;
+        },
+        atNotice() { const n = H.notice(H.cafe()); H.iris(n.rx + 4, n.ry + 6, -Math.PI / 2 - 0.25, 2.6, 0.08); },
+        // The Hall at dusk: the neighbour Iris stood up for, and the one who told, both out now, at the lamp.
+        lamp(which) {
+          H.quiet(); window.__waited = window.__waited || 0; const o = window.__o, a = window.__w;
+          if (!G.freed.includes(o)) { G.civic.stood.add(o.id); G.civic.told.add(a.id); M.agents.extract(o); M.agents.extract(a); }
+          G.banner = null; G.feed.length = 0; if (G.arc) G.arc.queue.length = 0;
+          G.realm = 'real'; G.control = 'wren'; G.player.away = true; M.hall.enterHall(); M.hall.hall.daze = 0; M.hall.hall.grace = 1e9;
+          G.camp.t = M.camp.DAY * 0.66; G.camp.queue.length = 0; G.camp.ev = null;
+          const { hall } = M.hall; hall.me.x = hall.camp.x + 70; hall.me.y = hall.camp.y + 50; hall.me.facing = Math.PI * 1.15;
+          if (!window.__pairs) { window.__pairs = []; for (let i = 0; i < 6; i++) { const two = M.camp.talk(G.camp); if (two) window.__pairs.push(two); } }
+          const who = which === 'stood' ? o : a, pair = window.__pairs.find(two => two.some(x => x[0] === who.name) && /mine was|Lunch/.test(two.map(x => x[1]).join(' '))) || null;
+          if (pair) { hall.talk.lines = [`${pair[0][0]}: ${pair[0][1]}`, `${pair[1][0]}: ${pair[1][1]}`, '']; hall.talk.i = which === 'stood' ? 0 : 1; hall.talk.t = 99; }
+          window.__say = pair;
+        },
+      });
+    });
+    // The same order in both: the announcement, and someone near Iris answering it in their street's mood.
+    // (run() sends each function on its own, so the part of town goes through the page: window.__k.)
+    for (const [k, tag] of [[0, '13_mood_grateful'], [2, '14_mood_stubborn']]) {
+      await run(new Function(`window.__k = ${k};`));
+      await scene(tag + '_announced', () => H.moodCurfew(window.__k, true), () => { const f = G.feed.find(x => /: "/.test(x.text)); window.__say = { pa: G.tallyLine && G.tallyLine.text, said: f && f.text, ph: G.civic.areas[window.__k].phase, reply: G.civic.reply, here: G.civic.here, lineT: M.street.ST.lineT, t: G.t, near: G.residents.filter(r => Math.hypot(r.x - G.player.x, r.y - G.player.y) < 300).length, feed: G.feed.slice(0,3).map(x => x.text) }; return !!f && !!(G.tallyLine && G.tallyLine.pa); }, 20);
+      await scene(tag + '_curfew', () => { G.civic.areas[window.__k].left = 1e6; }, () => H.settled(window.__k), 80, () => H.frameBusy(window.__k));
+    }
+    await scene('15_named_notice', () => H.named(), () => { const L = M.civic.leaveOf(window.__o); if (L) { H.atNotice(); G.feed.length = 0; } window.__say = L; return !!L && G.civic.areas[0].phase === 1; }, 6);
+    await scene('16_protect', () => { H.quiet(); const o = window.__o; o.act = { type: 'idle', t: 99 }; H.iris(o.x - 30, o.y + 10, 0, 2.6, 0.1); M.persuade.residentMenu(o); }, () => !!G.dialog && !!G.dialog.options, 2,
+      () => { G.dialog.idx = G.dialog.pages.length - 1; });
+    await scene('17_signed', () => { const opt = G.dialog.options[0]; opt.fn(); const ch = G.player.channel; G.player.channel = null; ch.done(); G.dialog = null; H.quiet(); H.atNotice(); },
+      () => { const L = M.civic.leaveOf(window.__o); window.__say = { L, mood: M.civic.moodWord(0) }; return !!L && L.how === 'signed'; }, 2);
+    // Max at his console: the West Side under a curfew, its notice lit on his street feed.
+    await scene('18_max_feed', () => {
+      H.quiet(); M.civic.initCivic(); M.civic.setPhase(0, 3); G.civic.areas[0].left = 1e6;
+      for (const r of G.residents) if (M.civic.areaAt(r.x) === 0 && M.civic.sendHome(r)) { const sp = M.civic.homeSpot(r); H.put(r, sp.x, sp.y); r.act = { type: 'home', phase: 'do', t: 2 + Math.random() * 3, dur: 8, other: null, age: 0, rp: 0, seat: sp }; }
+      const n = H.notice(H.cafe()), T = M.world.T; H.iris(n.rx, n.ry + 3 * T, -Math.PI / 2, 6, 0.3);
+      const op = G.op; op.unlocked = true; op.down = 0; op.slack = op.slackMax; M.hacks.initHacks();
+      const { hall } = M.hall; op.x = hall.console.x; op.y = hall.console.y + 30;
+      M.story.switchControl();
+      if (G.watch) { G.watch.x = n.x; G.watch.y = n.y; G.watch.camX = n.x; G.watch.camY = n.y; G.watch.line = null; }
+      window.__n = n;
+    }, () => { window.__say = { watch: !!G.watch, sel: G.watch && G.watch.sel && G.watch.sel.kind, control: G.control }; return !!(G.watch && G.watch.sel && G.watch.sel.kind === 'notice'); }, 4);
+    await scene('18b_max_upload', () => { M.hacks.fire('notice', window.__n); }, () => { window.__say = { up: !!G.hacks.up, fixed: G.civic.areas[0].fixed }; return !!G.hacks.up && G.hacks.up.t > 0.35; }, 3);
+    await scene('18c_max_done', () => {}, () => { window.__say = { fixed: G.civic.areas[0].fixed, phase: G.civic.areas[0].phase, line: G.watch && G.watch.line && G.watch.line.text }; return G.civic.areas[0].fixed; }, 3);
+    // Back on the street: the correction pasted over the notice, and people coming back out.
+    await scene('19_street_reopens', () => { M.story.switchControl(); H.quiet(); const n = window.__n, T = M.world.T; H.iris(n.rx + 1.5 * T, n.ry + 2.5 * T, -Math.PI / 2 - 0.5, 4.2, 0.22); },
+      () => { const out = G.residents.filter(r => M.civic.areaAt(r.x) === 0 && M.street.ordinary(r) && !M.civic.sendHome(r) && r.act.type !== 'home').length; window.__say = { phase: G.civic.areas[0].phase, out, mood: M.civic.moodWord(0) }; return G.civic.areas[0].phase === 4 && out >= 3; }, 14);
+    await scene('19b_correction_card', () => { H.quiet(); H.atNotice(); }, () => !!M.civic.noticeOf(0).fix, 2);
+    await scene('20_lamp_stood', () => H.lamp('stood'), () => { G.banner = null; return !!window.__say && (window.__waited = (window.__waited || 0) + 1) > 3; }, 6, () => { G.banner = null; });
+    await scene('21_lamp_told', () => H.lamp('told'), () => { G.banner = null; return !!window.__say; }, 3, () => { G.banner = null; });
     console.log(tag, 'log', JSON.stringify(ph.log.filter(l => /error|uncaught/i.test(l)).slice(0, 5)));
   } catch (e) { console.log(tag, 'ERR', e.message); }
   await ph.close();
