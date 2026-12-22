@@ -39,7 +39,10 @@ test('what is written reads back as the same story, and stays small', () => {
   game();
   const s = capture(), back = good();
   assert.equal(s.v, VERSION); assert.equal(typeof s.build, 'string');
-  for (const k of ['stage', 'goal', 'dreamed', 'rank', 'act', 'strikes', 'kills', 't', 'clues', 'freed', 'wren', 'arc', 'tips']) assert.deepEqual(back[k], s[k], k);
+  for (const k of ['stage', 'goal', 'dreamed', 'rank', 'act', 'strikes', 'kills', 't', 'clues', 'wren', 'arc', 'tips']) assert.deepEqual(back[k], s[k], k);
+  // Who walked out is one short string on disk (three characters each), the same list once read back.
+  assert.equal(typeof s.freed, 'string'); assert.equal(s.freed, '042091');
+  assert.deepEqual(back.freed, [{ id: 'r4', role: 'fighter' }, { id: 'r9', role: 'lookout' }]);
   assert.deepEqual(back.tips, ['windup'], 'only the tips already given');
   assert.deepEqual(back.arc.done, [1, 2]);
   assert.ok(JSON.stringify(s).length < 1500);
@@ -49,7 +52,9 @@ test('every field is checked on the way back in: out-of-range numbers are held i
   game();
   const d = JSON.parse(JSON.stringify(capture()));
   Object.assign(d, { rank: 99, act: -4, goal: 'six', t: -5, clues: ['clock', 7, { x: 1 }, 'x'.repeat(200)] });
-  d.freed.push({ id: '../../etc', role: 'fighter' }, null, { id: 'r2' });
+  // An older save's list of who walked out, with junk in it; and the compact string, with junk in it.
+  d.freed = [{ id: 'r4', role: 'fighter' }, { id: 'r9', role: 'lookout' }, { id: '../../etc', role: 'fighter' }, null, { id: 'r2' }];
+  assert.deepEqual(clean({ ...d, freed: '042!!092zz' }).freed.map(f => f.id), ['r4', 'r9']);
   d.wren.coins = Infinity; d.arc.queue = ['run', 'explode']; d.op.slack = 1e9;
   const c = clean(d);
   assert.equal(c.rank, 6); assert.equal(c.act, 1); assert.equal(c.goal, 6); assert.equal(c.t, 0);
@@ -166,4 +171,28 @@ test('the story smoke can be carried on from every checkpoint it passes, each in
   const out = execFileSync(process.execPath, [fileURLToPath(new URL('./resume.smoke.mjs', import.meta.url))], { stdio: 'pipe', env: { ...process.env, SEED: '3' } }).toString();
   assert.match(out, /^resume 5: .*the ending reached$/m);
   assert.match(out, /ok\n?$/, out);
+});
+
+test('a save with objects where numbers belong never crashes the title screen, and is read back or refused cleanly', () => {
+  game();
+  // From the review: an object that cannot be turned into a number, as the step or as the goal.
+  for (const raw of ['{"v":1,"stage":{"toString":null}}', '{"v":1,"stage":4,"goal":{"toString":null}}', '{"v":1,"stage":{"valueOf":null},"t":{"toString":null}}',
+    '{"v":0,"stage":{"toString":null}}', '{"v":1,"stage":4,"t":{"toString":null},"wren":{"coins":{"toString":null}},"arc":{"done":[{"toString":null}]}}']) {
+    mem.set(SAVE_KEY, raw);
+    let r;
+    assert.doesNotThrow(() => { r = peek(); }, raw);
+    assert.doesNotThrow(() => readTitle(), raw);
+    if (r.save) { assert.equal(r.save.stage, 4); assert.equal(r.save.goal, 6); assert.equal(r.save.t, 0); }
+    else assert.equal(r.bad, true);
+  }
+  assert.equal(clean({ v: 1, stage: '4' }).stage, 4, 'a plain numeric string still reads');
+  mem.clear();
+});
+
+test('the goal is the six: a save asking for more (or for nonsense) is held to six; a shorter test goal is kept', () => {
+  game();
+  const d = JSON.parse(JSON.stringify(capture()));
+  assert.equal(clean({ ...d, goal: 30 }).goal, 6);
+  assert.equal(clean({ ...d, goal: 7 }).goal, 6);
+  assert.equal(clean({ ...d, goal: 3 }).goal, 3);
 });

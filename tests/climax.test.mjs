@@ -173,10 +173,33 @@ test('four eleven: Lethe sends nobody, he goes back to his table, she sits, the 
   readScenes(); assert(G.voice && G.voice.cine && G.voice.who === 'Iris' && G.voice.text === L.IRIS_411, 'her line, as a large subtitle');
   assert(until(() => G.dialog, 5)); assert.equal(G.dialog.pages[0], L.ADRIAN_WALK); readScenes();
   assert(sol.dazed && !G.stand, 'awake, and no wave'); assert.equal(G.tallyLine.text, L.STEP6.lethe);
+  assert(G.story.told411, 'the conversation is had, and the story says so');
   const t = world.plaza.tower; put(sol, { x: t.x - 58, y: t.y + 30 }); put(p, { x: t.x - 58, y: t.y + 50 });
   assert(until(() => sol.out, 10, readScenes), 'he walks out');
   assert(G.won && G.feed.some(f => f.text === L.STEP6.out)); assert.equal(G.objective, L.STEP6.logout);
   assert(!G.pending.some(x => x.res === sol), 'nobody stands in for him');
+});
+
+test('Continue at four eleven: sat down but not yet talked, she sits again; talked, he is awake beside her; never skipped to the end', () => {
+  const a = G.residents.find(r => r.kin) || G.freed.find(r => r.kin);
+  const reset = () => {
+    if (G.freed.includes(a)) G.freed.splice(G.freed.indexOf(a), 1);
+    Object.assign(a, { out: false, alive: true, awake: false, dazed: false, follow: false, steady: false });
+    if (!G.residents.includes(a)) { G.residents.push(a); G.ents.push(a); } G.byId.set(a.id, a);
+    G.stage = 6; G.won = false; G.over = null; G.dialog = null; G.pending = [];
+  };
+  // Saved the moment she sat down, before a word: the scene is not over.
+  reset(); G.story = { met411: true };
+  C.resumeClimax();
+  assert(!G.freed.includes(a) && !a.out && !G.won, 'he has not walked out'); assert(!a.awake, 'nor woken');
+  assert(!G.story.met411, 'the clock goes back a minute: she sits down again');
+  // Saved during the walk to the tower, after he said his piece: he is awake beside her, and walks out with her.
+  reset(); G.story = { met411: true, told411: true };
+  C.resumeClimax();
+  assert(!G.freed.includes(a) && !a.out && !G.won, 'not counted out before he gets there');
+  assert(a.awake && a.dazed && a.follow && a.steady, 'awake, following');
+  assert(dist(a, p) < 40, 'beside her');
+  reset(); G.story = {};
 });
 
 test("the cabinet: pages follow the other builds' flags, and skip the ones that are not there", () => {

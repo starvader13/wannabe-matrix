@@ -183,14 +183,15 @@ export function animate(b, dt, s) {
   b.raise = mix(b.raise, s.raise ? 1 : 0, 18,dt)*free;
   b.aim = mix(b.aim,s.aim ? 1 : 0,25,dt)*free;
   b.busy = mix(b.busy,s.busy ? 1 : 0,12,dt)*free;
-  b.rest = (1-guard)*(1-move)*free*(1-Math.max(b.raise,b.aim,b.busy));
+  b.film = mix(b.film || 0,s.film ? 1 : 0,9,dt)*free;
+  b.rest = (1-guard)*(1-move)*free*(1-Math.max(b.raise,b.aim,b.busy,b.film));
   const compression = L ? smooth(0,.34,L.t/L.total) * smooth(0,L.big ? .255 : .24,1-L.t/L.total) : 0;
   b.land = L?.big ? compression*free : 0;
   b.rest *= 1-b.brace;
   const charge = b.charge = mix(b.charge,s.charge ? 1 : 0,14,dt)*(1-w)*(1-fallWeight);
   stack.add('cross',.78,false,.55*charge,charge);
   stack.add('cross',1.13,false,0,Math.max(b.raise,b.aim));
-  stack.add('fight_idle',.4,false,0,b.busy*.57);
+  stack.add('fight_idle',.4,false,0,Math.max(b.busy,b.film)*.57);
   stack.apply(b.far);
 
   const bones = b.bones, hips = bones.Hips;

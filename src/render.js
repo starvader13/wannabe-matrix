@@ -199,17 +199,21 @@ function drawFighter(e, wire) {
   }
 
   const fill = c => { if (wire) { ctx.strokeStyle = CYAN; ctx.lineWidth = 1.3; ctx.stroke(); } else { ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : c; ctx.fill(); if (pal.line) { ctx.strokeStyle = pal.line; ctx.lineWidth = 1; ctx.setLineDash([3, 2]); ctx.stroke(); ctx.setLineDash([]); } } };
-  ctx.beginPath(); ctx.arc(lx, -r * 0.95, r * 0.34, 0, TAU); fill(pal.fist);
-  ctx.beginPath(); ctx.arc(rx, r * 0.95, r * 0.34, 0, TAU); fill(pal.fist);
+  // A cup, a form, a box or a phone held out in front (src/street.js): both hands come in to hold it, unless a blow
+  // has them; a phone held up to film is raised in both hands, its screen lit.
+  const held = e.kind === 'resident' && !wire && !e.dying ? propOf(e) : null, hold = held && !k && a.phase === 'idle';
+  const hy = hold ? r * 0.38 : r * 0.95;
+  if (hold) { lx = rx = r * (held === 'phone' ? 1.15 : 0.95); }
+  ctx.beginPath(); ctx.arc(lx, -hy, r * 0.34, 0, TAU); fill(pal.fist);
+  ctx.beginPath(); ctx.arc(rx, hy, r * 0.34, 0, TAU); fill(pal.fist);
   ctx.beginPath(); ctx.ellipse(0, 0, r * 0.74, r * 1.12, 0, 0, TAU); fill(pal.coat);
   if (pal.stripe && !wire) { ctx.fillStyle = pal.stripe; ctx.fillRect(-r * 0.2, -r * 1.05, r * 0.3, r * 2.1); }
   ctx.beginPath(); ctx.arc(r * 0.14, 0, r * 0.56, 0, TAU); fill(pal.head);
-  // A cup, a form, a box or a phone held out in front (src/street.js): a small shape where the hands meet.
-  const held = e.kind === 'resident' && !wire ? propOf(e) : null;
-  if (held) {
-    const [w, h, c] = HELD[held];
-    ctx.fillStyle = c; ctx.strokeStyle = '#3a2e2a'; ctx.lineWidth = 1;
-    ctx.fillRect(r * 1.05 - w / 2, -h / 2, w, h); ctx.strokeRect(r * 1.05 - w / 2, -h / 2, w, h);
+  if (hold) {
+    const [w, h, c] = HELD[held], x = held === 'phone' ? r * 1.35 : r * 1.05;
+    if (held === 'phone') { ctx.fillStyle = 'rgba(150,200,255,0.35)'; ctx.beginPath(); ctx.arc(x + 3, 0, 7, -0.9, 0.9); ctx.lineTo(x, 0); ctx.fill(); }
+    ctx.fillStyle = c; ctx.strokeStyle = held === 'phone' ? '#9fd0ff' : '#3a2e2a'; ctx.lineWidth = 1;
+    ctx.fillRect(x - w / 2, -h / 2, w, h); ctx.strokeRect(x - w / 2, -h / 2, w, h);
   }
   ctx.restore();
 

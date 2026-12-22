@@ -424,7 +424,7 @@ const byAuthored = id => { const c = G.camp; return c.members.find(m => here(m) 
 
 // The old man: an unnamed sleeper still on his cot, the same one every time he is asked about. Only someone the
 // street knows by a man's name is taken for him; with none left asleep, the issue is not raised.
-const MEN = new Set(['Bram', 'Dario', 'Oskar', 'Hamid', 'Felix', 'Ravi', 'Idris', 'Colm', 'Teo', 'Viktor', 'Hugo', 'Zane']);
+const MEN = new Set(['Bram', 'Dario', 'Oskar', 'Hamid', 'Felix', 'Ravi', 'Idris', 'Colm', 'Teo', 'Viktor', 'Hugo', 'Zane']);      // the old man: plain residents only (src/street.js MEN adds the named men)
 const sleeping = r => !!r && r.alive && !r.dying && !r.out && !r.awake && !r.dazed && !r.bot && !r.kin && !r.authored;
 function oldMan(c) {
   const man = r => sleeping(r) && MEN.has(r.name);
@@ -920,18 +920,41 @@ const EV = { raid: 'r', back: 'b', reckless: 'k' }, EV_OF = { r: 'raid', b: 'bac
 // The camp as plain data, compact (a checkpoint stays small). Members still here are short rows of numbers; anyone
 // gone is just their id and how they went (their name comes back from the street's own record). The clock is cut
 // down, never rounded up, so a save a moment before midday still has its forage to come.
+//
+// Compact on purpose (the whole checkpoint stays under 3000 characters with a full camp and a full street):
+//   m     one word per member: id slot (2), skill (1), health, morale, trust, lean to return, lean to break (2 each),
+//         flags (1), weak (1), first leans (2 + 2), all base 36; a member who has gone is the slot and 'd' or 'b'
+//   news  'kind index' + what + '~' + how many, '|' between
+//   anything still at its fresh-camp value is left out (cleanCamp reads a missing field as that value)
+const b2 = v => Math.max(0, Math.min(1295, Math.round(v))).toString(36).padStart(2, '0');
+const slotOf = id => (/^r\d{1,3}$/.test(id) ? +id.slice(1) : -1);
+const plainNews = v => (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length < 30 && !/[|~]/.test(v));
 export function campSnapshot(c = G.camp) {
   if (!c) return null;
   const ev = c.ev;
-  return {
+  const words = c.members.map(m => {
+    const i = slotOf(m.id);
+    if (i < 0) return null;
+    if (m.gone) return m.gone === 'died' || m.gone === 'back' ? b2(i) + m.gone[0] : null;
+    return b2(i) + SKILLS.indexOf(m.skill).toString(36) + b2(m.health) + b2(m.morale) + b2(m.trust) + b2(pct(m.st.ret)) + b2(pct(m.st.brk))
+      + ((m.sick ? 1 : 0) + (m.told ? 2 : 0)) + Math.min(35, m.weak | 0).toString(36) + b2(pct(m.base[0])) + b2(pct(m.base[1]));
+  }).filter(Boolean);
+  const news = c.news.filter(n => n.slice(1).every(plainNews)).map(n => NEWS.indexOf(n[0]) + (n[1] != null ? String(n[1]) : '') + (n[2] != null ? '~' + n[2] : ''));
+  const out = {
     day: c.day, t: Math.floor(c.t * 100) / 100, tins: r2(c.tins), bl: r2(c.blankets), med: c.medicine, ration: c.ration, fed: r2(c.fed), sh: c.shared, sat: c.sat, ate: c.ate, rc: c.recon,
     j: c.joined, q: c.queue.slice(), asked: Object.keys(c.asked), done: { ...c.done }, last: c.last, om: c.oldman,
     raid: c.raidIn == null ? null : r2(c.raidIn), strong: c.strong ? 1 : 0, bay: c.bay, watch: c.watch, cool: { ...c.cool }, left: c.left.slice(-4), seed: c.seed,
     ev: ev ? [EV[ev.kind], ev.id, r2(ev.kind === 'raid' && G.raid?.camp ? G.raid.t : ev.t), ev.cot || 0, ev.sleeper || '', ev.n || 0, ev.total || 0, ev.met ? 1 : 0] : null,
-    news: c.news.slice(), held: c.held.map(h => [h.k === 'died' ? 'd' : 'i', h.id]), hurt: c.hurt || 0,
-    m: c.members.map(m => m.gone ? [m.id, m.gone[0]] : [m.id, SKILLS.indexOf(m.skill), Math.round(m.health), Math.round(m.morale), Math.round(m.trust),
-      pct(m.st.ret), pct(m.st.brk), (m.sick ? 1 : 0) + (m.told ? 2 : 0), m.weak, pct(m.base[0]), pct(m.base[1])]),
+    news: news.join('|'), held: c.held.map(h => [h.k === 'died' ? 'd' : 'i', h.id]), hurt: c.hurt || 0,
+    m: words.join(' '),
   };
+  // Left out when it is what a missing field reads back as.
+  const DEF = { day: 1, bl: 0, med: 0, ration: 'full', fed: 1, sh: 0, sat: 0, ate: 0, rc: 0, om: null, raid: null, strong: 0, bay: 0, watch: null, last: null, ev: null, news: '', hurt: 0, m: '' };
+  for (const k in DEF) if (out[k] === DEF[k]) delete out[k];
+  for (const k of ['q', 'asked', 'left', 'held']) if (!out[k].length) delete out[k];
+  for (const k of ['done', 'cool']) if (!Object.keys(out[k]).length) delete out[k];
+  if (out.j === words.length) delete out.j;                // a missing count reads back as the number of rows
+  return out;
 }
 // Read back field by field, against explicit lists (never by looking a key up on an object, so 'constructor' or
 // '__proto__' in a save finds nothing). Anything unreadable is dropped; a save from before the camp has none.
@@ -940,7 +963,16 @@ export function cleanCamp(d) {
   const n = (v, lo, hi, def) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def;
   const ids = /^r\d{1,3}$/, issues = Object.keys(C.ISSUES), whys = ['two', 'four', 'warden', 'crash'];
   const seen = new Set();
-  const m = Array.isArray(d.m) ? d.m.filter(x => Array.isArray(x) && typeof x[0] === 'string' && ids.test(x[0]) && !seen.has(x[0]) && seen.add(x[0])).slice(0, 40).map(x => {
+  // The compact words (see campSnapshot) read back as the rows an older save kept; either kind reads the same way.
+  const p36 = v => parseInt(v, 36);
+  const row = w => {
+    const g = /^([0-9a-z]{2})([db])$/.exec(w);
+    if (g) return ['r' + p36(g[1]), g[2]];
+    const x = /^([0-9a-z]{2})([0-9a-z])([0-9a-z]{2})([0-9a-z]{2})([0-9a-z]{2})([0-9a-z]{2})([0-9a-z]{2})([0-3])([0-9a-z])([0-9a-z]{2})([0-9a-z]{2})$/.exec(w);
+    return x ? ['r' + p36(x[1]), ...x.slice(2).map(p36)] : null;
+  };
+  const rows = typeof d.m === 'string' ? d.m.slice(0, 1200).split(' ').map(row).filter(Boolean) : d.m;
+  const m = Array.isArray(rows) ? rows.filter(x => Array.isArray(x) && typeof x[0] === 'string' && ids.test(x[0]) && !seen.has(x[0]) && seen.add(x[0])).slice(0, 40).map(x => {
     if (x.length <= 2) {
       const gone = x[1] === 'd' ? 'died' : x[1] === 'b' ? 'back' : null;
       return gone ? { id: x[0], skill: 'forager', health: 0, morale: 50, trust: 50, st: { ret: 1 / 3, brk: 1 / 3, kee: 1 / 3 }, base: [1 / 3, 1 / 3, 1 / 3], sick: false, weak: 0, gone, told: false, fading: false } : null;
@@ -958,6 +990,12 @@ export function cleanCamp(d) {
   if (d.cool && typeof d.cool === 'object') for (const k of ['crash', 'back', 'reckless', 'inform']) if (own(d.cool, k) && typeof d.cool[k] === 'number' && Number.isFinite(d.cool[k])) cool[k] = d.cool[k];
   const L = d.last;
   const last = L && typeof L === 'object' && issues.includes(L.issue) && answers(L.issue).includes(L.pick) ? { issue: L.issue, pick: L.pick, ok: L.ok !== false, day: n(L.day, 1, 1e4, 1) | 0 } : null;
+  const newsOf = w => {
+    const k = NEWS[+w[0]], rest = w.slice(1), cut = rest.indexOf('~'), a = cut < 0 ? rest : rest.slice(0, cut), b = cut < 0 ? null : rest.slice(cut + 1);
+    if (!k || !/^\d$/.test(w[0])) return null;
+    const one = v => (k === 'day' && /^\d+$/.test(v) ? +v : v);
+    return b != null ? [k, one(a), b] : a ? [k, one(a)] : [k];
+  };
   const NEWSOK = x => Array.isArray(x) && NEWS.includes(x[0]) && x.length <= 3 && x.slice(1).every(v => (typeof v === 'string' && v.length < 30) || (typeof v === 'number' && Number.isFinite(v)));
   const E = Array.isArray(d.ev) ? d.ev : null, kind = E && typeof E[0] === 'string' && own(EV_OF, E[0]) ? EV_OF[E[0]] : null;
   const ev = kind && typeof E[1] === 'string' && has(E[1]) ? { kind, id: E[1], t: n(E[2], 0, 60, 0), cot: n(E[3], 0, 99, 0) | 0, sleeper: typeof E[4] === 'string' && ids.test(E[4]) ? E[4] : '',
@@ -973,7 +1011,7 @@ export function cleanCamp(d) {
     queue: Array.isArray(d.q) ? d.q.filter((w, i, a) => whys.includes(w) && a.indexOf(w) === i) : [], asked: Object.fromEntries((Array.isArray(d.asked) ? d.asked : []).filter(w => whys.includes(w)).map(w => [w, 1])),
     done, last, oldman: typeof d.om === 'string' && ids.test(d.om) ? d.om : null,
     raidIn: d.raid == null ? null : n(d.raid, -1, 30, TUNE.raidEvery), strong: !!d.strong, bay: n(d.bay, 0, 9, 0) | 0, watch: d.watch === 'street' || d.watch === 'hall' ? d.watch : null,
-    ev: ev && ev.kind ? ev : null, held, cool, news: Array.isArray(d.news) ? d.news.filter(NEWSOK).slice(-8) : [], hurt: n(d.hurt, 0, 40, 0) | 0,
+    ev: ev && ev.kind ? ev : null, held, cool, news: (typeof d.news === 'string' ? d.news.slice(0, 400).split('|').map(newsOf) : Array.isArray(d.news) ? d.news : []).filter(NEWSOK).slice(-8), hurt: n(d.hurt, 0, 40, 0) | 0,
     left: Array.isArray(d.left) ? d.left.filter(s => typeof s === 'string' && s.length < 30).slice(-4) : [], foraged: 0,
     seed: n(d.seed, 1, 4294967295, 1) >>> 0,
   };

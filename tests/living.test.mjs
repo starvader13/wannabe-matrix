@@ -21,6 +21,9 @@ const { MIND, rebuild } = await import(S + 'mind/senses.js');
 const { perform, mindOf } = await import(S + 'mind/brain.js');
 const { BOARD } = await import(S + 'mind/tally.js');
 const { CLOCK, DAY } = await import(S + 'mind/schedule.js');
+const { addThing, things } = await import(S + 'things.js');
+const { inStep } = await import(S + 'grip.js');
+const { readFileSync } = await import('node:fs');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -183,7 +186,7 @@ test('with nobody behind the counter the café asks for staff, and after a while
   idle(c);
 });
 
-test('a resting place is reserved while used and let go when its sitter is woken, walked out or taken', () => {
+test('a place at work and a place in the queue are held while used, and let go when their holder is woken, walked out or taken', () => {
   const s = ST.sites.find(s => s.kind === 'workshop'), sp = s.spots[0], a = staffOf(s).find(st.ordinary);
   for (const x of s.spots) x.who = null;
   a.act = { type: 'work', phase: 'do', t: 9, dur: 7, age: 0, rp: 0, other: null, site: s, spot: sp }; sp.who = a;
@@ -293,13 +296,16 @@ test('a row between two residents is nobody\'s business: no panic, no phones', (
   assert.ok(inc && !inc.panic, 'a fight, not a panic');
   st.alarmFrom(who('Ravi'), { kind: 'fight', x: at.x, y: at.y, seq: 9200, who: x, on: y });
   assert.equal(who('Ravi').alarm, null);
+  // And nobody films it, however curious and well placed.
+  const c = who('Idris'); put(c, at.x - 180, at.y); c.facing = 0; c.traits.timid = 0; mindOf(c).h = 1;
+  assert.notEqual(st.watchStyle(c, { kind: 'fight', x: at.x, y: at.y, seq: 9201, who: x, on: y }, true).style, 'film');
   crowd();
 });
 
 /* ---------- the stand-in ---------- */
 
 test('somebody who knew a person meets their stand-in, and says so, once; the stand-in inherits nothing', () => {
-  crowd(); G.realm = 'sim'; G.dialog = null; G.tallyLine = null; ST.lineT = -99; G.feed.length = 0;
+  crowd(); G.realm = 'sim'; G.dialog = null; G.tallyLine = null; ST.lineT = -99; G.feed.length = 0; G.ushers.length = 0;
   const [A, Z] = ['Anouk', 'Zane'].map(who);
   const t = st.tiesOf(Z).find(t => st.other(t, Z) === A.id); t.said = 0;
   emit('out', A); A.out = true;
@@ -369,7 +375,7 @@ test('the street section never passes its own limit, however full the street', (
 
 /* ---------- the whole street, running ---------- */
 
-test('an afternoon outside the café: meals bought and eaten, paid tasks, nobody stuck', () => {
+test('an afternoon outside the café: meals bought and finished, shifts worked, nobody stuck', () => {
   away(); crowd();
   for (const r of G.residents) { put(r, r.home.door.x, r.home.door.y + 8); r.act = { type: 'idle', t: 0.2 + (r.slot || 0) * 0.05 }; }
   for (const s of ST.cafes) s.queue.length = 0;
@@ -377,15 +383,17 @@ test('an afternoon outside the café: meals bought and eaten, paid tasks, nobody
   CLOCK.off = (120 - MIND.now % DAY + DAY) % DAY;            // the lunch hour
   for (const r of G.residents) { r.needs.food = 80 + (r.slot || 0) % 20; r.money = 12; r.eatCd = 0; r.needs.tired = 30; }
   let meals = 0, tasks = 0;
-  const seen = new WeakSet();
+  const seen = new WeakSet(), cds = new Map();
   for (let k = 0; k < 180; k++) {
     run(1);
     for (const r of G.residents) {
-      if (r.act.type === 'eat' && r.act.phase === 'do' && r.act.cafe && !seen.has(r.act)) { seen.add(r.act); meals++; }
+      // A meal counts once it is finished: the cooldown it leaves behind is new.
+      if ((r.eatCd || 0) > (cds.get(r) || 0) + 1 && r.eatCd > MIND.now + 30) meals++;
+      cds.set(r, r.eatCd || 0);
       if (r.act.type === 'work' && r.act.site && r.act.phase === 'do' && !seen.has(r.act)) { seen.add(r.act); tasks++; }
     }
   }
-  assert.ok(meals >= 4, 'lunches eaten: ' + meals);
+  assert.ok(meals >= 4, 'lunches finished: ' + meals);
   assert.ok(G.residents.every(r => r.money >= 0), 'nobody in debt');
   const stuck = G.residents.filter(r => r.act.type === 'eat' && r.act.phase === 'travel' && r.act.age > 40);
   assert.equal(stuck.length, 0, 'nobody stuck on the way: ' + stuck.map(r => r.name));
@@ -399,4 +407,272 @@ test('the flat view and hunger off leave the street running and the Hall\'s rule
   run(5);
   assert.ok(G.residents.some(r => r.act.type === 'work' || r.act.type === 'eat'), 'the street still works and eats');
   G.bodyOff = was; G.is3d = wasView;
+});
+
+/* ---------- from the review: each finding, held ---------- */
+
+const office = ST.sites.find(s => s.kind === 'office');
+const working = (a, s, sp, phase = 'do') => { a.act = { type: 'work', phase, t: 9, dur: 7, age: 0, rp: 0, other: null, site: s, spot: sp }; sp.who = a; };
+
+test('#4 an evening meeting never breaks off a fight, a run, a report or a script; it waits for both to be free', () => {
+  crowd(); G.realm = 'sim';
+  const [P, O] = ['Petra', 'Odette'].map(who), t = st.tiesOf(P).find(t => st.other(t, P) === O.id);
+  const meet = () => { P.act = { type: 'meet', phase: 'do', t: 10, age: 0, other: O, tie: t, dur: 10 }; put(P, 500, 500); put(O, 508, 500); };
+  for (const [what, set] of [
+    ['fighting Iris', () => { O.act = { type: 'fight', phase: 'do', t: 0, age: 0, other: p }; O.target = p; }],
+    ['running', () => { O.act = { type: 'flee', t: 3, age: 0 }; }],
+    ['telling Lethe', () => { O.act = { type: 'report', t: 1.2, age: 0, phase: 'do' }; }],
+    ['steered by a script', () => { idle(O); mindOf(O).dir = { by: 'test' }; }],
+    ['in Lethe\'s step', () => { idle(O); O.inStep = { from: G.t - 1, until: G.t + 5, at: p }; }],
+    ['knocked off balance', () => { idle(O); O.stun = 2; }],
+  ]) {
+    meet(); set(); const before = O.act;
+    st.meetStep(P, 0.1);
+    assert.equal(O.act, before, `Odette ${what} is left alone`); assert.equal(P.act.type, 'meet', 'and Petra waits on');
+    O.target = null; mindOf(O).dir = null; O.inStep = null; O.stun = 0;
+  }
+  meet(); idle(O); st.meetStep(P, 0.1);
+  assert.equal(P.act.type, 'home'); assert.equal(O.act.type, 'home'); assert.equal(P.act.with, O);
+  idle(P); idle(O);
+});
+
+test('#5 no panic and no phones while Iris is in the Hall, Argus has the controls, the gap holds, or a scene plays', () => {
+  crowd();
+  const at = open(), F = who('Hugo'), u = { kind: 'usher', id: 'u2', x: at.x + 20, y: at.y, alive: true };
+  const cam = who('Ravi'); put(cam, at.x - 180, at.y); cam.facing = 0; cam.traits.timid = 0; mindOf(cam).h = 1;
+  let seq = 9300;
+  const ev = () => ({ kind: 'fight', x: at.x, y: at.y, seq: ++seq, who: u, on: F });
+  const runner = who('Teo');
+  for (const [where, on, off] of [
+    ['in the Hall with Argus at the controls', () => { G.realm = 'real'; G.control = 'tick'; p.away = true; }, () => { G.realm = 'sim'; G.control = 'wren'; p.away = false; }],
+    ['in the stopped gap', () => { G.gapStop = 2; }, () => { G.gapStop = 0; }],
+    ['under one of the story\'s large lines', () => { G.voice = { who: 'Lethe', text: 'x', until: G.t + 5, t0: G.t, cine: true }; }, () => { G.voice = null; }],
+  ]) {
+    ST.inc.length = 0; on();
+    assert.notEqual(st.watchStyle(cam, ev(), true).style, 'film', 'no phone ' + where);
+    st.alarmFrom(runner, { kind: 'shot', x: at.x, y: at.y, seq: ++seq, who: p });
+    assert.equal(runner.alarm, null, 'no alarm ' + where);
+    off();
+  }
+  // A phone already up goes down, and a spreading alarm stops, the moment Iris leaves for the Hall.
+  ST.inc.length = 0; ST.on = true;
+  perform(cam, 'watch', ev(), true);
+  assert.equal(cam.act.style, 'film');
+  st.alarmFrom(runner, { kind: 'shot', x: at.x, y: at.y, seq: ++seq, who: p }); assert.ok(runner.alarm);
+  G.realm = 'real'; G.control = 'tick'; st.updateStreet(1 / 60);
+  assert.notEqual(cam.act.style, 'film'); assert.equal(st.propOf(cam), null); assert.equal(runner.alarm, null); assert.ok(ST.alarmUntil < MIND.now);
+  G.realm = 'sim'; G.control = 'wren'; st.updateStreet(1 / 60);
+  crowd();
+});
+
+function counter() {
+  away();
+  for (const s of ST.cafes) s.queue.length = 0;
+  for (const x of cafe.spots) x.who = null;
+  for (const e of cafe.eat) e.by = null;
+  const w = staffOf(cafe).find(x => !x.authored || x.authored === 'nico'), sp = cafe.spots[0];
+  put(w, sp.x, sp.y); working(w, cafe, sp); w.act.t = w.act.dur = 999; w.serve = null;
+  return w;
+}
+const queue = (c, money = 10) => { idle(c); c.money = money; c.needs.food = 80; c.eatCd = 0; put(c, cafe.serve.x, cafe.serve.y); c.act = { type: 'eat', phase: 'travel', t: 99, cafe }; st.joinQueue(c, cafe); };
+const tick = (secs, also = () => {}) => { for (let i = 0; i < secs * 60; i++) { st.updateStreet(1 / 60); also(); MIND.now += 1 / 60; G.t += 1 / 60; } };
+
+test('#6 an order is charged only at the counter: a customer who walks off pays nothing; a stuck head gives up; Lethe waits too', () => {
+  const w = counter(), c = who('Ravi'); queue(c);
+  tick(0.5);
+  assert.equal(c.act.served, w, 'being served');
+  put(c, c.x + 400, c.y);                                   // pushed or walked away mid-order
+  tick(3);
+  assert.equal(c.money, 10, 'nothing charged'); assert.equal(c.meal, 0, 'no meal'); assert.equal(w.serve, null, 'the worker stops');
+  assert.ok(!cafe.queue.includes(c));
+  // A head who never gets to the counter does not hold it for ever.
+  counter(); const h = who('Teo'); queue(h); put(h, cafe.serve.x + 300, cafe.serve.y + 300);
+  let gone = false;
+  for (let i = 0; i < 60 * 25 && !gone; i++) { if (st.queueStep(h, 1 / 60)) gone = true; put(h, cafe.serve.x + 300, cafe.serve.y + 300); }
+  assert.ok(gone && !cafe.queue.includes(h), 'gave up at the front');
+  // With nobody behind the counter, Lethe's order waits while the customer stands in its step.
+  idle(w); for (const x of cafe.spots) x.who = null;
+  const l = who('Idris'); queue(l, 9);
+  l.inStep = { from: G.t - 0.1, until: G.t + 15, at: p };
+  tick(14);
+  assert.equal(l.money, 9, 'held in step: no order'); assert.equal(l.act.phase, 'queue');
+  l.inStep = null; tick(14);
+  assert.equal(l.money, 6, 'then served');
+  for (const x of [c, h, l]) idle(x);
+});
+
+test('#9 a full eating area never double-books a place: the next customer eats standing; a place out of reach is let go', () => {
+  const w = counter(), eaters = G.residents.filter(st.ordinary).slice(0, cafe.eat.length);
+  cafe.eat.forEach((e, i) => { const x = eaters[i]; idle(x); x.act = { type: 'eat', phase: 'do', t: 60, dur: 60, cafe, eatAt: e }; e.by = x; put(x, e.x, e.y); });
+  const c = G.residents.filter(st.ordinary).find(r => !eaters.includes(r) && r !== w); queue(c);
+  tick(4);
+  assert.equal(c.act.phase, 'do', 'served'); assert.equal(c.act.eatAt, null, 'eating standing');
+  cafe.eat.forEach((e, i) => assert.equal(e.by, eaters[i], 'every place still its eater\'s'));
+  // A place they cannot get to: let go after a few seconds, and the meal still gets eaten.
+  const e = cafe.eat[0]; eaters[0].act = { type: 'idle', t: 9 }; e.by = c; c.act.eatAt = e; c.act.walkT = 0; c.act.t = 4;
+  let done = false;
+  for (let i = 0; i < 60 * 12 && !done; i++) { put(c, e.x + 300, e.y + 300); done = st.mealStep(c, 1 / 60); }
+  assert.ok(done, 'the paid meal is finished'); assert.equal(e.by, null, 'and the place is free');
+  // Someone who reached their place keeps it for the whole meal, however long.
+  const f = cafe.eat[1], y = eaters[1]; y.act = { type: 'eat', phase: 'do', t: 20, dur: 20, cafe, eatAt: f }; f.by = y; put(y, f.x, f.y);
+  for (let i = 0; i < 60 * 15; i++) st.mealStep(y, 1 / 60);
+  assert.equal(f.by, y); assert.equal(y.act.eatAt, f);
+  for (const x of [...eaters, c, w]) idle(x);
+});
+
+test('#10 nobody is paid without a place of their own at work; a rival moved off a desk gets a new route', () => {
+  away();
+  for (const sp of office.spots) sp.who = null;
+  const staff = G.residents.filter(r => st.ordinary(r) && r.work === office.b);
+  const fifth = G.residents.find(r => st.ordinary(r) && !staff.includes(r));
+  const hands = G.residents.filter(r => st.ordinary(r) && r !== fifth).slice(10);
+  office.spots.forEach((sp, i) => { const x = hands[i]; put(x, sp.x, sp.y); working(x, office, sp); });
+  const was = fifth.work; fifth.work = office.b; idle(fifth); const m0 = fifth.money;
+  ag.begin(fifth, 'work');
+  assert.equal(fifth.act.type, 'idle', 'no place: not at work'); assert.equal(fifth.money, m0);
+  fifth.act = { type: 'work', phase: 'do', t: 0.01, dur: 7, age: 0, site: office, spot: null };
+  assert.equal(st.workStep(fifth, 0.1), true); assert.equal(fifth.money, m0, 'and nothing for standing at the door');
+  fifth.work = was; idle(fifth);
+  // Oskar is on his way to the first desk; Hamid, his rival, is nearer and takes it.
+  const s = ST.sites.find(s => s.kind === 'office' && s.b === who('Oskar').work.b) || who('Oskar').work.site;
+  for (const x of s.spots) x.who = null;
+  const [O, H] = ['Oskar', 'Hamid'].map(who), fav = s.spots[0];
+  put(O, fav.x + 200, fav.y + 60); O.act = { type: 'work', phase: 'travel', t: 0, dur: 7, age: 0, site: s, spot: fav, exact: true }; fav.who = O;
+  O.path = world.findPath(O.x, O.y, fav.x, fav.y, true);
+  put(H, fav.x + 30, fav.y + 20); idle(H);
+  assert.equal(st.claimSpot(s, H), fav, 'Hamid takes the desk');
+  assert.notEqual(O.act.spot, fav); assert.ok(O.act.repath && O.path === null, 'Oskar needs a new route');
+  ST.paths = 1; ag.updateResident(O, 1 / 60);
+  const end = O.path && O.path[O.path.length - 1];
+  assert.ok(end && Math.hypot(end.x - O.act.spot.x, end.y - O.act.spot.y) < 40, 'to his new place, not the desk he lost');
+  idle(O); idle(H); for (const x of [...ST.sites.flatMap(s => s.spots)]) x.who = null;
+  for (const r of G.residents) if (r.act.type === 'work') idle(r);
+});
+
+test('#11 Continue keeps today\'s favour, a large purse, and the ties of two people who are both out', () => {
+  crowd();
+  const [a, o] = ['Amara', 'Seren'].map(who), t = st.tiesOf(a).find(t => st.other(t, a) === o.id);
+  put(a, 400, 400); put(o, 420, 400); a.money = 1; o.money = 20; a.needs.food = 80; t.favDay = -1;
+  assert.equal(st.coverLunch(a), o);
+  o.money = 10000;
+  // Viktor and Elodie, friends, both walked out (Lethe can still take them back); Dario died at the camp.
+  const [V, E] = ['Viktor', 'Elodie'].map(who), tv = st.tiesOf(V).find(t => st.other(t, V) === E.id); tv.fav = 4; tv.favBy = E.id;
+  V.out = E.out = true; V.alive = E.alive = false;
+  const back = st.cleanStreet(JSON.parse(JSON.stringify(st.streetSnapshot())));
+  t.favDay = -1; o.money = 0; tv.fav = 0; tv.favBy = null;
+  st.resumeStreet(back);
+  a.money = 1;
+  assert.equal(st.coverLunch(a), null, 'not covered twice in one afternoon, Continue or not');
+  assert.equal(o.money, 10000, 'every coin');
+  assert.equal(tv.fav, 4); assert.equal(tv.favBy, E.id);
+  V.out = E.out = false; V.alive = E.alive = true; o.money = 10; a.money = 10;
+});
+
+test('#12 Lethe\'s look turns a filmer\'s head in 3D (the phone stays on the fight), and the whole body in the flat view', () => {
+  crowd();
+  const a = who('Ravi'); put(a, 600, 600); a.facing = 0;
+  a.act = { type: 'watch', style: 'film', t: 5, phase: 'do', other: { x: 700, y: 600 } };
+  a.inStep = { from: G.t - 0.1, until: G.t + 3, at: { x: 600, y: 400 } };
+  const was = G.is3d;
+  G.is3d = true; inStep(a); assert.equal(a.facing, 0, '3D: body and phone stay on the fight');
+  G.is3d = false; inStep(a); assert.ok(Math.abs(a.facing + Math.PI / 2) < 1e-9, 'flat: the body turns');
+  G.is3d = was; a.inStep = null; idle(a);
+  // The 3D head asks Lethe's look before anything it was watching (src/render3d.js attention).
+  const R = readFileSync(new URL('../src/render3d.js', import.meta.url), 'utf8'), at = R.slice(R.indexOf('function attention('));
+  assert.ok(at.indexOf('e.inStep') > 0 && at.indexOf('e.inStep') < at.indexOf("e.act?.type === 'watch'"), 'the look comes first');
+});
+
+test('#13 a runner or a theft never feeds an incident; only a real fight is filmed; an alarm lives six seconds', () => {
+  crowd();
+  const at = open(), u = { kind: 'usher', id: 'u3', x: at.x, y: at.y, alive: true }, F = who('Hugo');
+  const inc = st.incident({ kind: 'fight', x: at.x, y: at.y, seq: 9400, who: u, on: F });
+  const until = inc.until;
+  assert.equal(st.incident({ kind: 'flee', x: at.x + 60, y: at.y, seq: 9401, who: who('Teo') }), null);
+  assert.equal(st.incident({ kind: 'steal', x: at.x + 60, y: at.y, seq: 9402, who: who('Teo') }), null);
+  assert.equal(inc.x, at.x); assert.equal(inc.until, until, 'neither moves nor stretches it');
+  const c = who('Idris'); put(c, at.x - 180, at.y); c.facing = 0; c.traits.timid = 0; mindOf(c).h = 1;
+  assert.notEqual(st.watchStyle(c, { kind: 'flee', x: at.x, y: at.y, seq: 9403, who: who('Teo') }, true).style, 'film', 'no phone for a runner');
+  // However long the fight goes on, each runner's alarm is six seconds.
+  const r = who('Teo');
+  for (let i = 0; i < 5; i++) { MIND.now += 2; st.incident({ kind: 'fight', x: at.x, y: at.y, seq: 9410 + i, who: u, on: F }); }
+  st.alarmFrom(r, { kind: 'shot', x: at.x, y: at.y, seq: 9420, who: p });
+  assert.ok(r.alarm.until <= MIND.now + 6.0001);
+  crowd();
+});
+
+test('#14 a meal that cannot be paid for, or is not wanted yet, is never chosen because the plan says lunch', () => {
+  crowd();
+  const a = who('Ravi'), m = mindOf(a);
+  const day = () => Math.floor((MIND.now + CLOCK.off) / DAY + m.shift);
+  for (const r of G.residents) if (r !== a) r.money = 2;          // nobody about with enough to cover a lunch
+  for (const [money, cd, why] of [[10, MIND.now + 30, 'just eaten'], [1, 0, 'no money']]) {
+    m.plan = ['eat', 'eat', 'eat', 'work']; m.planDay = day(); m.planFail = 0;
+    a.money = money; a.eatCd = cd; a.needs.food = 90;
+    for (let i = 0; i < 12; i++) { idle(a); ST.paths = 1; st.SB.decide(a); assert.notEqual(a.act.type, 'eat', why); }
+    assert.ok(m.plan.length < 4, 'the planned meal counts as missed and the plan moves on');
+  }
+  for (const r of G.residents) r.money = 10;
+  a.eatCd = 0; idle(a);
+});
+
+test('#15 lines say he or she by who it is about, and nothing incidental is said over Argus or the story', () => {
+  assert.match(st.LINES.standIn.couple(who('Zane'))[0], /^He asked/);
+  assert.match(st.LINES.standIn.couple(who('Anouk'))[0], /^She asked/);
+  assert.match(st.LINES.standIn.friend(who('Hugo'))[0], /^He shook my hand\. He has/);
+  assert.match(st.LINES.standIn.family(who('Odette'))[0], /sister/);
+  crowd(); G.realm = 'sim'; G.dialog = null; G.tallyLine = null; ST.lineT = -99; G.feed.length = 0; G.ushers.length = 0;
+  const a = who('Ravi'); put(p, 700, 700); put(a, 710, 700);
+  G.tickLine = { text: 'Argus', until: G.t + 5, t0: G.t };
+  assert.equal(st.say(a, 'hello', 100), false, 'not over Argus');
+  // Lethe's order at an empty counter, too.
+  const c = who('Teo'); counter(); for (const x of cafe.spots) x.who = null; idle(staffOf(cafe)[0]);
+  put(p, cafe.b.door.x, cafe.b.door.y + 40); ST.orderT = -999; queue(c, 9);
+  tick(14, () => { G.tickLine = { text: 'Argus', until: G.t + 5, t0: G.t }; });
+  assert.equal(c.money, 6, 'served');
+  assert.ok(!G.feed.some(f => /Nobody is behind the counter/.test(f.text)), 'but not announced over Argus');
+  G.tickLine = null; put(a, p.x + 10, p.y); assert.equal(st.say(a, 'hello', 100), true, 'and once Argus is done, it is');
+  idle(c); away();
+});
+
+test('#16 a form or a box goes when the task does; a video is shown only in the chat it was for', () => {
+  crowd();
+  const a = who('Ravi'), b = who('Teo');
+  working(a, office, office.spots[0]); a.give = { to: b, t: 0.9 };
+  assert.equal(st.propOf(a), 'form');
+  a.act = { type: 'flee', t: 3, age: 0 };
+  assert.equal(st.propOf(a), null, 'dropped when they run');
+  st.tickPerson(a, 1 / 60); assert.equal(a.give, null);
+  // A chat to show a video, broken off; the next chat is just a chat.
+  a.act = { type: 'chat', phase: 'do', t: 3, other: b, showing: true };
+  assert.equal(st.propOf(a), 'phone');
+  a.act = { type: 'flee', t: 3, age: 0 };
+  a.act = { type: 'chat', phase: 'do', t: 3, other: b };
+  assert.equal(st.propOf(a), null); assert.equal(st.streetSays(a), null);
+  // Filming has its own pose (both hands up), separate from busy hands.
+  a.act = { type: 'watch', style: 'film', t: 3, phase: 'do', other: b };
+  assert.equal(st.filmOf(a), true); assert.equal(st.busyOf(a), false); assert.equal(st.propOf(a), 'phone');
+  idle(a); office.spots[0].who = null;
+});
+
+test('a real bench is kept for whoever sits on it, let go when they are woken, borrowed or walked out, and left when it breaks', () => {
+  crowd(); things.length = 0;
+  const a = who('Ravi'), b = who('Teo');
+  // On open ground in front of a café, by two people with no bad memories of the place.
+  const at = open(); for (const x of [a, b]) mindOf(x).mem.spots.length = 0;
+  const bench = addThing('bench', at.x, at.y, 20, 6, 0);
+  put(a, at.x, at.y + 30); put(b, at.x + 10, at.y + 34);
+  ag.begin(a, 'use');
+  assert.equal(a.act.thing, bench); assert.ok(a.act.seat, 'a seat on it'); assert.equal(bench.by, a);
+  ag.begin(b, 'use');
+  assert.ok(!b.act.seat, 'nobody sits in a taken seat');
+  for (const end of [x => { x.away = true; }, x => { x.dazed = true; }, x => { x.out = true; }]) {
+    ag.begin(a, 'use'); end(a);
+    ag.begin(b, 'use'); assert.ok(b.act.seat, 'let go'); assert.equal(bench.by, b);
+    Object.assign(a, { away: false, dazed: false, out: false }); idle(b);
+  }
+  // It breaks under them: up they get.
+  ag.begin(a, 'use'); a.act.phase = 'do'; a.act.t = 5; bench.hurt = 1;
+  ag.updateResident(a, 1 / 60);
+  assert.notEqual(a.act.thing, bench);
+  things.length = 0; idle(a); idle(b);
 });

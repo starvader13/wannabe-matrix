@@ -172,6 +172,9 @@ export function arms(body, s) {
   place(body,1,.05,.838,.293,body.aim*.85);
   place(body,1,.138,.765,.265,body.busy);
   place(body,-1,-.084,.786,.264,body.busy);
+  // Filming: both hands up in front of the face, close together, the phone between them (people3d.js holdProp).
+  place(body,1,.05,1.0,.3,body.film||0,false,.5);
+  place(body,-1,-.04,1.0,.3,body.film||0,false,.5);
   if (body.land) {
     aim.set(-m.lead*.193,.071,.353).multiplyScalar(g.scale.y).applyQuaternion(yaw).add(g.position);
     support(body.hand[m.lead>0 ? 1 : 0],body.land,-m.lead);

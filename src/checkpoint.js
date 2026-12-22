@@ -8,7 +8,7 @@
 // (weft_host.js, deep.js) and are not touched here.
 //
 // This module only reads and writes. story.js applies a checkpoint (G.on.resume) and says when one is due.
-import { G } from './state.js';
+import { G, SKILLS } from './state.js';
 import { cleanCamp, campSnapshot } from './camp.js';
 import { cleanStreet } from './street.js';
 
@@ -25,8 +25,10 @@ function readRaw() { try { return disk()?.getItem(SAVE_KEY) ?? null; } catch (e)
 
 /* ---------- what is kept ---------- */
 
-const int = (v, lo, hi, def = lo) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, Math.round(+v))) : def;
-const num = (v, lo, hi, def = lo) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : def;
+// A number, or a plain numeric string; never anything coerced (an object in a save can throw, or recurse, if asked).
+const asNum = v => (typeof v === 'number' ? v : typeof v === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? +v : NaN);
+const int = (v, lo, hi, def = lo) => Number.isFinite(asNum(v)) ? Math.min(hi, Math.max(lo, Math.round(asNum(v)))) : def;
+const num = (v, lo, hi, def = lo) => Number.isFinite(asNum(v)) ? Math.min(hi, Math.max(lo, asNum(v))) : def;
 // The story's flags (G.story: what Iris chose, who she met, who she brought out). Plain values only, read back
 // field by field: a flag that cannot be read is dropped, and a save from before there were flags has none.
 const flag = v => typeof v === 'boolean' || v === null || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= 80);
@@ -43,6 +45,18 @@ export function storyFlags(f) {
 }
 const words = (l, max = 20) => Array.isArray(l) ? l.filter(s => typeof s === 'string' && s.length < 40).slice(0, max) : [];
 
+// Who has walked out, in order, as one short string: for each, the id's number (two characters, base 36) and the camp
+// work they do (an index into SKILLS, or '-' for none yet). Read back by freedList; an older save's list reads too.
+const freedWord = list => list.filter(r => /^r\d{1,3}$/.test(r.id)).map(r => (+r.id.slice(1)).toString(36).padStart(2, '0') + (SKILLS.includes(r.role) ? SKILLS.indexOf(r.role) : '-')).join('');
+export function freedList(f) {
+  if (typeof f === 'string') {
+    const out = [];
+    for (const [, i, k] of f.slice(0, 120).matchAll(/([0-9a-z]{2})([0-9-])/g)) out.push({ id: 'r' + parseInt(i, 36), role: k === '-' ? '' : SKILLS[+k] || '' });
+    return out.filter((x, i, a) => a.findIndex(y => y.id === x.id) === i).slice(0, 40);
+  }
+  return Array.isArray(f) ? f.filter(f => f && typeof f.id === 'string' && /^r\d{1,3}$/.test(f.id) && typeof f.role === 'string').slice(0, 40).map(f => ({ id: f.id, role: f.role })) : [];
+}
+
 // The story as it stands, as plain data.
 export function capture() {
   const p = G.player, a = G.arc || {}, op = G.op, sol = G.residents.find(r => r.kin) || G.freed.find(r => r.kin);
@@ -51,7 +65,7 @@ export function capture() {
     stage: G.stage, goal: G.goal, dreamed: !!G.dreamed, rank: G.rank, act: G.act, strikes: G.strikes, kills: G.usherKills,
     clues: G.clues.slice(), forgot: !!G.residents.find(r => r.friend)?.forgot,
     wren: { coins: p.coins, shifts: p.shifts || 0, plays: p.plays || 0 },
-    freed: G.freed.map(r => ({ id: r.id, role: r.role })),
+    freed: freedWord(G.freed),
     sol: sol ? { cracked: !!sol.cracked, loosened: !!sol.loosened } : null,
     op: { auto: op.auto !== false, slack: Math.round(op.slack) },
     arc: { counts: a.counts || 0, runs: a.runs || 0, clean: a.clean || 0, splinters: a.splinters || 0, keeper: a.keeper || 0, done: [...(a.done || [])], queue: (a.queue || []).slice() },
@@ -79,11 +93,10 @@ export function clean(d) {
     const stage = int(d.stage, 0, 6, NaN);
     if (!Number.isInteger(stage)) return null;
     const w = d.wren || {}, op = d.op || {}, a = d.arc || {};
-    const freed = Array.isArray(d.freed) ? d.freed.filter(f => f && typeof f.id === 'string' && /^r\d{1,3}$/.test(f.id) && typeof f.role === 'string').slice(0, 40)
-      .map(f => ({ id: f.id, role: f.role })) : [];
+    const freed = freedList(d.freed);
     return {
       v: VERSION, build: typeof d.build === 'string' ? d.build.slice(0, 40) : '', at: num(d.at, 0, 1e15, 0), t: num(d.t, 0, 1e7, 0),
-      stage, goal: int(d.goal, 1, 30, 6), dreamed: !!d.dreamed || stage >= 2, rank: int(d.rank, 0, 6, 0), act: int(d.act, 1, 3, 1),
+      stage, goal: int(d.goal, 1, 6, 6), dreamed: !!d.dreamed || stage >= 2, rank: int(d.rank, 0, 6, 0), act: int(d.act, 1, 3, 1),
       strikes: int(d.strikes, 0, 3, 0), kills: int(d.kills, 0, 1e6, 0), clues: words(d.clues), forgot: !!d.forgot,
       wren: { coins: int(w.coins, 0, 1e6, 10), shifts: int(w.shifts, 0, 1e6, 0), plays: int(w.plays, 0, 1e6, 0) },
       freed, sol: d.sol && typeof d.sol === 'object' ? { cracked: !!d.sol.cracked, loosened: !!d.sol.loosened } : null,
@@ -95,13 +108,16 @@ export function clean(d) {
       camp: (c => c ? campSnapshot(c) : null)(cleanCamp(d.camp)),      // the camp (src/camp.js); none in an older save
       street: cleanStreet(d.street),                                   // the street's people (src/street.js); none: a fresh street
     };
-  } catch (e) { return salvage(d); }
+  } catch (e) { return d && d.salvaged ? null : salvage(d); }
 }
-// The start of the step it was on, and nothing else: better than starting the whole story again.
+// The start of the step it was on, and nothing else: better than starting the whole story again. Built only from
+// values already checked, and read once: a salvage that cannot be read is no save at all.
 function salvage(d) {
-  const stage = d && Number.isFinite(+d.stage) ? Math.round(+d.stage) : NaN;
+  const stage = d && typeof d === 'object' ? int(d.stage, -1, 7, NaN) : NaN;
   if (!(stage >= 0 && stage <= 6)) return null;
-  return clean({ v: VERSION, stage, t: d.t, goal: d.goal, rank: stage >= 6 ? 6 : stage === 5 ? 5 : 0, act: stage >= 5 ? 3 : 1, story: d.story, salvaged: true });     // rank 6 is earned in the Warden fight
+  let story = {};
+  try { story = storyFlags(d.story); } catch (e) { story = {}; }
+  return clean({ v: VERSION, stage, t: num(d.t, 0, 1e7, 0), goal: int(d.goal, 1, 6, 6), rank: stage >= 6 ? 6 : stage === 5 ? 5 : 0, act: stage >= 5 ? 3 : 1, story, salvaged: true });     // rank 6 is earned in the Warden fight
 }
 
 /* ---------- reading and writing ---------- */
@@ -112,7 +128,8 @@ export function peek() {
   if (raw == null || raw === '') return { save: null, bad: false };
   let d;
   try { d = JSON.parse(raw); } catch (e) { return { save: null, bad: true }; }
-  const save = clean(d);
+  let save = null;
+  try { save = clean(d); } catch (e) { save = null; }
   return { save, bad: !save };
 }
 

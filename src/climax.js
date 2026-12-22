@@ -10,7 +10,8 @@
 //               While the Warden stands, focus does not drain, the late-dodge window is wider and Stop costs nothing.
 //   the finish  at no health the Warden kneels. "Hold his hand", and it comes apart.
 //   four eleven sit down across from Adrian at the café window table. The clock ticks. He walks out on his own.
-// G.story flags owned here: filed (the turning point happened), met411 (she sat with him). Read defensively: stayed,
+// G.story flags owned here: filed (the turning point happened), met411 (she sat with him, the clock moved), told411
+// (he said his piece and got up to walk out). Read defensively: stayed,
 // inesLie, silent and eliasPromise are other builds' flags, and a missing one simply skips its page.
 import { G, feed, tally, think, emit } from './state.js';
 import { dist } from './util.js';
@@ -239,6 +240,7 @@ function playScene(dt) {
 function walkOut(a) {
   standUp(G.player);                                                   // he gets up, and so does she
   if (!live(a) || a.awake) return;
+  story().told411 = true; checkpoint();                                // the conversation is had: a Continue keeps it
   const at = G.feed[0];
   wake(a);
   if (G.feed[0] !== at && /woke up/.test(G.feed[0].text)) G.feed.shift();      // the usual "has no idea where they are" is not him
@@ -299,8 +301,17 @@ export function resumeClimax() {
   initClimax();
   if (G.stage !== 6) return;
   if (G.freed.some(r => r.kin)) { G.pending = G.pending.filter(x => !x.res.kin); G.won = true; G.wonT = -99; return; }
-  const a = G.residents.find(r => r.kin && r.alive);
-  if (a && story().met411) { restoreFreed(a); G.pending = G.pending.filter(x => x.res !== a); G.won = true; G.wonT = -99; }
+  const a = G.residents.find(r => r.kin && r.alive), S = story();
+  if (!a) return;
+  // Saved before he had said his piece (she had only sat down): the clock goes back a minute and she sits again.
+  if (S.met411 && !S.told411) { S.met411 = false; return; }
+  // Saved on the way to the tower: he is awake beside her, and walks out on his own feet when she takes him there.
+  if (S.told411) {
+    const p = G.player;
+    Object.assign(a, { awake: true, dazed: true, steady: true, follow: true, stay: false, x: p.x + 18, y: p.y + 10, path: null, kx: 0, ky: 0 });
+    a.act = { type: 'dazed', t: 0.5 };
+    G.pending = G.pending.filter(x => x.res !== a);
+  }
 }
 
 /* ---------- Lethe's cabinet, and the endings ---------- */

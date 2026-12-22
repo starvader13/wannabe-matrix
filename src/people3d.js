@@ -162,7 +162,7 @@ export function holdProp(m, kind) {
 
 export class Body {
   lower = 0; riseTime = 2; fallTime = 0; hitTime = 1;
-  aim = 0; raise = 0; busy = 0; charge = 0;
+  aim = 0; raise = 0; busy = 0; film = 0; charge = 0;
   goal = new THREE.Vector3(); point = new THREE.Vector3();
   attack = {}; fixed = false; far = false; owed = 0; turn = Body.made++;
   static skip = 1; static tick = 0; static made = 0;

@@ -20,7 +20,7 @@ const errors = [];
 console.error = (...a) => { errors.push(a.map(x => (x && x.stack) || String(x)).join(' ')); };
 
 const S = new URL('../src/', import.meta.url).href;
-const { G, listen } = await import(S + 'state.js');
+const { G, listen, SKILLS } = await import(S + 'state.js');
 const world = await import(S + 'world.js');
 const { pressed, hit, endFrame } = await import(S + 'input.js');
 const { makePlayer, updatePlayer } = await import(S + 'player.js');
@@ -50,8 +50,10 @@ function keep(name) {
   const s = capture(), text = JSON.stringify(s), back = clean(JSON.parse(text));
   assert(back, 'a checkpoint reads back at ' + name);
   assert(text.length < 3000, `a checkpoint is small (${text.length} bytes at ${name})`);
-  for (const k of ['stage', 'goal', 'dreamed', 'rank', 'act', 'strikes', 'kills', 't', 'clues', 'freed', 'wren', 'arc', 'tips', 'visits', 'sol', 'story'])
+  for (const k of ['stage', 'goal', 'dreamed', 'rank', 'act', 'strikes', 'kills', 't', 'clues', 'wren', 'arc', 'tips', 'visits', 'sol', 'story'])
     assert.deepEqual(back[k], s[k], `${k} survives the round trip at ${name}`);
+  // Who walked out is a compact string on disk (src/checkpoint.js), the same people at the same work once read back.
+  assert.deepEqual(back.freed.map(f => f.id + ':' + f.role), G.freed.filter(r => /^r\d+$/.test(r.id)).map(r => r.id + ':' + (SKILLS.includes(r.role) ? r.role : '')), `freed survives the round trip at ${name}`);
   assert.equal(back.stage, G.stage); assert.equal(back.freed.length, G.freed.length);
   snaps[name] = back;
 }
@@ -634,7 +636,8 @@ function named(a) {
     const spot = beside(cam, 50), d0 = dist(a, spot);
     put(p, spot); run(3, calm);
     assert(dist(a, spot) < d0 - 40, 'Mira walks with her');
-    shoo(cam, a, 60); put(a, beside(cam, 40)); a.act = { type: 'idle', t: 9 }; put(p, beside(a, 20)); frame(); press('KeyE'); frame(); adv();
+    // Whatever came for Iris on the walk over (a report, a Shade in someone) is sent off: this scene is Argus's.
+    quiet(); shoo(cam, a, 60); put(a, beside(cam, 40)); a.act = { type: 'idle', t: 9 }; put(p, beside(a, 20)); frame(); press('KeyE'); frame(); adv();
     assert.equal(G.dialog.speaker, 'Mira');
     choose(/Stand her under the camera/);
     for (let i = 0; i < 12 && !G.dialog.options; i++) { hear(); press('KeyE'); frame(); }

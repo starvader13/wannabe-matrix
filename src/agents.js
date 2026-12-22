@@ -241,7 +241,6 @@ function decide(a) {
   const fed = (a.eatCd || 0) > MIND.now, tired = n.tired || 0;
   const opts = [
     ['wander', 12 + rand(10)],
-    ['eat', a.money >= 3 && !fed ? n.food : 0],
     // Someone with a job goes to it; anyone else works when short. Not straight back after a break; the café's staff
     // are needed most at lunch.
     ['work', (job ? 62 + rand(10) : (a.money < 6 ? 75 : a.money < 14 ? 35 : 8) + rand(10)) * ((a.breakT || 0) > MIND.now ? 0.25 : 1) * (a.job === 'serve' && dayPart(a) === 'lunch' ? 4 : 1) * (a.job === 'serve' && unstaffed(a.work) ? 1.6 : 1)],
@@ -250,6 +249,8 @@ function decide(a) {
     // Home: to rest when tired, to heal when hurt, and (the evening's pull) because the day is over.
     ['home', 8 + tired * 0.3 + (a.hp < a.maxHp * 0.6 ? 60 : 0) + (tired >= 85 ? 200 : 0)],
   ];
+  // A meal is on the menu only when it can be paid for and is wanted again: the plan's nudge never puts it back.
+  if (a.money >= 3 && !fed) opts.splice(1, 0, ['eat', n.food]);
   const news = !a.bot && newsToShare(a);
   // A companion nearby is the first choice for company, and the first to be told anything.
   const mate = !a.bot && companion(a, news ? 420 : 320, o => relOf(a, o) > -30 && available(o));
@@ -267,7 +268,7 @@ function decide(a) {
   begin(a, best[0], best[2]);
   if (best[0] === 'chat' && news) a.act.gossip = true;
   // Someone who filmed the fight shows a friend what they got.
-  if (best[0] === 'chat' && a.filmed && MIND.now - a.filmed < 90) a.showing = true;
+  if (best[0] === 'chat' && a.filmed && MIND.now - a.filmed < 90) a.act.showing = true;       // kept on this chat only
 }
 
 // Off to meet a sister or a partner (src/street.js meetPlan): walk there once, then wait a little.
@@ -297,7 +298,9 @@ export function begin(a, type, other) {
   else if (type === 'work') {
     act.dur = 7;
     const s = a.work.site, sp = s && claimSpot(s, a);
-    if (s) { act.site = s; act.spot = sp; dest = sp || a.work.door; act.exact = !!sp; }
+    // Every place taken: come back to it after a while (no standing at the door being paid for nothing).
+    if (s && !sp) { a.breakT = MIND.now + 12; a.act = { type: 'idle', t: 2 }; return; }
+    if (s) { act.site = s; act.spot = sp; dest = sp; act.exact = true; }
     else dest = a.work.door;
   }
   else if (type === 'play') { dest = Math.random() < 0.5 ? nearestPlace(places.arcade, a).door : pick(parkSpots); if (wary(a, dest) > 0.3) dest = nearestPlace(places.arcade, a).door; act.dur = 5; }
@@ -308,7 +311,7 @@ export function begin(a, type, other) {
     if (t) {
       dest = { x: t.x + (t.hy > t.hx ? t.hx + 12 : 0), y: t.y + (t.hy > t.hx ? 0 : t.hy + 12) }; act.what = t.kind === 'bench' ? 'sitting on a bench' : 'leaning on a ' + t.kind.replace('_', ' '); act.thing = t;
       // A free bench with open ground in front of it is a seat: kept for this person until they get up.
-      const seat = t.kind === 'bench' && !(t.by && t.by.act.thing === t && live(t.by)) && benchSeat(t);
+      const seat = t.kind === 'bench' && !benchHeld(t, a) && benchSeat(t);
       if (seat) { t.by = a; act.seat = seat; dest = seat.front; }
     }
     else { dest = pick(parkSpots); act.what = 'taking a break in the park'; }
@@ -336,6 +339,9 @@ export function begin(a, type, other) {
 }
 
 const SEATS = ['bench', 'lamp', 'bus_stop', 'planter'];
+// A bench is someone's while they are sitting on it (or on their way to it): never while they are woken, walked out,
+// borrowed by Lethe, or doing anything else. Nothing has to let it go: it is asked fresh each time.
+export const benchHeld = (t, a = null) => { const b = t.by; return !!b && b !== a && live(b) && !b.away && !b.out && !b.dazed && b.act.type === 'use' && b.act.thing === t; };
 // Where to sit on a bench: on it, facing whichever long side has open ground (the path it was set beside).
 function benchSeat(t) {
   const along = t.hx >= t.hy;
@@ -466,6 +472,13 @@ export function updateResident(a, dt) {
     case 'wander': case 'eat': case 'work': case 'play': case 'home': case 'use': case 'meet':
       if (act.phase === 'travel') {
         if (act.age > 45) { if (act.spot && act.spot.who === a) act.spot.who = null; planMiss(a, act.type); decide(a); break; }
+        // Moved to another place at work (a rival got there first): a new route, when the town has one to spare.
+        if (act.repath) {
+          if (!act.spot) { decide(a); break; }
+          if (ST.paths <= 0) break;
+          ST.paths--; act.repath = false; a.path = findPath(a.x, a.y, act.spot.x, act.spot.y, true);
+          if (!a.path) { act.spot.who = null; decide(a); break; }
+        }
         if (atKerb(a)) { a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x); }       // waiting for the lights
         // Two walking home together keep together (src/street.js paceWith).
         else if (followPath(a, dt, act.with ? paceWith(a, act.with) : a.speed) || (act.cafe && dist(a, act.cafe.serve) < 56)) {
@@ -504,7 +517,7 @@ export function updateResident(a, dt) {
       } else {
         a.facing = Math.atan2(o.y - a.y, o.x - a.x);
         act.t -= dt;
-        if (act.t <= 0) { finishChat(a, o); if (a.showing) { a.showing = false; a.filmed = 0; say(a, SAYS.video, 150); } if (a.pending) { const foe = a.pending; a.pending = null; begin(a, 'fight', foe); } else decide(a); }
+        if (act.t <= 0) { finishChat(a, o); if (act.showing) { a.filmed = 0; say(a, SAYS.video, 150); } if (a.pending) { const foe = a.pending; a.pending = null; begin(a, 'fight', foe); } else decide(a); }
       }
       break;
 
@@ -748,12 +761,16 @@ export function resettleDazed() {
   return names;
 }
 
+// Someone who died at the camp (or is dying there, not yet told) is gone for good: their rescue stays in the story,
+// but there is nobody left for Lethe to take back.
+export const goneForGood = r => !!(G.camp && G.camp.members.some(m => m.id === r.id && (m.gone === 'died' || m.fading))) ||
+  (Array.isArray(G.story?.silentIds) && G.story.silentIds.includes(r.id));
 // Lethe reclaims someone who had got out: back on the cot, back in the game, stand-in removed. Every involuntary
 // return comes through here (a Drone at the camp, Lethe playing Iris while she rests), and says so on the bus, so the
 // camp's book (src/camp.js) changes with the street's. Adrian is never taken back.
 export function takeBackOne(who) {
-  let a = who && G.freed.includes(who) ? who : null;
-  if (!who) for (let i = G.freed.length - 1; i >= 0 && !a; i--) if (!G.freed[i].kin) a = G.freed[i];
+  let a = who && G.freed.includes(who) && !goneForGood(who) ? who : null;
+  if (!who) for (let i = G.freed.length - 1; i >= 0 && !a; i--) if (!G.freed[i].kin && !goneForGood(G.freed[i])) a = G.freed[i];
   if (!a || a.kin) return null;
   G.freed.splice(G.freed.indexOf(a), 1);
   if (a.standIn) { a.standIn.alive = false; a.standIn = null; }

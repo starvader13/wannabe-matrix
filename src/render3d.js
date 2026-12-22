@@ -33,7 +33,7 @@ import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, dista
 import { getSetting } from './settings.js';
 import { ruleLines } from './rules.js';
 import { cafeSolids } from './agents.js';
-import { propOf, busyOf } from './street.js';
+import { propOf, busyOf, filmOf } from './street.js';
 import { makeFeel, feel, sprintBoom } from './feel.js';
 import { TUNE } from './anim/tune.js';
 import { boltNear } from './guns.js';
@@ -812,6 +812,8 @@ function attention(A,e,guard,dt) {
     if (G.dialog) return G.ents.find(t => t.name === G.dialog.speaker) || G.oda;
     return null;
   }
+  // Lethe turning the whole street at once (src/grip.js) comes before anything they were looking at, a fight included.
+  if (e.inStep && G.t >= e.inStep.from && G.t < e.inStep.until && e.inStep.at) return e.inStep.at;
   if (e.target && !e.leaving) return e.target;
   if (e.act?.type === 'chat' || e.act?.type === 'listen') return e.act.other;
   // Something odd just happened, and this head turned to it (src/mind/brain.js). Staring, or telling Lethe, holds it.
@@ -1006,6 +1008,7 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   s.raise = e.raiseT > 0 || e.callT > 0;
   s.aim = !s.raise && o.aim;
   s.busy = o.busy && !s.sit;
+  s.film = !!o.film && !s.sit && !k;
   s.landing = e.landing;
   s.yaw = dg?.leap ? Math.atan2(dg.dx,dg.dy) : Math.PI/2-e.facing;
   const t = k && me && e.aimT || (!s.far || guard ? attention(A,e,guard || passing,dt) : null);
@@ -1138,6 +1141,7 @@ function pose(A, e, o = {}) {
   if (o.sit) { lL = lR = -1.5; kL = kR = 1.45; aL = aR = -0.55; fL = fR = -0.7; drop = 0.27; tx = 0.12; ty = hy = hipY = 0; }
   if (e.dazed) { hx = 0.35; tx += 0.12; fL = fR = -0.05; tz = Math.sin(now * 2.2) * 0.08; }
   if (o.busy) { aL = aR = -0.95; fL = fR = -0.8; tx = 0.15; }
+  if (o.film) { aL = aR = -1.35; fL = fR = -1.5; zL = 0.3; zR = -0.3; tx = 0.05; }
   if (e.charging) { aL = aR = 0.7; fL = fR = -1.7; tx = 0.25; ty = 0.5; hipY = 0.3; drop = 0.08; }
   if (e.stun > 0 && !k) { tx = -0.3; hx = -0.35; aL = aR = 0.45; zL = 0.55; zR = -0.55; tz = Math.sin(now * 6) * 0.12; kL = kR = 0.35; drop = 0.05; }
 
@@ -2079,7 +2083,7 @@ function drawCity(sw, sh) {
     // A cup, a form, a box or a phone in hand (src/street.js), and the hands held out for it.
     const held = e.kind === 'resident' && !wire && !e.dying ? propOf(e) : null;
     if (A.n.Prop) holdProp(A.n.Prop, held);
-    const hh = e === p ? playerHeight : pose(A,e,{aim:aiming, sit: !!e.act?.seat && e.act.phase === 'do' && !e.moving, busy: e.kind === 'resident' && busyOf(e)});
+    const hh = e === p ? playerHeight : pose(A,e,{aim:aiming, sit: !!e.act?.seat && e.act.phase === 'do' && !e.moving, busy: e.kind === 'resident' && busyOf(e), film: e.kind === 'resident' && filmOf(e)});
     heights.set(e, hh);
     if (e === p && koHide) A.g.visible = false;
     // Nobody is drawn when they are right up against the lens.

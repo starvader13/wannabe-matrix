@@ -65,7 +65,8 @@ export function inStep(a) {
   if (G.t >= s.until || a.awake || a.dazed || a.away) { a.inStep = null; return false; }
   if (G.t < s.from) return false;
   // Someone filming turns only their head: the phone stays pointed where the fight was (src/street.js).
-  if (!(a.act.type === 'watch' && a.act.style === 'film')) a.facing = Math.atan2(s.at.y - a.y, s.at.x - a.x);
+  // (In the flat view there is no head to turn on its own: the whole body turns, as before.)
+  if (!(a.act.type === 'watch' && a.act.style === 'film' && G.is3d)) a.facing = Math.atan2(s.at.y - a.y, s.at.x - a.x);
   a.moving = false;
   return true;
 }

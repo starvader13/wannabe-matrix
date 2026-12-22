@@ -25,7 +25,7 @@ import { dist, clamp } from './util.js';
 
 // agents.js hands over what the street needs to act with, so the two do not import each other.
 export const SB = { decide: null, begin: null, planDone: null };
-export const ST = { sites: [], cafes: [], ties: [], byId: new Map(), inc: [], alarmUntil: -1, paths: 2, lineT: -99, orderT: -99, seen: 0 };
+export const ST = { sites: [], cafes: [], ties: [], byId: new Map(), inc: [], alarmUntil: -1, on: true, paths: 2, lineT: -99, orderT: -99, seen: 0 };
 
 /* ---------- who does what ---------- */
 
@@ -85,9 +85,17 @@ function makeSite(b, kind, i) {
     const side = -1;                             // to the left of the door (at the first café, away from Adrian's table)
     s.spots = spotsFor(d, [[0.95, -0.25, DOWN], [1.75, -0.25, DOWN]], side, used, avoid);
     [s.serve] = spotsFor(d, [[0.95, 0.55, UP]], side, used, avoid);
-    // The queue and the places to eat stay on the counter's side: nobody crosses the door, or Adrian's table.
-    s.wait = spotsFor(d, [[1.75, 0.75, UP], [2.5, 0.8, UP], [3.25, 0.8, UP], [2.5, 1.55, UP], [1.75, 1.5, UP], [3.25, 1.55, UP]], side, used, avoid, false).slice(0, 3);
-    s.eat = spotsFor(d, [[1.3, 1.55, null], [2.05, 2.1, null], [0.95, 2.3, null], [3.1, 2.2, null], [1.6, 2.9, null], [2.6, 3.0, null]], side, used, avoid, false).slice(0, 4);
+    // The queue: single file straight back from the counter, a pace apart, everyone facing the counter. (If the
+    // pavement is short, the line bends away from the door.) The places to eat are off to the side of it.
+    if (s.serve) {
+      const line = [[0.95, 1.4], [0.95, 2.25], [0.95, 3.1]], bend = [[1.55, 1.3], [2.15, 1.95], [2.75, 2.6], [1.8, 0.9], [2.65, 0.9]];
+      s.wait = spotsFor(d, line, side, used, avoid, false);
+      if (s.wait.length < 3) s.wait.push(...spotsFor(d, bend, side, used, avoid, false).slice(0, 3 - s.wait.length));
+      // Only an unbroken line from the counter: a gap ends it.
+      for (let k = 0, at = s.serve; k < s.wait.length; at = s.wait[k++]) if (Math.hypot(s.wait[k].x - at.x, s.wait[k].y - at.y) > 38) { s.wait.length = k; break; }
+      for (const w of s.wait) w.f = Math.atan2(s.serve.y - w.y, s.serve.x - w.x);
+    }
+    s.eat = spotsFor(d, [[2.2, 1.4, null], [2.95, 1.55, null], [2.3, 2.3, null], [3.1, 2.4, null], [2.0, 3.0, null], [2.9, 3.2, null]], side, used, avoid, false).slice(0, 4);
   } else {
     // Two pairs facing one another along the front, a little apart from the door.
     s.spots = spotsFor(d, [[1.85, -0.1, 0], [1.05, -0.1, Math.PI], [1.85, 0.75, 0], [1.05, 0.75, Math.PI]], -1, used, null);
@@ -102,7 +110,7 @@ function makeSite(b, kind, i) {
 // and starts one worker at each café and each office, so the first afternoon is already going.
 export function setupStreet(residents) {
   CLOCK.off = 0;
-  Object.assign(ST, { sites: [], cafes: [], ties: [], byId: new Map(), inc: [], alarmUntil: -1, paths: 2, lineT: -99, orderT: -99, seen: 0 });
+  Object.assign(ST, { sites: [], cafes: [], ties: [], byId: new Map(), inc: [], alarmUntil: -1, on: true, paths: 2, lineT: -99, orderT: -99, seen: 0 });
   later.length = 0; pend = 0;
   for (const kind of ['cafe', 'office', 'workshop']) places[kind].forEach((b, i) => { const s = makeSite(b, kind, i); ST.sites.push(s); if (kind === 'cafe') ST.cafes.push(s); });
   const byName = new Map();
@@ -227,8 +235,9 @@ export function meetStep(a, dt) {
   if (o && live(o)) {
     a.facing = Math.atan2(o.y - a.y, o.x - a.x);
     a.lookAt = o; a.lookUntil = G.t + 0.5;
-    // Met: unless the other is still in the middle of a task, or a script has them.
-    if (dist(a, o) < 46 && !(o.act.type === 'work' && o.act.phase === 'do') && !(o.mind && o.mind.dir)) { together(a, o, t); return true; }
+    // Met: only when both of them are free for it. Anyone fighting, running, telling Lethe, being steered, held in
+    // step, stunned or dazed, mid-task or mid-meal is left exactly as they are, and the other waits on.
+    if (dist(a, o) < 46 && freeToMeet(a) && freeToMeet(o)) { together(a, o, t); return true; }
   }
   if (act.t > 0) return true;
   // Nobody came. A wave, and home alone.
@@ -238,6 +247,9 @@ export function meetStep(a, dt) {
   SB.begin(a, 'home');
   return true;
 }
+const CALM = ['idle', 'wander', 'play', 'use', 'home', 'meet', 'listen', 'work'];
+export const freeToMeet = x => live(x) && !x.away && !x.out && !x.dazed && !(x.stun > 0) && !held(x) && !(x.mind && x.mind.dir)
+  && !x.target && (!x.atk || x.atk.phase === 'idle') && CALM.includes(x.act.type) && !(x.act.type === 'work' && x.act.phase === 'do');
 function together(a, o, t) {
   t.metDay = today(); t.meet = null;
   for (const x of [a, o]) { SB.begin(x, 'home'); x.act.with = x === a ? o : a; }
@@ -261,7 +273,8 @@ export function claimSpot(s, a) {
   const fav = s.spots[0];
   if (fav && fav.who && fav.who.act.phase === 'travel' && tieKind(a, fav.who) === 'rival' && dist(a, fav) < dist(fav.who, fav)) {
     const loser = fav.who, alt = s.spots.find(sp => !sp.who && sp !== fav);
-    loser.act.spot = alt || null; if (alt) alt.who = loser;
+    // The loser goes to another free place (a new route, when the town has one to spare), or has no place and goes.
+    loser.act.spot = alt || null; loser.path = null; loser.act.repath = true; if (alt) alt.who = loser;
     fav.who = a; return fav;
   }
   const sp = s.spots.find(sp => !sp.who);
@@ -271,7 +284,8 @@ export function claimSpot(s, a) {
 // Each frame of a shift at a workplace with places. Returns true once agents.js should choose something else.
 export function workStep(a, dt) {
   const act = a.act, s = act.site, sp = act.spot;
-  if (sp && sp.who !== a) act.spot = null;
+  // No place of their own here (taken while they walked, or there never was one): nothing to do, nothing earned.
+  if (!sp || sp.who !== a) { act.spot = null; a.breakT = MIND.now + 12; return true; }
   if (act.spot) { a.x += (sp.x - a.x) * Math.min(1, dt * 5); a.y += (sp.y - a.y) * Math.min(1, dt * 5); }
   const serving = a.serve && a.serve.who;
   if (serving) a.facing = Math.atan2(serving.y - a.y, serving.x - a.x);
@@ -299,7 +313,8 @@ export function workStep(a, dt) {
     act.rest = false;
     if (stay) { act.t = act.dur; act.passed = false; return false; }
   } else {
-    // A task done: paid once, exactly. After three in a row, a breather where they stand: hands down, a look round.
+    // A task done, at their own place: paid once, exactly. After three in a row, a breather where they stand.
+    if (dist(a, sp) > 8) { act.t = act.dur; return false; }
     a.money += 6; a.tasks = (a.tasks || 0) + 1;
     SB.planDone(a, 'work');
     if (stay && a.tasks % 3) { act.t = act.dur; act.passed = false; return false; }
@@ -335,7 +350,9 @@ export function queueStep(a, dt) {
   const act = a.act, s = act.cafe, i = s.queue.indexOf(a);
   if (i < 0) return true;
   act.qT += dt;
-  if (act.qT > 40 && i > 0) { s.queue.splice(i, 1); a.eatCd = MIND.now + 10; return true; }      // given up on it
+  // Given up on it: anyone stuck behind for forty seconds, or at the front for twenty without being served.
+  act.headT = i === 0 && !act.served ? (act.headT || 0) + dt : 0;
+  if ((act.qT > 40 && i > 0) || act.headT > 20) { leaveQueue(a, s); a.eatCd = MIND.now + 10; return true; }
   const sp = i === 0 ? s.serve : s.wait[i - 1] || s.wait[s.wait.length - 1];
   const dx = sp.x - a.x, dy = sp.y - a.y, d = Math.hypot(dx, dy);
   if (d > 2) { const k = Math.min(d, a.speed * 0.7 * dt) / d; moveEntity(a, dx * k, dy * k); a.moving = true; a.facing = Math.atan2(dy, dx); }
@@ -344,26 +361,42 @@ export function queueStep(a, dt) {
   const c = act.with; if (c && inQueue(c, s) && d <= 2 && !act.served) { a.lookAt = c; a.lookUntil = G.t + 0.4; }
   return false;
 }
+// Out of the queue, and whoever was serving them stops.
+function leaveQueue(a, s) {
+  const i = s.queue.indexOf(a); if (i >= 0) s.queue.splice(i, 1);
+  const w = a.act.served; if (w && w.serve && w.serve.who === a) w.serve = null;
+  a.act.served = null;
+}
 // The order changes hands: three coins, once, here. A customer who cannot pay is turned away with nothing charged.
 function handOver(c, s, w) {
   s.queue.splice(s.queue.indexOf(c), 1);
   if (c.money < 3) { c.act = { type: 'idle', t: 1 }; c.eatCd = MIND.now + 15; return; }
   c.money -= 3; c.meal = 4;
   c.meals = c.mealDay === today() ? c.meals + 1 : 1; c.mealDay = today();
-  const free = s.eat.find(e => !e.by || !(e.by.act.type === 'eat' && e.by.act.eatAt === e)) || s.eat[0];
+  // A free place to eat, never one somebody is using; none free, and they eat standing where they are.
+  const free = s.eat.find(e => !eating(e)) || null;
   if (free) free.by = c;
   Object.assign(c.act, { phase: 'do', t: 4, dur: 4, eatAt: free || null, served: null, by: w });
   c.lookAt = w || null; c.lookUntil = G.t + 1;
   if (w) { w.give = { to: c, t: 0.7 }; w.serve = null; }
-  else if (MIND.now - ST.orderT > 90 && G.player && dist(G.player, s.b.door) < 240 && sees(G.player, s.serve)) {
+  else if (MIND.now - ST.orderT > 90 && quiet() && dist(G.player, s.b.door) < 240 && sees(G.player, s.serve)) {
     ST.orderT = MIND.now;                                   // Lethe serving its own customers, and Iris saw it
     feed('Nobody is behind the counter. The order is waiting on it anyway, steaming, exactly right.', 'info');
   }
 }
 // Each frame of eating: carry the meal to a place to eat it, face whoever you came with, and finish it.
+const eating = e => !!e.by && live(e.by) && e.by.act.type === 'eat' && e.by.act.eatAt === e;
 export function mealStep(a, dt) {
-  const act = a.act, e = act.eatAt;
-  if (e) { const dx = e.x - a.x, dy = e.y - a.y, d = Math.hypot(dx, dy); if (d > 3) { const k = Math.min(d, a.speed * 0.6 * dt) / d; moveEntity(a, dx * k, dy * k); a.moving = true; a.facing = Math.atan2(dy, dx); return false; } }
+  const act = a.act;
+  // Their place is theirs, and they get to it in a few seconds; otherwise they eat where they stand.
+  // (Only the walk there is timed: once at it, they keep it until they have finished.)
+  if (act.eatAt && act.eatAt.by !== a) act.eatAt = null;
+  const e = act.eatAt;
+  if (e) {
+    const dx = e.x - a.x, dy = e.y - a.y, d = Math.hypot(dx, dy);
+    if (d > 3 && (act.walkT = (act.walkT || 0) + dt) > 5) { e.by = null; act.eatAt = null; }
+    else if (d > 3) { const k = Math.min(d, a.speed * 0.6 * dt) / d; moveEntity(a, dx * k, dy * k); a.moving = true; a.facing = Math.atan2(dy, dx); return false; }
+  }
   const c = act.with || companion(a, 90);
   if (c && dist(a, c) < 90) a.facing = Math.atan2(c.y - a.y, c.x - a.x);
   act.t -= dt; a.meal = Math.max(0, act.t);
@@ -371,7 +404,7 @@ export function mealStep(a, dt) {
   // A meal takes the edge off. It never clears hunger: back to 35 at best, and wanting another in a while.
   const n = a.needs; n.food = Math.max(Math.min(n.food, 35), n.food - 45);
   a.hp = Math.min(a.maxHp, a.hp + 15); a.meal = 0; a.eatCd = MIND.now + 35;
-  if (e && e.by === a) e.by = null;
+  if (act.eatAt && act.eatAt.by === a) act.eatAt.by = null;
   SB.planDone(a, 'eat');
   if (a.money >= 3 && a.money <= 5 && ordinary(a)) say(a, LINES.coins(a.money), 120);
   return true;
@@ -384,13 +417,18 @@ function serveCafes(dt) {
     const head = s.queue[0];
     for (const sp of s.spots) { const w = sp.who; if (w && w.serve && (!onDuty(w, s) || w.serve.who !== head || !inQueue(head, s))) w.serve = null; }
     if (!head) continue;
+    const there = dist(head, s.serve) < 12;
+    // Walked off (or was pushed off) the counter mid-order: the order is off, nothing is charged.
+    if (head.act.served && !there) { leaveQueue(head, s); head.act = { type: 'idle', t: 0.5 }; continue; }
     if (!head.act.served && dist(head, s.serve) < 6) {
-      const w = s.spots.map(sp => sp.who).find(w => onDuty(w, s) && !w.serve && w.act.spot);
+      let w = null;
+      for (const sp of s.spots) if (onDuty(sp.who, s) && !sp.who.serve && sp.who.act.spot) { w = sp.who; break; }
       if (w) { w.serve = { who: head, t: 2 }; head.act.served = w; head.act.alone = 0; }
-      else if ((head.act.alone = (head.act.alone || 0) + dt) > 12) handOver(head, s, null);
+      else if (!held(head) && (head.act.alone = (head.act.alone || 0) + dt) > 12) handOver(head, s, null);
     }
     const w = head.act.served;
-    if (w && w.serve && w.serve.who === head && !held(w) && !held(head) && (w.serve.t -= dt) <= 0) handOver(head, s, w);
+    // Charged only now: still at the counter, still theirs to serve, neither of them held.
+    if (w && w.serve && w.serve.who === head && onDuty(w, s) && there && !held(w) && !held(head) && (w.serve.t -= dt) <= 0) handOver(head, s, w);
     else if (w && !(w.serve && w.serve.who === head)) head.act.served = null;
   }
 }
@@ -405,6 +443,10 @@ export function servedIris(b) {
 
 /* ---------- the crowd ---------- */
 
+// The crowd's panic and its phones belong to the street Iris is standing in. While she is in the Hall, Argus has the
+// controls, the world is stopped in the gap, or a scene is playing, the street keeps its day but nobody panics or films.
+export const crowdOn = () => G.realm === 'sim' && G.control === 'wren' && !!G.player && !G.player.away && !(G.gapStop > 0)
+  && !G.dialog && !(G.voice && G.voice.cine && G.voice.until > G.t);
 // What counts as an incident: a shot, a crash, something odd and frightening, or a blow that involves Iris, a Shade or
 // the Warden. A row between two residents, or a pickpocket, is not the district's business.
 const PANIC = new Set(['shot', 'crash', 'guardvault']);
@@ -414,10 +456,11 @@ export function incident(ev) {
   if (!ev) return null;
   const now = MIND.now;
   if (ST.inc.length && ST.inc[0].until < now - 10) ST.inc = ST.inc.filter(i => i.until > now - 10);
-  let inc = ST.inc.find(i => i.until > now && Math.hypot(i.x - ev.x, i.y - ev.y) < 200);
+  // Only a blow or something frightening starts or feeds an incident: someone running past, or a theft, never does.
   const panic = PANIC.has(ev.kind) || (ev.kind === 'fight' && (outsider(ev.who) || outsider(ev.on)));
+  if (ev.kind !== 'fight' && !panic) return null;
+  let inc = ST.inc.find(i => i.until > now && Math.hypot(i.x - ev.x, i.y - ev.y) < 200);
   if (!inc) {
-    if (ev.kind !== 'fight' && !panic) return null;
     inc = { id: ev.seq, x: ev.x, y: ev.y, until: now + 6, film: new Set(), look: new Set(), panic, fight: ev.kind === 'fight' };
     ST.inc.push(inc); if (ST.inc.length > 8) ST.inc.shift();
   } else { inc.x = ev.x; inc.y = ev.y; inc.until = Math.max(inc.until, now + 3); inc.panic ||= panic; inc.fight ||= ev.kind === 'fight'; }
@@ -425,9 +468,10 @@ export function incident(ev) {
 }
 // Someone running straight from an incident carries its alarm (hop 0). Only an alarm-worthy incident.
 export function alarmFrom(a, ev) {
+  if (!crowdOn()) return;
   const inc = incident(ev);
   if (!inc || !inc.panic || !a || a.bot) return;
-  a.alarm = { id: inc.id, x: inc.x, y: inc.y, hop: 0, until: Math.min(inc.until, MIND.now + 6) };
+  a.alarm = { id: inc.id, x: inc.x, y: inc.y, hop: 0, until: MIND.now + 6 };       // six seconds, however long it goes on
   a.alarmId = inc.id; a.alarmCd = MIND.now + 12;
   ST.alarmUntil = Math.max(ST.alarmUntil, a.alarm.until);
 }
@@ -435,7 +479,7 @@ export function alarmFrom(a, ev) {
 // One runner seen moves a timid person, two a calmer one; someone heard but not seen counts half, a familiar face
 // one and a half. Each alarm is caught once per person, passed on at most two hops, and lives six seconds.
 export function catchAlarm(a) {
-  if (!(ST.alarmUntil > MIND.now) || a.bot || a.kin || (a.alarmCd || 0) > MIND.now) return null;
+  if (!(ST.alarmUntil > MIND.now) || a.bot || a.kin || (a.alarmCd || 0) > MIND.now || !crowdOn()) return null;
   const now = MIND.now;
   let w = 0, from = null, k = 0;
   near(a.x, a.y, 140, o => {
@@ -460,7 +504,9 @@ export function watchStyle(a, ev, saw) {
   const inc = incident(ev);
   if (!inc) return { style: 'look', inc: null };
   const d = Math.hypot(ev.x - a.x, ev.y - a.y), t = a.traits, curious = (1 - t.timid) * 0.65 + (a.mind ? a.mind.h : 0.5) * 0.35;
-  if (saw && inc.fight && ordinary(a) && !a.awake && d > 120 && d < 260 && curious > 0.55 && inc.film.size < 2) { inc.film.add(a.id); return { style: 'film', inc }; }
+  // Filming: this witness saw this blow, and it was a real fight (a Shade, the Warden or Iris in it), on the street.
+  const fight = saw && ev.kind === 'fight' && (outsider(ev.who) || outsider(ev.on));
+  if (fight && crowdOn() && ordinary(a) && !a.awake && d > 120 && d < 260 && curious > 0.55 && inc.film.size < 2) { inc.film.add(a.id); return { style: 'film', inc }; }
   if (inc.look.size < 5) { inc.look.add(a.id); return { style: 'look', inc }; }
   return { style: 'glance', inc };
 }
@@ -485,26 +531,34 @@ export function filmed(a) { if (ordinary(a)) { a.filmed = MIND.now; } }
 /* ---------- small things said near Iris ---------- */
 
 const NUM = ['Nothing', 'One', 'Two', 'Three', 'Four', 'Five'];
+// The men on the street, for the lines that say 'he' or 'she' about someone (the camp asks the same, src/camp.js).
+export const MEN = new Set(['Bram', 'Dario', 'Oskar', 'Hamid', 'Felix', 'Ravi', 'Idris', 'Colm', 'Teo', 'Viktor', 'Hugo', 'Zane', 'Nico', 'Elias', 'Bas', 'Tobiah']);
+const he = o => (MEN.has(o.name) ? 'He' : 'She');
 export const LINES = {
   coins: n => `${NUM[n] || n}. Oh, good. That's enough for lunch.`,
-  second: "I've only just eaten. I'm starving.",
   office: "That's the last one. Could you just bring me the first one again?",
-  waiting: { family: 'She is always the last one out. Every single day.', couple: 'He said he would be here. He is always here.' },
   waitedGone: o => `${o.name} usually comes out about now.`,
   video: "I got all of it. Look. No, wait. It's just the pavement.",
+  // Said about the stand-in of someone they knew: o is the one who walked out.
   standIn: {
-    couple: ['She asked me what I take in it.', 'We bought the cups together.'],
-    family: ['She called me "madam". My own sister.'],
-    friend: ['She shook my hand. She has never once shaken my hand.'],
+    couple: o => [`${he(o)} asked me what I take in it.`, 'We bought the cups together.'],
+    family: o => [`${he(o)} called me "${MEN.has(o.name) ? 'sir' : 'madam'}". My own ${MEN.has(o.name) ? 'brother' : 'sister'}.`],
+    friend: o => [`${he(o)} shook my hand. ${he(o)} has never once shaken my hand.`],
   },
 };
-// One incidental line near Iris, at most every fifteen seconds, and never over a fight, a conversation, a rescue, a
-// warning or Argus. Returns whether it was said.
+// Whether the street may say anything near Iris now: never over a fight, a conversation, a rescue, a warning, Argus, a
+// change of world, or one of the story's large lines. Everything incidental (lines, Lethe's order at the counter, the
+// second half of a stand-in exchange) asks here first.
+export function quiet() {
+  const p = G.player;
+  if (!p || G.realm !== 'sim' || p.away || G.dialog || G.registrar || p.ko > 0 || G.fade) return false;
+  if ((G.tickLine && G.tickLine.until > G.t) || (G.tallyLine && G.tallyLine.until > G.t) || (G.voice && G.voice.until > G.t)) return false;
+  return !G.ushers.some(u => u.alive && !u.leaving) && !G.residents.some(r => r.dazed);
+}
+// One incidental line near Iris, at most every fifteen seconds. Returns whether it was said.
 export function say(a, text, range = 150) {
   const p = G.player;
-  if (!p || !a || !live(a) || G.realm !== 'sim' || p.away || G.dialog || G.registrar || p.ko > 0) return false;
-  if (G.t - ST.lineT < 15 || dist(a, p) > range) return false;
-  if (G.ushers.some(u => u.alive && !u.leaving) || G.residents.some(r => r.dazed) || (G.tallyLine && G.tallyLine.until > G.t)) return false;
+  if (!a || !live(a) || !quiet() || G.t - ST.lineT < 15 || dist(a, p) > range) return false;
   ST.lineT = G.t;
   feed(`${a.name}: "${text}"`);
   return true;
@@ -533,7 +587,7 @@ export function streetSays(a) {
     case 'meet': return act.missing ? `waiting for ${act.missing.name}` : act.other ? (doing ? 'waiting for ' : 'on the way to meet ') + act.other.name : 'waiting for someone';
     case 'home': return act.with && live(act.with) && dist(a, act.with) < 120 ? `walking home with ${act.with.name}` : null;
     case 'watch': return act.style === 'film' ? 'filming the fight' : act.style === 'glance' ? 'glancing over' : null;
-    case 'chat': return a.showing && doing && act.other ? `showing ${act.other.name} a video` : null;
+    case 'chat': return act.showing && doing && act.other ? `showing ${act.other.name} a video` : null;
     case 'use': return act.seat && act.thing && a.needs.tired > 55 ? (doing ? 'tired, sitting on a bench' : 'looking for somewhere to sit down') : null;
     default: return null;
   }
@@ -544,21 +598,26 @@ export function propOf(e) {
   if (e.kind !== 'resident' || !e.act) return null;
   const act = e.act;
   if (act.type === 'watch' && act.style === 'film') return 'phone';
-  if (act.type === 'chat' && act.phase === 'do' && e.showing) return 'phone';
+  if (act.type === 'chat' && act.phase === 'do' && act.showing) return 'phone';
   if (act.type === 'eat' && act.phase === 'do') return 'cup';
+  // A form or a box changing hands belongs to the task in hand: a fight or a run drops it.
+  if (act.type !== 'work' || !act.site) return null;
   if (e.give && e.give.t > 0) return PROP[e.job] || 'cup';
   if (e.recv && e.recv.t > 0) return PROP[e.job] || 'form';
   if (act.type === 'work' && act.site && act.phase === 'do' && !act.rest && act.site.kind !== 'cafe') return PROP[e.job];
   return null;
 }
-// Hands held out in front: working, serving, eating, filming.
-export const busyOf = e => e.kind === 'resident' && !!e.act && ((e.act.type === 'work' && e.act.site && e.act.phase === 'do' && !e.act.rest) || (e.act.type === 'eat' && e.act.phase === 'do') || (e.act.type === 'watch' && e.act.style === 'film'));
+// Hands held out in front: working, serving, eating.
+export const busyOf = e => e.kind === 'resident' && !!e.act && ((e.act.type === 'work' && e.act.site && e.act.phase === 'do' && !e.act.rest) || (e.act.type === 'eat' && e.act.phase === 'do'));
+// Filming: the phone up at eye height in both hands, the body square to the fight.
+export const filmOf = e => e.kind === 'resident' && !!e.act && e.act.type === 'watch' && e.act.style === 'film' && !e.dying && !(e.stun > 0);
 
 /* ---------- once a frame, and on the bus ---------- */
 
 // Everyone's own timers (glances, a form changing hands) and the needs that tire and hunger them, in world seconds.
 export function tickPerson(a, dt) {
   const n = a.needs, work = a.act.type === 'work' && a.act.phase === 'do';
+  if ((a.give || a.recv) && !work && a.act.type !== 'eat') a.give = a.recv = null;      // interrupted: nothing changes hands
   n.food = Math.min(100, n.food + dt * (work ? 0.4 : 0.3));
   n.tired = Math.min(100, (n.tired || 0) + dt * (work ? 0.63 : 0.28));
   if (a.give) { a.give.t -= dt; if (a.give.t <= 0) a.give = null; }
@@ -569,10 +628,17 @@ export function tickPerson(a, dt) {
 
 let pend = 0, sayT = 0;
 export function updateStreet(dt) {
-  ST.paths = 2;                                  // routine routes the town may start next frame (see agents.js decide)
+  ST.paths = 1;                                  // routine routes the town may start next frame (see agents.js decide)
   if (dt <= 0) return;
   for (let i = later.length - 1; i >= 0; i--) if (MIND.now >= later[i].at) { const f = later[i].fn; later.splice(i, 1); f(); }
   serveCafes(dt);
+  // Into a protected moment: phones go down and the alarm stops spreading (once, as it starts).
+  const on = crowdOn();
+  if (!on && ST.on) {
+    ST.alarmUntil = -1;
+    for (const r of G.residents) { r.alarm = null; if (r.act.type === 'watch' && r.act.style === 'film') { r.act.style = 'look'; r.act.t = Math.min(r.act.t, 1); } }
+  }
+  ST.on = on;
   for (const s of ST.sites) for (const sp of s.spots) if (sp.who && !holds(sp, s)) sp.who = null;
   if ((sayT -= dt) > 0) return;
   sayT = 1;
@@ -584,12 +650,12 @@ export function updateStreet(dt) {
       const me = person(x), them = G.byId.get(y);
       if (!me || !live(me) || me.out || !them || !them.out || !them.standIn || !live(them.standIn)) continue;
       if (dist(me, them.standIn) > 80) continue;
-      const lines = LINES.standIn[t.k];
+      const lines = LINES.standIn[t.k](them);
       if (!say(me, lines[0], 170)) continue;
       t.said = 1;
       me.lookAt = them.standIn; me.lookUntil = G.t + 2.5;
       // A beat, and the second half joins the first on the same line, so it reads in order.
-      if (lines[1]) { pend = 1; afterBeat(() => { pend = 0; const f = G.feed.find(f => f.text === `${me.name}: "${lines[0]}"`); if (f) { f.text += ` A beat. "${lines[1]}"`; f.t = G.t; } }, 2.6); }
+      if (lines[1]) { pend = 1; afterBeat(() => { pend = 0; const f = G.feed.find(f => f.text === `${me.name}: "${lines[0]}"`); if (f && quiet()) { f.text += ` A beat. "${lines[1]}"`; f.t = G.t; } }, 2.6); }
       return;
     }
   }
@@ -624,7 +690,9 @@ export function wireStreet() {
 // Queues, places, panics, phones, paths and sightings are never kept. People out of the game keep no row.
 // The street's own limit, and the whole checkpoint's (tests hold it under 3000 characters): the street takes only
 // the room the rest of the checkpoint leaves.
-export const STREET_MAX = 900, SAVE_ROOM = 2980;
+export const STREET_MAX = 900, SAVE_ROOM = 2980, MONEY = 46655;      // coins: what three base-36 characters hold, both ways
+// Gone for good: silenced, or died at the camp. Anyone merely out can be taken back, and keeps their ties.
+const dead = r => (r.out ? !!G.camp && G.camp.members.some(m => m.id === r.id && m.gone === 'died') : !r.alive) || (Array.isArray(G.story?.silentIds) && G.story.silentIds.includes(r.id));
 const b36 = n => Math.max(0, Math.round(n)).toString(36);
 const q4 = v => b36(clamp(v, 0, 100) / 4);
 const slotOf = id => (/^r\d{1,2}$/.test(id) ? +id.slice(1) : -1);
@@ -636,15 +704,16 @@ export function streetSnapshot(room = STREET_MAX) {
     const i = slotOf(a.id);
     if (i < 0 || i > 35 || a.bot || a.out || !a.needs) continue;
     const n = a.needs, cd = clamp(Math.ceil((a.eatCd || 0) - MIND.now), 0, 35), meal = clamp(Math.round(a.meal * 10), 0, 40);
-    let w = b36(i) + q4(n.food) + q4(n.fun) + q4(n.social) + q4(n.tired || 0) + b36(Math.min(a.money, 46655));
+    let w = b36(i) + q4(n.food) + q4(n.fun) + q4(n.social) + q4(n.tired || 0) + b36(Math.min(a.money, MONEY));
     if (meal || cd) w += '.' + b36(meal) + (cd ? '.' + b36(cd) : '');
     rows.push(w);
   }
   for (const t of ST.ties) {
     const A = G.byId.get(t.a), B = G.byId.get(t.b), i = slotOf(t.a), j = slotOf(t.b);
-    if (!A || !B || i < 0 || j < 0 || (A.out && B.out)) continue;
+    // Both out of the street is not the end of it (Lethe can take them back); only someone gone for good is.
+    if (!A || !B || i < 0 || j < 0 || dead(A) || dead(B)) continue;
     const ab = Math.round(A.rel.get(t.b) || 0), ba = Math.round(B.rel.get(t.a) || 0), base = t.k === 'rival' ? -20 : 25;
-    const flags = (t.gone ? 1 : 0) | (t.gone === 2 ? 2 : 0) | (t.waited ? 4 : 0) | (t.said ? 8 : 0);
+    const flags = (t.gone ? 1 : 0) | (t.gone === 2 ? 2 : 0) | (t.waited ? 4 : 0) | (t.said ? 8 : 0) | (t.favDay === today() ? 16 : 0);
     if (t.seed && ab === base && ba === base && !t.fav && !t.miss && !flags) continue;      // as the roster made it
     ties.push(b36(i) + b36(j) + 'fcmr'[KINDS.indexOf(t.k)] + b36((ab + 100) / 2).padStart(2, '0') + b36((ba + 100) / 2).padStart(2, '0')
       + b36(Math.min(t.fav, 35)) + b36(Math.min(t.miss, 35)) + b36(flags) + (t.favBy === t.b ? 'b' : t.favBy === t.a ? 'a' : ''));
@@ -665,7 +734,7 @@ export function streetSnapshot(room = STREET_MAX) {
 // Read back word by word against fixed patterns. Anything that does not fit is dropped; a section that cannot be read
 // at all is null (a fresh street), and the rest of the checkpoint is untouched.
 const ROW = /^([0-9a-z])([0-9a-p])([0-9a-p])([0-9a-p])([0-9a-p])([0-9a-z]{1,4})(?:\.([0-9a-z]{1,2}))?(?:\.([0-9a-z]{1,2}))?$/;
-const TIE = /^([0-9a-z])([0-9a-z])([fcmr])([0-9a-z]{2})([0-9a-z]{2})([0-9a-z])([0-9a-z])([0-9a-f])([ab]?)$/;
+const TIE = /^([0-9a-z])([0-9a-z])([fcmr])([0-9a-z]{2})([0-9a-z]{2})([0-9a-z])([0-9a-z])([0-9a-v])([ab]?)$/;
 // Words that read back are kept as they were written, so the cleaned section is exactly as small as the saved one.
 export function cleanStreet(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d) || d.v !== 1) return null;
@@ -681,7 +750,7 @@ const p36 = s => parseInt(s, 36);
 function readRow(w) {
   const m = ROW.exec(w);                                     // fixed width: slot, four needs, then coins
   if (!m || p36(m[1]) > 35) return null;
-  return { slot: p36(m[1]), food: p36(m[2]) * 4, fun: p36(m[3]) * 4, social: p36(m[4]) * 4, tired: p36(m[5]) * 4, money: Math.min(9999, p36(m[6])),
+  return { slot: p36(m[1]), food: p36(m[2]) * 4, fun: p36(m[3]) * 4, social: p36(m[4]) * 4, tired: p36(m[5]) * 4, money: Math.min(MONEY, p36(m[6])),
     meal: m[7] ? clamp(p36(m[7]) / 10, 0, 4) : 0, cd: m[8] ? clamp(p36(m[8]), 0, 35) : 0 };
 }
 function readTie(w) {
@@ -713,5 +782,6 @@ export function resumeStreet(s) {
     A.rel.set(B.id, r.ab); B.rel.set(A.id, r.ba);
     t.fav = r.fav; t.miss = r.miss; t.gone = r.flags & 2 ? 2 : r.flags & 1 ? 1 : 0; t.waited = r.flags & 4 ? 1 : 0; t.said = r.flags & 8 ? 1 : 0;
     t.favBy = r.favBy === 'a' ? A.id : r.favBy === 'b' ? B.id : null;
+    t.favDay = r.flags & 16 ? today() : -1;                                         // already covered a lunch today
   }
 }

@@ -54,11 +54,18 @@ for (const [w, h, desk] of [[1280, 720, true], [844, 390, false]]) {
       const anouk = H.who('Anouk'), greta = H.who('Felix');
       const staff = [anouk, H.who('Nico')].filter(Boolean);
       staff.forEach((a, i) => { const sp = site.spots[i]; if (!sp) return; H.put(a, sp.x, sp.y, sp.f); for (const x of site.spots) if (x.who === a) x.who = null; sp.who = a; a.act = { type: 'work', phase: 'do', t: 30, dur: 7, age: 0, site, spot: sp }; a.tasks = 0; });
-      const names = ['Petra', 'Odette', 'Seren', 'Amara', 'Ravi', 'Teo'];
+      // Five customers for one counter: one served, the rest in line behind (the line holds three).
+      const names = ['Seren', 'Amara', 'Ravi', 'Teo', 'Petra'];
       names.forEach((n, i) => { const a = H.who(n); if (!a) return; H.put(a, d.x - 150 + i * 22, d.y + 90 + (i % 2) * 16); a.needs.food = 95; a.money = 12; a.eatCd = 0; a.meal = 0; M.agents.begin(a, 'eat'); });
       const sv = site.serve; H.iris(sv.x - 62, sv.y + 40, -0.62, 2.9, 0.1);
       window.__say = null;
-    }, () => { const s = M.world.places.cafe[0].site; window.__say = { c: ['Petra', 'Odette', 'Seren', 'Amara', 'Ravi', 'Teo'].map(n => { const a = H.who(n); return n + ':' + a.act.type + ':' + a.act.phase + ':' + Math.round(a.x) + ',' + Math.round(a.y); }), q: s.queue.map(a => a.name), served: s.queue[0]?.act.served?.name || null, eating: G.residents.filter(r => r.act.type === 'eat' && r.act.phase === 'do').map(r => r.name) }; return s.queue.length >= 3 && !!s.queue[0].act.served && window.__say.eating.length >= 1; }, 25);
+    }, () => { const s = M.world.places.cafe[0].site; window.__say = { c: ['Seren', 'Amara', 'Ravi', 'Teo', 'Petra'].map(n => { const a = H.who(n); return n + ':' + a.act.type + ':' + a.act.phase + ':' + Math.round(a.x) + ',' + Math.round(a.y); }), q: s.queue.map(a => a.name), served: s.queue[0]?.act.served?.name || null, eating: G.residents.filter(r => r.act.type === 'eat' && r.act.phase === 'do').map(r => r.name), cam: window.__cam }; return s.queue.length >= 3 && !!s.queue[0].act.served && s.queue.every((a, i) => Math.hypot(a.x - (i ? s.wait[i - 1] : s.serve).x, a.y - (i ? s.wait[i - 1] : s.serve).y) < 4); }, 25,
+    () => {
+      // From the side of the line, a little back: the counter at one end, the line running towards the camera.
+      const s = M.world.places.cafe[0].site, sv = s.serve, end = s.wait[s.wait.length - 1], dx = end.x - sv.x, dy = end.y - sv.y, L = Math.hypot(dx, dy) || 1;
+      const mx0 = (sv.x + end.x) / 2, my0 = (sv.y + end.y) / 2, x = mx0 + 80, y = my0 + 18;
+      const mx = (sv.x + end.x) / 2, my = (sv.y + end.y) / 2; H.iris(x, y, Math.atan2(my - y, mx - x), 2.8, 0.36); window.__cam = [x, y, sv.x, sv.y, end.x, end.y, s.wait.map(w => Math.round(w.x) + ',' + Math.round(w.y)).join(' ')].join(' ');
+    });
 
     // 2. An office: four clerks at the front, a form going across.
     await scene('office', () => {
@@ -100,7 +107,15 @@ for (const [w, h, desk] of [[1280, 720, true], [844, 390, false]]) {
       const ring = ['Seren', 'Amara', 'Ravi', 'Teo', 'Idris', 'Greta', 'Felix', 'Leona', 'Elodie'];
       ring.forEach((n, i) => { const a = H.who(n); if (!a) return; const ang = 0.25 - 1.15 + i * 0.29, r = 128 + (i % 3) * 38; H.put(a, fx + Math.cos(ang) * r, fy + Math.sin(ang) * r); a.facing = Math.atan2(fy - a.y, fx - a.x); a.act = { type: 'idle', t: 9 }; a.traits.timid = i % 2 ? 0.9 : 0.15; });
       window.__f = setInterval(() => { const V = window.__v, u = window.__u; if (!V || !u) return; M['mind/senses'].stir('fight', V.x, V.y, { who: u, on: V }); V.hp = V.maxHp; V.stun = 0; u.hp = u.maxHp; if (V.act.type !== 'fight') M.agents.begin(V, 'fight', u); const p = G.player; p.x = window.__fight.x - 80; p.y = window.__fight.y - 20; }, 450);
-    }, () => { const f = G.residents.filter(r => r.act.type === 'watch' && r.act.style === 'film'), r = G.residents.filter(r => r.act.type === 'flee'); window.__say = { film: f.map(a => a.name), flee: r.map(a => a.name), look: G.residents.filter(r => r.act.type === 'watch' && r.act.style !== 'film').map(a => a.name) }; return f.length >= 1 && r.length >= 2 && G.residents.some(r => r.act.type === 'flee' && r.act.age > 0.8); }, 12);
+    }, () => { const f = G.residents.filter(r => r.act.type === 'watch' && r.act.style === 'film'), r = G.residents.filter(r => r.act.type === 'flee'); window.__say = { film: f.map(a => a.name), flee: r.map(a => a.name), look: G.residents.filter(r => r.act.type === 'watch' && r.act.style !== 'film').map(a => a.name) }; return f.length >= 1 && r.length >= 2 && G.residents.some(r => r.act.type === 'flee' && r.act.age > 0.8); }, 12,
+    () => {
+      // Beside the nearest filmer, a little in front: their face, the phone held up in both hands, the fight beyond.
+      const F = G.residents.filter(r => r.act.type === 'watch' && r.act.style === 'film').sort((a, b) => Math.hypot(a.x - G.player.x, a.y - G.player.y) - Math.hypot(b.x - G.player.x, b.y - G.player.y))[0], v = window.__fight;
+      clearInterval(window.__f); window.__f = setInterval(() => { const V = window.__v, u = window.__u; if (!V || !u) return; M['mind/senses'].stir('fight', V.x, V.y, { who: u, on: V }); V.hp = V.maxHp; V.stun = 0; u.hp = u.maxHp; if (V.act.type !== 'fight') M.agents.begin(V, 'fight', u); }, 450);
+      const dx = v.x - F.x, dy = v.y - F.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+      const x = F.x + ux * 26 + uy * 62, y = F.y + uy * 26 - ux * 62, tx = F.x + ux * 40, ty = F.y + uy * 40;
+      H.iris(x, y, Math.atan2(ty - y, tx - x), 2.2, 0.08);
+    });
 
     // 5. Lethe turns the crowd: everyone in step, to where it thinks Iris is; the phone still up, pointing at nothing.
     await scene('lethe', () => { G.stage = Math.max(G.stage, 2); const p = G.player; M.grip.look({ at: { x: p.x - 120, y: p.y - 60 }, r: 420, dur: 3, speak: true }); },
