@@ -1,7 +1,8 @@
 // The camp: the people Iris brings out, living in the Hall (camp design, round 1). Out here time is real, food runs
 // out, people get sick, and they disagree. This module owns G.camp: the day clock, the members, the supplies, the
-// rations, the three stances, the council and what follows from it. It never touches a fight: every event waits
-// until Iris is standing in the Hall, and nothing fires while she is in the city.
+// rations, the three stances, the council and what follows from it. It never touches a fight: the day clock and the
+// tins keep counting while Iris is away, but every consequence (a death, an informer, a raid, someone walking back to
+// a cot) waits until she is standing in the Hall with nothing else going on, and pauses if she leaves.
 //
 // The core is plain rules on G.camp (tick, dawn, decide, the consequences), with no drawing, so tests can drive it.
 // It runs about four times a second, on an accumulator; the per-frame parts (where everyone stands, the lights) are
@@ -19,32 +20,37 @@ import * as C from './script/camp.js';
 export const DAY = 480;                      // seconds of play to a Hall day (§1: about eight minutes)
 export const DUSK = 0.62, NIGHT = 0.78, DAWN = 0.04;
 export const STEP = 0.25;                    // the camp thinks four times a second at most
-export const RATION = { full: 1, half: 0.5, quarter: 0.25 };
+// No inherited keys: a save that names 'constructor' or '__proto__' as a ration finds nothing here.
+export const RATION = Object.freeze(Object.assign(Object.create(null), { full: 1, half: 0.5, quarter: 0.25 }));
+export const RATIONS = ['full', 'half', 'quarter'];
 // Every number a player could feel, in one place.
 export const TUNE = {
-  start: 4,                  // tins in the crate on day one (Charon's store)
-  base: 1,                   // what Charon and Argus bring in a day between them
-  forage: 2.5, odd: 0.4,     // tins a day: each working forager; anyone else who can work
+  start: 8,                  // tins in the crate on day one (Charon's store)
+  base: 1.5,                 // what Charon and Argus bring in a day between them
+  forage: 3, odd: 0.4,       // tins a day: each working forager; anyone else who can work
   cook: 0.2, cookMin: 0.6,   // each cook cuts what a ration costs by this much, down to this
   medicine: 0.12,            // a forager's chance a day of finding a dose
   weakDays: 3,               // days out of a cot before anyone can work properly
   sickHit: 6, medicHeals: 2, cure: 0.7, cureAlone: 0.2,
+  charon: 0.5,               // with no medic who can work, Charon sits with the sickest one each dawn
+  doseAlone: 0.6, doseHeal: 12, wellAt: 40,      // a dose without a medic: slower, not certain; the well get up at 40
   raidFirst: 2.5, raidEvery: 3, raidT: 22, raidStrongT: 15,
   backT: 45, recklessT: 35,
 };
 const LEAN_OF = { ret: 0, brk: 1, kee: 2 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
 
 /* ---------- the record ---------- */
 
 export function freshCamp(seed = 1) {
   return {
     day: 1, t: DAY * 0.12, acc: 0,                     // the first day starts in the morning
-    tins: TUNE.start, blankets: 0, medicine: 1, ration: 'full', fed: 1, shared: 0, sat: 0,
+    tins: TUNE.start, blankets: 0, medicine: 1, ration: 'full', fed: 1, shared: 0, sat: 0, ate: 0, recon: 0,
     members: [], joined: 0,
     queue: [], asked: {}, done: {}, last: null, oldman: null,
     raidIn: null, strong: false, bay: 0, watch: null,
-    ev: null, cool: {}, news: [], left: [], foraged: 0, seed: seed >>> 0 || 1,
+    ev: null, held: [], cool: {}, news: [], left: [], foraged: 0, hurt: 0, seed: seed >>> 0 || 1,
   };
 }
 // The dice: the camp's own, so the street's and the tests' are never disturbed.
@@ -57,10 +63,13 @@ export function roll(c = G.camp) {
 }
 
 const res = m => G.byId.get(m.id) || null;
+// Everyone still in the camp's book (they eat). A member who is fading has died at a dawn Iris did not see: they lie
+// in the sick bay and do nothing until she is back in the Hall to hear it (see settle).
 export const active = (c = G.camp) => c.members.filter(m => !m.gone);
+const here = m => !m.gone && !m.fading;
 // How many are still here, without making a list (for what runs every frame or every tick).
 export const headcount = (c = G.camp) => { let n = 0; if (c) for (const m of c.members) if (!m.gone) n++; return n; };
-const able = m => !m.gone && !m.sick;
+const able = m => !m.gone && !m.sick && !m.fading;
 const nameOf = m => res(m)?.name || m.name || 'Someone';
 const protectedRes = r => !!(r && (r.authored || r.kin));
 export const leanOf = m => { const s = m.st; return s.brk > s.ret && s.brk >= s.kee ? 'brk' : s.ret > s.kee ? 'ret' : 'kee'; };
@@ -87,12 +96,13 @@ function trustOf(r) {
   return clamp(Math.round(v), 10, 95);
 }
 
-export function addMember(r, { quiet = false, weak = TUNE.weakDays, health = 70 } = {}) {
+// skill: the work they start at. By default the work they walked out with, or the authored one for the six.
+export function addMember(r, { quiet = false, weak = TUNE.weakDays, health = 70, skill = null } = {}) {
   const c = G.camp;
   if (!c || !r || r.kin || c.members.some(m => m.id === r.id)) return null;
   const b = temperOf(r);
-  const m = { id: r.id, name: r.name, skill: SKILLS.includes(r.role) ? r.role : AUTHORED_SKILL[r.authored] || 'forager',
-    health, morale: 55, trust: trustOf(r), st: { ret: b[0], brk: b[1], kee: b[2] }, base: b.slice(), sick: false, weak, gone: null, told: false };
+  const m = { id: r.id, name: r.name, skill: SKILLS.includes(skill) ? skill : SKILLS.includes(r.role) ? r.role : AUTHORED_SKILL[r.authored] || 'forager',
+    health, morale: 55, trust: trustOf(r), st: { ret: b[0], brk: b[1], kee: b[2] }, base: b.slice(), sick: false, weak, gone: null, told: false, fading: false };
   if (r.authored === 'elias' && G.story?.eliasPromise === true) m.trust = clamp(m.trust + 10, 0, 100);   // she gave him her word
   r.role = m.skill;
   c.members.push(m);
@@ -106,12 +116,12 @@ export function addMember(r, { quiet = false, weak = TUNE.weakDays, health = 70 
 const SHARE = { ret: 0, brk: 0, kee: 0 };
 export function balance(c = G.camp) {
   SHARE.ret = SHARE.brk = 0; SHARE.kee = 1;
-  if (c) for (const m of c.members) if (!m.gone) { SHARE.ret += m.st.ret; SHARE.brk += m.st.brk; SHARE.kee += m.st.kee; }
+  if (c) for (const m of c.members) if (here(m)) { SHARE.ret += m.st.ret; SHARE.brk += m.st.brk; SHARE.kee += m.st.kee; }
   const n = SHARE.ret + SHARE.brk + SHARE.kee; SHARE.ret /= n; SHARE.brk /= n; SHARE.kee /= n;
   return SHARE;
 }
 export function lead(c = G.camp) { const s = balance(c); return s.brk > s.ret && s.brk > s.kee ? 'brk' : s.ret > s.kee ? 'ret' : 'kee'; }
-export const avgMorale = (c = G.camp) => { let n = 0, t = 0; for (const m of c.members) if (!m.gone) { n++; t += m.morale; } return n ? t / n : 60; };
+export const avgMorale = (c = G.camp) => { let n = 0, t = 0; for (const m of c.members) if (here(m)) { n++; t += m.morale; } return n ? t / n : 60; };
 const count = (c, skill) => { let n = 0; for (const m of c.members) if (able(m) && m.skill === skill) n++; return n; };
 // What one day costs and brings, at the current ration (for the panel's "days left", and for dawn).
 export function needPerDay(c = G.camp) {
@@ -139,11 +149,14 @@ export function dark(c = G.camp) {
   return Math.min(1, 0.55 + (f - NIGHT) / 0.04 * 0.45);
 }
 export const nextCouncil = (c = G.camp) => !c ? '' : c.queue.length ? 'waiting for you at the lamp'
-  : !c.asked.two ? 'after the second rescue' : !c.asked.four ? 'after the fourth' : !c.asked.warden && G.goal > 5 ? 'before the Warden' : 'if spirits break';
+  : !c.asked.two ? 'after the second rescue' : !c.asked.four ? 'after the fourth' : !c.asked.warden && G.stage < 5 ? 'before the Warden' : 'if spirits break';
 
-// Iris in the Hall, on her own feet, with nothing else going on: the only time a camp event may start.
+// Iris in the Hall, on her own feet, with nothing else going on: the only time a camp consequence may start, be
+// heard or run its clock. Never in a fight, never while the Warden is loose (stage 5), never behind a scene.
 export const inHall = () => G.realm === 'real' && G.control === 'wren' && !G.watch;
-const calm = () => inHall() && !G.dialog && !G.help && !G.code && !G.fade && !G.over && !(hall.daze > 1.5) && !(hall.seen > 0);
+const calm = () => inHall() && G.stage !== 5 && !G.dialog && !G.help && !G.code && !G.fade && !G.over && !(hall.daze > 1.5) && !(hall.seen > 0);
+// The same, less strict: an event already under way keeps running through a passing daze or a Drone's look.
+const present = () => inHall() && G.stage !== 5 && !G.dialog && !G.help && !G.code && !G.over && !G.fade;
 
 /* ---------- the clock ---------- */
 
@@ -166,20 +179,23 @@ export function tick(c, dt) {
   if (f0 < 0.5 && f >= 0.5) forage(c);
   if (c.t >= DAY) { c.t -= DAY; dawn(c); }
   if (c.raidIn != null && !(c.bay > 0)) c.raidIn -= dt / DAY;
-  for (const m of c.members) { const r = res(m); if (r) r.idle = !!(m.gone || m.sick); }
+  for (const m of c.members) { const r = res(m); if (r) r.idle = !!(m.gone || m.sick || m.fading); }
+  // The Warden is loose or gone: a meeting meant for before it is no longer owed (it is not asked after the fact).
+  if (G.stage >= 5 && c.queue.includes('warden')) c.queue = c.queue.filter(w => w !== 'warden');
+  if (c.held.length && calm()) settle(c);
   if (c.ev) runEvent(c, dt);
   else if (calm()) startEvents(c, f);
-  if (inHall() && c.news.length && !G.dialog) { for (const l of c.news.splice(0, 3)) feed(l, /quiet|sick|did not|ran out/.test(l) ? 'warn' : 'info'); }
-  goal(c.ev && G.realm === 'real' ? fill(c.ev.goal, c.ev) + '  ' + Math.ceil(c.ev.t) + 's' : c.queue.length && inHall() && G.stage >= 4 ? C.MEETING_DUE : '');
+  if (inHall() && G.stage !== 5 && c.news.length && !G.dialog) { for (const n of c.news.splice(0, 3)) feed(newsLine(n), n[0] === 'hungry' || n[0] === 'sick' ? 'warn' : 'info'); }
+  goal(c.ev && G.realm === 'real' ? fill(c.ev.goal, c.ev) + '  ' + Math.ceil(c.ev.t) + 's' : c.queue.length && inHall() && G.stage >= 4 && G.stage !== 5 ? C.MEETING_DUE : '');
 }
 
 // The foragers come back through the east door, halfway through the day.
 function forage(c) {
   const y = yieldPerDay(c);
   c.tins += y; c.foraged = y;
-  for (const m of c.members) if (able(m) && m.skill === 'forager' && roll(c) < TUNE.medicine * (m.weak > 0 ? 0.5 : 1)) { c.medicine++; news(c, C.DAWN.medicine); }
+  for (const m of c.members) if (able(m) && m.skill === 'forager' && roll(c) < TUNE.medicine * (m.weak > 0 ? 0.5 : 1)) { c.medicine++; news(c, 'medicine'); }
   const who = c.members.find(m => able(m) && m.skill === 'forager');
-  if (who) news(c, fill(C.DAWN.forage, { name: nameOf(who), n: tinWord(Math.floor(y)) }));
+  if (who) news(c, 'forage', nameOf(who), tinWord(Math.floor(y)));
 }
 const tinWord = n => n === 1 ? 'one tin' : n + ' tins';
 
@@ -187,57 +203,64 @@ const tinWord = n => n === 1 ? 'one tin' : n + ' tins';
 export function dawn(c) {
   c.day++;
   const hunger = !G.bodyOff, a = active(c);
-  news(c, fill(C.DAWN.day, { day: c.day }));
+  news(c, 'day', c.day);
   // Food. With hunger switched off there is nothing to ration: everyone is fed (camp design §3).
   let e = 1;
   if (hunger) {
     const need = needPerDay(c);
     if (c.tins >= need) c.tins -= need;
-    else { const fedPart = need > 0 ? c.tins / need : 1; c.tins = 0; e = fedPart; news(c, C.DAWN.hungry); }
+    else { const fedPart = need > 0 ? c.tins / need : 1; c.tins = 0; e = fedPart; news(c, 'hungry'); }
     e *= RATION[c.ration];
   }
   c.fed = e; c.shared = 0;
   // Blankets: a fixer makes one a day from a cot cover. The sick get them first.
   for (const m of a) if (able(m) && m.skill === 'fixer' && c.blankets < a.length + 1) {
     const was = Math.floor(c.blankets); c.blankets += m.weak > 0 ? 0.5 : 1;
-    if (Math.floor(c.blankets) > was) news(c, fill(C.DAWN.blanket, { name: nameOf(m) }));
+    if (Math.floor(c.blankets) > was) news(c, 'blanket', nameOf(m));
   }
   const warm = new Set(a.slice().sort((x, y) => (y.sick - x.sick) || (x.health - y.health)).slice(0, Math.floor(c.blankets)));
-  // Medics treat the sick before anything else happens to them.
-  let care = count(c, 'medic') * TUNE.medicHeals;
-  const sickNow = a.filter(m => m.sick).sort((x, y) => x.health - y.health);
+  // Medics treat the sick before anything else happens to them. With no medic who can work, Charon sits with the
+  // sickest one, and a dose still helps in her hands (slower, and not certain), so a camp that is all sick can mend.
+  let care = count(c, 'medic') * TUNE.medicHeals, charon = care ? 0 : 1;
+  const sickNow = a.filter(m => m.sick && !m.fading).sort((x, y) => x.health - y.health);
   for (const m of sickNow) {
     let cured = false;
     if (care > 0) { care--; if (c.medicine > 0 && m.health < 40) { c.medicine--; cured = true; } else cured = roll(c) < TUNE.cure; }
-    else cured = (e >= 0.9 || !hunger) && roll(c) < TUNE.cureAlone;
-    if (cured) { m.sick = false; news(c, fill(C.DAWN.well, { name: nameOf(m) })); }
+    else if (charon > 0) {
+      charon--;
+      if (c.medicine > 0 && m.health < 40) { c.medicine--; m.health = Math.min(100, m.health + TUNE.doseHeal); cured = roll(c) < TUNE.doseAlone; }
+      else cured = roll(c) < TUNE.charon;
+    } else cured = (e >= 0.9 || !hunger) && roll(c) < TUNE.cureAlone;
+    if (cured) { m.sick = false; m.health = Math.max(m.health, TUNE.wellAt); m.mend = true; news(c, 'well', nameOf(m)); }
   }
-  let lost = 0;
+  const lost = c.hurt || 0; c.hurt = 0;
   for (const m of a) {
+    if (m.fading) continue;                                     // already gone, in all but the telling
     const r = res(m);
     mood(m, hunger ? -10 + 13 * e : 1);
     m.health += hunger ? -14 + 22 * e : 6;
     if (!warm.has(m)) mood(m, -2);
-    if (m.weak > 0 && (e >= 0.5 || !hunger)) { m.weak--; if (!m.weak) news(c, fill(C.DAWN.weak, { name: nameOf(m) })); }
-    if (!m.sick) {
+    if (m.weak > 0 && (e >= 0.5 || !hunger)) { m.weak--; if (!m.weak) news(c, 'weak', nameOf(m)); }
+    if (m.mend) m.mend = false;                                 // up this morning: not ill again the same day
+    else if (!m.sick) {
       const risk = (hunger ? Math.max(0, 0.6 - e) * 0.6 : 0) + (warm.has(m) ? 0 : 0.06) + (m.health < 40 ? 0.15 : 0);
-      if (roll(c) < risk) { m.sick = true; news(c, fill(C.DAWN.sick, { name: nameOf(m) })); }
+      if (roll(c) < risk) { m.sick = true; news(c, 'sick', nameOf(m)); }
     }
     if (m.sick) m.health -= TUNE.sickHit;
     m.health = clamp(m.health, 0, 100);
     if (m.health > 60) mood(m, 1); else if (m.health < 30) mood(m, -3);
     if (m.health <= 0) {
       if (protectedRes(r)) { m.health = 8; m.sick = true; }       // the six and Adrian never die (they fall ill, and stop working)
-      else { m.gone = 'died'; lost++; c.left.push(nameOf(m)); news(c, fill(C.DAWN.died, { name: nameOf(m) })); if (r) { r.idle = true; silence(r); } continue; }
+      else { m.health = 0; m.sick = true; m.fading = true; hold(c, 'died', m.id); continue; }   // told when Iris is here
     }
-    drift(m, e, hunger, c.hurt || 0);
+    drift(m, e, hunger, lost);
   }
-  c.hurt = lost;
   if (c.bay > 0) c.bay--;
   if (c.raidIn == null && headcount(c) >= 2) c.raidIn = TUNE.raidFirst;
   inform(c);
-  // Spirits have broken: the camp calls a meeting (no more than one every two days).
-  if (headcount(c) && avgMorale(c) < 30 && (c.cool.crash ?? -9) <= c.day - 2) { c.cool.crash = c.day; c.queue.push('crash'); }
+  // Spirits have broken: the camp calls a meeting (no more than one every two days, and never two waiting).
+  if (headcount(c) && avgMorale(c) < 30 && (c.cool.crash ?? -9) <= c.day - 2 && !c.queue.includes('crash')) { c.cool.crash = c.day; c.queue.push('crash'); }
+  if (c.ev && !valid(c, c.ev)) cancel(c);                       // whoever it was about may not have lived the night
   checkpoint();
 }
 
@@ -251,22 +274,52 @@ function drift(m, e, hunger, lost) {
   const b = m.base;
   m.st.ret += (b[0] - m.st.ret) * 0.03; m.st.brk += (b[1] - m.st.brk) * 0.03; m.st.kee += (b[2] - m.st.kee) * 0.03; norm(m.st);
 }
-const distrust = (c, d) => { for (const m of active(c)) m.trust = clamp(m.trust - d, 0, 100); };
-const everyone = (c, d, lean = null, k = 0) => { for (const m of active(c)) { mood(m, d); if (lean) push(m, lean, k); } };
+const distrust = (c, d) => { for (const m of c.members) if (here(m)) m.trust = clamp(m.trust - d, 0, 100); };
+const everyone = (c, d, lean = null, k = 0) => { for (const m of c.members) if (here(m)) { mood(m, d); if (lean) push(m, lean, k); } };
 
-// Someone who thinks little of Iris, and wants to go back in, may tell Lethe where the camp sleeps.
+// Someone who thinks little of Iris, and wants to go back in, may tell Lethe where the camp sleeps. It is decided at
+// dawn and comes out when Iris is next in the Hall (settle).
 function inform(c) {
-  if ((c.cool.inform ?? -9) > c.day - 3 || c.bay > 0) return;
-  const m = active(c).filter(m => m.trust < 30 && m.st.ret >= 0.45 && !m.told).sort((x, y) => x.trust - y.trust)[0];
+  if ((c.cool.inform ?? -9) > c.day - 3 || c.bay > 0 || c.held.some(h => h.k === 'inform')) return;
+  const m = c.members.filter(m => here(m) && m.trust < 30 && m.st.ret >= 0.45 && !m.told).sort((x, y) => x.trust - y.trust)[0];
   if (!m || roll(c) >= 0.5) return;
-  m.told = true; c.cool.inform = c.day;
-  c.raidIn = Math.min(c.raidIn ?? TUNE.raidFirst, 0.05); c.strong = true;
-  news(c, C.INFORMER.told);
+  c.cool.inform = c.day;
+  hold(c, 'inform', m.id);
+}
+
+// What happened while she was away, kept until she can hear it.
+function hold(c, k, id) { if (!c.held.some(h => h.k === k && h.id === id)) c.held.push({ k, id }); }
+// Iris is in the Hall and nothing else is going on: what was decided while she was away happens now, in front of her.
+function settle(c) {
+  let any = false;
+  while (c.held.length) {
+    const h = c.held.shift(), m = c.members.find(x => x.id === h.id);
+    if (!m || m.gone) continue;
+    const r = res(m);
+    if (h.k === 'died') {
+      m.fading = false;
+      if (protectedRes(r)) { m.health = Math.max(m.health, 8); continue; }
+      m.gone = 'died'; c.hurt = (c.hurt || 0) + 1; left(c, nameOf(m)); any = true;
+      feed(fill(C.DAWN.died, { name: nameOf(m) }), 'bad');
+      if (r) { r.idle = true; silence(r); }
+    } else if (h.k === 'inform') {
+      if (m.fading) continue;
+      m.told = true; any = true;
+      c.raidIn = Math.min(c.raidIn ?? TUNE.raidFirst, 0.05); c.strong = true;
+      feed(C.INFORMER.told, 'bad');
+    }
+  }
+  if (c.ev && !valid(c, c.ev)) cancel(c);
+  if (any) checkpoint();
 }
 
 // A person who died out here: their line is silent, and Lethe and the end screen will remember the name.
 function silence(r) { emit('silent', r); }
-function news(c, line) { c.news.push(line); if (c.news.length > 8) c.news.shift(); }
+const left = (c, name) => { c.left.push(name); if (c.left.length > 8) c.left.shift(); };
+// The camp's news, kept as [key, name or number, count] until Iris is in the Hall to hear it.
+const NEWS = ['day', 'hungry', 'sick', 'well', 'weak', 'blanket', 'forage', 'medicine'];
+function news(c, k, a = null, b = null) { c.news.push(b != null ? [k, a, b] : a != null ? [k, a] : [k]); if (c.news.length > 8) c.news.shift(); }
+const newsLine = n => fill(C.DAWN[n[0]] || '', n[0] === 'day' ? { day: n[1] } : { name: n[1], n: n[2] });
 export function fill(s, o = {}) {
   const c = G.camp;
   return String(s).replace(/\{(\w+)\}/g, (all, k) => o[k] != null ? o[k] : k === 'day' && c ? c.day : all);
@@ -274,34 +327,71 @@ export function fill(s, o = {}) {
 
 /* ---------- joining, and the triggers ---------- */
 
+// The meeting before the Warden is called on the Warden's own gate, one step short: everyone needed but one is out
+// (with the full six, five of them out). Unnamed rescues alone never call it.
+export function wardenNear() {
+  if (G.stage !== 4) return false;
+  let named = 0; for (const r of G.freed) if (r.authored) named++;
+  return G.freed.length >= G.goal - 1 && named >= (G.goal < 6 ? 0 : 5);
+}
+
 // Everyone who walks out joins the camp. Rescues lift everyone; the second, the fourth and the one before the Warden
 // call a meeting.
 export function joined(r) {
   const c = G.camp;
   if (!c || !r || r.kin) return;
+  // Walked out again after Lethe took them back: the old record goes, a new one starts.
+  c.members = c.members.filter(m => m.id !== r.id || m.gone === 'died');
+  c.held = c.held.filter(h => h.id !== r.id);
   const m = addMember(r);
   if (!m) return;
   everyone(c, 6, 'kee', 0.04);
-  for (const o of active(c)) o.trust = clamp(o.trust + 3, 0, 100);
-  const n = c.joined, before = Math.max(5, G.goal - 1);
+  for (const o of c.members) if (here(o)) o.trust = clamp(o.trust + 3, 0, 100);
+  const n = c.joined;
   if (n === 2) ask(c, 'two');
   if (n === 4) ask(c, 'four');
-  if (n === before && before !== 4) ask(c, 'warden');
+  if (wardenNear()) ask(c, 'warden');
   if (c.raidIn == null && headcount(c) >= 2) c.raidIn = TUNE.raidFirst;
 }
 function ask(c, why) { if (c.asked[why]) return; c.asked[why] = 1; c.queue.push(why); }
 
+// Lethe took someone back into the city (a Drone, or Lethe playing Iris while she rested): the one place that keeps
+// the street and the camp in step (src/agents.js takeBackOne says so on the bus).
+function reclaimed(r) {
+  const c = G.camp;
+  if (!c || !r) return;
+  const m = c.members.find(x => x.id === r.id && x.gone !== 'died');
+  r.idle = false; r.under = false;
+  if (!m) return;
+  if (c.ev && c.ev.id === m.id) cancel(c);
+  c.held = c.held.filter(h => h.id !== m.id);
+  if (!m.gone || m.gone === 'back') left(c, nameOf(m));
+  m.gone = 'taken';
+  c.members = c.members.filter(x => x !== m);
+}
+
 /* ---------- the council (§5) ---------- */
 
 // Who can speak: Charon always, Argus at his desk, and everyone out here by their authored id ('*' for anyone else).
-function voices() {
-  const by = new Map([['charon', 'Charon']]);
+// lamp: only those sitting at the lamp right now (the camp's own talk); a meeting gathers everyone who can stand.
+const VOICES = { by: new Map(), anyone: [] };
+function voices(lamp = false) {
+  const by = VOICES.by, anyone = VOICES.anyone;
+  by.clear(); anyone.length = 0; by.set('charon', 'Charon');
   if (G.op.unlocked && !(G.op.down > 0)) by.set('argus', 'Argus');
   const c = G.camp;
-  for (const m of c.members) if (!m.gone) { const r = res(m); if (r?.authored) by.set(r.authored, r.name); }
-  const anyone = c.members.filter(m => !m.gone && !res(m)?.authored).map(nameOf);
-  return { by, anyone };
+  if (lamp) campSpots(c);
+  for (const m of c.members) {
+    if (!here(m) || (lamp && !atLamp(m))) continue;
+    const r = res(m);
+    if (r?.authored) by.set(r.authored, r.name); else anyone.push(nameOf(m));
+  }
+  // Anyone out here who is not in the camp's book (Adrian) sits at the lamp too.
+  for (const r of G.freed) if (!(lamp ? members.has(r.id) : c.members.some(m => m.id === r.id))) { if (r.authored) by.set(r.authored, r.name); else if (r.name) anyone.push(r.name); }
+  return VOICES;
 }
+const SITTING = new Set(['sit', 'stand', 'kneel']);
+const atLamp = m => { const s = pool.get(m.id); return !!s && SITTING.has(s.pose) && !m.sick; };
 // One line: the first take whose speaker is here. '*' is anyone out here who has not spoken in it yet.
 function take(line, v, said, o) {
   for (const [id, text] of line) {
@@ -316,6 +406,8 @@ function take(line, v, said, o) {
   return null;
 }
 export const linesOf = (list, o = {}) => { const v = voices(), said = new Set(); return list.map(l => take(l, v, said, o)).filter(Boolean); };
+// Who is sitting at the lamp now, by name and by authored id (the Hall's own chatter asks, only when it is due).
+export function lampVoices(c = G.camp) { return c ? voices(true) : null; }
 
 // The issue a meeting settles. Each trigger has its own preference; one already settled is not asked again
 // (the tins can always be asked again).
@@ -328,19 +420,19 @@ const eligible = {
 };
 const ORDER = { two: ['rations'], four: ['raid', 'ines', 'oldman', 'rations'], warden: ['console', 'oldman', 'ines', 'rations'], crash: ['ines', 'oldman', 'raid', 'rations'] };
 export const pickIssue = (c, why) => (ORDER[why] || ORDER.crash).find(k => eligible[k](c)) || 'rations';
-const byAuthored = id => { const c = G.camp; return c.members.find(m => !m.gone && res(m)?.authored === id) || null; };
+const byAuthored = id => { const c = G.camp; return c.members.find(m => here(m) && res(m)?.authored === id) || null; };
 
-// The old man: an unnamed sleeper still on his cot, the same one every time he is asked about.
+// The old man: an unnamed sleeper still on his cot, the same one every time he is asked about. Only someone the
+// street knows by a man's name is taken for him; with none left asleep, the issue is not raised.
 const MEN = new Set(['Bram', 'Dario', 'Oskar', 'Hamid', 'Felix', 'Ravi', 'Idris', 'Colm', 'Teo', 'Viktor', 'Hugo', 'Zane']);
 const sleeping = r => !!r && r.alive && !r.dying && !r.out && !r.awake && !r.dazed && !r.bot && !r.kin && !r.authored;
 function oldMan(c) {
-  if (c.oldman) { const r = G.byId.get(c.oldman); if (sleeping(r)) return r; }
-  let best = null;
-  for (const cot of hall.cots) if (sleeping(cot.res) && (!best || MEN.has(cot.res.name) >= MEN.has(best.name))) best = cot.res;
-  if (best) c.oldman = best.id;
-  return best;
+  const man = r => sleeping(r) && MEN.has(r.name);
+  if (c.oldman) { const r = G.byId.get(c.oldman); if (man(r)) return r; }
+  for (const cot of hall.cots) if (man(cot.res)) { c.oldman = cot.res.id; return cot.res; }
+  return null;
 }
-const cotOf = r => hall.cots.findIndex(k => k.res === r) + 1;
+const cotOf = r => { const k = cotFor(r); return k ? hall.cots.indexOf(k) + 1 : 0; };
 
 // The words of a meeting: who called it, the argument, the options (and abstaining).
 export function meeting(c = G.camp) {
@@ -352,6 +444,8 @@ export function meeting(c = G.camp) {
   return { why, key, title: fill(I.title, o), lines, options };
 }
 const daysWord = d => d >= 10 ? 'more than a week' : d < 1 ? 'not even a day' : Math.floor(d) === 1 ? 'one day' : Math.floor(d) + ' days';
+// Every answer an issue can have (a save's last vote is checked against these).
+const answers = key => { const I = C.ISSUES[key]; return I ? [...I.options, ...(I.liedStay ? [I.liedStay] : [])].map(x => x.key) : []; };
 
 // The camp decides (Iris's choice, or with her abstaining, whatever its leaning wants). Returns the closing line.
 export function decide(c, key, pick) {
@@ -362,10 +456,10 @@ export function decide(c, key, pick) {
   if (abstained) pick = want(lead(c));
   const opt = opts.find(x => x.key === pick) || opts[0];
   // Votes: those who wanted this are heard; the rest lost one.
-  for (const m of active(c)) { const won = want(leanOf(m)) === opt.key; mood(m, won ? 2 : -3); m.trust = clamp(m.trust + (won ? 1 : -3), 0, 100); push(m, opt.lean, 0.04); }
-  c.done[key] = opt.key; c.last = { issue: key, pick: opt.key, day: c.day };
+  for (const m of c.members) if (here(m)) { const won = want(leanOf(m)) === opt.key; mood(m, won ? 2 : -3); m.trust = clamp(m.trust + (won ? 1 : -3), 0, 100); push(m, opt.lean, 0.04); }
+  c.done[key] = opt.key;
+  let out = typeof opt.out === 'string' ? opt.out : opt.out.ok, o = {}, ok = true;
   if (c.queue.length) c.queue.shift();
-  let out = typeof opt.out === 'string' ? opt.out : opt.out.ok, o = {};
   if (key === 'rations') {
     c.ration = opt.key;
     everyone(c, opt.key === 'full' ? 4 : opt.key === 'quarter' ? -4 : 0);
@@ -379,8 +473,8 @@ export function decide(c, key, pick) {
         addMember(man, { quiet: true, weak: 5, health: 30 });
         everyone(c, 5, 'brk', 0.04);
       } else {
-        out = opt.out.bad; man.alive = false; man.dying = 0; man.hp = 0; silence(man);
-        c.left.push(man.name); everyone(c, -6, 'ret', 0.04);
+        out = opt.out.bad; ok = false; man.alive = false; man.dying = 0; man.hp = 0; silence(man);
+        left(c, man.name); everyone(c, -6, 'ret', 0.04);
       }
     } else everyone(c, 1, 'kee', 0.02);
   } else if (key === 'raid') {
@@ -390,6 +484,7 @@ export function decide(c, key, pick) {
         if (hall.wardens.length > 1) hall.wardens.length = 1;
         everyone(c, 6, 'brk', 0.05);
       } else {
+        ok = false;
         const v = victim(c, []);
         if (v && !protectedRes(res(v))) { o.who = nameOf(v); out = fill(opt.out.bad, o); takeBack(c, v); }
         else { const e = byAuthored('elias'); if (e) { e.health = clamp(e.health - 35, 8, 100); e.sick = true; } out = opt.out.hurt; }
@@ -398,7 +493,7 @@ export function decide(c, key, pick) {
     } else everyone(c, 0, 'kee', 0.02);
   } else if (key === 'ines') {
     const ines = byAuthored('ines');
-    if (opt.key === 'go' && ines) { goBack(c, ines); for (const m of active(c)) mood(m, m.st.ret > 0.4 ? 3 : -3); }
+    if (opt.key === 'go' && ines) { goBack(c, ines); for (const m of c.members) if (here(m)) mood(m, m.st.ret > 0.4 ? 3 : -3); }
     else if (ines) {
       if (lied) { mood(ines, -5); ines.trust = clamp(ines.trust - 25, 0, 100); }
       else { mood(ines, 8); ines.trust = clamp(ines.trust + 5, 0, 100); }
@@ -406,10 +501,21 @@ export function decide(c, key, pick) {
     }
   } else if (key === 'console') {
     c.watch = opt.key;
-    if (opt.key === 'street') { G.op.slackMax = (G.op.slackMax || 100) + 30; G.op.slack = Math.min(G.op.slackMax, G.op.slack + 30); if (c.raidIn != null) c.raidIn = Math.max(0, c.raidIn - 1); }
+    applyWatch(c);
+    if (opt.key === 'street') { G.op.slack = Math.min(G.op.slackMax, G.op.slack + 30); if (c.raidIn != null) c.raidIn = Math.max(0, c.raidIn - 1); }
   }
+  c.last = { issue: key, pick: opt.key, ok, day: c.day };          // what was chosen, and how it went
   checkpoint();
   return abstained ? C.ABSTAINED + ' ' + fill(out, o) : fill(out, o);
+}
+// Argus watching the street gives him thirty more slack for good. Kept in step with the camp's record, so it comes
+// back on Continue and is never given twice (src/weft_host.js adds the loom's own upgrade on top).
+export function applyWatch(c = G.camp) {
+  const op = G.op;
+  if (!op) return;
+  const want = !!c && c.watch === 'street';
+  if (want && !op.streetBonus) { op.slackMax = (op.slackMax || 100) + 30; op.streetBonus = true; }
+  else if (!want && op.streetBonus) { op.slackMax = Math.max(100, op.slackMax - 30); op.streetBonus = false; op.slack = Math.min(op.slack, op.slackMax); }
 }
 
 // The meeting itself: a locked scene at the lamp, never on a timer. One closing line, then back to the Hall.
@@ -427,37 +533,62 @@ export function startCouncil() {
 /* ---------- the consequences (§6) ---------- */
 
 function victim(c, not) {
-  const a = active(c).filter(m => !not.includes(m));
+  const a = c.members.filter(m => here(m) && !not.includes(m));
   return a.find(m => !protectedRes(res(m)) && m.skill !== 'fighter') || a.find(m => !protectedRes(res(m))) || a[0] || null;
 }
 // Taken back by a Drone: back on the cot and back in the city, a stand-in gone. They can be woken again.
 function takeBack(c, m) {
   const r = res(m);
-  m.gone = 'taken'; c.left.push(nameOf(m));
-  if (r && G.freed.includes(r)) { takeBackOne(r); r.idle = false; }
-  c.members = c.members.filter(x => x !== m);
+  if (r && G.freed.includes(r)) takeBackOne(r);                 // the bus brings it back here (reclaimed)
+  if (c.members.includes(m)) { if (r) reclaimed(r); else { m.gone = 'taken'; c.members = c.members.filter(x => x !== m); } }
 }
 // Gone back in of their own accord: lying on their cot again, lost to the camp. They walked out once, and that still
 // counts for the story (nobody has to undo a choice to finish it).
-function goBack(c, m) { m.gone = 'back'; c.left.push(nameOf(m)); const r = res(m); if (r) { r.idle = true; r.under = true; } }
+function goBack(c, m) { m.gone = 'back'; left(c, nameOf(m)); const r = res(m); if (r) { r.idle = true; r.under = true; } }
+
+// Is the event still about someone who can be in it? Checked after every dawn, before it resolves and before Iris
+// talks to them. A raid whose mark is gone turns on someone else, or on nobody.
+function valid(c, ev) {
+  if (!ev) return false;
+  const m = c.members.find(x => x.id === ev.id), ok = m && here(m) && res(m);
+  if (ev.kind === 'raid') {
+    if (ok) return true;
+    const v = victim(c, []);
+    if (!v || !res(v)) return false;
+    ev.id = v.id; if (G.raid?.camp) G.raid.who = res(v);
+    return true;
+  }
+  if (!ok || m.sick || !hall.cots[ev.cot - 1]) return false;
+  if (ev.kind === 'back') return cotOf(res(m)) === ev.cot;
+  return sleeping(G.byId.get(ev.sleeper));
+}
+// Called off: nobody is hurt by it, and nothing is said.
+function cancel(c) {
+  const ev = c.ev;
+  c.ev = null;
+  if (ev && ev.kind === 'raid') { if (G.raid?.camp) G.raid = null; c.raidIn = TUNE.raidEvery; }
+  goal('');
+}
 
 function startEvents(c, f) {
   if (G.stage < 4 || !headcount(c)) return;
   // A Drone raid, when one is due (sooner and stronger if someone has told Lethe).
   if (c.raidIn != null && c.raidIn <= 0 && !(c.bay > 0)) {
     const v = victim(c, []), w = c.strong ? 2 : 1;
-    if (!v) { c.raidIn = TUNE.raidEvery; return; }
+    if (!v || !res(v)) { c.raidIn = TUNE.raidEvery; return; }
     const r = res(v), t = (c.strong ? TUNE.raidStrongT : TUNE.raidT) + (c.watch === 'hall' ? 8 : 0);
     c.ev = { kind: 'raid', id: v.id, t, n: w, goal: C.RAID.goal };
-    G.raid = { t, who: r || { name: nameOf(v) }, warned: true, camp: true };
+    // One countdown for everyone: the camp, the Hall's prompt and Argus's loom (!stall) all read and move G.raid.t.
+    G.raid = { t, who: r, warned: true, camp: true };
     feed(c.strong ? C.RAID.strong : C.RAID.start, 'bad'); sfx('glitch');
+    emit('raid', r);                                             // the loom's `on raid` threads hear it once
     return;
   }
   const ld = lead(c), mo = avgMorale(c);
   // At night, when the camp is low and the Returners lead, someone gets up and goes back to their cot.
   if (f >= NIGHT && ld === 'ret' && mo < 40 && (c.cool.back ?? -9) <= c.day - 2) {
     c.cool.back = c.day;
-    const m = active(c).filter(m => !m.sick && leanOf(m) === 'ret').sort((x, y) => x.morale - y.morale)[0];
+    const m = c.members.filter(m => here(m) && !m.sick && leanOf(m) === 'ret').sort((x, y) => x.morale - y.morale)[0];
     const r = m && res(m), cot = r ? cotOf(r) : 0;
     if (cot) { c.ev = { kind: 'back', id: m.id, t: TUNE.backT, total: TUNE.backT, cot, goal: C.BACK.goal, name: nameOf(m) }; feed(fill(C.BACK.start, c.ev), 'warn'); sfx('glitch'); }
     return;
@@ -465,20 +596,20 @@ function startEvents(c, f) {
   // By day, when the Breakers lead and patience is thin, someone goes to pull a sleeper's line by hand.
   if (f >= 0.25 && f < NIGHT && ld === 'brk' && mo < 55 && (c.cool.reckless ?? -9) <= c.day - 2) {
     c.cool.reckless = c.day;
-    const m = active(c).filter(m => !m.sick && leanOf(m) === 'brk').sort((x, y) => (res(y)?.authored === 'elias') - (res(x)?.authored === 'elias') || x.morale - y.morale)[0];
+    const m = c.members.filter(m => here(m) && !m.sick && leanOf(m) === 'brk').sort((x, y) => (res(y)?.authored === 'elias') - (res(x)?.authored === 'elias') || x.morale - y.morale)[0];
     const sl = hall.cots.map((k, i) => [k, i]).filter(([k]) => sleeping(k.res)).sort((a, b) => Math.hypot(a[0].x - hall.camp.x, a[0].y - hall.camp.y) - Math.hypot(b[0].x - hall.camp.x, b[0].y - hall.camp.y))[0];
-    if (m && sl) { c.ev = { kind: 'reckless', id: m.id, t: TUNE.recklessT, total: TUNE.recklessT, cot: sl[1] + 1, sleeper: sl[0].res.id, goal: C.RECKLESS.goal, name: nameOf(m) }; feed(fill(C.RECKLESS.start, c.ev), 'warn'); sfx('glitch'); }
+    if (m && sl && res(m)) { c.ev = { kind: 'reckless', id: m.id, t: TUNE.recklessT, total: TUNE.recklessT, cot: sl[1] + 1, sleeper: sl[0].res.id, goal: C.RECKLESS.goal, name: nameOf(m) }; feed(fill(C.RECKLESS.start, c.ev), 'warn'); sfx('glitch'); }
   }
 }
 
+// An event runs only while Iris is in the Hall to see it. She leaves (the street, Argus's chair, a scene, the menu, the
+// Warden): it waits, its clock stopped, and picks up where it was when she is back. It never ends behind her back.
 function runEvent(c, dt) {
   const ev = c.ev;
-  // She left the Hall: the night goes on without her. (Playing Argus out here, the clock keeps running: he can
-  // douse a lamp, but only Iris can talk someone down.)
-  if (G.realm !== 'real') { endEvent(c, false); return; }
-  if (G.dialog) return;
-  ev.t -= dt;
-  if (ev.kind === 'raid' && G.raid) G.raid.t = Math.max(0, ev.t);
+  if (!valid(c, ev)) { cancel(c); return; }
+  if (!present()) return;
+  if (ev.kind === 'raid' && G.raid?.camp) { G.raid.t = Math.max(0, G.raid.t - dt); ev.t = G.raid.t; }
+  else ev.t -= dt;
   if (ev.t <= 0) endEvent(c, ev.kind === 'raid' && hall.lampOff > 0);
 }
 
@@ -486,9 +617,10 @@ function runEvent(c, dt) {
 export function endEvent(c, ok) {
   const ev = c.ev;
   if (!ev) return;
+  if (!valid(c, ev)) { cancel(c); return; }
   c.ev = null;
   const m = c.members.find(x => x.id === ev.id), o = { name: ev.name || (m && nameOf(m)), skill: m ? m.skill : 'friend', cot: ev.cot };
-  const say = (line, tone) => (G.realm === 'real' ? feed(line, tone) : news(c, line));
+  const say = (line, tone) => feed(line, tone);
   if (ev.kind === 'raid') {
     if (G.raid?.camp) G.raid = null;
     c.strong = false; c.raidIn = TUNE.raidEvery + 0.5 * count(c, 'lookout');
@@ -508,7 +640,7 @@ export function endEvent(c, ok) {
   } else if (ev.kind === 'reckless') {
     if (!ok) {
       const r = G.byId.get(ev.sleeper);
-      if (sleeping(r)) { r.alive = false; r.dying = 0; r.hp = 0; silence(r); c.left.push(r.name); }
+      if (sleeping(r)) { r.alive = false; r.dying = 0; r.hp = 0; silence(r); left(c, r.name); }
       say(fill(C.RECKLESS.lost, o), 'bad'); everyone(c, -8, 'brk', 0.05); distrust(c, 5);
       if (m) mood(m, -10);
     }
@@ -516,23 +648,31 @@ export function endEvent(c, ok) {
   checkpoint();
 }
 
-// Iris reached them in time: a short scene at the cot.
+// Iris reached them in time: a short scene at the cot. The one at the cot speaks: their own line if they have one,
+// anyone's if not. There is always at least one page.
 export function talkEvent() {
   const c = G.camp, ev = c && c.ev;
   if (!ev || ev.kind === 'raid') return false;
-  const m = c.members.find(x => x.id === ev.id), o = { name: ev.name, cot: ev.cot, skill: m ? m.skill : '' };
+  if (!valid(c, ev)) { cancel(c); return false; }
+  const m = c.members.find(x => x.id === ev.id), r = res(m), sl = ev.sleeper ? G.byId.get(ev.sleeper) : null;
+  const o = { name: ev.name, cot: ev.cot, skill: m.skill, sleeper: sl ? sl.name : 'they' };
   const sub = ev.kind === 'back' ? 'cot ' + ev.cot + ' · in the dark' : 'cot ' + ev.cot + ' · a bar in hand';
-  const lines = linesOf(ev.kind === 'back' ? C.BACK.lines : C.RECKLESS.lines).map(l => [ev.name, l[1], sub]);
+  const lines = [];
+  for (const l of ev.kind === 'back' ? C.BACK.lines : C.RECKLESS.lines) {
+    const t = l.find(x => x[0] === r?.authored) || l.find(x => x[0] === '*');
+    if (t) lines.push([ev.name, fill(t[1], o), sub]);
+  }
+  if (!lines.length) lines.push([ev.name, '…', sub]);
   const done = (text, tone) => { G.dialog = null; feed(text, tone); };
   ev.t = Math.max(ev.t, 1); ev.met = true;                         // the clock stops while they talk, and they are there
   if (ev.kind === 'back') {
     scene(lines, null, { locked: true, options: [
-      { label: C.BACK.stay, fn() { c.ev = null; if (m) { mood(m, 10); m.trust = clamp(m.trust + 10, 0, 100); push(m, 'kee', 0.15); } done(fill(C.BACK.stayed, o), 'good'); checkpoint(); } },
-      { label: C.BACK.go, fn() { c.ev = null; if (m) goBack(c, m); everyone(c, 1, 'ret', 0.02); done(fill(C.BACK.let, o), 'warn'); checkpoint(); } },
+      { label: C.BACK.stay, fn() { c.ev = null; mood(m, 10); m.trust = clamp(m.trust + 10, 0, 100); push(m, 'kee', 0.15); done(fill(C.BACK.stayed, o), 'good'); checkpoint(); } },
+      { label: C.BACK.go, fn() { c.ev = null; goBack(c, m); everyone(c, 1, 'ret', 0.02); done(fill(C.BACK.let, o), 'warn'); checkpoint(); } },
     ] });
   } else {
     scene(lines, null, { locked: true, options: [
-      { label: C.RECKLESS.stop, fn() { c.ev = null; if (m) { mood(m, -4); push(m, 'kee', 0.1); m.trust = clamp(m.trust + 4, 0, 100); } done(fill(C.RECKLESS.stopped, o), 'good'); checkpoint(); } },
+      { label: C.RECKLESS.stop, fn() { c.ev = null; mood(m, -4); push(m, 'kee', 0.1); m.trust = clamp(m.trust + 4, 0, 100); done(fill(C.RECKLESS.stopped, o), 'good'); checkpoint(); } },
     ] });
   }
   return true;
@@ -552,27 +692,36 @@ export function sitAtLamp() {
   const c = G.camp;
   if (!canSit(c)) return false;
   c.sat = c.day; everyone(c, 3, 'kee', 0.03);
-  for (const m of active(c)) m.trust = clamp(m.trust + 3, 0, 100);
+  for (const m of c.members) if (here(m)) m.trust = clamp(m.trust + 3, 0, 100);
   feed(C.LAMP.sat, 'good'); checkpoint();
   return true;
 }
-export const canShare = (c = G.camp) => !!c && !G.bodyOff && G.stage >= 4 && headcount(c) > 0 && c.shared !== c.day && G.player.body > 40;
+// Iris has one portion a day, like everyone, counted out at dawn. She can eat it, or give it back to the crate. Once.
+const portionUsed = c => c.ate === c.day || c.shared === c.day;
+export const canShare = (c = G.camp) => !!c && !G.bodyOff && G.stage >= 4 && headcount(c) > 0 && !portionUsed(c) && c.fed > 0.01 && G.player.body > 40;
 export function shareRation() {
   const c = G.camp;
   if (!canShare(c)) return false;
-  c.shared = c.day; c.tins += RATION[c.ration];
+  c.shared = c.day; c.tins += c.fed;                    // her portion, as it was counted out at dawn
   G.player.body = Math.max(0, G.player.body - 20);
   everyone(c, 2, 'kee', 0.02);
-  for (const m of active(c)) m.trust = clamp(m.trust + 5, 0, 100);
+  for (const m of c.members) if (here(m)) m.trust = clamp(m.trust + 5, 0, 100);
   feed(C.LAMP.shared, 'good'); checkpoint();
   return true;
 }
-// Eating from the crate is eating your ration: a full tin, half or a quarter, and the body gets that much.
-export function eatRation() {
-  const c = G.camp, r = c ? RATION[c.ration] : 1;
-  if (c) { if (c.tins < r - 1e-6) return 0; c.tins -= r; }
-  return 45 * r;
+// Every way Iris is fed (the crate at the lamp, a locker tin, Argus carrying one to her cot, !feed on the loom) is her
+// one portion for the day: a whole tin, a half or a quarter, less if the crate was short at dawn. It was counted out
+// at dawn, so eating it takes nothing more from the crate. With hunger off there is nothing to eat. (Charon's first
+// tin, in the scene where Iris first stands up, is not this: src/hall.js gives it on its own.)
+export const canFeedIris = (c = G.camp) => !G.bodyOff && (!c || (!portionUsed(c) && c.fed > 0.01));
+export function feedIris(c = G.camp) {
+  if (!canFeedIris(c)) return 0;
+  if (!c) return 45;
+  c.ate = c.day;
+  return 45 * c.fed;
 }
+// Why she cannot eat now, in a few words (for the prompt and for Argus's loom).
+export const whyNotFed = (c = G.camp) => G.bodyOff ? 'hunger is off' : !c ? '' : c.shared === c.day ? 'she gave her portion away today' : c.ate === c.day ? 'she has had her portion today' : c.fed <= 0.01 ? 'the crate was empty at dawn' : '';
 // Where Iris's own body settles with hunger on: the camp's ration, less any share she gave away, more with a medic.
 export function bodyTarget(c = G.camp) {
   if (!c) return 90;
@@ -582,6 +731,21 @@ export function settleBody(p, dt, c = G.camp) {
   const t = bodyTarget(c), medic = c && count(c, 'medic') > 0;
   if (p.body < t) p.body = Math.min(t, p.body + dt * (medic ? 0.3 : 0.18));
   else if (p.body > t) p.body = Math.max(t, p.body - dt * 0.03);
+}
+// Iris can ask the camp to think again about the tins, at the lamp, once a day: her call, and smaller feelings than a
+// meeting's (she did not make them sit through it).
+export const canReconsider = (c = G.camp) => !!c && !G.bodyOff && G.stage >= 4 && headcount(c) > 0 && c.recon !== c.day && !c.queue.length;
+export function reconsider(pick) {
+  const c = G.camp;
+  if (!canReconsider(c) || !RATIONS.includes(pick)) return null;
+  c.recon = c.day;
+  const opt = C.ISSUES.rations.options.find(x => x.key === pick);
+  if (pick !== c.ration) {
+    for (const m of c.members) if (here(m)) { const won = leanOf(m) === opt.lean; mood(m, won ? 1 : -2); push(m, opt.lean, 0.02); }
+    c.ration = pick;
+  }
+  checkpoint();
+  return opt.out;
 }
 // How far the Drones see, from Argus's choice about his console.
 export const droneScale = (c = G.camp) => !c ? 1 : c.watch === 'street' ? 1.15 : c.watch === 'hall' ? 0.9 : 1;
@@ -623,36 +787,44 @@ export function campNotes(how) {
   const rows = [['THE CAMP'],
     ['Day ' + c.day, `Out here time is real. A day is about eight minutes in the Hall. ${how}: who is out, what they do, how they are.`],
     ['Food', G.bodyOff ? 'Hunger is off (Settings › Progress). Nobody goes hungry; the camp still argues and votes.' :
-      `${Math.floor(c.tins + 1e-6)} tins, ${C.RATION_NAME[c.ration].toLowerCase()} rations: ` + (d === Infinity ? 'the foragers are keeping up.' : `about ${Math.max(0, Math.floor(d))} days left.`) + ' Foragers go out by the east door in the morning and come back at midday. Your own body eats the same ration.'],
-    ['Work', 'Foragers bring tins. A lookout keeps Drones short-sighted. A fighter answers Iris\'s call. A fixer keeps Argus\'s loom and makes blankets. A medic treats the sick, and you. A cook makes the tins go further. Anyone can be moved to other work.'],
+      `${Math.floor(c.tins + 1e-6)} tins, ${C.RATION_NAME[c.ration].toLowerCase()} rations: ` + (d === Infinity ? 'the foragers are keeping up.' : `about ${Math.max(0, Math.floor(d))} days left.`) + ' Foragers go out by the east door in the morning and come back at midday. You have one portion a day like everyone: eat it at the lamp, or give it back. You can ask the camp to think again about the rations there, once a day.'],
+    ['Work', 'Foragers bring tins. A lookout keeps Drones short-sighted. A fighter answers Iris\'s call. A fixer keeps Argus\'s loom and makes blankets. A medic treats the sick, and you; with no medic, Charon sits with one of them each dawn. A cook makes the tins go further. Anyone can be moved to other work.'],
     ['The three', `Returners want to go back in (${pct('ret')}). Breakers want every line pulled now (${pct('brk')}). Keepers want to go slowly and look after who is here (${pct('kee')}). How it leans decides any vote you abstain from, and what the camp does when you are not looking.`],
     ['Councils', 'After the second rescue, after the fourth, before the Warden, and when spirits break, the camp meets at the lamp. Join it there. Nothing waits on a clock.'],
-    ['At night', 'Everyone sleeps by the west wall. Low spirits keep some awake: watch the cots.'],
+    ['At night', 'Everyone sleeps by the west wall. Low spirits keep some awake: watch the cots. Whatever happens while you are away waits for you to come back.'],
   ];
-  for (const m of a) rows.push([nameOf(m), C.SKILL_NAME[m.skill] + (m.sick ? ' · sick' : '') + (m.weak > 0 ? ' · still weak' : '') + ' · leans ' + C.STANCE_NAME[leanOf(m)].toLowerCase().replace(/s$/, '')]);
+  for (const m of a) rows.push([nameOf(m), C.SKILL_NAME[m.skill] + (m.fading ? ' · very ill' : m.sick ? ' · sick' : '') + (m.weak > 0 ? ' · still weak' : '') + ' · leans ' + C.STANCE_NAME[leanOf(m)].toLowerCase().replace(/s$/, '')]);
   for (const m of c.members) if (m.gone) rows.push([nameOf(m), m.gone === 'back' ? 'went back under' : m.gone === 'died' ? 'the line went quiet' : 'taken back by a Drone']);
   return rows;
 }
 // Changes when anything on that page would.
-export const campKey = () => { const c = G.camp; return c ? c.day + ',' + c.members.length + ',' + Math.floor(c.tins) + ',' + c.ration + ',' + lead(c) + ',' + G.bodyOff + c.members.map(m => m.skill[0] + (m.sick ? 1 : 0) + (m.gone ? 'g' : '')).join('') : ''; };
+export const campKey = () => { const c = G.camp; return c ? c.day + ',' + c.members.length + ',' + Math.floor(c.tins) + ',' + c.ration + ',' + lead(c) + ',' + G.bodyOff + c.members.map(m => m.skill[0] + (m.sick ? 1 : 0) + (m.fading ? 'f' : '') + (m.gone ? 'g' : '')).join('') : ''; };
 
 /* ---------- talk at the lamp, from the camp's real state ---------- */
 
+// The last vote, as the camp remembers it: the issue, the answer, and whether it went well.
+function voteTalk(last) {
+  const by = last && own(C.TALK.vote, last.issue) ? C.TALK.vote[last.issue] : null;
+  if (!by) return null;
+  const k = last.ok === false && own(by, last.pick + 'Bad') ? last.pick + 'Bad' : last.pick;
+  return own(by, k) ? by[k] : null;
+}
 export function talk(c = G.camp) {
   if (!c || phase(c) === 3) return null;
   const a = active(c), pool = [];
   if (!a.length) return null;
   const add = (list, o) => { for (const t of list) pool.push([t, o]); };
-  const sick = a.find(m => m.sick), away = a.find(m => able(m) && m.skill === 'forager');
+  const sick = a.find(m => m.sick && !m.fading), away = a.find(m => able(m) && m.skill === 'forager');
   if (!G.bodyOff && (c.ration !== 'full' || c.tins < 2)) add(C.TALK.hungry, {});
   if (sick) add(C.TALK.sick, { sick: nameOf(sick) });
   if (c.left.length) add(C.TALK.left, { gone: c.left[c.left.length - 1] });
-  if (c.last && C.TALK.vote[c.last.pick] && c.day - c.last.day < 3) pool.push([C.TALK.vote[c.last.pick], {}]);
+  const vt = c.last && c.day - c.last.day < 3 ? voteTalk(c.last) : null;
+  if (vt) pool.push([vt, {}]);
   add(C.TALK[lead(c)], {});
   if (away && phase(c) < 2 && c.t / DAY > 0.12 && c.t / DAY < 0.46) add(C.TALK.away, { forager: nameOf(away) });
   if (!pool.length || roll(c) < 0.15) add(C.TALK.calm, {});
   const [pair, o] = pool[Math.floor(roll(c) * pool.length)];
-  const v = voices(), said = new Set(), one = take(pair[0], v, said, o), two = one && take(pair[1], v, said, o);
+  const v = voices(true), said = new Set(), one = take(pair[0], v, said, o), two = one && take(pair[1], v, said, o);
   return one && two && one[0] !== two[0] ? [one, two] : null;
 }
 
@@ -664,7 +836,16 @@ export function talk(c = G.camp) {
 export const DOOR = { x: 1486, y: 645 },        // the east door, in the east wall (the Hall is 1500 wide)
   RAIL = { x: 330, y: 800 }, POST = { x: 258, y: 846 };
 const OUT = [[130, 812], [300, 812], [1400, 812], [1420, 645], [DOOR.x, DOOR.y]];
-const pool = new Map(), spots = [];
+const pool = new Map(), spots = [], sickList = [], walk = [[0, 0], [0, 800], [0, 0], [0, 0]];
+const members = new Set();
+// Each resident's cot, by id: built once for the Hall's cots (they never change hands) and rebuilt if the Hall is.
+let cotMap = new Map(), cotSrc = null, cotLen = -1;
+function cotFor(r) {
+  if (!r) return null;
+  if (cotSrc !== hall.cots || cotLen !== hall.cots.length) { cotMap = new Map(); for (const k of hall.cots) if (k.res) cotMap.set(k.res.id, k); cotSrc = hall.cots; cotLen = hall.cots.length; }
+  const k = cotMap.get(r.id);
+  return k && k.res === r ? k : null;
+}
 const spot = m => { let s = pool.get(m.id); if (!s) pool.set(m.id, s = { m, r: null, x: 0, y: 0, facing: 0, moving: false, pose: 'sit', carry: false, i: 0 }); s.m = m; return s; };
 function along(path, k, s) {
   let len = 0; for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
@@ -677,22 +858,23 @@ function along(path, k, s) {
   return s;
 }
 export function campSpots(c = G.camp) {
-  spots.length = 0;
+  spots.length = 0; sickList.length = 0; members.clear();
   if (!c) return spots;
   const f = c.t / DAY, ph = phase(c), meet = c.queue.length > 0 && G.stage >= 4, cp = hall.camp, ev = c.ev;
   let row = 0, bay = 0;
-  const sickList = [];
   for (const m of c.members) {
+    members.add(m.id);
     if (m.gone === 'died' || m.gone === 'taken') continue;
     const r = res(m); if (!r) continue;
     const s = spot(m); s.r = r; s.moving = false; s.carry = false; s.pose = 'sit';
     spots.push(s);
-    const cot = hall.cots.find(k => k.res === r);
-    if (m.gone === 'back') { s.pose = 'cot'; if (cot) { s.x = cot.x; s.y = cot.y; } continue; }
-    if (ev && ev.id === m.id && ev.kind !== 'raid' && cot) {
-      // Walking to a cot: down the gap beside it, then standing over it (or lying down on their own).
-      const k = ev.met ? 0.4 : 1 - ev.t / ev.total, side = cot.x + 52;      // met: Iris is talking to them there
-      along([[cp.x + 40, cp.y - 20], [side, 800], [side, cot.y], [cot.x + 20, cot.y]], k / 0.35, s);
+    if (m.gone === 'back') { const cot = cotFor(r); s.pose = 'cot'; if (cot) { s.x = cot.x; s.y = cot.y; } continue; }
+    const to = ev && ev.id === m.id && ev.kind !== 'raid' ? hall.cots[ev.cot - 1] : null;
+    if (to && !m.sick) {
+      // Walking to the cot the event is about (their own, or the sleeper's): down the gap beside it, then over it.
+      const k = ev.met ? 0.4 : 1 - ev.t / ev.total, side = to.x + 52;      // met: Iris is talking to them there
+      walk[0][0] = cp.x + 40; walk[0][1] = cp.y - 20; walk[1][0] = side; walk[2][0] = side; walk[2][1] = to.y; walk[3][0] = to.x + 20; walk[3][1] = to.y;
+      along(walk, k / 0.35, s);
       s.moving = k < 0.35; s.pose = s.moving ? 'walk' : ev.kind === 'back' && k > 0.5 ? 'cot' : 'stand';
       if (!s.moving) s.facing = Math.PI;
       continue;
@@ -712,7 +894,7 @@ export function campSpots(c = G.camp) {
     s.pose = 'ring';
   }
   // Anyone out here who is not a camp member (Adrian) sits at the lamp.
-  for (const r of G.freed) if (!c.members.some(m => m.id === r.id)) {
+  for (const r of G.freed) if (!members.has(r.id)) {
     let s = pool.get(r.id);
     if (!s) pool.set(r.id, s = { m: { id: r.id, skill: '', gone: null, sick: false }, r, x: 0, y: 0, facing: 0, moving: false, pose: 'ring', carry: false, i: 0 });
     s.r = r; s.pose = 'ring'; s.moving = false; spots.push(s);
@@ -727,45 +909,72 @@ export function campSpots(c = G.camp) {
   }
   return spots;
 }
+// What someone was doing the last time campSpots ran (the panel asks once per row, after one campSpots per frame).
+export const poseOf = id => pool.get(id)?.pose || '';
 
 /* ---------- saving ---------- */
 
 const r2 = v => Math.round(v * 100) / 100;
-// The camp as plain data, compact (a checkpoint stays small): members as short rows.
+const pct = v => Math.round(v * 100);
+const EV = { raid: 'r', back: 'b', reckless: 'k' }, EV_OF = { r: 'raid', b: 'back', k: 'reckless' };
+// The camp as plain data, compact (a checkpoint stays small). Members still here are short rows of numbers; anyone
+// gone is just their id and how they went (their name comes back from the street's own record). The clock is cut
+// down, never rounded up, so a save a moment before midday still has its forage to come.
 export function campSnapshot(c = G.camp) {
   if (!c) return null;
+  const ev = c.ev;
   return {
-    day: c.day, t: Math.round(c.t), tins: r2(c.tins), bl: r2(c.blankets), med: c.medicine, ration: c.ration, fed: r2(c.fed), sh: c.shared, sat: c.sat,
-    j: c.joined, q: c.queue.slice(0, 4), asked: Object.keys(c.asked), done: { ...c.done }, last: c.last, om: c.oldman,
+    day: c.day, t: Math.floor(c.t * 100) / 100, tins: r2(c.tins), bl: r2(c.blankets), med: c.medicine, ration: c.ration, fed: r2(c.fed), sh: c.shared, sat: c.sat, ate: c.ate, rc: c.recon,
+    j: c.joined, q: c.queue.slice(), asked: Object.keys(c.asked), done: { ...c.done }, last: c.last, om: c.oldman,
     raid: c.raidIn == null ? null : r2(c.raidIn), strong: c.strong ? 1 : 0, bay: c.bay, watch: c.watch, cool: { ...c.cool }, left: c.left.slice(-4), seed: c.seed,
-    m: c.members.map(m => [m.id, SKILLS.indexOf(m.skill), Math.round(m.health), Math.round(m.morale), Math.round(m.trust),
-      Math.round(m.st.ret * 100), Math.round(m.st.brk * 100), Math.round(m.st.kee * 100), m.sick ? 1 : 0, m.weak, m.gone ? m.gone[0] : 0, m.told ? 1 : 0]),
+    ev: ev ? [EV[ev.kind], ev.id, r2(ev.kind === 'raid' && G.raid?.camp ? G.raid.t : ev.t), ev.cot || 0, ev.sleeper || '', ev.n || 0, ev.total || 0, ev.met ? 1 : 0] : null,
+    news: c.news.slice(), held: c.held.map(h => [h.k === 'died' ? 'd' : 'i', h.id]), hurt: c.hurt || 0,
+    m: c.members.map(m => m.gone ? [m.id, m.gone[0]] : [m.id, SKILLS.indexOf(m.skill), Math.round(m.health), Math.round(m.morale), Math.round(m.trust),
+      pct(m.st.ret), pct(m.st.brk), (m.sick ? 1 : 0) + (m.told ? 2 : 0), m.weak, pct(m.base[0]), pct(m.base[1])]),
   };
 }
-// Read back field by field. Anything unreadable is dropped; a save from before the camp has none (a fresh camp).
+// Read back field by field, against explicit lists (never by looking a key up on an object, so 'constructor' or
+// '__proto__' in a save finds nothing). Anything unreadable is dropped; a save from before the camp has none.
 export function cleanCamp(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
-  const n = (v, lo, hi, def) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(hi, Math.max(lo, +v)) : def;
+  const n = (v, lo, hi, def) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def;
   const ids = /^r\d{1,3}$/, issues = Object.keys(C.ISSUES), whys = ['two', 'four', 'warden', 'crash'];
-  const GONE = { d: 'died', b: 'back' };
-  const m = Array.isArray(d.m) ? d.m.filter(x => Array.isArray(x) && typeof x[0] === 'string' && ids.test(x[0])).slice(0, 40).map(x => {
-    const st = norm({ ret: n(x[5], 1, 100, 33) / 100, brk: n(x[6], 1, 100, 33) / 100, kee: n(x[7], 1, 100, 34) / 100 });
+  const seen = new Set();
+  const m = Array.isArray(d.m) ? d.m.filter(x => Array.isArray(x) && typeof x[0] === 'string' && ids.test(x[0]) && !seen.has(x[0]) && seen.add(x[0])).slice(0, 40).map(x => {
+    if (x.length <= 2) {
+      const gone = x[1] === 'd' ? 'died' : x[1] === 'b' ? 'back' : null;
+      return gone ? { id: x[0], skill: 'forager', health: 0, morale: 50, trust: 50, st: { ret: 1 / 3, brk: 1 / 3, kee: 1 / 3 }, base: [1 / 3, 1 / 3, 1 / 3], sick: false, weak: 0, gone, told: false, fading: false } : null;
+    }
+    const ret = n(x[5], 1, 98, 33) / 100, brk = n(x[6], 1, 98, 33) / 100, st = norm({ ret, brk, kee: Math.max(0.01, 1 - ret - brk) });
+    const b0 = n(x[9], 1, 98, Math.round(st.ret * 100)) / 100, b1 = n(x[10], 1, 98, Math.round(st.brk * 100)) / 100, b2 = Math.max(0.01, 1 - b0 - b1), bn = b0 + b1 + b2;
+    const flags = n(x[7], 0, 3, 0) | 0;
     return { id: x[0], skill: SKILLS[n(x[1], 0, SKILLS.length - 1, 0) | 0], health: n(x[2], 0, 100, 70), morale: n(x[3], 0, 100, 55), trust: n(x[4], 0, 100, 50),
-      st, base: [st.ret, st.brk, st.kee], sick: !!x[8], weak: n(x[9], 0, 9, 0) | 0, gone: GONE[x[10]] || null, told: !!x[11] };
-  }) : [];
+      st, base: [b0 / bn, b1 / bn, b2 / bn], sick: !!(flags & 1), weak: n(x[8], 0, 9, 0) | 0, gone: null, told: !!(flags & 2), fading: false };
+  }).filter(Boolean) : [];
+  const has = id => m.some(x => x.id === id && !x.gone);
   const done = {};
-  if (d.done && typeof d.done === 'object') for (const k of issues) if (typeof d.done[k] === 'string' && d.done[k].length < 12) done[k] = d.done[k];
+  if (d.done && typeof d.done === 'object') for (const k of issues) if (own(d.done, k) && answers(k).includes(d.done[k])) done[k] = d.done[k];
   const cool = {};
-  if (d.cool && typeof d.cool === 'object') for (const k of ['crash', 'back', 'reckless', 'inform']) if (Number.isFinite(+d.cool[k])) cool[k] = +d.cool[k];
-  const last = d.last && issues.includes(d.last.issue) && typeof d.last.pick === 'string' ? { issue: d.last.issue, pick: d.last.pick.slice(0, 12), day: n(d.last.day, 1, 1e4, 1) | 0 } : null;
+  if (d.cool && typeof d.cool === 'object') for (const k of ['crash', 'back', 'reckless', 'inform']) if (own(d.cool, k) && typeof d.cool[k] === 'number' && Number.isFinite(d.cool[k])) cool[k] = d.cool[k];
+  const L = d.last;
+  const last = L && typeof L === 'object' && issues.includes(L.issue) && answers(L.issue).includes(L.pick) ? { issue: L.issue, pick: L.pick, ok: L.ok !== false, day: n(L.day, 1, 1e4, 1) | 0 } : null;
+  const NEWSOK = x => Array.isArray(x) && NEWS.includes(x[0]) && x.length <= 3 && x.slice(1).every(v => (typeof v === 'string' && v.length < 30) || (typeof v === 'number' && Number.isFinite(v)));
+  const E = Array.isArray(d.ev) ? d.ev : null, kind = E && typeof E[0] === 'string' && own(EV_OF, E[0]) ? EV_OF[E[0]] : null;
+  const ev = kind && typeof E[1] === 'string' && has(E[1]) ? { kind, id: E[1], t: n(E[2], 0, 60, 0), cot: n(E[3], 0, 99, 0) | 0, sleeper: typeof E[4] === 'string' && ids.test(E[4]) ? E[4] : '',
+    n: n(E[5], 0, 2, 1) | 0, total: n(E[6], 0, 60, 0), met: !!E[7] } : null;
+  if (ev && ev.kind !== 'raid' && !(ev.cot > 0 && ev.total > 0)) ev.kind = null;
+  if (ev && ev.kind === 'reckless' && !ev.sleeper) ev.kind = null;
+  const held = Array.isArray(d.held) ? d.held.filter(h => Array.isArray(h) && (h[0] === 'd' || h[0] === 'i') && typeof h[1] === 'string' && has(h[1])).slice(0, 40).map(h => ({ k: h[0] === 'd' ? 'died' : 'inform', id: h[1] })) : [];
+  for (const h of held) if (h.k === 'died') { const x = m.find(y => y.id === h.id); x.fading = true; x.sick = true; x.health = 0; }
   return {
-    day: n(d.day, 1, 1e4, 1) | 0, t: n(d.t, 0, DAY - 1, 0), acc: 0, tins: n(d.tins, 0, 999, TUNE.start), blankets: n(d.bl, 0, 99, 0), medicine: n(d.med, 0, 99, 0) | 0,
-    ration: RATION[d.ration] ? d.ration : 'full', fed: n(d.fed, 0, 1, 1), shared: n(d.sh, 0, 1e4, 0) | 0, sat: n(d.sat, 0, 1e4, 0) | 0,
+    day: n(d.day, 1, 1e4, 1) | 0, t: n(d.t, 0, DAY - 0.01, 0), acc: 0, tins: n(d.tins, 0, 999, TUNE.start), blankets: n(d.bl, 0, 99, 0), medicine: n(d.med, 0, 99, 0) | 0,
+    ration: RATIONS.includes(d.ration) ? d.ration : 'full', fed: n(d.fed, 0, 1, 1), shared: n(d.sh, 0, 1e4, 0) | 0, sat: n(d.sat, 0, 1e4, 0) | 0, ate: n(d.ate, 0, 1e4, 0) | 0, recon: n(d.rc, 0, 1e4, 0) | 0,
     members: m, joined: n(d.j, 0, 99, m.length) | 0,
-    queue: Array.isArray(d.q) ? d.q.filter(w => whys.includes(w)).slice(0, 4) : [], asked: Object.fromEntries((Array.isArray(d.asked) ? d.asked : []).filter(w => whys.includes(w)).map(w => [w, 1])),
+    queue: Array.isArray(d.q) ? d.q.filter((w, i, a) => whys.includes(w) && a.indexOf(w) === i) : [], asked: Object.fromEntries((Array.isArray(d.asked) ? d.asked : []).filter(w => whys.includes(w)).map(w => [w, 1])),
     done, last, oldman: typeof d.om === 'string' && ids.test(d.om) ? d.om : null,
     raidIn: d.raid == null ? null : n(d.raid, -1, 30, TUNE.raidEvery), strong: !!d.strong, bay: n(d.bay, 0, 9, 0) | 0, watch: d.watch === 'street' || d.watch === 'hall' ? d.watch : null,
-    ev: null, cool, news: [], left: Array.isArray(d.left) ? d.left.filter(s => typeof s === 'string' && s.length < 30).slice(-4) : [], foraged: 0,
+    ev: ev && ev.kind ? ev : null, held, cool, news: Array.isArray(d.news) ? d.news.filter(NEWSOK).slice(-8) : [], hurt: n(d.hurt, 0, 40, 0) | 0,
+    left: Array.isArray(d.left) ? d.left.filter(s => typeof s === 'string' && s.length < 30).slice(-4) : [], foraged: 0,
     seed: n(d.seed, 1, 4294967295, 1) >>> 0,
   };
 }
@@ -776,20 +985,39 @@ let wired = false;
 export function initCamp() {
   G.camp = freshCamp((Math.random() * 4294967295) >>> 0);
   G.campGoal = '';
+  applyWatch(G.camp);
+  G.on.portion = { why: () => whyNotFed(G.camp) || (canFeedIris(G.camp) ? '' : 'nothing to give her'), claim: () => feedIris(G.camp) };
   if (wired) return;
   wired = true;
   listen('out', a => joined(a));
+  listen('taken', r => reclaimed(r));
 }
 // From a checkpoint, after the freed are back at the camp. An older save, with no camp in it, starts a fresh one at
-// day one with everyone already out as members (and no meetings owed from before).
+// day one with everyone already out as members, at the work their story gives them (and no meetings owed from before).
 export function resumeCamp(saved) {
   const c = saved ? cleanCamp(saved) : null;
   G.camp = c || freshCamp((Math.random() * 4294967295) >>> 0);
   G.campGoal = '';
   const k = G.camp;
   k.members = k.members.filter(m => { const r = G.byId.get(m.id); return r && (G.freed.includes(r) || m.gone === 'died' || m.gone === 'back'); });
-  for (const m of k.members) { const r = res(m); m.name = r.name; if (G.freed.includes(r)) r.role = m.skill; r.idle = !!(m.gone || m.sick); r.under = m.gone === 'back'; }
-  for (const r of G.freed) if (!r.kin && !k.members.some(m => m.id === r.id)) addMember(r, { quiet: !!c, weak: 0 });
-  if (!c) { k.joined = headcount(k); for (const [why, at] of [['two', 2], ['four', 4], ['warden', Math.max(5, G.goal - 1)]]) if (k.joined >= at) k.asked[why] = 1; if (k.joined >= 2) k.raidIn = TUNE.raidFirst; }
+  for (const m of k.members) {
+    const r = res(m); m.name = r.name;
+    // The six and Adrian never die: a save that says otherwise is wrong, and they are only very ill.
+    if (m.gone === 'died' && protectedRes(r)) { m.gone = null; m.health = 8; m.sick = true; m.skill = AUTHORED_SKILL[r.authored] || 'forager'; m.base = (BASE[r.authored] || temperOf(r)).slice(); m.st = { ret: m.base[0], brk: m.base[1], kee: m.base[2] }; }
+    if (G.freed.includes(r)) r.role = m.skill;
+    r.idle = !!(m.gone || m.sick || m.fading); r.under = m.gone === 'back';
+  }
+  k.held = k.held.filter(h => k.members.some(m => m.id === h.id && !m.gone));
+  for (const r of G.freed) if (!r.kin && !k.members.some(m => m.id === r.id)) addMember(r, { quiet: !!c, weak: 0, skill: c ? null : AUTHORED_SKILL[r.authored] || null });
+  if (!c) { k.joined = headcount(k); for (const [why, at] of [['two', 2], ['four', 4]]) if (k.joined >= at) k.asked[why] = 1; if (wardenNear() || G.stage >= 5) k.asked.warden = 1; if (k.joined >= 2) k.raidIn = TUNE.raidFirst; }
+  // An event that was under way goes on from where it was (a raid with its own countdown), if it still can.
+  const ev = k.ev;
+  if (ev) {
+    const m = k.members.find(x => x.id === ev.id);
+    if (m) { ev.name = nameOf(m); ev.goal = ev.kind === 'raid' ? C.RAID.goal : ev.kind === 'back' ? C.BACK.goal : C.RECKLESS.goal; }
+    if (ev.kind === 'raid' && m) G.raid = { t: ev.t, who: res(m), warned: true, camp: true };
+    if (!m || !valid(k, ev)) { k.ev = null; if (ev.kind === 'raid') { if (G.raid?.camp) G.raid = null; k.raidIn = TUNE.raidEvery; } }
+  } else if (G.raid?.camp) G.raid = null;
+  applyWatch(k);
 }
-export const _test = { forage, inform, startEvents, runEvent, victim, oldMan, voices, SHARE, LEAN_OF };
+export const _test = { forage, inform, settle, startEvents, runEvent, victim, oldMan, voices, valid, reclaimed, SHARE, LEAN_OF };

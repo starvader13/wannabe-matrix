@@ -274,7 +274,7 @@ function step(now) {
     if (hit('KeyM')) { const on = toggleModel(); feed(!MODEL.ready ? 'No model is connected. Everyone in Elysium is thinking for themselves.' : on ? 'Minds: a model is helping people talk and react again.' : 'Minds: everyone is thinking for themselves now. M brings the model back.'); }
     if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? 'The loom is running again. Argus\'s threads are live.' : 'The loom is paused. No thread will run until you press {loom} again.'); }
   }
-  if (G.over) { if (hit('KeyR')) location.reload(); }
+  if (G.over) { if (hit('KeyR')) location.reload(); else if (hit('Enter', 'PageDown')) G.over.page = (G.over.page | 0) + 1; }     // a long ending turns its pages
   else if (!G.started) titleInput();
   else if (G.help) { if (!inMenu && !G.menu && hit('Escape', 'Enter')) G.help = false; ageEffects(dt); }
   else if (G.code) { if (hit('PadBack')) closeConsole(); ageEffects(dt); }             // the loom editor is open: the world waits, its sparks do not

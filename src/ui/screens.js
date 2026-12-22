@@ -280,11 +280,39 @@ export function dialog(c, w, h, real) {
 }
 const shortChoice = option => option.label.length < 45;
 
+// The ending is measured before it is drawn: the words shrink a step at a time until they fit above the footer and
+// the restart button, and an ending still too long is turned in pages (Enter, A or a tap on NEXT). The footer and
+// START AGAIN are always on screen.
+const TIERS = [[20, 27, 12], [18, 24, 9], [16, 21, 7], [15, 19, 5]];
+const HEAD = 173;                                      // from the top line to the first line of the words
+export function endingLayout(c, o, w, h, touch = onTouch()) {
+  const width = Math.min(w * .7, 880), foot = touch ? 132 : 112, room = h - 24 - HEAD - foot;
+  const rows = s => o.lines.map(p => wrap(c, p, width, s, 400, SERIF));
+  const tall = (r, lh, gap) => r.reduce((n, p) => n + p.length * lh + gap, 0);
+  let tier = TIERS[TIERS.length - 1], all = null;
+  for (const t of TIERS) { const r = rows(t[0]); if (tall(r, t[1], t[2]) <= room) { tier = t; all = r; break; } }
+  const [size, lh, gap] = tier;
+  all = all || rows(size);
+  // Pages: whole paragraphs while they fit; a paragraph longer than a page is cut by lines.
+  const pages = [[]];
+  let used = 0;
+  for (const p of all) {
+    for (let i = 0; i < p.length; i++) {
+      if (used + lh > room && pages[pages.length - 1].length) { pages.push([]); used = 0; }
+      pages[pages.length - 1].push({ row: p[i], gap: i === p.length - 1 });
+      used += lh + (i === p.length - 1 ? gap : 0);
+    }
+  }
+  const height = Math.max(...pages.map(pg => pg.reduce((n, r) => n + lh + (r.gap ? gap : 0), 0)));
+  const top = Math.max(12, Math.min(h / 2 - 208, h - 16 - foot - HEAD - height));
+  return { size, lh, gap, pages, width, top, foot };
+}
 export function ending(c, w, h) {
   const o = G.over, fg = o.win ? INK : ICE, bg = o.win ? BONE : DARK, accent = o.win ? RUST : MUTED;
   rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, bg);
-  const x = w * .09, width = Math.min(w * .7, 880), touch = onTouch();
-  let y = h / 2 - 208;
+  const x = w * .09, touch = onTouch(), L = endingLayout(c, o, w, h, touch), width = L.width;
+  const n = L.pages.length, at = ((o.page | 0) % n + n) % n;
+  let y = L.top;
   tally(c, x + 2, y, G.woken, Math.max(G.goal, G.woken), accent, 8, 27);
   label(c, 'ELYSIUM   /   DISTRICT 01', x + 30 + Math.max(G.goal, G.woken) * 8, y, fg, 'left', 4096, onTouch() ? 16 : 11);
   label(c, o.win ? '04:11 PM' : '04:10 PM', w - x, y, fg, 'right', 200, onTouch() ? 16 : 11);      // the clock moved, or it did not
@@ -293,20 +321,26 @@ export function ending(c, w, h) {
   for (let i = 0; i <= 60; i++) {
     rect(c, w - x - i * 4, y + 129, 1, i % 5 ? 5 : 12, fg);
   }
-  y += 173;
-  for (const para of o.lines) {
-    for (const row of wrap(c, para, width, 20, 400, SERIF)) {
-      text(c, row, x, y, 20, fg, 400, 'left', width, SERIF); y += 27;
-    }
-    y += 12;
-  }
+  y += HEAD;
+  for (const r of L.pages[at]) { text(c, r.row, x, y, L.size, fg, 400, 'left', width, SERIF); y += L.lh + (r.gap ? L.gap : 0); }
+  if (n > 1) label(c, (at + 1) + ' / ' + n, w - x, y - L.lh / 2, fg, 'right', 120, 11);
   const silent = Array.isArray(G.story?.silent) ? G.story.silent.length : 0;
-  text(c, footer(G.woken, G.pop, silent, Math.floor(G.t / 60)), x, y + 10, touch ? 20 : 15, fg);
-  if (!touch) return prompt(c, x, y + 76, '{RESTART}', 'START AGAIN', fg, bg, accent);
+  const fy = Math.min(y + 10, h - L.foot + 10);
+  text(c, footer(G.woken, G.pop, silent, Math.floor(G.t / 60)), x, fy, touch ? 20 : 15, fg);
+  o.footY = fy;
+  if (!touch) {
+    o.restartY = fy + 66;
+    prompt(c, x, fy + 66, '{RESTART}', 'START AGAIN', fg, bg, accent);
+    if (n > 1) prompt(c, x + 360, fy + 66, '{ENDPAGE}', 'NEXT PAGE', fg, bg, accent);
+    return;
+  }
   // Only the button itself starts again: a stray thumb on the page does not throw the ending away.
-  c.save(); c.translate(x, Math.min(y + 84, h - 44)); c.scale(1.5, 1.5);
+  const ry = Math.min(fy + 74, h - 30);
+  o.restartY = ry;
+  c.save(); c.translate(x, ry); c.scale(1.5, 1.5);
   prompt(c, 0, 0, '{RESTART}', 'START AGAIN', fg, bg, accent);
   zone(c, -8, -24, 330, 48, { key: 'restart', tap() { pressed.add('KeyR'); } });
+  if (n > 1) { label(c, 'NEXT PAGE  ›', 360, 0, fg, 'left', 200, 15); zone(c, 340, -24, 200, 48, { key: 'endnext', tap() { o.page = (o.page | 0) + 1; } }); }
   c.restore();
 }
 

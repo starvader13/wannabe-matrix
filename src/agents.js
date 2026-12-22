@@ -662,10 +662,13 @@ export function resettleDazed() {
   return names;
 }
 
-// Lethe reclaims someone who had got out: back on the cot, back in the game, stand-in removed.
+// Lethe reclaims someone who had got out: back on the cot, back in the game, stand-in removed. Every involuntary
+// return comes through here (a Drone at the camp, Lethe playing Iris while she rests), and says so on the bus, so the
+// camp's book (src/camp.js) changes with the street's. Adrian is never taken back.
 export function takeBackOne(who) {
-  const a = who && G.freed.includes(who) ? who : G.freed[G.freed.length - 1];
-  if (!a) return null;
+  let a = who && G.freed.includes(who) ? who : null;
+  if (!who) for (let i = G.freed.length - 1; i >= 0 && !a; i--) if (!G.freed[i].kin) a = G.freed[i];
+  if (!a || a.kin) return null;
   G.freed.splice(G.freed.indexOf(a), 1);
   if (a.standIn) { a.standIn.alive = false; a.standIn = null; }
   G.pending = G.pending.filter(s => s.res !== a);
@@ -673,7 +676,9 @@ export function takeBackOne(who) {
   a.dazed = a.follow = a.steady = a.stay = a.touched = false;
   if (a.doubt !== undefined) { a.doubt = 1; a.argued = a.shown = false; a.shutT = 0; }
   a.x = a.home.door.x; a.y = a.home.door.y; a.act = { type: 'idle', t: 2 }; a.path = null;
+  a.idle = false; a.under = false;
   G.residents.push(a); G.ents.push(a); G.byId.set(a.id, a);
+  emit('taken', a);
   return a.name;
 }
 

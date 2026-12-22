@@ -372,7 +372,7 @@ function pocket(c, w) {
   }
   if (d.real && G.camp && G.stage >= 2) y += campStamp(c, x, y + 4, 'left', fg, MUTED, true) + 2;
   if (d.heat >= 30) { label(c, 'SHADES COMING', x, y, fg, 'left', wide, 13); y += 22; }
-  if (G.raid) row('Raid   ' + Math.ceil(G.raid.t) + 's' + (G.raid.t <= 22 ? '  ·  douse the lamp' : ''));
+  if (G.raid && (d.real || !G.raid.camp)) row('Raid   ' + Math.ceil(G.raid.t) + 's' + (G.raid.t <= 22 ? '  ·  douse the lamp' : ''));     // a camp raid waits in the Hall, unseen from the street
   if (G.hold > 0) row('Shades held   ' + Math.ceil(G.hold) + 's');
   if (G.scramble > 0) row('Blinded   ' + Math.ceil(G.scramble) + 's');
   if (G.tempExit > 0) row('Door open   ' + Math.ceil(G.tempExit) + 's');
@@ -427,7 +427,7 @@ function condensed(c, w, h, flow, floor, boss) {
     function status(str) { text(c,str,edgeX,row,13,fg,600,'right',149); row += 20; }
     slab(c,w-270,0,270,190,true);
     if (d.real && G.camp && G.stage >= 2) row += campStamp(c,edgeX,row,'right',fg,MUTED) + 6;
-    if (G.raid) status('Raid   '+Math.ceil(G.raid.t)+'s');
+    if (G.raid && (d.real || !G.raid.camp)) status('Raid   '+Math.ceil(G.raid.t)+'s');
     if (G.hold > 0) status('Shades held   '+Math.ceil(G.hold)+'s');
     if (G.scramble > 0) status('Blinded   '+Math.ceil(G.scramble)+'s');
     if (G.tempExit > 0) status('Door open   '+Math.ceil(G.tempExit)+'s');

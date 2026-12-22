@@ -299,6 +299,9 @@ export function touchMove(id, x, y, now = performance.now()) {
     if (playing(context())) src.turn(dx * TOUCH.yaw * lookScale('touch'), dy * TOUCH.pitch * lookScale('touch') * lookFlip('touch'));
   } else if (pt.role === 'ui') {
     if (pt.rect && pt.rect.drag) { const z = pt.rect; z.drag(Math.min(1, Math.max(0, (x - z.x) / z.w))); return; }
+    // A list that scrolls (the camp's roster): once the finger has clearly moved up or down, it drags the list, and
+    // whatever row it began on is not taken when it lifts.
+    if (pt.rect && pt.rect.scroll && (pt.scrolled || Math.abs(y - pt.y0) > TOUCH.tap)) { pt.scrolled = true; pt.rect.scroll(dy); return; }
     // A finger sliding down a list marks whatever it is over, as a held mouse does in a menu.
     if (pt.list) { const z = zoneAt(x, y, 2); offRows(); if (z && z.over) z.over(); }
   }
@@ -319,7 +322,7 @@ export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
   }
   if (pt.role === 'feed') { if (quick && !cancelled && G.watch) G.watch.tap = { x, y }; return; }
   if (pt.role === 'ui') offRows();
-  if (pt.role !== 'ui' || cancelled || ctx !== pt.ctx) return;
+  if (pt.role !== 'ui' || cancelled || ctx !== pt.ctx || pt.scrolled) return;
   if (ctx === 'title') {
     // With a checkpoint the title has two rows, and only a row takes a tap (a stray one must not start anything).
     if (hasChoice()) { const z = zoneAt(x, y, 6); if (z && z.tap && z.key === pt.zone) { z.tap(); buzz(6); goFullscreen(); } return; }

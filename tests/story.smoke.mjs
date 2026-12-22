@@ -359,11 +359,14 @@ assert(G.objective.endsWith(`(freed 0/${GOAL})`), G.objective); assert([1, 2].in
 }
 // Argus feeds her when the body runs low (only while hunger is switched on)
 if (!G.bodyOff) {
+  // It is her one portion for the day (src/camp.js feedIris): counted out at dawn, so nothing more leaves the crate.
+  G.camp.ate = 0; G.camp.shared = 0; G.camp.fed = 1;
   const tins = hall.crate + hall.lockers.reduce((n, l) => n + l.tins, 0);
   p.body = 25; G.op.slack = 100;
   assert(until(() => G.op.fetchT > 0, 7), 'body under 30 sends Argus for a tin');
-  assert.equal(hall.crate + hall.lockers.reduce((n, l) => n + l.tins, 0), tins - 1);
+  assert.equal(hall.crate + hall.lockers.reduce((n, l) => n + l.tins, 0), tins);
   assert(until(() => p.body > 60, 14), 'the tin lands');
+  assert.equal(G.camp.ate, G.camp.day, 'that was her portion today');
 }
 // Argus's seat, and the console
 {

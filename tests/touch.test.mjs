@@ -869,3 +869,56 @@ test('the layout makes no new buttons from frame to frame, and an old frame leav
   G.hint = { text: 'E  Climb' }; frame(); assert.equal(btn('use'), use); assert.equal(use.label, 'Climb');
   assert.ok(new Set(pad.buttons).size === pad.buttons.length);
 });
+
+/* ---------- the camp roster and the ending, by touch alone (camp review #13, #16) ---------- */
+
+test('the camp roster: fifteen people, every one reached by touch alone, by the page arrows and by dragging the list', async () => {
+  street({ stage: 4, realm: 'real' });
+  const camp = await import('../src/camp.js'), { drawCampPanel, openCamp } = await import('../src/ui/camp.js');
+  G.camp = camp.freshCamp(3);
+  for (let i = 0; i < 15; i++) G.camp.members.push({ id: 'r' + (100 + i), name: 'Person ' + i, skill: 'forager', health: 70, morale: 50, trust: 50, st: { ret: 0.3, brk: 0.3, kee: 0.4 }, base: [0.3, 0.3, 0.4], sick: false, weak: 0, gone: null, told: false, fading: false });
+  assert.ok(openCamp('hall')); assert.equal(context(), 'menu');
+  const draw = () => { clearZones(); drawCampPanel(ctx, W, H); };
+  const rows = () => zones().filter(z => /^row\d+$/.test(z.key)).map(z => +z.key.slice(3));
+  const tap = z => { touchDown(1, z.x + z.w / 2, z.y + z.h / 2, clock); touchUp(1, z.x + z.w / 2, z.y + z.h / 2, clock + 60); };
+  draw();
+  assert.ok(G.menu.rows < 15, 'a phone shows ' + G.menu.rows + ' at a time');
+  const seen = new Set(rows());
+  for (let k = 0; k < 6; k++) { const dn = zones().find(z => z.key === 'campdn'); assert.ok(dn, 'a page-down arrow'); tap(dn); draw(); rows().forEach(i => seen.add(i)); }
+  assert.equal(seen.size, 15, 'everyone reached');
+  // The last one's work can be changed with a tap.
+  const sk = zones().find(z => z.key === 'skr14'); assert.ok(sk); tap(sk);
+  assert.equal(G.camp.members[14].skill, 'lookout');
+  // A finger dragging the list down brings the top back, and takes no row on the way.
+  const sel = G.menu.sel, r = zones().find(z => /^row\d+$/.test(z.key));
+  touchDown(2, r.x + 10, r.y + 5, clock);
+  for (let y = 0; y <= 600; y += 20) touchMove(2, r.x + 10, r.y + 5 + y, clock);
+  touchUp(2, r.x + 10, r.y + 605, clock + 400); draw();
+  assert.equal(G.menu.top, 0, 'dragged back to the top'); assert.equal(G.menu.sel, sel, 'nobody was picked by the drag');
+  assert.ok(rows().includes(0));
+  G.menu = null; G.help = false; G.camp = null;
+});
+
+test('the ending fits: the longest one keeps its footer and START AGAIN on screen, on a desktop and a phone, and a longer one turns pages', async () => {
+  const L = await import('../src/script/climax.js'), { END_CAMP } = await import('../src/script/camp.js');
+  // Measures as lettering does: by the size of the type.
+  const real = { font: '16px sans', measureText(s) { const px = +(/(\d+(?:\.\d+)?)px/.exec(this.font) || [0, 16])[1]; return { width: String(s).length * px * 0.56 }; } };
+  const rc = new Proxy(real, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
+  const longest = () => { const e = L.ENDING_1(true), lines = e.lines.slice(); lines.splice(lines.length - 1, 0, END_CAMP.breaker.brk); return { win: true, title: e.title, lines }; };
+  G.woken = 9; G.goal = 9; G.pop = 30; G.t = 900; G.story = { silent: ['Petra', 'Anouk'] };
+  for (const [kind, w, h] of [['keys', 1280, 720], ['touch', 1298, 600], ['keys', 1024, 600]]) {
+    useDevice(kind); clearZones();
+    G.over = longest(); ending(rc, w, h);
+    assert.ok(G.over.footY > 0 && G.over.footY + 12 <= h, `${kind} ${w}x${h}: footer at ${G.over.footY}`);
+    assert.ok(G.over.restartY + 26 <= h, `${kind} ${w}x${h}: START AGAIN at ${G.over.restartY}`);
+  }
+  // Far too long for one screen: pages, each with the footer and the button, and Enter turns them.
+  useDevice('touch'); clearZones();
+  G.over = { win: true, title: 'District 01 is awake', lines: Array.from({ length: 14 }, (_, i) => 'Paragraph ' + i + '. ' + 'The camp kept the lamp lit by the door, and nobody was dragged and nobody was left. '.repeat(2)) };
+  ending(rc, 1298, 600);
+  const next = zones().find(z => z.key === 'endnext'); assert.ok(next, 'a NEXT PAGE button');
+  assert.ok(G.over.restartY + 26 <= 600);
+  touchDown(1, next.x + 10, next.y + 10, clock); touchUp(1, next.x + 10, next.y + 10, clock + 60);
+  assert.equal(G.over.page, 1); clearZones(); ending(rc, 1298, 600); assert.ok(G.over.footY + 12 <= 600);
+  G.over = null; G.story = {}; useDevice('touch');
+});

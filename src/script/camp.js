@@ -149,7 +149,7 @@ export const RECKLESS = {
   start: '{name} has gone to cot {cot} with a bar. Nobody followed.',
   lines: [
     [['elias', 'Charon did it to me with her hands. I lived. Ask me how. Out of the way.'],
-      ['bas', 'One pull and she is out. No talking, no Shades, nobody waiting at a bandstand. Faster.'],
+      ['bas', 'One pull and {sleeper} is out. No talking, no Shades, nobody waiting at a bandstand. Faster.'],
       ['*', 'Why are we whispering to them one at a time? Pull the line. They will thank us.']],
   ],
   stop: 'Let go of the line. We wake them. We do not tear them out.',
@@ -184,6 +184,11 @@ export const LAMP = {
   sat: 'You sit with them. Nobody makes a speech. Somebody passes you the warm end of a blanket.',
   share: 'Give your share of the tins to the camp',
   shared: 'You put your tin back in the crate. Nobody says anything. Everybody saw.',
+  noPortion: 'Not now',
+  recon: 'Ask the camp to think again about the rations',
+  reconSub: 'at the lamp · day {day} · once a day',
+  reconAsk: '{tins} in the crate, and {mouths}. Say it now and we change it tonight. Once, mind. Nobody wants this argument twice a day.',
+  reconKeep: 'Leave the rations as they are',
 };
 
 // Days, and the camp's report at dawn: what the night cost.
@@ -215,16 +220,31 @@ export const TALK = {
     [[['*', "{gone}'s blanket is still folded at the end of the row."]], [['*', 'Leave it there.']]],
     [[['*', 'Do you think {gone} is happier?']], [['charon', 'I think {gone} is not cold. It is not the same thing.']]],
   ],
+  // The last vote, by issue and by answer ('...Bad': the answer was given, and it went wrong).
   vote: {
-    full: [[['*', 'Full bowls. I have not been this warm since I woke.']], [['bas', 'Enjoy it. I have done the maths.'], ['*', 'Enjoy it while it lasts.']]],
-    half: [[['*', 'Half rations. You get used to it.']], [['*', 'You get used to it. I keep waiting for that bit.']]],
-    quarter: [[['*', 'Quarter rations. My hands shake when I hold the spoon.']], [['elias', 'Then the next one out gets a spoon too.'], ['*', 'Then hold it with both.']]],
-    wake: [[['*', 'The old man asked me what year it was.']], [['*', 'What did you tell him?'], ['charon', 'And you told him?']]],
-    leave: [[['*', 'The old man on the end cot was smiling again today.']], [['*', 'He is always smiling. That is the point.']]],
-    go: [[['elias', 'One light fewer. You can hear the difference at night.'], ['*', 'One light fewer. You can hear it at night.']], [['*', 'You can hear Elias being pleased with himself.']]],
-    stay: [[['elias', 'We could have broken it. We could have.'], ['*', 'Elias is still sulking about the bay.']], [['charon', 'Then he is alive to sulk. Good.']]],
-    street: [[['*', 'Argus does not look up from the street any more.']], [['mira', 'He is helping her. Let him.'], ['*', 'He is helping her. Let him.']]],
-    hall: [[['argus', 'Two Drones, both on their rounds. Nobody move for a minute.'], ['*', 'Argus keeps one eye on the Drones for us now.']], [['*', 'Thank you.']]],
+    rations: {
+      full: [[['*', 'Full bowls. I have not been this warm since I woke.']], [['bas', 'Enjoy it. I have done the maths.'], ['*', 'Enjoy it while it lasts.']]],
+      half: [[['*', 'Half rations. You get used to it.']], [['*', 'You get used to it. I keep waiting for that bit.']]],
+      quarter: [[['*', 'Quarter rations. My hands shake when I hold the spoon.']], [['elias', 'Then the next one out gets a spoon too.'], ['*', 'Then hold it with both.']]],
+    },
+    oldman: {
+      wake: [[['*', 'The old man asked me what year it was.']], [['*', 'What did you tell him?'], ['charon', 'And you told him?']]],
+      wakeBad: [[['*', 'Nobody has said the old man\'s name since the meeting.']], [['charon', 'I have. It is on my cuff. That will do.'], ['*', 'Leave it.']]],
+      leave: [[['*', 'The old man on the end cot was smiling again today.']], [['*', 'He is always smiling. That is the point.']]],
+    },
+    raid: {
+      go: [[['elias', 'One light fewer. You can hear the difference at night.'], ['*', 'One light fewer. You can hear it at night.']], [['*', 'You can hear Elias being pleased with himself.']]],
+      goBad: [[['*', 'I keep looking at the east door, as if they will walk back through it.']], [['elias', 'Say it. Say it was me.'], ['*', 'They will not. Eat something.']]],
+      stay: [[['elias', 'We could have broken it. We could have.'], ['*', 'Elias is still sulking about the bay.']], [['charon', 'Then he is alive to sulk. Good.']]],
+    },
+    ines: {
+      go: [[['*', 'Ines looked happy, lying down. I keep thinking about that.']], [['*', 'So do I. Stop it.']]],
+      stay: [[['ines', 'Hold this arm still. No, the other one.'], ['*', 'Ines has the sick lined up like a queue at a bakery.']], [['*', 'She is good at it. Do not tell her I said so.']]],
+    },
+    console: {
+      street: [[['*', 'Argus does not look up from the street any more.']], [['mira', 'He is helping her. Let him.'], ['*', 'He is helping her. Let him.']]],
+      hall: [[['argus', 'Two Drones, both on their rounds. Nobody move for a minute.'], ['*', 'Argus keeps one eye on the Drones for us now.']], [['*', 'Thank you.']]],
+    },
   },
   ret: [
     [[['*', 'It was warm in there. That is all I am saying.']], [['*', 'Say it quieter.']]],

@@ -121,7 +121,8 @@ function stepTimers(world, dt) {
     op.fetchT -= dt;
     if (op.fetchT <= 0) {
       op.fetchT = 0;
-      if (g.player) g.player.body = Math.min(100, (g.player.body || 0) + 45);
+      if (g.player) g.player.body = Math.min(100, (g.player.body || 0) + (op.fetchGain ?? 45));
+      op.fetchGain = null;
       fx.feed('Argus: Got a tin into you. Keep going.', 'good');
     }
   }
@@ -129,9 +130,13 @@ function stepTimers(world, dt) {
     for (const m of g.marks) m.t -= dt;
     g.marks = g.marks.filter(m => m.t > 0 && there(m.ref) && !m.ref.out);
   }
-  const fixers = g.freed.filter(r => r.role === 'fixer').length;
+  let fixers = 0;                                   // fixers who can work: not sick, nor dead, nor back under
+  for (const r of g.freed) if (r.role === 'fixer' && !r.idle) fixers++;
   op.slack = clamp(op.slack + (3 + fixers) * (g === G ? D.modOf('tick', 'pace') : 1) * dt, 0, op.slackMax);
 }
+
+// Iris's daily portion, when this world is the real one and the camp keeps it (src/camp.js puts it on G.on).
+const portion = g => (g === G && G.camp && G.on && G.on.portion) || null;
 
 /* ---------- the host: everything the machine may ask of a world ---------- */
 
@@ -328,10 +333,14 @@ export function makeHost(world) {
       run: a => { g.tempExit = Math.max(g.tempExit, a[0]); say('Argus: Your front door is an exit, for now.', 'good'); },
     },
     feed: {
-      check: () => (g.op.fetchT > 0 ? 'a tin is already on its way' : queries.tins() <= 0 ? 'no tins left' : null),
+      // In the real Hall a tin for Iris is her one portion for the day (src/camp.js feedIris): nothing with hunger
+      // off, nothing twice, and nothing more out of the crate than dawn already counted.
+      check: () => (g.op.fetchT > 0 ? 'a tin is already on its way' : portion(g) ? portion(g).why() || null : queries.tins() <= 0 ? 'no tins left' : null),
       cost: () => 10,
       run: () => {
-        if (hall.crate > 0) hall.crate--; else (hall.lockers || []).find(l => l.tins > 0).tins--;
+        const P = portion(g);
+        if (P) g.op.fetchGain = P.claim();
+        else { if (hall.crate > 0) hall.crate--; else (hall.lockers || []).find(l => l.tins > 0).tins--; g.op.fetchGain = 45; }
         g.op.fetchT = 12;
         say('Argus: You are fading. I am fetching you a tin, hold on.');
       },
@@ -481,7 +490,7 @@ function learn(lesson) {
   if (!lesson) return;
   operator.done.add(lesson.id);
   for (const v of lesson.unlock) operator.unlocked.add(v);
-  if (lesson.id === 7) ensure(G).op.slackMax = Math.max(G.op.slackMax, 120);
+  if (lesson.id === 7) ensure(G).op.slackMax = Math.max(G.op.slackMax, 120 + (G.op.streetBonus ? 30 : 0));     // on top of the camp's vote
 }
 
 function note(text, tone = 'info') {

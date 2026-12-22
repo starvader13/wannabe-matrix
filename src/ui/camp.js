@@ -21,7 +21,7 @@ const LEANER = { ret: 'Go back', brk: 'Break', kee: 'Keep' };
 export function openCamp(from = 'hall') {
   if (!G.camp || G.over || G.code) return false;
   G.help = true; G.dialog = null;
-  G.menu = { screen: 'camp', sel: 0, from, top: 0, touch: -1 };
+  G.menu = { screen: 'camp', sel: 0, from, top: 0, seen: 0, touch: -1 };
   click();
   return true;
 }
@@ -57,9 +57,19 @@ function ticks(c, x, y, w, f, fg, count = 10) {
   for (let i = 0; i < count; i++) { const X = x + w * i / (count - 1); c.moveTo(X, y + 5); c.lineTo(X, y + 5 - (i / (count - 1) <= f + 0.001 && f > 0.02 ? (i % 5 === 4 ? 12 : 9) : 3)); }
   c.strokeStyle = fg; c.lineWidth = 2; c.stroke();
 }
-const status = (cp, mm) => mm.gone === 'back' ? 'went back under' : mm.gone === 'died' ? 'line went quiet' : mm.gone === 'taken' ? 'taken back' :
-  [mm.sick ? 'sick' : '', mm.weak > 0 ? 'weak · ' + mm.weak + (mm.weak > 1 ? ' days' : ' day') : '', away(cp, mm) ? 'out foraging' : '', mm.told ? INFORMER.panel : ''].filter(Boolean).join(' · ');
-const away = (cp, mm) => camp.campSpots(cp).some(s => s.m === mm && s.pose === 'away');
+// Where everyone is comes from one campSpots per drawing (drawCampPanel), read back by id for each row.
+const status = mm => mm.gone === 'back' ? 'went back under' : mm.gone === 'died' ? 'line went quiet' : mm.gone === 'taken' ? 'taken back' :
+  [mm.fading ? 'very ill' : mm.sick ? 'sick' : '', mm.weak > 0 ? 'weak · ' + mm.weak + (mm.weak > 1 ? ' days' : ' day') : '', camp.poseOf(mm.id) === 'away' ? 'out foraging' : '', mm.told ? INFORMER.panel : ''].filter(Boolean).join(' · ');
+// A page of rows up or down (the arrows on a phone, and PageUp / PageDown nowhere else: those change work).
+function page(m, dir) { m.top = Math.max(0, m.top + dir * (m.rows || 1)); m.sel = Math.min(Math.max(m.sel, m.top), m.top + (m.rows || 1) - 1); m.seen = m.sel; click(); }
+// A finger dragged up or down the list scrolls it, a row at a time.
+function scroll(m, dy) {
+  const step = m.rh || 30;
+  m.pull = (m.pull || 0) + dy;
+  while (m.pull >= step) { m.pull -= step; m.top = Math.max(0, m.top - 1); }
+  while (m.pull <= -step) { m.pull += step; m.top++; }
+  m.seen = m.sel;                                                   // the list moved, not the choice: do not jump back
+}
 
 export function drawCampPanel(c, w, h) {
   const cp = G.camp, m = G.menu, fg = ICE, dim = MUTED, touch = onTouch(), small = h < 520;
@@ -122,7 +132,8 @@ export function drawCampPanel(c, w, h) {
   line(c, rx - (small ? 10 : 20), top + 12, rx - (small ? 10 : 20), h - (small ? 30 : 48), '#dfedf322');
 
   // Left: everyone, one row each. A finger taps their work to change it.
-  const list = people(), foot = touch ? 30 : small ? 30 : 46;
+  camp.campSpots(cp);
+  const list = people(), foot = touch ? 40 : small ? 30 : 46;
   const cols = small ? [0, L * 0.3, L * 0.53, L * 0.71, L * 0.86] : [0, L * 0.29, L * 0.5, L * 0.68, L * 0.85];
   let ty = top + (small ? 18 : 26);
   const heads = ['PERSON', 'WORK', 'HEALTH', 'SPIRITS', 'LEANS'];
@@ -131,12 +142,15 @@ export function drawCampPanel(c, w, h) {
   if (!list.length) text(c, 'Nobody is out yet. Everyone you free comes here, and takes a job.', 0, ty + 24, 15, fg, 500, 'left', L);
   const rh = small ? 30 : 40, rows = Math.max(1, Math.floor((h - foot - ty) / rh));
   m.sel = Math.max(0, Math.min(list.length - 1, m.sel));
-  if (m.sel < m.top) m.top = m.sel; else if (m.sel >= m.top + rows) m.top = m.sel - rows + 1;
+  m.rows = rows; m.rh = rh;
+  // Keys move the choice and the list follows it; a finger moves the list and the choice stays where it was.
+  if (m.sel !== m.seen) { if (m.sel < m.top) m.top = m.sel; else if (m.sel >= m.top + rows) m.top = m.sel - rows + 1; m.seen = m.sel; }
   m.top = Math.max(0, Math.min(Math.max(0, list.length - rows), m.top));
+  const drag = { scroll: dy => scroll(m, dy) };
   for (let k = 0; k < rows && m.top + k < list.length; k++) {
     const i = m.top + k, mm = list[i], ry = ty + k * rh, mid = ry + rh / 2, gone = !!mm.gone, col = gone ? dim : fg;
     if (i === m.sel && !touch) { rect(c, -10, ry + 1, L + 20, rh - 2, '#dfedf31a'); rect(c, -10, ry + 1, 4, rh - 2, RED); }
-    const st = status(cp, mm), r = G.byId.get(mm.id), nm = (r && r.name) || mm.name || '—';
+    const st = status(mm), r = G.byId.get(mm.id), nm = (r && r.name) || mm.name || '—';
     text(c, nm, 0, st ? mid - (small ? 6 : 8) : mid, small ? 14 : 16, col, 600, 'left', cols[1] - 8);
     if (st) text(c, st, 0, mid + (small ? 8 : 10), small ? 10 : 12, mm.sick || mm.told ? '#ff9a88' : dim, 500, 'left', cols[1] - 6);
     // Work: the arrows say it can be changed.
@@ -145,8 +159,8 @@ export function drawCampPanel(c, w, h) {
       text(c, '‹', wx, mid, small ? 14 : 16, i === m.sel || touch ? fg : dim, 500, 'left', 10);
       text(c, SKILL_NAME[mm.skill], wx + ww / 2, mid, small ? 13 : 14, col, 600, 'center', ww - 22);
       text(c, '›', wx + ww, mid, small ? 14 : 16, i === m.sel || touch ? fg : dim, 500, 'right', 10);
-      zone(c, wx - 4, ry, ww / 2 + 4, rh, { key: 'skl' + i, tap() { m.sel = i; if (cycle(mm, -1)) click(); } });
-      zone(c, wx + ww / 2, ry, ww / 2 + 4, rh, { key: 'skr' + i, tap() { m.sel = i; if (cycle(mm, 1)) click(); } });
+      zone(c, wx - 4, ry, ww / 2 + 4, rh, { key: 'skl' + i, ...drag, tap() { m.sel = m.seen = i; if (cycle(mm, -1)) click(); } });
+      zone(c, wx + ww / 2, ry, ww / 2 + 4, rh, { key: 'skr' + i, ...drag, tap() { m.sel = m.seen = i; if (cycle(mm, 1)) click(); } });
     } else text(c, SKILL_NAME[mm.skill], wx + ww / 2, mid, small ? 13 : 14, dim, 500, 'center', ww);
     if (!gone) {
       ticks(c, cols[2], mid - 3, cols[3] - cols[2] - 14, mm.health / 100, mm.health < 30 ? '#ff9a88' : fg);
@@ -154,7 +168,8 @@ export function drawCampPanel(c, w, h) {
       text(c, LEANER[camp.leanOf(mm)], cols[4], mid, small ? 12 : 14, fg, 500, 'left', L - cols[4]);
     }
     line(c, -10, ry + rh, L + 10, ry + rh, '#dfedf318');
-    zone(c, -10, ry, cols[1] - 4, rh, { key: 'row' + i, tap() { m.sel = i; click(); } });
+    zone(c, -10, ry, cols[1] - 4, rh, { key: 'row' + i, ...drag, tap() { m.sel = m.seen = i; click(); } });
+    if (gone) zone(c, cols[1], ry, L - cols[1] + 10, rh, { key: 'rowg' + i, ...drag });
   }
   // The one chosen, in a sentence: what their work does, how they are, and what they make of Iris.
   const sel = list[m.sel], lastY = ty + Math.min(rows, list.length - m.top) * rh;
@@ -167,10 +182,21 @@ export function drawCampPanel(c, w, h) {
       (sel.trust >= 70 ? 'Trusts you.' : sel.trust < 30 ? 'Does not trust you.' : '') + (sel.told ? ' Has ' + INFORMER.panel + '.' : '');
     for (const row of wrap(c, about.charAt(0).toUpperCase() + about.slice(1), L, small ? 12 : 14).slice(0, small ? 2 : 3)) { text(c, row, 0, y2, small ? 12 : 14, dim, 500, 'left', L); y2 += small ? 16 : 20; }
   }
-  if (list.length > rows) label(c, (m.top + 1) + '–' + Math.min(list.length, m.top + rows) + ' OF ' + list.length, L, h - foot + 6, dim, 'right', 120, 10);
+  if (list.length > rows) {
+    const count = (m.top + 1) + '–' + Math.min(list.length, m.top + rows) + ' OF ' + list.length;
+    if (touch) {
+      // On a phone the list pages by two big arrows beside the count (and scrolls under a dragged finger).
+      const ay = h - 22, up = m.top > 0, dn = m.top + rows < list.length, bw = 52, bh = 28;
+      label(c, count, L - 2 * bw - 14, ay, dim, 'right', 120, 10);
+      rect(c, L - 2 * bw - 6, ay - bh / 2, bw, bh, up ? '#dfedf326' : '#dfedf30c'); text(c, '‹', L - 2 * bw - 6 + bw / 2, ay, 20, up ? fg : dim, 600, 'center', bw);
+      rect(c, L - bw, ay - bh / 2, bw, bh, dn ? '#dfedf326' : '#dfedf30c'); text(c, '›', L - bw / 2, ay, 20, dn ? fg : dim, 600, 'center', bw);
+      zone(c, L - 2 * bw - 10, ay - bh / 2 - 6, bw + 8, bh + 12, { key: 'campup', tap() { if (up) page(m, -1); } });
+      zone(c, L - bw - 4, ay - bh / 2 - 6, bw + 8, bh + 12, { key: 'campdn', tap() { if (dn) page(m, 1); } });
+    } else label(c, count, L, h - foot + 6, dim, 'right', 120, 10);
+  }
   // How to work it, at the foot.
-  const how = touch ? 'TAP SOMEONE\u2019S WORK TO CHANGE IT' : pick('↑ ↓  CHOOSE      ← →  CHANGE THEIR WORK      C  CLOSE', '{NAV}  CHOOSE      ' + '{page}  CHANGE THEIR WORK', '');
-  label(c, how, 0, h - (small ? 14 : 22), dim, 'left', L, 10);
+  const how = touch ? (list.length > rows ? 'TAP WORK TO CHANGE IT · DRAG TO SCROLL' : 'TAP SOMEONE\u2019S WORK TO CHANGE IT') : pick('↑ ↓  CHOOSE      ← →  CHANGE THEIR WORK      C  CLOSE', '{NAV}  CHOOSE      ' + '{page}  CHANGE THEIR WORK', '');
+  label(c, how, 0, touch ? h - 22 : h - (small ? 14 : 22), dim, 'left', touch && list.length > rows ? L - 250 : L, 10);
   c.restore();
 }
 

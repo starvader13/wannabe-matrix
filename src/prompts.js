@@ -27,7 +27,7 @@ export const PROMPTS = {
   help: ['H', g.START, g.TMENU], loom: ['O', g.Y, g.TMENU + ' › Loom'], resume: ['O', "Argus's " + g.Y, g.TMENU + ' › Loom'],
   calm: ['V', g.Y, 'Settings'], calmhow: ['V', g.Y + ' in the field notes', 'Calm camera in Settings'], wipe: ['X', g.X, 'Wipe'],
   confirm: ['Enter', g.A, 'Tap'], next: ['E', g.A, 'Tap'], back: ['Esc', g.B, g.TX], close: ['H or Esc', g.B, g.TX],
-  page: ['← →', g.LB + g.RB, 'Swipe'], nav: ['↑ ↓', g.DV, 'Tap'], restart: ['R', g.START, 'Tap'],
+  page: ['← →', g.LB + g.RB, 'Swipe'], nav: ['↑ ↓', g.DV, 'Tap'], restart: ['R', g.START, 'Tap'], endpage: ['Enter', g.RB, 'Tap'],
   settings: ['S', g.VIEW, 'Settings'],
   camp: ['C', g.Y, g.TCREW],
   // Argus's street feed (src/hacks.js).

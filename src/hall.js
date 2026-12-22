@@ -7,7 +7,7 @@ import { say, scene } from './ui.js';
 import { checkpoint } from './checkpoint.js';
 import { HALL_WOMAN, HALL_SPEECH, HALL_AGAIN, TIN_PAGE, COT_DARK, FATHER_COT, FATHER_COT_IRIS, CAMP_PAIRS } from './script/spine.js';
 import * as camp from './camp.js';
-import { MEETING_HINT, LAMP, RATION_NAME } from './script/camp.js';
+import { MEETING_HINT, LAMP, RATION_NAME, ISSUES } from './script/camp.js';
 import { openCamp } from './ui/camp.js';
 
 // The Hall: the real room where everyone in Elysium is actually lying.
@@ -92,14 +92,16 @@ const isTick = () => G.control === 'tick';
 // and Argus does not carry tins while hunger is off.
 const hungerOn = () => !G.bodyOff;
 const canEat = () => G.player.body <= 85;
+// Iris's one portion a day (src/camp.js feedIris): every way she is fed is that portion.
+const portion = () => camp.canFeedIris();
 
 function findHint(m) {
   const near = (o, r = 46) => Math.hypot(o.x - m.x, o.y - m.y) < r, tick = isTick(), op = G.op;
   const set = (kind, o, text, ref) => { G.hint = { kind, ref, x: o.x, y: o.y, text }; };
   G.hint = null;
   for (const l of hall.lockers) if (near(l, 50)) {
-    return set('locker', l, !l.tins ? 'Empty locker' : tick ? (op.carrying ? 'Your hands are full' : hungerOn() ? `E  Take a tin for Iris (${l.tins} left)` : `Ration tins (${l.tins} left)`)
-      : canEat() ? `E  Take a ration tin (${l.tins} left)` : `Ration tins (${l.tins} left)`, l);
+    return set('locker', l, !l.tins ? 'Empty locker' : tick ? (op.carrying ? 'Your hands are full' : hungerOn() && portion() ? `E  Take a tin for Iris (${l.tins} left)` : G.camp ? `E  Put the tins in the camp crate (${l.tins})` : `Ration tins (${l.tins} left)`)
+      : canEat() && portion() ? `E  Take a ration tin (${l.tins} left)` : G.camp && G.stage >= 3 ? `E  Put the tins in the camp crate (${l.tins})` : `Ration tins (${l.tins} left)`, l);
   }
   if (tick && near(hall.console, 48)) return set('console', hall.console, G.on.canWatch?.() ? 'E  Sit at the loom · F  Watch the street' : 'E  Sit at the loom');
   if (!tick && G.stage >= 4 && near(hall.console, 48)) {
@@ -115,9 +117,9 @@ function findHint(m) {
   if (!tick && c && c.queue.length && G.stage >= 4 && near(hall.camp, 60)) return set('council', hall.camp, MEETING_HINT);
   if (near(hall.camp, 60) && G.doubt && G.doubt !== 'done') return set('doubt', hall.camp, `E  Talk to ${G.doubt.who.name}, who is sitting apart`);
   if (near(hall.camp, 60)) {
-    if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() ? `E  Take a tin from the crate (${hall.crate})` : 'E  Talk to Charon');
+    if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() && portion() ? `E  Take Iris's portion from the crate` : 'E  Talk to Charon');
     if (G.stage >= 4 && c && camp.headcount(c)) return set('lamp', hall.camp, 'E  At the lamp · ' + crateWord());
-    return set('camp', hall.camp, hall.crate && G.stage > 2 && canEat() ? `E  Eat from the camp crate (${hall.crate})` : 'E  Talk to the woman by the lamp');
+    return set('camp', hall.camp, hall.crate && G.stage > 2 && canEat() && portion() ? `E  Eat your portion from the camp crate` : 'E  Talk to the woman by the lamp');
   }
   if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, "E  Open Lethe's cabinet");
   if (!tick && near(hall.tap, 50)) return set('tap', hall.tap, 'E  Drink');
@@ -147,11 +149,14 @@ function hallSpeech() {
 }
 
 function eat(source) {
-  const p = G.player;
+  const p = G.player, c = G.camp;
   if (p.body > 85) { feed('You are not hungry enough to spend a tin.'); return false; }
-  // From the crate it is your ration, like everyone's: a whole tin, a half or a quarter (src/camp.js).
-  const gain = source !== 'crate' ? 45 : G.camp ? camp.eatRation() : (hall.crate--, 45);
-  if (!gain) { feed('There is not a whole ration left in the crate.'); return false; }
+  // It is her portion, like everyone's: a whole tin, a half or a quarter, once a day (src/camp.js). A locker tin goes
+  // into the crate for everyone, and she eats her portion.
+  if (c && !camp.canFeedIris(c)) { feed(LAMP.noPortion + ': ' + camp.whyNotFed(c) + '.'); return false; }
+  if (!c && source === 'crate') hall.crate--;
+  if (c && source === 'locker') c.tins += 1;
+  const gain = c ? camp.feedIris(c) : 45;
   p.body = Math.min(100, p.body + gain);
   hall.ateOnce = true;
   sfx('coin');
@@ -165,14 +170,29 @@ function atLamp() {
   const c = G.camp, r = camp.RATION[c.ration], opts = [];
   const close = fn => () => { G.dialog = null; fn(); };
   if (camp.canSit(c)) opts.push({ label: 'Sit with them a while', fn: close(camp.sitAtLamp) });
-  if (hungerOn() && canEat() && c.tins >= r) opts.push({ label: r === 1 ? 'Eat your ration · a whole tin' : r === 0.5 ? 'Eat your ration · half a tin' : 'Eat your ration · a quarter of a tin', fn: close(() => eat('crate')) });
+  if (hungerOn() && canEat() && portion()) opts.push({ label: r === 1 ? 'Eat your portion · a whole tin' : r === 0.5 ? 'Eat your portion · half a tin' : 'Eat your portion · a quarter of a tin', fn: close(() => eat('crate')) });
   if (camp.canShare(c)) opts.push({ label: LAMP.share, fn: close(camp.shareRation) });
+  if (camp.canReconsider(c)) opts.push({ label: LAMP.recon, fn: close(reconsider) });
   opts.push({ label: 'Look over the camp', fn: close(openCamp) });
   opts.push({ label: 'Talk to Charon', fn: close(() => say('Charon', [charonSays()])) });
   opts.push({ label: 'Leave', fn: close(() => {}) });
   G.dialog = { speaker: 'The lamp', sub: camp.fill('the camp · day {day}') + ' · ' + ['morning', 'afternoon', 'evening', 'night'][camp.phase(c)], pages: [camp.lampPage(c)], idx: 0, options: opts, onEnd: null };
 }
 const charonSays = () => camp.charonLine(G.camp);
+// Iris asks the camp to think again about the tins: her call, once a day.
+function reconsider() {
+  const c = G.camp, I = ISSUES.rations, o = { tins: (n => n === 1 ? 'one tin' : n + ' tins')(hall.crate), mouths: camp.headcount(c) + 1 + ' of us' };
+  const opts = I.options.map(x => ({ label: x.label + (x.key === c.ration ? '  (as now)' : ''), fn() { const out = camp.reconsider(x.key); G.dialog = null; if (out) say('The camp', [out]); } }));
+  opts.push({ label: LAMP.reconKeep, fn() { G.dialog = null; } });
+  G.dialog = { speaker: 'Charon', sub: camp.fill(LAMP.reconSub), pages: [camp.fill(LAMP.reconAsk, o)], idx: 0, options: opts, onEnd: null };
+}
+
+// A locker's tins go into the camp's crate, for everyone.
+function stash(l) {
+  const n = l.tins; if (!n || !G.camp) return;
+  G.camp.tins += n; l.tins = 0; sfx('coin');
+  feed(`${n === 1 ? 'One tin' : n + ' tins'} into the camp crate.`, 'good');
+}
 
 function interact() {
   const h = G.hint, p = G.player, op = G.op, tick = isTick();
@@ -183,23 +203,27 @@ function interact() {
   if (h.kind === 'lamp') { atLamp(); return; }
   if (h.kind === 'doubt') { G.on.doubter(); return; }
   if (tick) {                                   // the operator carries food to Iris instead of eating it
-    if (h.kind === 'locker' && h.ref.tins > 0 && !op.carrying && hungerOn()) { h.ref.tins--; op.carrying = true; sfx('coin'); feed('You pocket a tin for Iris.'); }
+    // Whatever he carries is her one portion for the day; a locker tin he opens for it goes into the crate.
+    if (h.kind === 'locker' && h.ref.tins > 0 && !op.carrying && hungerOn() && portion()) { h.ref.tins--; if (G.camp) G.camp.tins += 1; op.carrying = true; sfx('coin'); feed('You pocket a tin for Iris.'); }
+    else if (h.kind === 'locker' && h.ref.tins > 0 && G.camp) stash(h.ref);
     else if (h.kind === 'camp') {
-      if (hall.crate > 0 && !op.carrying && hungerOn()) { hall.crate--; op.carrying = true; sfx('coin'); feed('You take a tin from the crate for Iris.'); }
+      if (hall.crate > 0 && !op.carrying && hungerOn() && portion()) { if (!G.camp) hall.crate--; op.carrying = true; sfx('coin'); feed("You take Iris's portion from the crate."); }
       else say('Charon', ['Keep her fed and keep the door open, Argus. That is the whole job. Mind the Drone.']);
     } else if (h.kind === 'cot' && op.carrying) {
-      op.carrying = false; p.body = Math.min(100, p.body + 45); sfx('coin');
+      op.carrying = false; const gain = G.camp ? camp.feedIris() : 45;
+      if (!gain) { feed('Iris has had her portion today. You put the tin back in the crate.'); return; }
+      p.body = Math.min(100, p.body + gain); sfx('coin');
       feed('You fed Iris. She does not stir, but her colour comes back.', 'good');
     } else if (h.kind === 'console') G.on.console();
     return;
   }
-  if (h.kind === 'locker' && h.ref.tins > 0) { if (eat('locker')) h.ref.tins--; }
+  if (h.kind === 'locker' && h.ref.tins > 0) { if (canEat() && portion()) { if (eat('locker')) h.ref.tins--; } else if (G.camp && G.stage >= 3) stash(h.ref); }
   else if (h.kind === 'console') G.on.console();
   else if (h.kind === 'cabinet') G.on.cabinet();
   else if (h.kind === 'argus') G.on.meetArgus();
   else if (h.kind === 'father') think(FATHER_COT_IRIS, 8);
   else if (h.kind === 'camp') {
-    if (hall.crate > 0 && G.stage > 2 && canEat()) eat('crate');
+    if (hall.crate > 0 && G.stage > 2 && canEat() && portion()) eat('crate');
     else if (G.stage < 2) say('A woman by a lamp', [HALL_WOMAN]);
     else if (G.stage === 2) { if (G.story?.toldHall) say('Charon', [HALL_AGAIN]); else hallSpeech(); }
     else say('Charon', [G.woken ? `${G.woken} of them are out and foraging with us. The more you bring, the faster this crate fills.`
@@ -222,16 +246,22 @@ const CHATTER = [
 ];
 // Who is at the camp, by the ids the named talk uses (src/script/spine.js CAMP_PAIRS): Charon always, Argus when he
 // is at his desk, and the people Iris brought out by their authored ids.
+// Only those sitting at the lamp now speak: not the dead, nor anyone back under, out foraging or sick in the bay.
 function atCamp() {
   const by = new Map([['charon', 'Charon']]);
   if (G.op.unlocked && G.op.down <= 0 && !isTick()) by.set('argus', 'Argus');
-  for (const r of G.freed) if (r.authored) by.set(r.authored, r.name);
+  const v = camp.lampVoices();
+  if (v) { for (const [id, n] of v.by) if (id !== 'charon' && id !== 'argus') by.set(id, n); }
+  else for (const r of G.freed) if (r.authored) by.set(r.authored, r.name);
   return by;
 }
 function chatter(dt) {
-  const t = hall.talk, names = ['Charon', ...(G.op.unlocked && G.op.down <= 0 && !isTick() ? ['Argus'] : []), ...G.freed.map(r => r.name)];
+  const t = hall.talk;
   t.t -= dt;
-  if (t.t > 0 || names.length < 2) return;
+  if (t.t > 0) return;
+  const v = camp.lampVoices();
+  const names = ['Charon', ...(G.op.unlocked && G.op.down <= 0 && !isTick() ? ['Argus'] : []), ...(v ? [...v.by.entries()].filter(([id]) => id !== 'charon' && id !== 'argus').map(e => e[1]).concat(v.anyone) : G.freed.map(r => r.name))];
+  if (names.length < 2) { t.t = 1; return; }
   if (t.i < t.lines.length - 1) { t.i++; t.t = 4.5; return; }
   if (G.camp && camp.phase() === 3 && !G.camp.queue.length) { t.lines.length = 0; t.t = 6; return; }      // the camp is asleep
   // A named pair whose two speakers are both here comes first, once; after that it is one of the camp's lines.
