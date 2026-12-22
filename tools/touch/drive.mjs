@@ -130,7 +130,7 @@ try {
   check('every button is at least 44 px, inside the safe area, and none overlap', fit.length === 0, fit.join('; '));
   // Everything that can speak, all at once: on a phone they take turns. The banner first.
   await run(() => {
-    G.banner = { t0: G.t, kicker: 'ACT TWO', title: 'THE AFTERNOON TURNS GOLD', text: 'Control sends Callers now. A third script slot opens at Max's console.' };
+    G.banner = { t0: G.t, kicker: 'ACT TWO', title: 'THE AFTERNOON TURNS GOLD', text: 'Control sends Callers now. A third script slot opens at Max\'s console.' };
     M.state.tally('Good afternoon, Iris. Another lovely day. Do whatever you like. Or press {tally}, and I will do it for you.', 9);
     M.state.think('Another lovely day. Exactly like yesterday. Exactly like every day you can remember.', 7);
     M.state.feed('Ruth: Two out. Control has started sending Callers. They hang back and shout for more Watchers. Drop them first.');

@@ -15,7 +15,6 @@ import { drawIcon } from './glyphs.js';
 import { RED, ICE, MUTED, FACE, pad, text, rect, line, label, tally, wrap, safe, plate, shadow } from './paint.js';
 
 const click = () => { try { sfx('ui'); } catch (e) { /* no sound yet */ } };
-const LEANER = { ret: 'Go back', brk: 'Break', kee: 'Keep' };
 
 // from: 'hall' (C, the pad, a finger) or 'pause' (the pause menu's row). Back goes where it came from.
 export function openCamp(from = 'hall') {
@@ -165,7 +164,7 @@ export function drawCampPanel(c, w, h) {
     if (!gone) {
       ticks(c, cols[2], mid - 3, cols[3] - cols[2] - 14, mm.health / 100, mm.health < 30 ? '#ff9a88' : fg);
       ticks(c, cols[3], mid - 3, cols[4] - cols[3] - 14, mm.morale / 100, mm.morale < 30 ? '#ff9a88' : fg);
-      text(c, LEANER[camp.leanOf(mm)], cols[4], mid, small ? 12 : 14, fg, 500, 'left', L - cols[4]);
+      text(c, STANCE_NAME[camp.leanOf(mm)], cols[4], mid, small ? 12 : 14, fg, 500, 'left', L - cols[4]);
     }
     line(c, -10, ry + rh, L + 10, ry + rh, '#dfedf318');
     zone(c, -10, ry, cols[1] - 4, rh, { key: 'row' + i, ...drag, tap() { m.sel = m.seen = i; click(); } });

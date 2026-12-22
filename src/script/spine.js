@@ -146,7 +146,7 @@ export const RANK_TEXT = [null,
 export const ACT_TEXT = [null, null,
   { title: 'THE MINUTE HAND TREMBLES', text: `${Nm.control} sends Callers now. A third ${Nm.script} slot opens at ${poss(Nm.max)} ${Nm.console}.`, kicker: 'ACT TWO',
     oda: `${Nm.ruth}: Two out. Callers now. They hang back and shout for more. Drop them first.` },
-  { title: 'THE AFTERNOON HOLDS ITS BREATH', text: 'A Bulwark leads each wave. A fourth slot opens.', kicker: 'ACT THREE',
+  { title: 'THE AFTERNOON HOLDS ITS BREATH', text: `A Bulwark leads each wave. A fourth ${Nm.script} slot opens at ${poss(Nm.max)} ${Nm.console}.`, kicker: 'ACT THREE',
     oda: `${Nm.ruth}: Four. Bulwarks. A light blow will not move one. Hit hard, or ask ${Nm.max}.` },
 ];
 
