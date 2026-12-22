@@ -662,6 +662,36 @@ test('#14 the biggest camp in a checkpoint stays small', () => {
   assert.ok(size < 3000, 'checkpoint ' + size + ' characters');
 });
 
+test('#14b a full street on top of any size of camp still fits the checkpoint', async () => {
+  // The living street (src/street.js) keeps one short word per person still on the street, and one per changed tie:
+  // every tie a person can have, all changed, all owed, everyone in. Swept from the smallest camp to everyone out.
+  const st = await import(S + 'street.js');
+  const ord = all.filter(st.ordinary);
+  const full = () => {
+    for (const a of ord) for (const b of ord) if (a !== b) st.tie(a, b, 'friend');
+    for (const r of all) { Object.assign(r.needs, { food: 99, fun: 99, social: 99, tired: 99 }); r.money = 46655; r.meal = 3.9; }
+    for (const t of st.ST.ties) { const A = G.byId.get(t.a), B = G.byId.get(t.b); A.rel.set(B.id, -77); B.rel.set(A.id, 63); t.fav = 35; t.miss = 35; t.gone = 2; t.waited = 1; t.said = 1; t.favBy = t.b; }
+  };
+  let worst = 0;
+  for (const extra of [0, 4, 8, 12, 16, 20, 24, 40]) {
+    for (const r of all) if (!r.out && !r.kin && !r.bot) { r.alive = true; r.dying = 0; }
+    const c = camp({ extra });
+    if (extra === 40) { plainIn(c).forEach(m => { m.health = 0; m.sick = true; }); G.realm = 'real'; c.tins = 0; loaded(0.99); C.dawn(c); C.tick(c, 0.25); }
+    G.story.silent = G.story.silent || [];
+    c.news.length = 0; for (let i = 0; i < 9; i++) c.news.push(['forage', 'Sunniva', '12 tins']);
+    c.queue.push('two', 'four', 'warden', 'crash'); c.last = { issue: 'console', pick: 'street', ok: true, day: 2 };
+    full();
+    const snap = clean(JSON.parse(JSON.stringify(capture())));
+    assert.ok(JSON.stringify(snap.street || null).length <= st.STREET_MAX, 'the street keeps to its own limit');
+    // The street never pushes a checkpoint over: it takes only the room the rest leaves, and none if there is none.
+    const size = JSON.stringify(snap).length;
+    assert.ok(size < 3000 || !snap.street, `checkpoint ${size} characters with ${extra} more in the camp`);
+    if (snap.street) worst = Math.max(worst, size);
+  }
+  assert.ok(worst < 3000, 'checkpoint ' + worst + ' characters');
+  for (const r of all) { r.money = 10; r.meal = 0; Object.assign(r.needs, { food: 40, fun: 40, social: 40, tired: 30 }); }
+});
+
 test('#15 an old save puts the six at their own work; Argus counts only fixers who can work', () => {
   const c = camp({ six: ['nico', 'ines', 'bas'] });
   for (const id of ['nico', 'ines', 'bas']) G.byId.get(member(c, id).id).role = { nico: 'fixer', ines: 'forager', bas: 'fighter' }[id];

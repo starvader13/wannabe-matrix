@@ -227,7 +227,8 @@ export function meetStep(a, dt) {
   if (o && live(o)) {
     a.facing = Math.atan2(o.y - a.y, o.x - a.x);
     a.lookAt = o; a.lookUntil = G.t + 0.5;
-    if (dist(a, o) < 46) { together(a, o, t); return true; }
+    // Met: unless the other is still in the middle of a task, or a script has them.
+    if (dist(a, o) < 46 && !(o.act.type === 'work' && o.act.phase === 'do') && !(o.mind && o.mind.dir)) { together(a, o, t); return true; }
   }
   if (act.t > 0) return true;
   // Nobody came. A wave, and home alone.
@@ -311,6 +312,8 @@ export function workStep(a, dt) {
 
 /* ---------- the café ---------- */
 
+// Standing in step for Lethe, or knocked off balance: the order waits.
+const held = x => x.stun > 0 || (!!x.inStep && G.t >= x.inStep.from && G.t < x.inStep.until);
 const inQueue = (o, s) => !!o && live(o) && !o.away && !o.out && o.act.type === 'eat' && o.act.cafe === s && o.act.phase === 'queue';
 // Which café a hungry person makes for: the nearest with room in its queue.
 export function pickCafe(a) {
@@ -387,7 +390,7 @@ function serveCafes(dt) {
       else if ((head.act.alone = (head.act.alone || 0) + dt) > 12) handOver(head, s, null);
     }
     const w = head.act.served;
-    if (w && w.serve && w.serve.who === head && (w.serve.t -= dt) <= 0) handOver(head, s, w);
+    if (w && w.serve && w.serve.who === head && !held(w) && !held(head) && (w.serve.t -= dt) <= 0) handOver(head, s, w);
     else if (w && !(w.serve && w.serve.who === head)) head.act.served = null;
   }
 }
@@ -619,18 +622,22 @@ export function wireStreet() {
 //   t  one word per tie that is not exactly as the first afternoon made it: the two slots, kind, affection both
 //      ways, favours, missed meetings, flags (knew they went, saw it, waited, said), who paid last
 // Queues, places, panics, phones, paths and sightings are never kept. People out of the game keep no row.
+// The street's own limit, and the whole checkpoint's (tests hold it under 3000 characters): the street takes only
+// the room the rest of the checkpoint leaves.
+export const STREET_MAX = 900, SAVE_ROOM = 2980;
 const b36 = n => Math.max(0, Math.round(n)).toString(36);
 const q4 = v => b36(clamp(v, 0, 100) / 4);
 const slotOf = id => (/^r\d{1,2}$/.test(id) ? +id.slice(1) : -1);
-export function streetSnapshot() {
-  if (!ST.sites.length) return null;
+export function streetSnapshot(room = STREET_MAX) {
+  room = Math.min(room, STREET_MAX);
+  if (!ST.sites.length || room < 40) return null;
   const rows = [], ties = [];
   for (const a of G.residents) {
     const i = slotOf(a.id);
     if (i < 0 || i > 35 || a.bot || a.out || !a.needs) continue;
-    const n = a.needs, cd = Math.max(0, Math.ceil((a.eatCd || 0) - MIND.now));
+    const n = a.needs, cd = clamp(Math.ceil((a.eatCd || 0) - MIND.now), 0, 35), meal = clamp(Math.round(a.meal * 10), 0, 40);
     let w = b36(i) + q4(n.food) + q4(n.fun) + q4(n.social) + q4(n.tired || 0) + b36(Math.min(a.money, 46655));
-    if (a.meal > 0 || cd > 0) w += '.' + b36(a.meal * 10) + (cd ? '.' + b36(cd) : '');
+    if (meal || cd) w += '.' + b36(meal) + (cd ? '.' + b36(cd) : '');
     rows.push(w);
   }
   for (const t of ST.ties) {
@@ -642,6 +649,14 @@ export function streetSnapshot() {
     ties.push(b36(i) + b36(j) + 'fcmr'[KINDS.indexOf(t.k)] + b36((ab + 100) / 2).padStart(2, '0') + b36((ba + 100) / 2).padStart(2, '0')
       + b36(Math.min(t.fav, 35)) + b36(Math.min(t.miss, 35)) + b36(flags) + (t.favBy === t.b ? 'b' : t.favBy === t.a ? 'a' : ''));
   }
+  // Never more than the room it is given: ties that changed least go first (a favour or a loss outlasts a mood).
+  const score = w => (parseInt(w[9], 36) ? 4 : 0) + (parseInt(w[7], 36) ? 2 : 0) + (parseInt(w[8], 36) ? 1 : 0);
+  ties.sort((x, y) => score(y) - score(x));
+  // Then, if still short of room, the people whose day changed least: a meal in hand, then coins, keep a row longest.
+  const size = () => rows.join(' ').length + ties.join(' ').length + 34;
+  while (ties.length && size() > room) ties.pop();
+  rows.sort((x, y) => y.length - x.length);
+  while (rows.length && size() > room) rows.pop();
   const out = { v: 1, c: Math.round((((MIND.now + CLOCK.off) % DAY) + DAY) % DAY) };
   if (rows.length) out.r = rows.join(' ');
   if (ties.length) out.t = ties.join(' ');
@@ -651,41 +666,44 @@ export function streetSnapshot() {
 // at all is null (a fresh street), and the rest of the checkpoint is untouched.
 const ROW = /^([0-9a-z])([0-9a-p])([0-9a-p])([0-9a-p])([0-9a-p])([0-9a-z]{1,4})(?:\.([0-9a-z]{1,2}))?(?:\.([0-9a-z]{1,2}))?$/;
 const TIE = /^([0-9a-z])([0-9a-z])([fcmr])([0-9a-z]{2})([0-9a-z]{2})([0-9a-z])([0-9a-z])([0-9a-f])([ab]?)$/;
+// Words that read back are kept as they were written, so the cleaned section is exactly as small as the saved one.
 export function cleanStreet(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d) || d.v !== 1) return null;
   const c = typeof d.c === 'number' && Number.isFinite(d.c) ? clamp(Math.round(d.c), 0, DAY - 1) : 0;
-  const p = s => parseInt(s, 36), seenR = new Set(), seenT = new Set();
-  const rows = (typeof d.r === 'string' ? d.r.slice(0, 1200).split(' ') : []).map(w => {
-    const m = ROW.exec(w);                                   // fixed width: slot, four needs, then coins
-    if (!m) return null;
-    const slot = p(m[1]);
-    if (slot > 35 || seenR.has(slot)) return null;
-    seenR.add(slot);
-    return { slot, food: p(m[2]) * 4, fun: p(m[3]) * 4, social: p(m[4]) * 4, tired: p(m[5]) * 4, money: Math.min(9999, p(m[6])),
-      meal: m[7] ? clamp(p(m[7]) / 10, 0, 4) : 0, cd: m[8] ? clamp(p(m[8]), 0, 35) : 0 };
-  }).filter(Boolean).slice(0, 36);
-  const ties = (typeof d.t === 'string' ? d.t.slice(0, 600).split(' ') : []).map(w => {
-    const m = TIE.exec(w);
-    if (!m) return null;
-    const a = p(m[1]), b = p(m[2]), key = Math.min(a, b) + ':' + Math.max(a, b);
-    if (a === b || a > 35 || b > 35 || seenT.has(key)) return null;
-    seenT.add(key);
-    return { a, b, k: KINDS['fcmr'.indexOf(m[3])], ab: clamp(p(m[4]) * 2 - 100, -100, 100), ba: clamp(p(m[5]) * 2 - 100, -100, 100),
-      fav: p(m[6]), miss: p(m[7]), flags: p(m[8]), favBy: m[9] || '' };
-  }).filter(Boolean).slice(0, 60);
-  return { v: 1, c, r: rows, t: ties };
+  const seenR = new Set(), seenT = new Set(), out = { v: 1, c };
+  const r = (typeof d.r === 'string' ? d.r.slice(0, 1200).split(' ') : []).filter(w => { const x = readRow(w); if (!x || seenR.has(x.slot)) return false; seenR.add(x.slot); return true; }).slice(0, 36);
+  const t = (typeof d.t === 'string' ? d.t.slice(0, 900).split(' ') : []).filter(w => { const x = readTie(w); if (!x) return false; const key = Math.min(x.a, x.b) + ':' + Math.max(x.a, x.b); if (seenT.has(key)) return false; seenT.add(key); return true; }).slice(0, 60);
+  if (r.length) out.r = r.join(' ');
+  if (t.length) out.t = t.join(' ');
+  return out;
+}
+const p36 = s => parseInt(s, 36);
+function readRow(w) {
+  const m = ROW.exec(w);                                     // fixed width: slot, four needs, then coins
+  if (!m || p36(m[1]) > 35) return null;
+  return { slot: p36(m[1]), food: p36(m[2]) * 4, fun: p36(m[3]) * 4, social: p36(m[4]) * 4, tired: p36(m[5]) * 4, money: Math.min(9999, p36(m[6])),
+    meal: m[7] ? clamp(p36(m[7]) / 10, 0, 4) : 0, cd: m[8] ? clamp(p36(m[8]), 0, 35) : 0 };
+}
+function readTie(w) {
+  const m = TIE.exec(w);
+  if (!m) return null;
+  const a = p36(m[1]), b = p36(m[2]);
+  if (a === b || a > 35 || b > 35) return null;
+  return { a, b, k: KINDS['fcmr'.indexOf(m[3])], ab: clamp(p36(m[4]) * 2 - 100, -100, 100), ba: clamp(p36(m[5]) * 2 - 100, -100, 100),
+    fav: p36(m[6]), miss: p36(m[7]), flags: p36(m[8]), favBy: m[9] || '' };
 }
 // On a fresh city, after the story has put the freed and the silenced back where they were.
 export function resumeStreet(s) {
   if (!s) return;
   CLOCK.off = (((s.c - MIND.now) % DAY) + DAY) % DAY;      // the same point in the rhythm, on this visit's clock
-  for (const r of s.r) {
+  const words = (x, read) => (typeof x === 'string' ? x.split(' ').map(read).filter(Boolean) : []);
+  for (const r of words(s.r, readRow)) {
     const a = G.byId.get('r' + r.slot);
     if (!a || a.kind !== 'resident' || a.bot || a.out || !a.needs) continue;
     Object.assign(a.needs, { food: r.food, fun: r.fun, social: r.social, tired: r.tired });
     a.money = r.money; a.meal = r.meal; a.eatCd = r.cd ? MIND.now + r.cd : 0;
   }
-  for (const r of s.t) {
+  for (const r of words(s.t, readTie)) {
     const A = person('r' + r.a), B = person('r' + r.b);
     if (!A || !B || A.kin || B.kin || A.authored || B.authored) continue;           // generated ties never touch the written people
     let t = tiesOf(A).find(t => other(t, A) === B.id);
