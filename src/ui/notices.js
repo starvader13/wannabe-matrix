@@ -141,7 +141,9 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   }
   if (!speaking) return;
   c.globalAlpha = d.still ? 1 : limit((tl.until - G.t) / .6);
-  label(c, tl.who || Up.control, x - 23, top + 1, BONE, 'right');      // the loudspeakers say so (src/civic.js)
+  // The loudspeakers (src/civic.js) say so, over the line: the longer name would run into the keys beside it.
+  if (tl.who) label(c, tl.who, x, top - 21, BONE, 'left', max);
+  else label(c, Up.control, x - 23, top + 1, BONE, 'right');
   rect(c, x - 14, top - 9, 2, bottom - top + 18, d.accent);
   for (let i = 0; i < lines.length; i++) text(c, lines[i], x, top + i * 20, 16, BONE, 500, 'left', max);
   c.globalAlpha = 1;

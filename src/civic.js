@@ -64,7 +64,7 @@ const area = () => ({ phase: CALM, left: 0, start: 0, pending: false, lastT: -99
 // and workshop door, on the side away from the counter and Adrian's table; a part of town with no workplace gets one
 // on its first front door. Nothing here is solid and nothing is in anybody's way.
 export function initCivic() {
-  const C = G.civic = { areas: [area(), area(), area()], paid: new Set(), turn: turnNow(), rev: 1, line: null, saidT: -99, chatT: -99, here: 0, notices: [], kept: false };
+  const C = G.civic = { areas: [area(), area(), area()], paid: new Set(), turn: turnNow(), rev: 1, line: null, after: null, saidT: -99, chatT: -99, here: 0, notices: [], kept: false };
   for (const kind of ['cafe', 'office', 'workshop']) places[kind].forEach((b, i) => C.notices.push(noticeAt(b, kind === 'cafe' && i === 0 ? -1 : 1)));
   for (let k = 0; k < 3; k++) if (!C.notices.some(n => n.area === k)) {
     const b = buildings.filter(b => b.door && areaAt(b.door.x) === k).sort((x, y) => x.door.x - y.door.x)[0];
@@ -125,7 +125,7 @@ function step(A, i, w) {
     setPhase(i, WATCHED);
     A.paid = false; A.receipt = null;
     if (w >= 2) A.pending = true;
-    else say(W.PA.watched(areaName(i)), i, 1);
+    else say(W.PA.watched(areaName(i)), i, 2);
     return true;
   }
   if (A.phase === WATCHED && !A.pending) { A.pending = true; C.rev++; return true; }
@@ -180,11 +180,12 @@ export function updateCivic(dt) {
   const p = G.player;
   if (p && G.realm === 'sim' && !p.away) {
     const a = areaAt(p.x - 24), b = areaAt(p.x + 24);
-    if (a === b && a !== C.here) { C.here = a; if (C.line && C.line.area !== a) C.line = null; arrived(a); }
+    if (a === b && a !== C.here) { C.here = a; if (C.line && C.line.area !== a) C.line = null; if (C.after && C.after.area !== a) C.after = null; arrived(a); }
   }
   // The loudspeaker: a line that waits gives way to anything else, and never holds anyone else's back.
   const tl = G.tallyLine;
   if (tl && tl.pa && tl.until > G.t && !ok) tl.until = G.t;
+  if (!C.line && C.after) { C.line = C.after; C.after = null; C.line.at = MIND.now; }
   const L = C.line;
   if (L && MIND.now - L.at > STALE) C.line = null;
   else if (L && ok && !(tl && tl.until > G.t) && MIND.now - C.saidT >= GAP && (L.prio >= 2 || MIND.now - C.chatT >= CHATTER)) {
@@ -201,11 +202,14 @@ function startCurfew(i) {
   say(A.repeat ? W.PA.again(areaName(i)) : W.PA.warn(areaName(i)), i, 2);
   CV.save();
 }
-// One line waiting at a time: a change of policy (2) replaces chatter (1), never the other way round.
+// One line waiting at a time: a change of policy (2) replaces chatter (1), never the other way round; chatter that
+// arrives behind policy waits one place back.
 function say(text, i, prio) {
   const C = G.civic;
-  if (C.line && C.line.prio > prio && MIND.now - C.line.at < STALE) return;
-  C.line = { text, area: i, prio, at: MIND.now };
+  const L = { text, area: i, prio, at: MIND.now };
+  // Behind a change of policy, chatter waits one place back (the thanks after the request for information).
+  if (C.line && C.line.prio > prio && MIND.now - C.line.at < STALE) { C.after = L; return; }
+  C.line = L;
 }
 // Iris walks into a street that has been sent home: Max says so, once a curfew.
 function arrived(i) {
@@ -216,7 +220,7 @@ function clearAll() {
   const C = G.civic;
   if (C.areas.every(A => A.phase === CALM && !A.pending)) return;
   C.areas.forEach((A, i) => setPhase(i, CALM));
-  C.line = null;
+  C.line = C.after = null;
   if (G.tallyLine && G.tallyLine.pa) G.tallyLine.until = G.t;
 }
 
@@ -313,7 +317,7 @@ export function noticeOf(i) {
 export function noticeNear(p) {
   const C = G.civic;
   if (!C || !p) return null;
-  let best = null, bd = 70;
+  let best = null, bd = 50;
   for (const n of C.notices) { const d = Math.hypot(n.rx - p.x, n.ry - p.y); if (d < bd) { bd = d; best = n; } }
   return best;
 }

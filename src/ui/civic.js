@@ -55,7 +55,42 @@ export function paintSheet(x, ox, oy, w, h, n) {
   }
   x.restore();
 }
-export const SHEET = { w: 100, h: 132 };               // the sheet's shape: a little taller than wide
+export const SHEET = { w: 100, h: 132 };
+// The same notice laid out wide, for a phone held sideways: the words on the left, the pasted slip on the right, the
+// foot along the bottom. Sized from its height (140 is the reference).
+export function paintWide(x, ox, oy, w, h, n) {
+  const k = h / 140, col = n.receipt ? w * 0.56 : w;
+  x.save(); x.translate(ox, oy);
+  x.fillStyle = PAPER; x.fillRect(0, 0, w, h);
+  x.strokeStyle = GREEN; x.lineWidth = 3 * k; x.strokeRect(4 * k, 4 * k, w - 8 * k, h - 8 * k);
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = SUN; x.beginPath(); x.arc(col / 2, 22 * k, 7 * k, Math.PI, 0); x.fill();
+  x.fillStyle = GREEN; x.fillRect(col / 2 - 14 * k, 22 * k, 28 * k, 1.2 * k);
+  let y = 37 * k;
+  x.font = `700 ${14.5 * k}px ${FONT}`;
+  for (const row of wrapText(x, n.title, col - 26 * k)) { x.fillText(row, col / 2, y); y += 16 * k; }
+  x.font = `500 ${11.5 * k}px ${FONT}`; x.fillStyle = INK; y += 1 * k;
+  for (const l of n.lines) for (const row of wrapText(x, l, col - 22 * k)) { x.fillText(row, col / 2, y); y += 13.5 * k; }
+  if (n.receipt) {
+    const sw = w - col - 14 * k, sh = 64 * k, sx = col + sw / 2, sy = 46 * k;
+    x.save(); x.translate(sx, sy); x.rotate(-0.03);
+    x.fillStyle = SLIP; x.fillRect(-sw / 2, -sh / 2, sw, sh);
+    x.strokeStyle = GREEN; x.lineWidth = 1 * k; x.strokeRect(-sw / 2, -sh / 2, sw, sh);
+    x.fillStyle = GREEN; x.font = `700 ${10 * k}px ${FONT}`; x.fillText(n.receipt.head, 0, -20 * k, sw - 8 * k);
+    x.fillStyle = INK; x.font = `500 ${10.5 * k}px ${FONT}`;
+    wrapText(x, n.receipt.line, sw - 12 * k).slice(0, 2).forEach((row, i) => x.fillText(row, 0, (-4 + i * 12) * k));
+    x.font = `italic 500 ${9.5 * k}px ${FONT}`; x.fillText(n.receipt.paid, 0, 22 * k, sw - 8 * k);
+    x.restore();
+  }
+  const band = h - 26 * k;
+  if (n.foot) {
+    if (n.level >= 2) { x.fillStyle = GREEN; x.fillRect(4 * k, band, w - 8 * k, 22 * k); }
+    else if (n.level === 1) { x.strokeStyle = GREEN; x.lineWidth = 1.5 * k; x.strokeRect(14 * k, band + 3 * k, w - 28 * k, 16 * k); }
+    x.fillStyle = n.level >= 2 ? PAPER : GREEN; x.font = `700 ${10 * k}px ${FONT}`;
+    x.fillText(n.foot.toUpperCase(), w / 2, band + 11 * k, w - 30 * k);
+  }
+  x.restore();
+}               // the sheet's shape: a little taller than wide
 
 // One picture per part of town, for the 3D street: redrawn only when the notice changes (src/civic3d.js).
 const cache = [];
@@ -76,14 +111,15 @@ export function noticeCard(c, w, h, d) {
   fade = Math.max(0, Math.min(1, fade + (n0 ? dt * 5 : -dt * 4)));
   if (d.still) fade = n0 ? 1 : 0;
   if (fade <= 0 || !last) return;
-  const cw = d.touch ? 176 : d.compact ? 200 : 236, ch = cw * SHEET.h / SHEET.w;
-  // Desktop: low on the left, between the vitals and the keys. Phone: the top of the middle, under the objective,
-  // clear of both thumbs (the stick and the buttons) and of Iris herself.
-  const x = d.touch ? w / 2 + 118 : d.compact ? 20 : 30, y = d.touch ? 52 : d.compact ? Math.max(205, h - ch - 96) : Math.max(250, h - ch - 128);
+  // Desktop: low on the left, between the vitals and the keys. Phone: laid out wide, under the objective, clear of
+  // both thumbs (the stick and the buttons) and of Iris herself.
+  const wide = d.touch || h < 470;
+  const cw = wide ? Math.min(300, w - 440) : d.compact ? 200 : 236, ch = wide ? Math.round(cw * 0.47) : cw * SHEET.h / SHEET.w;
+  const x = wide ? w / 2 - cw / 2 : d.compact ? 20 : 30, y = wide ? 82 : d.compact ? Math.max(205, h - ch - 96) : Math.max(250, h - ch - 128);
   c.save();
   c.globalAlpha = fade;
   c.fillStyle = 'rgba(8,11,12,0.35)'; c.fillRect(x + 4, y + 5, cw, ch);
-  paintSheet(c, x, y, cw, ch, noticeOf(last.area));
+  (wide ? paintWide : paintSheet)(c, x, y, cw, ch, noticeOf(last.area));
   c.restore();
 }
 

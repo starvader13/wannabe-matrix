@@ -15,7 +15,7 @@ export const NOTICE = {
   warn: area => ({ title: 'AN EARLY FINISH', lines: [`Everyone in ${area} may go home.`, 'Please be home by ten past four.'], foot: `${area} · ${Up.curfew}` }),
   quiet: area => ({ title: 'A QUIET AFTERNOON', lines: ['Your neighbours are resting at home.', 'There is nothing to see outside.'], foot: `${area} · ${Up.curfew}` }),
   again: area => ({ title: 'BY POPULAR REQUEST', lines: ['A little more time at home.', 'You liked it so much last time.'], foot: `${area} · ${Up.curfew}` }),
-  reopen: area => ({ title: 'ALL IS WELL', lines: ['Thank you for your patience.', 'Your usual place is ready again.'], foot: `${area} · opening up` }),
+  reopen: area => ({ title: 'ALL IS WELL', lines: ['Thank you for your patience.', 'Your usual place is ready again.'], foot: `${area} · ${Up.watched}` }),
   // Under the Warden (stage 5) nothing new is printed; after it falls, the paper is left blank.
   blank: () => ({ title: 'GOOD AFTERNOON', lines: ['', ''], foot: '' }),
 };

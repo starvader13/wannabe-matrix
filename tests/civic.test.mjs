@@ -320,10 +320,15 @@ test('a public line waits its turn: eighteen seconds apart, chatter at most ever
   assert.equal(G.tallyLine, own, 'Control\'s own line to Iris is not cut short or replaced');
   for (let i = 0; i < 30 * 6; i++) { G.t += 1 / 30; MIND.now += 1 / 30; cv.updateCivic(1 / 30); }
   assert.ok(G.tallyLine.pa, 'then the loudspeaker');
-  const t0 = C().saidT;
+  assert.equal(G.tallyLine.text, W.PA.watched(cv.areaName(k)), 'first the request for information');
+  const t0 = C().saidT, said = [];
+  const tick = secs => { for (let i = 0; i < 30 * secs; i++) { G.t += 1 / 30; MIND.now += 1 / 30; cv.updateCivic(1 / 30); if (C().saidT !== said[said.length - 1]?.t && C().saidT !== t0) said.push({ t: C().saidT, text: G.tallyLine.text }); } };
+  tick(25);
+  assert.equal(said.length, 1); assert.equal(said[0].text, W.PA.paid(), 'then the thanks, waiting its turn');
+  assert.ok(said[0].t - t0 >= 18, 'eighteen seconds after');
   C().line = { text: 'more', area: k, prio: 1, at: MIND.now };
-  for (let i = 0; i < 30 * 30; i++) { G.t += 1 / 30; MIND.now += 1 / 30; cv.updateCivic(1 / 30); }
-  assert.equal(C().saidT, t0, 'chatter waits ninety seconds');
+  tick(30);
+  assert.equal(said.length, 1, 'more chatter waits ninety seconds');
   idle(a);
 });
 

@@ -7,7 +7,7 @@ import { G } from './state.js';
 import { T } from './world.js';
 import { noticeCanvas, SHEET } from './ui/civic.js';
 
-const S = 1 / T, WIDE = 0.62, HIGH = 1.72;              // a sheet a little over half a metre wide, centred at eye height
+const S = 1 / T, WIDE = 0.62, HIGH = 1.45;              // a sheet a little over half a metre wide, centred at eye height
 const make = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 let faces = null;
 // Once, the first frame the City's notices are known. kerb: how far the pavement stands above the road.
