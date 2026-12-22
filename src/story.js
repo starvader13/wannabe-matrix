@@ -21,6 +21,8 @@ import { restoreFreed } from './agents.js';
 import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
 import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
 import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes } from './rescues.js';
+import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './camp.js';
+import { getSetting } from './settings.js';
 
 /* Story stages
    0  A perfect day: Lethe offers to play for you.
@@ -362,7 +364,7 @@ function doubter() {
 }
 
 function callFighter() {
-  const fighters = G.freed.filter(r => r.role === 'fighter');
+  const fighters = G.freed.filter(r => r.role === 'fighter' && !r.idle);
   if (G.stage < 4) return;
   if (!fighters.length) { feed('Nobody at the camp is a fighter yet.'); return; }
   if (G.allyCd > 0) { feed(`The fighters need another ${Math.ceil(G.allyCd)} seconds.`); return; }
@@ -588,7 +590,10 @@ export function initStory() {
     tally('There. I have tidied that up for you. Shall I take it from here? Press {tally}.', 9);
     feed('You came to on your own doorstep.');
   };
-  G.bodyOff = !SIDE;
+  // Hunger is a setting now (Settings › Progress › Hunger, on by default): the camp's tins and Iris's body. The old
+  // starving rules (the drain, the flashes, three strikes) stay switched off with the other side systems.
+  G.bodyOff = !getSetting('hunger');
+  initCamp();
   G.on.registrarDown = () => { setStage(6); keeperFell(); };
   // Everyone who walks out says something. After the first, Argus wants to meet her (hall.js argusDue).
   listen('out', a => {
@@ -612,7 +617,7 @@ export function initStory() {
     tally(n < 5 ? 'Something of mine just stopped working. I am sure it is nothing.' : 'You are in my hands now, Argus. Please be careful with them. I have had to be.', 10);
   });
   listen('seam', pulled => { if (pulled) checkpoint(); });
-  G.on.capture = snap => { snap.visits = hall.visits; };
+  G.on.capture = snap => { snap.visits = hall.visits; snap.camp = campSnapshot(); };
   G.on.resume = resumeStory;
   setStage(0);
 }
@@ -643,6 +648,7 @@ export function resumeStory(s) {
   const sol = G.residents.find(r => r.kin);
   if (sol && s.sol) { sol.cracked = s.sol.cracked; sol.loosened = s.sol.loosened; if (sol.cracked) sol.doubt = 3; }
   G.woken = G.freed.length; G.glitchLv = Math.min(1, G.woken / G.goal);
+  resumeCamp(s.camp);                                           // the camp, as it was (an older save starts a fresh one)
   G.rank = Math.max(s.rank, 0); G.act = s.act;
   const a = G.arc;
   Object.assign(a, { counts: s.arc.counts, runs: s.arc.runs, clean: s.arc.clean, splinters: s.arc.splinters, keeper: 0, done: new Set(s.arc.done), queue: s.arc.queue.slice(), wait: 12 });
@@ -699,7 +705,8 @@ function updateBody(dt) {
   } else {
     let rate = real ? 100 / 480 : 100 / 240;
     if (p.focusOn) rate *= 1.6;
-    if (SIDE) p.body -= rate * dt; else p.body = Math.max(p.body, 90);       // hunger is switched off with the other side systems
+    // The body settles where the camp's rations put it (src/camp.js); with hunger off it is simply fed.
+    if (SIDE) p.body -= rate * dt; else if (G.bodyOff) p.body = Math.max(p.body, 90); else settleBody(p, dt);
   }
   G.weak = p.body < 25;
   if (!G.weak) warned = false;
@@ -712,8 +719,9 @@ function updateBody(dt) {
   }
   if (p.body <= 0) takenBack('Your body gave out. I have you. I will keep you fed.');
 
-  // People you woke forage out there, and share. More of them awake, faster crate.
-  if (G.woken > 0 && hall.crate < 6) {
+  // People you woke forage out there, and share. More of them awake, faster crate. (With a camp, src/camp.js keeps
+  // the crate: foragers come back with tins once a day.)
+  if (!G.camp && G.woken > 0 && hall.crate < 6) {
     hall.crateT += dt;
     if (hall.crateT > 300 / (G.woken + 1.5 * roleCount('forager'))) { hall.crateT = 0; hall.crate++; if (real && SIDE) feed('Someone set a tin down in the camp crate.', 'good'); }     // with hunger off, nobody needs telling
   }
@@ -752,6 +760,7 @@ export function updateStory(dt) {
   G.glitchLv += (target - G.glitchLv) * Math.min(1, dt * 2);
   if (G.stutter > 0) G.stutter -= dt;
   updateBody(dt);
+  updateCamp(dt);
   updateClimax(dt);
   // Before the first waking nothing tells her what to do (a step-0 "try: the clock tower" must not linger), in the
   // street or in the Hall: the hum under the tower is her own thought.

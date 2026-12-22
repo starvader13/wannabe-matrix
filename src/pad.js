@@ -58,7 +58,7 @@ const MAP = {
   menu: { A: 'NavOk', B: 'Escape', START: 'KeyH', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown', DL: 'NavLeft', DR: 'NavRight', SL: 'NavLeft', SR: 'NavRight', LB: 'PageUp', RB: 'PageDown' },
   help: { VIEW: 'PadSettings', B: 'Escape', START: 'Escape', LB: 'PageUp', RB: 'PageDown', DL: 'PageUp', DR: 'PageDown', SL: 'PageUp', SR: 'PageDown', X: 'KeyX', Y: 'PadCalm' },
   dialog: { A: 'NavOk', B: 'Escape', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
-  hall: { A: 'KeyE', B: 'KeyE', START: 'KeyH', VIEW: 'Tab', R3: 'PadCenter' },
+  hall: { A: 'KeyE', B: 'KeyE', Y: 'KeyC', START: 'KeyH', VIEW: 'Tab', R3: 'PadCenter' },      // Y: the camp panel (src/ui/camp.js)
   tick: { A: 'KeyE', B: 'KeyE', X: 'KeyF', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO', R3: 'PadCenter' },
   // Argus's street feed: the stick moves the cursor, A takes the lit target, the D-pad picks a hack by number.
   feed: { A: 'HackGo', B: 'FeedLeave', LB: 'HackPrev', RB: 'HackNext', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },

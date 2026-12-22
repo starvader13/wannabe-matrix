@@ -10,6 +10,7 @@ const TABLE = {
   padDead: ['padDeadZone', .15, .05, .3],               // a worn stick drifts: raise it (src/pad.js PAD.dead is the default)
   camDist: ['cameraDistance', 5.4, 3.3, 8.2],          // how far back the camera stands (src/camera.js ZOOM.stops)                // how hard the pad rumbles (src/pad.js PAD.rumble is 100%)
   touchSize: ['touchSize', 1, .9, 1.3], touchOpacity: ['touchOpacity', .8, .3, 1],
+  hunger: ['campHunger', true],                         // the camp's tins and Iris's body (src/camp.js); off keeps the rest
   lefty: ['touchLefty', false], touchLabels: ['touchLabels', false],      // labels: keep the names under the buttons for good
 };
 const spare = new Map();                              // where there is no local storage (a private window, a test)

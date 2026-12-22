@@ -160,6 +160,8 @@ export function layout(ctx = context(), force = false) {
     // The Hall: there is nothing to fight. As Argus, one more button takes you back to Iris.
     if (hint) button('use', 'TUSE', spot(ctx === 'tick' ? 'dodge' : 'strike'), { code: 'KeyE', mode: 'tap', label: hint, big: ctx !== 'tick' });
     if (ctx === 'tick') button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', label: hint ? null : 'Back to Iris' });
+    // Iris in the Hall, once people live out here: the camp panel.
+    if (ctx === 'hall' && G.camp && G.stage >= 4) button('camp', 'TCREW', spot('kick'), { code: 'KeyC', mode: 'tap', label: 'Camp' });
     if (ctx === 'tick' && G.hint && G.hint.kind === 'console' && G.on.canWatch?.()) button('watch', 'TTICK', spot('kick'), { code: 'KeyF', mode: 'tap', label: 'Street feed' });
     return;
   }

@@ -24,6 +24,8 @@ import { order, wake, wardenApart, restoreFreed, cafeSeat, seatAdrian, sitDown }
 import { resetAction, sitIn, standUp } from './player.js';
 import { checkpoint } from './checkpoint.js';
 import * as L from './script/climax.js';
+import { lead } from './camp.js';
+import { CABINET_CAMP, END_CAMP } from './script/camp.js';
 
 export const story = () => (G.story ??= {});
 const FOCUS_AT = L.FILING[L.FILING.length - 1][0];      // the press is taken from Charon's line on
@@ -305,21 +307,31 @@ export function resumeClimax() {
 
 function end(win, title, lines) { G.over = { win, title, lines }; G.dialog = null; sfx(win ? 'perfect' : 'ko'); }
 
+// How the camp leans colours what Lethe says and how the story ends: one page, one line, never a different ending.
+const campLean = () => (G.camp && G.camp.members.length ? lead(G.camp) : null);
+const withCamp = (ending, choice) => {
+  const k = campLean();
+  if (!k) return ending;
+  const lines = ending.lines.slice(); lines.splice(lines.length - 1, 0, END_CAMP[choice][k]);
+  return { ...ending, lines };
+};
+const campPage = (pages, k) => { if (k) pages.splice(pages.length - 1, 0, CABINET_CAMP[k]); return pages; };
 export function cabinet() {
   if (G.stage === 6 && !isOut()) { think(story().met411 ? L.STEP6.notOut : L.STEP6.notYet, 6); return; }
   const S = story(), promised = S.eliasPromise === true;
   const last = (word, ending) => () => {
     G.dialog = { speaker: 'Lethe', sub: L.CABINET_SUB, pages: [word], idx: 0, options: null, onEnd: () => end(true, ending.title, ending.lines) };
   };
+  const lean = campLean();
   G.dialog = {
     speaker: 'Lethe', sub: L.CABINET_SUB, idx: 0, onEnd: null,
-    pages: L.cabinetPages({
+    pages: campPage(L.cabinetPages({
       n: G.freed.length, clean: !!(G.arc && G.arc.clean), seams: !!(G.arc && G.arc.splinters), stayed: (S.stayed | 0) >= 1, inesLie: S.inesLie === true,
       silent: Array.isArray(S.silent) ? S.silent.filter(x => typeof x === 'string' && x).slice(0, 3) : [],
-    }),
+    }), lean),
     options: [
-      { label: L.CHOICES.breaker, fn: last(L.LAST_WORD.breaker, L.ENDING_1(promised)) },
-      { label: L.CHOICES.door, fn: last(L.LAST_WORD.door, L.ENDING_2(promised)) },
+      { label: L.CHOICES.breaker, fn: last(L.LAST_WORD.breaker, withCamp(L.ENDING_1(promised), 'breaker')) },
+      { label: L.CHOICES.door, fn: last(L.LAST_WORD.door, withCamp(L.ENDING_2(promised), 'door')) },
       { label: L.CHOICES.back, fn() { G.dialog = null; } },
     ],
   };

@@ -61,9 +61,17 @@ export const ROLE_DOES = {
   forager: 'the camp crate fills faster',
   lookout: 'Drones in the Hall see less far',
   fighter: 'press {fighter} and they log in to fight beside you',
-  fixer: "Argus's loom takes up slack faster",
+  fixer: "Argus's loom takes up slack faster, and the camp gets blankets",
+  medic: 'the sick get treated, and so does your own body',
+  cook: 'the tins go further',
 };
-export const roleCount = role => G.freed.filter(r => r.role === role).length;
+// The camp's skills (src/camp.js): the four jobs by temperament, plus the medic and the cook. The six named sleepers
+// have their own, whatever their temperament (camp design §2).
+export const SKILLS = ['forager', 'lookout', 'fighter', 'fixer', 'medic', 'cook'];
+export const AUTHORED_SKILL = { cass: 'forager', nico: 'cook', ines: 'medic', bas: 'fixer', elias: 'fighter', mira: 'lookout' };
+export const skillOf = (a, trait) => AUTHORED_SKILL[a.authored] || ROLE[trait] || 'forager';
+// Only the people who can work count: not the sick, nor anyone who has gone back to their cot (src/camp.js sets idle).
+export const roleCount = role => { let n = 0; for (const r of G.freed) if (r.role === role && !r.idle) n++; return n; };
 
 // Iris's own thoughts: the only guide she has before anyone explains anything.
 export function think(text, dur = 8) { G.thought = { text, until: G.t + dur }; feed(text, 'think'); }

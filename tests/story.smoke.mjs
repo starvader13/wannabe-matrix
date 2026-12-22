@@ -39,6 +39,9 @@ const { seatOf } = await import(S + 'climax.js');
 const { SLEEPERS, IDS, THINK } = await import(S + 'script/rescues.js');
 const { CAMS } = await import(S + 'hacks.js');
 const SP = await import(S + 'script/spine.js');
+const CAMP = await import(S + 'camp.js');
+const { updateMenu } = await import(S + 'ui/menu.js');
+const { CABINET_CAMP: CAMP_LINES } = await import(S + 'script/camp.js');
 
 // Checkpoints: at every step of the story what would be saved is written out as text and read back, and must be the
 // same story. SNAPS=file keeps them all, for tests/resume.smoke.mjs to carry on from.
@@ -820,8 +823,36 @@ if (GOAL >= 6) {
   assert(until(() => want.every(l => scenesRead.includes(l)), 6, calm), 'the camp scenes played');
   say('   at the camp:', want.join(' / '));
 }
+// The camp (src/camp.js): whatever it needs of Iris right now first, then every council it owes, held at the lamp
+// and answered a different way over the seeds. Then a look at the camp panel.
+{
+  const c = G.camp; assert(c && CAMP.active(c).length >= 2, 'a camp of the people she freed');
+  for (let n = 0; n < 4 && c.ev; n++) {
+    const ev = c.ev, at = CAMP.eventSpot(c);
+    put(hall.me, { x: at.x + (ev.kind === 'raid' ? 10 : 52), y: at.y - (ev.kind === 'raid' ? 40 : 0) }); hall.grace = 99; frame();
+    if (ev.kind === 'raid') { assert.equal(G.hint && G.hint.kind, 'douse'); press('KeyE'); frame(); run(ev.t + 1, calm); }
+    else { assert.equal(G.hint && G.hint.kind, 'campev', JSON.stringify(G.hint)); press('KeyE'); frame(); adv(); press('Digit1'); frame(); }
+    say('   at the camp:', ev.kind, ev.kind === 'raid' ? '· lamp doused' : '· ' + ev.name + ' talked round');
+  }
+  let held = 0;
+  while (c.queue.length && held < 5) {
+    put(hall.me, { x: hall.camp.x + 10, y: hall.camp.y - 40 }); hall.grace = 99; frame();
+    assert.equal(G.hint && G.hint.kind, 'council', JSON.stringify(G.hint)); press('KeyE'); frame();
+    assert(G.dialog && G.dialog.locked && G.dialog.council, 'the meeting is a locked scene');
+    const key = G.dialog.council; adv();
+    const n = G.dialog.options.length; press('Digit' + (1 + (SEED + held) % n)); frame();
+    assert(G.dialog && G.dialog.speaker === 'The camp', 'one closing line');
+    say('   council:', key, '·', G.dialog.pages[0]); press('KeyE'); frame();
+    held++;
+  }
+  assert(held >= 1 && !c.queue.length, 'the camp met');
+  press('KeyC'); frame(); assert(G.menu && G.menu.screen === 'camp', 'C opens the camp panel');
+  press('Escape'); updateMenu(); endFrame(); assert(!G.help && !G.menu, 'and Esc closes it');      // this harness has no pause loop
+  say('   the camp: day', c.day, '·', CAMP.active(c).length, 'out ·', Math.floor(c.tins), 'tins ·', c.ration, 'rations · leans', CAMP.lead(c));
+}
 put(hall.me, { x: hall.cabinet.x, y: hall.cabinet.y + 55 }); hall.grace = 99; frame();
 assert.equal(G.hint.kind, 'cabinet'); press('KeyE'); frame(); adv();
+assert(G.dialog.pages.some(pg => Object.values(CAMP_LINES).includes(pg)), 'Lethe speaks of the camp');
 assert.equal(G.dialog.speaker, 'Lethe');
 choose(SEED % 2 ? /Leave it running and open the door/ : /Pull the breaker/);       // both endings, between them, over the seeds
 assert(G.dialog && !G.over, 'Lethe has one last word'); adv(); press('KeyE'); frame();

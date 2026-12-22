@@ -1,5 +1,6 @@
 import { HACKS, HK, unlocked } from '../hacks.js';
-import { G, ROLE_DOES } from '../state.js';
+import { G, ROLE_DOES, SKILLS } from '../state.js';
+import { campKey, campNotes } from '../camp.js';
 import { CLUES } from '../story.js';
 import { MODEL } from '../mind/model.js';
 import { HALL, learnedNotes } from '../mind/learn.js';
@@ -11,7 +12,6 @@ import { openSettings } from './menu.js';
 import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate, measure, safe } from './paint.js';
 
 const sheet = plate();
-const roles = ['forager', 'lookout', 'fighter', 'fixer'];
 
 function contents(step) {
   const later = G.stage >= 4, tick = G.op.unlocked;
@@ -63,7 +63,7 @@ function contents(step) {
     ['A seam', 'Argus finds a loose stitch across the district. Touch it before the clock runs out. The roofs are the short way. Each seam you pull makes the Warden arrive weaker.']);
   const camp = [['THE CAMP']];
   if (!G.freed.length) camp.push(['', 'Nobody is out yet. Everyone you free takes a job here.']);
-  for (const role of roles) {
+  for (const role of SKILLS) {
     const who = G.freed.filter(r => r.role === role);
     if (who.length) camp.push([who.length + ' ' + role + (who.length > 1 ? 's' : ''),
       (role === 'fixer' && later ? "Argus's slack refills faster" : ROLE_DOES[role]) + ' · ' + who.map(r => r.name).join(', ')]);
@@ -90,7 +90,10 @@ function contents(step) {
   if (later && step) rescue[step][2] = true;
   powers.push(...camp);
   // Once Shades come for her, what they have learned about her is on its own page.
-  if (G.stage >= 3) return [powers, rescue, people, learnedNotes()];
+  // The camp has a page of its own once people live out here (src/camp.js): how it works, and how it stands today.
+  const cp = G.camp && G.stage >= 4 && G.freed.length ? campNotes(pick('{camp} opens the camp panel', '{camp} opens the camp panel', 'The Camp button opens the camp panel')) : null;
+  if (cp) camp.length = 1, camp.push(['', 'Everyone out here has a page of their own in these notes: THE CAMP.']);
+  if (G.stage >= 3) return [powers, rescue, people, ...(cp ? [cp] : []), learnedNotes()];
   return [powers, rescue, people];
 }
 
@@ -157,7 +160,7 @@ function draw(c, w, h) {
 export function reference(c, w, h, scale, create, step) {
   activeStep = step;
   const key = (G.notesPage || 0) + '/' + step + '/' + G.stage + '/' + G.act + '/' + G.rank + '/' + G.realm + '/' + G.woken + '/' +
-    G.clues.length + '/' + G.dreamed + '/' + G.op.unlocked + '/' + G.calm + '/' + G.is3d + '/' + device.epoch + '/' + !!G.raids + '/' + MODEL.ready + MODEL.on + '/' + HALL.version;
+    G.clues.length + '/' + G.dreamed + '/' + G.op.unlocked + '/' + G.calm + '/' + G.is3d + '/' + device.epoch + '/' + !!G.raids + '/' + MODEL.ready + MODEL.on + '/' + HALL.version + '/' + campKey();
   // The page reaches the glass even where a notch keeps the writing in.
   rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, G.realm === 'real' ? DARK : '#f7eed9');
   sheet(c, w, h, scale, key, draw, create);

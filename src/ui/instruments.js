@@ -1,10 +1,11 @@
 import { actionCue, drawAction, ACTION_HEIGHT } from './action.js';
-import { G, compute } from '../state.js';
+import { G, compute, SKILLS } from '../state.js';
 import { operator } from '../weft_host.js';
 import { active, SHOWN } from '../deep.js';
 import { callNames } from '../tick.js';
 import { latest } from './notices.js';
 import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow, slab, measure } from './paint.js';
+import { campStamp } from './camp.js';
 
 // UI motion uses wall time, including during hit-stop. Integrate the world rate
 // explicitly: G.t also advances in menus and does not track every change of G.ts.
@@ -15,7 +16,7 @@ const dial = {
 };
 const slots = ['empty', 'empty', 'empty', 'empty'];
 let refresh = 0, opStatus, camp = '', lastCoin, lastFreed, lastSlack, disclose = 0;
-const jobs = ['forager', 'lookout', 'fighter', 'fixer'];
+const jobs = SKILLS;
 function readLoom(t) {
   if (t < refresh) return;
   refresh = t + .2;
@@ -30,7 +31,7 @@ function readLoom(t) {
   let people = '';
   for (const job of jobs) {
     let n = 0;
-    for (const r of G.freed) if (r.role === job) n++;
+    for (const r of G.freed) if (r.role === job && !r.idle) n++;
     if (n) people += (people ? ' · ' : '') + n + ' ' + job + (n > 1 ? 's' : '');
   }
   camp = people || 'nobody out yet';
@@ -151,10 +152,11 @@ function breath(c, x, y, width) {
 
 function vitals(c, shade) {
   const p = G.player, d = dial, x = 30, fg = d.fg;
-  const early = G.stage < 2, body = !early && !G.bodyOff && (d.detail || p.body < 25);
+  // The real body shows in the Hall, or anywhere once it runs low (hunger on: src/camp.js sets where it settles).
+  const early = G.stage < 2, body = !early && !G.bodyOff && (d.real ? d.detail : p.body < 40);
   const watched = (G.stage >= 4 && d.detail) || d.heat >= 30;
-  // The three strikes are one of the side rules (with hunger) that the story switches off together.
-  const hold = G.stage >= 3 && !G.bodyOff;
+  // The three strikes are one of the side rules the story switches off (G.strikesOn is never set today).
+  const hold = G.stage >= 3 && !!G.strikesOn;
   const bottom = (early ? 95 : 138) + (body ? 40 : 0) + (watched ? 40 : 0) + (hold ? 28 : 0);
   if (shade) return slab(c, 0, 0, 400, bottom + 110);
   tally(c, x + 2, 31, 5, 5, d.accent, 4, 16);
@@ -190,10 +192,13 @@ function vitals(c, shade) {
 }
 
 const STEPS = ['CONVINCE', 'WAKE', 'DEFEND', 'WALK OUT'];
+// In the Hall, what the camp needs of Iris right now (src/camp.js: a meeting, someone at a cot) stands in front of the
+// story's objective, which comes back as soon as it is dealt with.
+const goalText = () => (G.realm === 'real' && G.campGoal) || G.objective || '';
 function mission(c, w, fl, boss) {
   const d = dial, p = G.player, X = w / 2, max = Math.min(720, w - 588);
   const step = fl.step, defend = step === 3, warn = defend && G.stand?.phase === 'warn';
-  const objective = G.objective || '';
+  const objective = goalText();
   const rows = wrap(c, objective, max, 16, 500, undefined, true);
   let y = 49;
   const active = d.cue;
@@ -362,9 +367,10 @@ function pocket(c, w) {
   }
   const row = (str, weight = 600) => { text(c, str, x, y, 14, fg, weight, 'left', wide); y += 21; };
   if (G.stage >= 2 && !G.bodyOff) {
-    if (!d.combat || p.body < 25) { row('Body   ' + Math.ceil(p.body) + '%'); if (p.body < 25) rect(c, x, y - 11, 94, 3, d.accent); }
-    if (G.stage >= 3) { label(c, "LETHE'S HOLD", x, y, fg, 'left', 108, 13); tally(c, x + 124, y, G.strikes, 3, fg, 8, 13); y += 22; }
+    if (d.real || p.body < 40) { row('Body   ' + Math.ceil(p.body) + '%'); if (p.body < 25) rect(c, x, y - 11, 94, 3, d.accent); }
+    if (G.stage >= 3 && G.strikesOn) { label(c, "LETHE'S HOLD", x, y, fg, 'left', 108, 13); tally(c, x + 124, y, G.strikes, 3, fg, 8, 13); y += 22; }
   }
+  if (d.real && G.camp && G.stage >= 2) y += campStamp(c, x, y + 4, 'left', fg, MUTED, true) + 2;
   if (d.heat >= 30) { label(c, 'SHADES COMING', x, y, fg, 'left', wide, 13); y += 22; }
   if (G.raid) row('Raid   ' + Math.ceil(G.raid.t) + 's' + (G.raid.t <= 22 ? '  ·  douse the lamp' : ''));
   if (G.hold > 0) row('Shades held   ' + Math.ceil(G.hold) + 's');
@@ -406,12 +412,12 @@ function condensed(c, w, h, flow, floor, boss) {
       y += 38;
     }
     if (G.stage >= 2 && !G.bodyOff) {
-      if (!d.combat || p.body < 25) {
+      if (d.real || p.body < 40) {
         text(c,'Body   '+Math.ceil(p.body)+'%',x,y,13,fg,600);
         if (p.body < 25) rect(c,x,y+10,94,3,d.accent);
         y += 22;
       }
-      if (G.stage >= 3) {
+      if (G.stage >= 3 && G.strikesOn) {
         label(c,"LETHE'S HOLD",x,y,fg,'left',98); tally(c,x+111,y,G.strikes,3,fg,8,13);
         y += 23;
       }
@@ -420,6 +426,7 @@ function condensed(c, w, h, flow, floor, boss) {
     let row = 24;
     function status(str) { text(c,str,edgeX,row,13,fg,600,'right',149); row += 20; }
     slab(c,w-270,0,270,190,true);
+    if (d.real && G.camp && G.stage >= 2) row += campStamp(c,edgeX,row,'right',fg,MUTED) + 6;
     if (G.raid) status('Raid   '+Math.ceil(G.raid.t)+'s');
     if (G.hold > 0) status('Shades held   '+Math.ceil(G.hold)+'s');
     if (G.scramble > 0) status('Blinded   '+Math.ceil(G.scramble)+'s');
@@ -453,9 +460,9 @@ function condensed(c, w, h, flow, floor, boss) {
     const warning = G.stand?.phase === 'warn';
     label(c,warning ? 'DEFEND   /   '+G.stand.n+' IN '+Math.ceil(G.stand.t)+'s' : 'DEFEND   /   '+flow.left+' LEFT',mid,y+6,fg,'center',span);
     y += 25;
-  } else if (G.objective) {
+  } else if (goalText()) {
     shadow(c,mid,y+7,span,82);
-    for (const line of wrap(c,G.objective,span,15,500,undefined,true)) {
+    for (const line of wrap(c,goalText(),span,15,500,undefined,true)) {
       text(c,line,mid,y+9,15,fg,500,'center',span); y += 19;
     }
     if (flow.step) { label(c,STEPS[flow.step-1],mid,y+10,fg,'center',span); y += 22; }
@@ -478,5 +485,7 @@ export function instruments(c, w, h, flow, floor) {
   const y = mission(c, w, flow, boss);
   vitals(c, false);
   feed(c, w, right(c, w), floor);
+  // In the Hall the map's corner is free: the camp's day and its leaning sit there.
+  if (dial.real && G.camp && G.stage >= 2) { shadow(c, w - 150, h - 66, 190, 52); campStamp(c, w - 30, h - 74, 'right', dial.fg, MUTED); }
   return y;
 }

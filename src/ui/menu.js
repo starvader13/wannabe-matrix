@@ -15,6 +15,7 @@ import { zone } from './zones.js';
 import { BONE, RED, ICE, MUTED, DARK, FACE, limit, text, rect, line, label, tally, safe } from './paint.js';
 import { drawIcon, rr } from './glyphs.js';
 import { padState } from '../pad.js';
+import { openCamp, updateCampPanel, drawCampPanel } from './camp.js';
 
 const queue = [];                                   // keys to press once the menu has closed (T, Tab, O)
 export const menuKeys = () => queue.splice(0);
@@ -59,6 +60,8 @@ function pauseRows() {
     rows.push({ name: tick ? 'Back to Iris' : 'Play as Argus', note: tick ? '' : 'Iris hides in a doorway while you are him', go() { resume(); queue.push('Tab'); } });
     rows.push({ name: op.auto ? 'Pause the loom' : 'Resume the loom', note: op.auto ? "Argus's threads are running" : 'no thread runs while it is paused', go() { queue.push('KeyO'); resume(); } });
   }
+  // The camp panel, also on C, the pad's Y and a button in the Hall (src/ui/camp.js).
+  if (G.camp && G.stage >= 4) rows.push({ name: 'The camp', note: 'day ' + G.camp.day + ' · who is out, the tins, the council', go() { openCamp('pause'); } });
   if (fingers() && canFullscreen()) rows.push({ name: isFullscreen() ? 'Leave full screen' : 'Full screen', go() { if (isFullscreen()) leaveFullscreen(); else goFullscreen(true); } });
   return rows;
 }
@@ -94,6 +97,9 @@ function settingsRows(tab) {
     const rows = [];
     if (G.stage >= 3) rows.push({ name: 'Wipe what Lethe has learned', kind: 'action', note: 'the Shades forget how you fight', confirm: true, go() { resetLearning(); feed('Lethe has forgotten how you fight. The Shades start from nothing.', 'good'); } });
     rows.push({ name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } });
+    // Hunger: Iris's body and the camp's tins (src/camp.js). Off, nobody goes hungry; the camp keeps its morale, its
+    // stances and its votes. (Here, not under GAME, so that tab keeps phone-sized rows.)
+    rows.push({ name: 'Hunger', kind: 'switch', get: () => !G.bodyOff, set: v => { setSetting('hunger', v); G.bodyOff = !v; }, note: 'the camp eats from the crate, and so do you' });
     return rows;
   }
   return [
@@ -138,6 +144,7 @@ function act(r, m) {
 export function updateMenu() {
   const m = G.menu;
   if (!m) return;
+  if (m.screen === 'camp') return updateCampPanel(m);
   const settings = m.screen === 'settings', rows = settings ? settingsRows(m.tab) : pauseRows();
   const n = rows.length, first = settings ? -1 : 0;                      // -1 is the row of tabs
   const up = hit('NavUp', 'ArrowUp', 'KeyW'), down = hit('NavDown', 'ArrowDown', 'KeyS');
@@ -254,6 +261,7 @@ function drawSettings(c, w, h, fg, dim) {
 // The whole screen: a dark sheet over the frozen street, then the list. While a control setting is being changed
 // the sheet thins and the real buttons show through, so the size and the side are judged where they will be.
 export function drawMenu(c, w, h, unit) {
+  if (G.menu.screen === 'camp') return drawCampPanel(c, w, h);
   const m = G.menu, real = G.realm === 'real', fg = real ? ICE : BONE, dim = real ? MUTED : '#d8ceb8';
   const previewing = m.screen === 'settings' && performance.now() < m.preview;
   rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, previewing ? '#080b0c8c' : '#080b0ce6');

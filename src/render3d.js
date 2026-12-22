@@ -5,6 +5,7 @@ import { loadAsset } from './assets.js';
 import * as THREE from 'three';
 import { mod } from './deep.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
+import { mergeGeometries } from '../vendor/three/utils/BufferGeometryUtils.js';
 import { G } from './state.js';
 import { view, onView } from './view.js';
 import { writeNow } from './checkpoint.js';
@@ -43,6 +44,7 @@ import { surface as strikeSurface } from './anim/contact.js';
 import { loadPeople, Body, hasModel, residentModel, peopleRoots, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
 import { minuteHand, FATHER_COT } from './script/spine.js';
+import { campSpots, dark as campDark, eventSpot, DOOR, RAIL } from './camp.js';
 import { dressBody, flashMaterial, groundPeople, peopleDetail } from './people_material.js';
 
 const S = 1 / T;                                   // pixels -> units: one tile is one unit
@@ -2205,9 +2207,9 @@ function buildHall() {
   groundPeople(hallS, hallActors);
   hallS.background = col(0x04090c);
   hallS.fog = new THREE.Fog(0x04090c, 10, 40);
-  hallS.add(new THREE.AmbientLight(0x5a7884, 1.25));
+  const amb = new THREE.AmbientLight(0x5a7884, 1.25); hallS.add(amb);
   const top = new THREE.DirectionalLight(0x7f9fae, 0.6); top.position.set(-4, 10, 6); hallS.add(top);
-  const X = hallX = { cots: [], lockers: [], drones: [], sits: [] };
+  const X = hallX = { cots: [], lockers: [], drones: [], sits: [], amb, top, beds: [], tins: null, carry: [] };
 
   if (envMap) { hallS.environment = envMap; hallS.environmentIntensity = 0.08; }
   const fc = canvas(1500, 920), fx = fc.getContext('2d'), rng = mulberry(3);
@@ -2288,6 +2290,29 @@ function buildHall() {
   X.lantern = prop('Lantern', hall.camp.x, hall.camp.y);
   X.lanternGlow = pick(X.lantern, 'LanternGlow'); X.lanternGlow.material = X.lanternGlow.material.clone();
   X.tin = pick(P, 'TinCarried').clone(true); hallS.add(X.tin);
+  // The camp (src/camp.js): the east door the foragers use, the lookout's rail, bedrolls for the night and the sick,
+  // and a tin in each returning forager's hands. Built once; each frame only moves and shows them.
+  {
+    // Two draws for all of it: the door's dark leaf, and every frame, jamb and rail bar in one merged mesh.
+    const frameM = new THREE.MeshStandardMaterial({ color: 0x2c4148, roughness: 0.7, metalness: 0.3 });
+    const doorM = new THREE.MeshStandardMaterial({ color: 0x0b1215, roughness: 0.95 });
+    const dz = DOOR.y * S, dx = HW * S - 0.02, rz = (RAIL.y + 4) * S, rx = RAIL.x * S;
+    const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const leaf = new THREE.Mesh(box(0.08, 2.3, 1.3, dx, 1.15, dz), doorM);
+    const parts = [box(0.18, 2.5, 0.12, dx - 0.05, 1.25, dz - 0.71), box(0.18, 2.5, 0.12, dx - 0.05, 1.25, dz + 0.71), box(0.18, 0.12, 1.54, dx - 0.05, 2.5, dz),
+      box(70 * S, 0.06, 0.06, rx, 1.0, rz), box(70 * S, 0.06, 0.06, rx, 0.55, rz), ...[-35, 0, 35].map(px => box(0.07, 1.0, 0.07, rx + px * S, 0.5, rz))];
+    const frames = new THREE.Mesh(mergeGeometries(parts), frameM);
+    hallS.add(leaf, frames);
+    const matG = new THREE.BoxGeometry(0.9, 0.05, 2.1), matM = new THREE.MeshStandardMaterial({ color: 0x3a4a3e, roughness: 1 });
+    for (let i = 0; i < 14; i++) {
+      const s = own(M.sleeper), mat = new THREE.Mesh(matG, matM);
+      const o = { g: s.g, mat, body: pick(s.g, 'Body'), head: pick(s.g, 'Head'), crumple: pick(s.g, 'Crumple'),
+        skin: s.mats.find(m => m.name === 'Skin'), hair: s.mats.find(m => m.name === 'Hair'), blanket: s.mats.find(m => m.name === 'Blanket'), who: null };
+      o.crumple.visible = false; s.g.visible = mat.visible = false;
+      hallS.add(s.g, mat); X.beds.push(o);
+    }
+    for (let i = 0; i < 4; i++) { const t = pick(P, 'TinCarried').clone(true); t.visible = false; hallS.add(t); X.carry.push(t); }
+  }
 
   const pt = (c, i, d, x, y, h) => { const l = new THREE.PointLight(c, i, d, 1.7); l.position.set(x * S, h, y * S); hallS.add(l); return l; };
   X.meLight = pt(0xe6f2f4, 16, 8, 0, 0, 1.6);
@@ -2316,6 +2341,69 @@ const hallLook = {
 };
 const hallWren = { kind: 'player' }, hallOda = { kind: 'oda' }, hallTick = { kind: 'tick' };
 
+// Everyone out here, where the camp's day puts them (src/camp.js campSpots). Asleep or sick, they are a body under a
+// blanket on a bedroll; out past the east door, nobody is drawn but their figure is kept warm for when they come back.
+const SIT = { sit: true }, KNEEL = { sit: true, busy: true };
+function campPeople(X, ad) {
+  let b = 0, t = 0;
+  for (const p of campSpots()) {
+    const r = p.r;
+    if (ad && r === ad.r) continue;
+    if (p.pose === 'away' || p.pose === 'cot') { const A = hallActors.get(r); if (A) A.kept = frameNo; continue; }
+    if (p.pose === 'lie') {
+      const o = X.beds[b++];
+      if (!o) continue;
+      if (o.who !== r) {
+        o.who = r; const face = appearance(r, true);
+        o.skin.color.set(face.skin); o.hair.color.set(face.hair); o.blanket.color.set(p.m.sick ? '#6d5f4a' : '#4f6258');
+      }
+      o.g.visible = o.mat.visible = true;
+      o.g.position.set(p.x * S, 0.07, p.y * S); o.g.rotation.y = Math.PI / 2 - p.facing;
+      o.mat.position.set(p.x * S, 0.025, p.y * S); o.mat.rotation.y = o.g.rotation.y;
+      o.body.visible = o.head.visible = true;
+      const A = hallActors.get(r); if (A) A.kept = frameNo;
+      continue;
+    }
+    const A = actorFor(hallActors, hallS, r);
+    A.look(lookFor(r, true)); A.n.Gun.visible = false;
+    pose(A, p, p.pose === 'sit' ? SIT : p.pose === 'kneel' ? KNEEL : undefined);
+    if (p.carry && t < X.carry.length) { const k = X.carry[t++]; k.visible = true; k.position.set(p.x * S + Math.cos(p.facing) * 0.3, 0.95, p.y * S + Math.sin(p.facing) * 0.3); }
+  }
+  for (; b < X.beds.length; b++) { const o = X.beds[b]; if (!o.g.visible) break; o.g.visible = o.mat.visible = false; }
+  for (; t < X.carry.length; t++) X.carry[t].visible = false;
+}
+
+// Where the camp needs Iris (src/camp.js): someone at a cot, or the meeting at the lamp. A ring on the floor under
+// it and a word above; off the screen, an arrow at the edge pointing the way.
+function campMarker(sw, sh) {
+  const c = G.camp;
+  if (!c || G.realm !== 'real' || G.dialog || G.help) return;
+  const ev = c.ev, at = ev && ev.kind !== 'raid' ? eventSpot(c) : c.queue.length && G.stage >= 4 && !ev ? hall.camp : null;
+  if (!at) return;
+  const urgent = !!ev, colr = urgent ? '#e0503e' : '#ffd98a', word = urgent ? 'COT ' + ev.cot + '  ·  ' + Math.ceil(ev.t) + 's' : 'MEETING';
+  const q = project(at.x, at.y, 0), top = project(at.x, at.y, 2.3), k = 0.5 + 0.5 * Math.sin(G.t * 4);
+  const on = !q.behind && q.x > 30 && q.x < sw - 30 && q.y > 60 && q.y < sh - 30;
+  ctx.save();
+  if (on) {
+    ctx.strokeStyle = colr; ctx.globalAlpha = 0.5 + 0.4 * k; ctx.lineWidth = 2.5;
+    const r = Math.max(14, Math.abs(project(at.x + 30, at.y, 0).x - q.x));
+    ctx.beginPath(); ctx.ellipse(q.x, q.y, r * (1 + 0.15 * k), r * 0.45 * (1 + 0.15 * k), 0, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.font = `700 11px ${MONO}`; ctx.letterSpacing = '1.5px';
+    const tw = ctx.measureText(word).width;
+    ctx.fillStyle = 'rgba(6,12,15,0.72)'; ctx.fillRect(top.x - tw / 2 - 9, top.y - 11, tw + 18, 22);
+    ctx.fillStyle = colr; ctx.fillRect(top.x - tw / 2 - 9, top.y - 11, 2, 22); ctx.fillText(word, top.x, top.y + 1);
+    ctx.letterSpacing = '0px';
+  } else {
+    // Off the screen: a chevron on the edge, on the line from the middle of the screen towards it.
+    let dx = q.x - sw / 2, dy = q.y - sh / 2; if (q.behind) { dx = -dx; dy = -dy; }
+    const a = Math.atan2(dy, dx), m = Math.min((sw / 2 - 60) / Math.abs(Math.cos(a) || 1e-6), (sh / 2 - 110) / Math.abs(Math.sin(a) || 1e-6));
+    ctx.translate(sw / 2 + Math.cos(a) * m, sh / 2 + Math.sin(a) * m); ctx.rotate(a);
+    ctx.fillStyle = colr; ctx.globalAlpha = 0.6 + 0.4 * k;
+    ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -11); ctx.lineTo(-3, 0); ctx.lineTo(-8, 11); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawHall(sw, sh, flash) {
   if (!hallX) buildHall();
   const X = hallX, m = hall.me, cp = hall.camp, cs = hall.console, tick = G.control === 'tick';
@@ -2336,7 +2424,7 @@ function drawHall(sw, sh, flash) {
     if (c.mine) { const here = tick || flash; o.body.visible = o.head.visible = here; o.crumple.visible = !here; continue; }
     if (c.oda) { o.body.visible = o.head.visible = false; o.crumple.visible = true; continue; }
     if (!r) continue;
-    const gone = !r.out && (!r.alive || r.dying), up = !!r.out;
+    const gone = !r.out && (!r.alive || r.dying), up = !!r.out && !r.under;     // under: walked back in (src/camp.js)
     o.body.visible = o.head.visible = !up; o.crumple.visible = up;
     o.blanket.color.set(gone ? '#2f3d41' : '#5a6e72'); if (gone) o.skin.color.set('#4a4f50'); else o.skin.color.copy(o.rest);
     o.halo.visible = !up && !gone; o.halo.material = r.dazed ? X.amber : X.pulse;
@@ -2345,8 +2433,10 @@ function drawHall(sw, sh, flash) {
   }
   for (const k of X.lockers) k.light.visible = k.l.tins > 0;
   X.tins.forEach((t, i) => { t.visible = i < hall.crate; });
-  const lit = !(hall.lampOff > 0);
-  X.lampLight.intensity = lit ? 13 + Math.sin(G.t * 9) * 0.8 : 0;
+  const lit = !(hall.lampOff > 0), night = campDark();
+  // Night in the Hall (src/camp.js): the room goes dark and the lamp is turned down low.
+  X.amb.intensity = 1.25 * (1 - 0.5 * night); X.top.intensity = 0.6 * (1 - 0.55 * night);
+  X.lampLight.intensity = lit ? (13 + Math.sin(G.t * 9) * 0.8) * (1 - 0.42 * night) : 0;
   X.lanternGlow.material.emissiveIntensity = lit ? 4 : 0; X.lanternGlow.material.color.set(lit ? '#ffd98a' : '#3a3a34');
 
   // whoever is on their feet, and everyone round the lamp
@@ -2368,7 +2458,8 @@ function drawHall(sw, sh, flash) {
   };
   sit('oda', hallLook.oda, -2.4);
   const ad = adrianStand();                                       // at the cabinet scene Adrian stands by it, not at the lamp
-  G.freed.filter(r => !ad || r !== ad.r).forEach((r, i) => sit(r, lookFor(r, true),
+  if (G.camp) campPeople(X, ad);
+  else G.freed.filter(r => !ad || r !== ad.r).forEach((r, i) => sit(r, lookFor(r, true),
     i < 9 ? -1.5 + i * 0.62 : -1.3 + (i - 9) * 0.5, i < 9 ? 34 : 56));   // past the ninth, a second ring further from the lamp
   if (ad) {
     const A = actorFor(hallActors, hallS, ad.r);
@@ -2424,6 +2515,7 @@ function drawHall(sw, sh, flash) {
     ctx.fillStyle = 'rgba(8,18,22,0.85)'; ctx.beginPath(); ctx.roundRect(q.x - 30, q.y - 12, tw + 18, 24, 6); ctx.fill();
     ctx.fillStyle = '#ffd98a'; ctx.textAlign = 'left'; ctx.fillText(line, q.x - 21, q.y); ctx.textAlign = 'center';
   }
+  if (!flash && !tick) campMarker(sw, sh);
   if (dz > 0.05) { ctx.fillStyle = `rgba(226,240,244,${dz * dz * 0.85})`; ctx.fillRect(0, 0, sw, sh); }   // waking: everything is white and swimming
   if (!flash && hall.seen > 0) {
     const q = project(m.x, m.y, 0.55);

@@ -29,6 +29,7 @@ export const PROMPTS = {
   confirm: ['Enter', g.A, 'Tap'], next: ['E', g.A, 'Tap'], back: ['Esc', g.B, g.TX], close: ['H or Esc', g.B, g.TX],
   page: ['← →', g.LB + g.RB, 'Swipe'], nav: ['↑ ↓', g.DV, 'Tap'], restart: ['R', g.START, 'Tap'],
   settings: ['S', g.VIEW, 'Settings'],
+  camp: ['C', g.Y, g.TCREW],
   // Argus's street feed (src/hacks.js).
   watch: ['F', g.X, 'Street feed'], pan: ['WASD or mouse', g.LS, g.TS], hackgo: ['Space or click', g.A, 'Tap'],
   hacks: ['1 2 3', g.DA, 'Tap'], hack1: ['1', g.DU, 'Tap'], hack2: ['2', g.DL, 'Tap'], hack3: ['3', g.DR, 'Tap'],

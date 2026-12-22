@@ -1,4 +1,4 @@
-import { G, feed, tally, compute, ROLE, ROLE_DOES, emit } from './state.js';
+import { G, feed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
 import { T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox } from './world.js';
 import { lightFor } from './traffic.js';
@@ -578,7 +578,7 @@ function dazed(a, dt) {
 // Someone walked out of the game for good. Their cot in the Hall is empty now.
 export function extract(a) {
   a.dazed = false; a.follow = false; a.steady = false; a.stay = false; a.out = true; a.alive = false;
-  a.role = ROLE[traitName(a)];
+  a.role = skillOf(a, traitName(a));
   G.freed.push(a); G.heat.delete(a.id);
   // Lethe does not give up when someone gets out. The Shades who were after them turn on Iris,
   // and out in the Hall a Drone will come to drag them back.
@@ -597,7 +597,7 @@ export function extract(a) {
 // is chased, and their stand-in is already on the street a moment later.
 export function restoreFreed(a, role) {
   a.dazed = false; a.follow = false; a.steady = false; a.stay = false; a.out = true; a.alive = false; a.awake = true;
-  a.role = Object.values(ROLE).includes(role) ? role : ROLE[traitName(a)];
+  a.role = SKILLS.includes(role) ? role : skillOf(a, traitName(a));
   G.freed.push(a); G.heat.delete(a.id);
   G.residents = G.residents.filter(r => r !== a); G.ents = G.ents.filter(e => e !== a);
   G.pending.push({ t: 0.5, res: a, quiet: true });

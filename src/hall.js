@@ -6,13 +6,17 @@ import { sfx } from './audio.js';
 import { say, scene } from './ui.js';
 import { checkpoint } from './checkpoint.js';
 import { HALL_WOMAN, HALL_SPEECH, HALL_AGAIN, TIN_PAGE, COT_DARK, FATHER_COT, FATHER_COT_IRIS, CAMP_PAIRS } from './script/spine.js';
+import * as camp from './camp.js';
+import { MEETING_HINT, LAMP, RATION_NAME } from './script/camp.js';
+import { openCamp } from './ui/camp.js';
 
 // The Hall: the real room where everyone in Elysium is actually lying.
 // Dark, cold, quiet. Out here Iris is weak, cannot fight, and has to eat.
 export const HW = 1500, HH = 920;
 export const ROWS = [170, 360, 550, 740], COLS = 8;
 export const CONE = 0.45;
-const range = () => 230 * Math.max(0.6, 1 - 0.15 * roleCount('lookout')) * modOf('drones', 'size');     // lookouts at the camp cut how far Drones see
+// Lookouts at the camp cut how far Drones see; Argus watching the street instead of the Hall lets them see further.
+const range = () => 230 * Math.max(0.6, 1 - 0.15 * roleCount('lookout')) * modOf('drones', 'size') * camp.droneScale();
 export const droneRange = () => range();
 const PATH_A = [[150, 265], [1350, 265], [1350, 455], [150, 455]];
 const PATH_B = [[1350, 645], [150, 645], [150, 560], [420, 645], [1350, 835], [1350, 645]];
@@ -22,8 +26,16 @@ export const hall = {
   tap: { x: HW - 70, y: 130 }, camp: { x: 130, y: 810 }, cabinet: { x: 1400, y: 70 }, console: { x: 70, y: 742 },
   talk: { t: 6, lines: [], i: 0 }, lampOff: 0,
   me: { x: 0, y: 0, r: 9, facing: 0, moving: false, animT: 0 },
-  myCot: null, crate: 0, crateT: 0, seen: 0, grace: 0, ateOnce: false, daze: 0, outT: 0, nudged: false, visits: 0,
+  myCot: null, crateT: 0, seen: 0, grace: 0, ateOnce: false, daze: 0, outT: 0, nudged: false, visits: 0,
 };
+
+// The camp crate is the camp's tins (src/camp.js G.camp.tins): what is eaten from it, or fetched for Iris, comes out
+// of what everyone else eats. Before there is a camp (a test, the first afternoon) it is a plain number.
+let crateSpare = 0;
+const whole = c => Math.floor(c.tins + 1e-6);
+Object.defineProperty(hall, 'crate', { enumerable: true,
+  get: () => (G.camp ? whole(G.camp) : crateSpare),
+  set: v => { if (G.camp) G.camp.tins = Math.max(0, v + G.camp.tins - whole(G.camp)); else crateSpare = v; } });
 
 const warden = path => ({ x: path[0][0], y: path[0][1], facing: 0, path, i: 1, speed: 62, slowT: 0 });
 
@@ -97,9 +109,14 @@ function findHint(m) {
     return set('console', hall.console, 'E  Look at the console');
   }
   if (near(hall.camp, 60) && G.raid && G.raid.t <= 22 && !(hall.lampOff > 0)) return set('douse', hall.camp, `E  Douse the lamp · a Drone is coming for ${G.raid.who.name}`);
+  // The camp (src/camp.js): someone at a cot who needs Iris now, and the meeting waiting at the lamp.
+  const c = G.camp, ev = c && c.ev, at = ev && camp.eventSpot(c);
+  if (!tick && ev && ev.kind !== 'raid' && at && near(at, 56)) return set('campev', at, camp.fill(ev.kind === 'back' ? 'E  Talk to {name}' : 'E  Stop {name}', ev));
+  if (!tick && c && c.queue.length && G.stage >= 4 && near(hall.camp, 60)) return set('council', hall.camp, MEETING_HINT);
   if (near(hall.camp, 60) && G.doubt && G.doubt !== 'done') return set('doubt', hall.camp, `E  Talk to ${G.doubt.who.name}, who is sitting apart`);
   if (near(hall.camp, 60)) {
     if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() ? `E  Take a tin from the crate (${hall.crate})` : 'E  Talk to Charon');
+    if (G.stage >= 4 && c && camp.active(c).length) return set('lamp', hall.camp, 'E  At the lamp · ' + crateWord());
     return set('camp', hall.camp, hall.crate && G.stage > 2 && canEat() ? `E  Eat from the camp crate (${hall.crate})` : 'E  Talk to the woman by the lamp');
   }
   if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, "E  Open Lethe's cabinet");
@@ -109,6 +126,7 @@ function findHint(m) {
   for (const c of hall.cots) if (c.res && near(c, 44)) {
     const r = c.res, gone = !r.out && (!r.alive || r.dying);
     if (r.kin && !r.out && !gone && !tick) return set('father', c, 'E  Adrian Hale · your father');
+    if (r.out && r.idle && G.camp?.members.some(m => m.id === r.id && m.gone === 'back')) return set('look', c, `${r.name} · back under. The line is warm again`);
     return set('look', c, r.out ? `${r.name}'s cot · empty` : gone ? `${r.name} · the line is silent` : r.dazed ? `${r.name} · stirring. Awake in there, and lost` : `${r.name} · asleep, playing`);
   }
 }
@@ -131,17 +149,38 @@ function hallSpeech() {
 function eat(source) {
   const p = G.player;
   if (p.body > 85) { feed('You are not hungry enough to spend a tin.'); return false; }
-  p.body = Math.min(100, p.body + 45);
+  // From the crate it is your ration, like everyone's: a whole tin, a half or a quarter (src/camp.js).
+  const gain = source !== 'crate' ? 45 : G.camp ? camp.eatRation() : (hall.crate--, 45);
+  if (!gain) { feed('There is not a whole ration left in the crate.'); return false; }
+  p.body = Math.min(100, p.body + gain);
   hall.ateOnce = true;
   sfx('coin');
   feed(source === 'crate' ? 'You ate from the crate the others filled.' : 'Cold beans from a dented tin. The best thing you have ever eaten.', 'good');
   return true;
 }
 
+// At the lamp, once there is a camp: a look at how it is, and what Iris can do there.
+const crateWord = () => { const n = hall.crate; return (n === 1 ? '1 tin' : n + ' tins') + (hungerOn() ? ' · ' + RATION_NAME[G.camp.ration].toLowerCase() + ' rations' : ''); };
+function atLamp() {
+  const c = G.camp, r = camp.RATION[c.ration], opts = [];
+  const close = fn => () => { G.dialog = null; fn(); };
+  if (camp.canSit(c)) opts.push({ label: 'Sit with them a while', fn: close(camp.sitAtLamp) });
+  if (hungerOn() && canEat() && c.tins >= r) opts.push({ label: r === 1 ? 'Eat your ration · a whole tin' : r === 0.5 ? 'Eat your ration · half a tin' : 'Eat your ration · a quarter of a tin', fn: close(() => eat('crate')) });
+  if (camp.canShare(c)) opts.push({ label: LAMP.share, fn: close(camp.shareRation) });
+  opts.push({ label: 'Look over the camp', fn: close(openCamp) });
+  opts.push({ label: 'Talk to Charon', fn: close(() => say('Charon', [charonSays()])) });
+  opts.push({ label: 'Leave', fn: close(() => {}) });
+  G.dialog = { speaker: 'The lamp', sub: camp.fill('the camp · day {day}') + ' · ' + ['morning', 'afternoon', 'evening', 'night'][camp.phase(c)], pages: [camp.lampPage(c)], idx: 0, options: opts, onEnd: null };
+}
+const charonSays = () => camp.charonLine(G.camp);
+
 function interact() {
   const h = G.hint, p = G.player, op = G.op, tick = isTick();
   if (!h) return;
   if (h.kind === 'douse') { G.on.douse(); return; }
+  if (h.kind === 'council') { camp.startCouncil(); return; }
+  if (h.kind === 'campev') { camp.talkEvent(); return; }
+  if (h.kind === 'lamp') { atLamp(); return; }
   if (h.kind === 'doubt') { G.on.doubter(); return; }
   if (tick) {                                   // the operator carries food to Iris instead of eating it
     if (h.kind === 'locker' && h.ref.tins > 0 && !op.carrying && hungerOn()) { h.ref.tins--; op.carrying = true; sfx('coin'); feed('You pocket a tin for Iris.'); }
@@ -160,7 +199,7 @@ function interact() {
   else if (h.kind === 'argus') G.on.meetArgus();
   else if (h.kind === 'father') think(FATHER_COT_IRIS, 8);
   else if (h.kind === 'camp') {
-    if (hall.crate > 0 && G.stage > 2 && canEat()) { if (eat('crate')) hall.crate--; }
+    if (hall.crate > 0 && G.stage > 2 && canEat()) eat('crate');
     else if (G.stage < 2) say('A woman by a lamp', [HALL_WOMAN]);
     else if (G.stage === 2) { if (G.story?.toldHall) say('Charon', [HALL_AGAIN]); else hallSpeech(); }
     else say('Charon', [G.woken ? `${G.woken} of them are out and foraging with us. The more you bring, the faster this crate fills.`
@@ -194,6 +233,7 @@ function chatter(dt) {
   t.t -= dt;
   if (t.t > 0 || names.length < 2) return;
   if (t.i < t.lines.length - 1) { t.i++; t.t = 4.5; return; }
+  if (G.camp && camp.phase() === 3 && !G.camp.queue.length) { t.lines.length = 0; t.t = 6; return; }      // the camp is asleep
   // A named pair whose two speakers are both here comes first, once; after that it is one of the camp's lines.
   const here = atCamp(), heard = t.heard || (t.heard = new Set());
   // A speaker is an id, or a list of ids tried in turn, where '*' is anyone else at the camp.
@@ -206,6 +246,9 @@ function chatter(dt) {
     t.lines = [`${take[0]}: ${take[1]}`, `${take[2]}: ${take[3]}`, '']; t.i = 0; t.t = 4.5;
     return;
   }
+  // Otherwise the camp talks about what is really going on: the tins, the sick, who left, the last vote, the mood.
+  const said = camp.talk();
+  if (said) { t.lines = [`${said[0][0]}: ${said[0][1]}`, `${said[1][0]}: ${said[1][1]}`, '']; t.i = 0; t.t = 4.5; return; }
   const a = names[Math.floor(Math.random() * names.length)]; let b = a;
   while (b === a) b = names[Math.floor(Math.random() * names.length)];
   const pair = CHATTER[Math.floor(Math.random() * CHATTER.length)];
@@ -220,7 +263,7 @@ export function updateHall(dt) {
   const { mx, my, amt } = G.watch ? { mx: 0, my: 0, amt: 0 } : moveAxes();
   if (mx || my) {
     // Argus was born out here and moves like it. Iris has not used her legs in years.
-    const len = Math.hypot(mx, my), sp = tick ? 114 : 86 * (p.body < 25 ? 0.72 : 1) * (hall.daze > 0 ? 0.3 + 0.7 * (1 - Math.min(1, hall.daze / 9)) : 1);
+    const len = Math.hypot(mx, my), sp = tick ? 114 : 86 * (p.body < 25 ? 0.72 : G.bodyOff ? 1 : 0.8 + 0.2 * Math.min(1, p.body / 90)) * (hall.daze > 0 ? 0.3 + 0.7 * (1 - Math.min(1, hall.daze / 9)) : 1);
     const push = sp * Math.max(.4, amt);      // a stick pushed part way is a slower walk
     m.x += mx / len * push * dt; m.y += my / len * push * dt;
     m.facing = Math.atan2(my, mx); m.moving = true; m.animT += dt * 8;
@@ -232,13 +275,14 @@ export function updateHall(dt) {
   pushOut(m, hall.cabinet.x, hall.cabinet.y, 34, 40);
   pushOut(m, hall.console.x, hall.console.y, 20, 12);
   pushOut(m, hall.tap.x, hall.tap.y, 10, 16);
+  pushOut(m, camp.RAIL.x, camp.RAIL.y, 34, 4);                       // the lookout's rail
   const ad = adrianStand(); if (ad) pushOut(m, ad.x, ad.y, 8, 8);
   if (tick) { G.op.x = m.x; G.op.y = m.y; }
 
   if (hall.daze > 0) hall.daze -= dt;
   hall.outT += dt;
   if (!tick && G.stage === 2 && !hall.nudged && hall.outT > 40 && !G.story?.toldHall) { hall.nudged = true; feed('Someone by the far lamp is waving you over.'); }
-  if (hall.wardens.length < 2 && G.woken >= 3) { hall.wardens.push(warden(PATH_B)); feed('A second Drone has started its rounds.', 'bad'); }
+  if (hall.wardens.length < 2 && G.woken >= 3 && !camp.bayShut()) { hall.wardens.push(warden(PATH_B)); feed('A second Drone has started its rounds.', 'bad'); }
   if (hall.grace > 0) hall.grace -= dt;
   let spotted = false;
   for (const w of hall.wardens) {
@@ -269,6 +313,8 @@ export function updateHall(dt) {
   if (G.watch) { G.hint = null; return; }
   findHint(m);
   if (hit('KeyE')) interact();
+  // C: the camp panel (also a pad button and a touch button in the Hall, and a row in the pause menu).
+  if (hit('KeyC') && G.camp && G.stage >= 4) openCamp();
   // F at the console: watch Iris's street and work it (Argus's own hacks).
   if (tick && hit('KeyF') && G.hint && G.hint.kind === 'console' && G.on.watch) G.on.watch();
 }
@@ -365,7 +411,15 @@ export function drawHall(ctx, sw, sh, flash) {
     ctx.fillStyle = '#2b2b30'; ctx.beginPath(); ctx.arc(cs.x + 2, cs.y + 22, 5, 0, TAU); ctx.fill();
   }
   const ad = adrianStand();
-  G.freed.filter(r => !ad || r !== ad.r).forEach((r, i) => i < 9 ? sit(-1.5 + i * 0.62, r.color, r.hair) : sit(-1.3 + (i - 9) * 0.5, r.color, r.hair, 56));     // a second ring once the first is full
+  // Everyone out here, wherever the camp's day has them (src/camp.js campSpots): at the lamp, at work, asleep.
+  if (G.camp) for (const p of camp.campSpots()) {
+    if (p.pose === 'away' || p.pose === 'cot' || (ad && p.r === ad.r)) continue;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.facing);
+    ctx.fillStyle = p.r.color; ctx.beginPath(); ctx.ellipse(0, 0, p.pose === 'lie' ? 12 : 8, p.pose === 'lie' ? 6 : 10, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = p.r.hair; ctx.beginPath(); ctx.arc(p.pose === 'lie' ? 9 : 2, 0, 5, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  else G.freed.filter(r => !ad || r !== ad.r).forEach((r, i) => i < 9 ? sit(-1.5 + i * 0.62, r.color, r.hair) : sit(-1.3 + (i - 9) * 0.5, r.color, r.hair, 56));     // a second ring once the first is full
   if (ad) {                                                  // Adrian on his feet by Lethe's cabinet, turned to Iris
     const f = Math.atan2(m.y - ad.y, m.x - ad.x);
     ctx.save(); ctx.translate(ad.x, ad.y); ctx.rotate(f);
