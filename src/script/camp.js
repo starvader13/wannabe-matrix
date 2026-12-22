@@ -193,9 +193,8 @@ export const DAWN = {
   sick: '{name} is sick.',
   well: '{name} is on their feet again.',
   weak: '{name} can stand without holding on now.',
-  died: "{name} did not wake up. There was nobody to sit with them. Line's gone quiet.",
+  died: '{name} did not wake up this morning. Their line has gone quiet.',
   blanket: '{name} made a blanket out of a cot cover.',
-  back: 'Cass and the foragers came back through the east door with {n}.',
   forage: '{name} came back through the east door with {n}.',
   medicine: 'Medicine, in a locker nobody had opened. One dose.',
 };

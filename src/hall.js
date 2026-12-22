@@ -116,7 +116,7 @@ function findHint(m) {
   if (near(hall.camp, 60) && G.doubt && G.doubt !== 'done') return set('doubt', hall.camp, `E  Talk to ${G.doubt.who.name}, who is sitting apart`);
   if (near(hall.camp, 60)) {
     if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() ? `E  Take a tin from the crate (${hall.crate})` : 'E  Talk to Charon');
-    if (G.stage >= 4 && c && camp.active(c).length) return set('lamp', hall.camp, 'E  At the lamp · ' + crateWord());
+    if (G.stage >= 4 && c && camp.headcount(c)) return set('lamp', hall.camp, 'E  At the lamp · ' + crateWord());
     return set('camp', hall.camp, hall.crate && G.stage > 2 && canEat() ? `E  Eat from the camp crate (${hall.crate})` : 'E  Talk to the woman by the lamp');
   }
   if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, "E  Open Lethe's cabinet");

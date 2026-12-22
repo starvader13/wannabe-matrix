@@ -12,6 +12,7 @@ import { initPaint, rect, safe, label, BONE, RED } from './ui/paint.js';
 import { clearZones } from './ui/zones.js';
 import { pad as thumbs } from './touch.js';
 import { drawTouch } from './ui/touchpad.js';
+import { campCorner } from './ui/camp.js';
 import { drawMenu } from './ui/menu.js';
 import { drawWatch } from './ui/feed.js';
 
@@ -139,6 +140,7 @@ export function drawHUD(ctx, w, h, mini) {
     field(ctx, w, h, unit, d, fl);
     subtitleShade(ctx, w, h);
     const floor = map(ctx, w, h, mini, d, scale, makeCanvas);
+    if (d.real && !d.touch && !d.compact) campCorner(ctx, w, h, scale, makeCanvas, d.fg);      // the Hall's corner: DAY N and the camp's leaning
     const top = instruments(ctx, w, h, fl, floor);
     const footer = controls(ctx, w, h, d);
     filingVeil(ctx, w, h);                                // held in the Warden's hand: the HUD sinks into the gold

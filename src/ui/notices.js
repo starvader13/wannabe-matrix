@@ -14,7 +14,7 @@ export function controls(c, w, h, d) {
     : G.stage < 2 ? 'ELYSIUM   /   A lovely afternoon' : 'ELYSIUM   /   Inside the game';
   let keys;
   if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(G.on.canWatch?.() ? ['{WATCH}  Street feed'] : []),'{WREN}  Iris','{LOOM}  Loom'];
-  else if (d.real) keys = G.stage <= 2 ? [] : ['{MOVE}  Move','{USE}  Interact','{HELP}  Help'];
+  else if (d.real) keys = G.stage <= 2 ? [] : ['{MOVE}  Move','{USE}  Interact',...(G.camp && G.stage >= 4 ? ['{CAMP}  Camp'] : []),'{HELP}  Help'];
   else if (p.roof) keys = ['{RUN}  Leap at the edge','{DODGE}  Leap now','{STRIKE}  Strike','{KICK}  Kick','{HELP}  Help'];
   else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge','{TALLY}  Let Lethe play','{HELP}  Help'];
   else if (p.hadGun) keys = ['{SHOOT}  Shoot ('+p.ammo+')','{DODGE}  Dodge','{HELP}  Help'];

@@ -485,7 +485,5 @@ export function instruments(c, w, h, flow, floor) {
   const y = mission(c, w, flow, boss);
   vitals(c, false);
   feed(c, w, right(c, w), floor);
-  // In the Hall the map's corner is free: the camp's day and its leaning sit there.
-  if (dial.real && G.camp && G.stage >= 2) { shadow(c, w - 150, h - 66, 190, 52); campStamp(c, w - 30, h - 74, 'right', dial.fg, MUTED); }
   return y;
 }

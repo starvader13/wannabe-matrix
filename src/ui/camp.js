@@ -12,7 +12,7 @@ import * as camp from '../camp.js';
 import { STANCES, STANCE_NAME, SKILL_NAME, RATION_NAME, PHASE_NAME, ISSUES, INFORMER } from '../script/camp.js';
 import { zone } from './zones.js';
 import { drawIcon } from './glyphs.js';
-import { RED, ICE, MUTED, FACE, pad, text, rect, line, label, tally, wrap, safe } from './paint.js';
+import { RED, ICE, MUTED, FACE, pad, text, rect, line, label, tally, wrap, safe, plate, shadow } from './paint.js';
 
 const click = () => { try { sfx('ui'); } catch (e) { /* no sound yet */ } };
 const LEANER = { ret: 'Go back', brk: 'Break', kee: 'Keep' };
@@ -94,7 +94,7 @@ export function drawCampPanel(c, w, h) {
   label(c, tins === 1 ? 'TIN' : 'TINS', sx, y - (small ? 7 : 9), fg, 'left', R, 10);
   text(c, !hunger ? 'hunger is off' : d === Infinity ? 'the foragers keep up' : d < 1 ? 'gone by morning' : 'lasts ' + Math.floor(d) + (Math.floor(d) === 1 ? ' day' : ' days'), sx, y + (small ? 8 : 10), small ? 12 : 13, fg, 500, 'left', R - (sx - rx));
   y += small ? 26 : 36;
-  text(c, 'Blankets ' + Math.floor(cp.blankets) + ' of ' + (camp.active(cp).length + 1) + '   ·   Medicine ' + cp.medicine, rx, y, small ? 12 : 13, fg, 500, 'left', R);
+  text(c, 'Blankets ' + Math.floor(cp.blankets) + ' of ' + (camp.headcount(cp) + 1) + '   ·   Medicine ' + cp.medicine, rx, y, small ? 12 : 13, fg, 500, 'left', R);
   y += small ? 20 : 24;
   text(c, 'Rations: ' + RATION_NAME[cp.ration] + (hunger ? '   ·   your body ' + Math.round(G.player.body) + '%' : ''), rx, y, small ? 12 : 13, fg, 500, 'left', R);
   y += small ? 24 : 34;
@@ -181,13 +181,13 @@ export function campStamp(c, x, y, align, fg, dim, narrow = false) {
   const cp = G.camp;
   if (!cp || G.stage < 2) return 0;
   label(c, 'DAY ' + pad(cp.day) + '   /   ' + PHASE_NAME[camp.phase(cp)], x, y, fg, align, 260, 11);
-  if (G.stage < 4 || !camp.active(cp).length) return 22;
+  if (G.stage < 4 || !camp.headcount(cp)) return 22;
   const sh = camp.balance(cp), ld = camp.lead(cp), names = { ret: 'RET', brk: 'BRK', kee: 'KEEP' };
   if (narrow) {                                   // a phone's column: only who leads, and by how much
     const str = STANCE_NAME[ld].toUpperCase() + ' LEAD  ' + Math.round(sh[ld] * 100) + '%';
     label(c, str, x, y + 22, fg, align, 186, 11);
-    rect(c, align === 'right' ? x - 22 : x, y + 30, 22, 2, RED);
-    return 40;
+    rect(c, align === 'right' ? x - 22 : x, y + 31, 22, 2, RED);
+    return 50;
   }
   const each = 84, total = each * 3 - 12;
   let tx = align === 'right' ? x - total : x;
@@ -201,4 +201,22 @@ export function campStamp(c, x, y, align, fg, dim, narrow = false) {
     tx += each;
   }
   return 44;
+}
+
+// The Hall's corner, where the street's map would be: the stamp, drawn once into a small picture and redrawn only
+// when what it says changes (the day, the time of day, the leaning), so a still Hall costs no lettering per frame.
+const corner = plate();
+const CW = 280, CH = 58;
+let cornerFg = ICE;
+const drawCorner = c => campStamp(c, CW - 4, 14, 'right', cornerFg, MUTED);
+export function campCorner(c, w, h, scale, create, fg) {
+  const cp = G.camp;
+  if (!cp || G.stage < 2) return;
+  const sh = camp.balance(cp), ld = 'rbk'.indexOf(camp.lead(cp)[0]);
+  const key = ((((cp.day * 4 + camp.phase(cp)) * 3 + ld) * 11 + Math.round(sh.ret * 10)) * 11 + Math.round(sh.brk * 10)) * 11 + Math.round(sh.kee * 10) + (G.stage >= 4 && camp.headcount(cp) ? 0.5 : 0);
+  cornerFg = fg;
+  shadow(c, w - 150, h - 66, 190, 52);
+  c.save(); c.translate(w - 26 - CW, h - 88);
+  corner(c, CW, CH, scale, key, drawCorner, create);
+  c.restore();
 }

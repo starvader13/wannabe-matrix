@@ -58,6 +58,8 @@ export function roll(c = G.camp) {
 
 const res = m => G.byId.get(m.id) || null;
 export const active = (c = G.camp) => c.members.filter(m => !m.gone);
+// How many are still here, without making a list (for what runs every frame or every tick).
+export const headcount = (c = G.camp) => { let n = 0; if (c) for (const m of c.members) if (!m.gone) n++; return n; };
 const able = m => !m.gone && !m.sick;
 const nameOf = m => res(m)?.name || m.name || 'Someone';
 const protectedRes = r => !!(r && (r.authored || r.kin));
@@ -109,11 +111,11 @@ export function balance(c = G.camp) {
   return SHARE;
 }
 export function lead(c = G.camp) { const s = balance(c); return s.brk > s.ret && s.brk > s.kee ? 'brk' : s.ret > s.kee ? 'ret' : 'kee'; }
-export const avgMorale = (c = G.camp) => { const a = active(c); return a.length ? a.reduce((n, m) => n + m.morale, 0) / a.length : 60; };
-const count = (c, skill) => c.members.filter(m => able(m) && m.skill === skill).length;
+export const avgMorale = (c = G.camp) => { let n = 0, t = 0; for (const m of c.members) if (!m.gone) { n++; t += m.morale; } return n ? t / n : 60; };
+const count = (c, skill) => { let n = 0; for (const m of c.members) if (able(m) && m.skill === skill) n++; return n; };
 // What one day costs and brings, at the current ration (for the panel's "days left", and for dawn).
 export function needPerDay(c = G.camp) {
-  const eaters = active(c).length + 1;                       // Iris eats too
+  const eaters = headcount(c) + 1;                       // Iris eats too
   return eaters * RATION[c.ration] * Math.max(TUNE.cookMin, 1 - TUNE.cook * count(c, 'cook'));
 }
 export function yieldPerDay(c = G.camp) {
@@ -196,7 +198,10 @@ export function dawn(c) {
   }
   c.fed = e; c.shared = 0;
   // Blankets: a fixer makes one a day from a cot cover. The sick get them first.
-  for (const m of a) if (able(m) && m.skill === 'fixer' && c.blankets < a.length + 1) { c.blankets += m.weak > 0 ? 0.5 : 1; }
+  for (const m of a) if (able(m) && m.skill === 'fixer' && c.blankets < a.length + 1) {
+    const was = Math.floor(c.blankets); c.blankets += m.weak > 0 ? 0.5 : 1;
+    if (Math.floor(c.blankets) > was) news(c, fill(C.DAWN.blanket, { name: nameOf(m) }));
+  }
   const warm = new Set(a.slice().sort((x, y) => (y.sick - x.sick) || (x.health - y.health)).slice(0, Math.floor(c.blankets)));
   // Medics treat the sick before anything else happens to them.
   let care = count(c, 'medic') * TUNE.medicHeals;
@@ -229,10 +234,10 @@ export function dawn(c) {
   }
   c.hurt = lost;
   if (c.bay > 0) c.bay--;
-  if (c.raidIn == null && active(c).length >= 2) c.raidIn = TUNE.raidFirst;
+  if (c.raidIn == null && headcount(c) >= 2) c.raidIn = TUNE.raidFirst;
   inform(c);
   // Spirits have broken: the camp calls a meeting (no more than one every two days).
-  if (active(c).length && avgMorale(c) < 30 && (c.cool.crash ?? -9) <= c.day - 2) { c.cool.crash = c.day; c.queue.push('crash'); }
+  if (headcount(c) && avgMorale(c) < 30 && (c.cool.crash ?? -9) <= c.day - 2) { c.cool.crash = c.day; c.queue.push('crash'); }
   checkpoint();
 }
 
@@ -282,7 +287,7 @@ export function joined(r) {
   if (n === 2) ask(c, 'two');
   if (n === 4) ask(c, 'four');
   if (n === before && before !== 4) ask(c, 'warden');
-  if (c.raidIn == null && active(c).length >= 2) c.raidIn = TUNE.raidFirst;
+  if (c.raidIn == null && headcount(c) >= 2) c.raidIn = TUNE.raidFirst;
 }
 function ask(c, why) { if (c.asked[why]) return; c.asked[why] = 1; c.queue.push(why); }
 
@@ -341,7 +346,7 @@ const cotOf = r => hall.cots.findIndex(k => k.res === r) + 1;
 export function meeting(c = G.camp) {
   const why = c.queue[0], key = pickIssue(c, why), I = C.ISSUES[key], man = key === 'oldman' ? oldMan(c) : null;
   const lied = key === 'ines' && G.story?.inesLie === true;
-  const o = { tins: tinWord(Math.floor(c.tins)), mouths: active(c).length + 1 + ' of us', days: daysWord(c.tins / Math.max(0.01, (active(c).length + 1))), name: man?.name, cot: man ? cotOf(man) : '' };
+  const o = { tins: tinWord(Math.floor(c.tins)), mouths: headcount(c) + 1 + ' of us', days: daysWord(c.tins / Math.max(0.01, (headcount(c) + 1))), name: man?.name, cot: man ? cotOf(man) : '' };
   const lines = [['Charon', C.CALLED[why] || C.CALLED.crash], ...linesOf(lied ? I.liedLines : I.lines, o)];
   const options = (lied ? [I.options[0], I.liedStay] : I.options).map(x => ({ key: x.key, label: fill(x.label, o) }));
   return { why, key, title: fill(I.title, o), lines, options };
@@ -437,7 +442,7 @@ function takeBack(c, m) {
 function goBack(c, m) { m.gone = 'back'; c.left.push(nameOf(m)); const r = res(m); if (r) { r.idle = true; r.under = true; } }
 
 function startEvents(c, f) {
-  if (G.stage < 4 || !active(c).length) return;
+  if (G.stage < 4 || !headcount(c)) return;
   // A Drone raid, when one is due (sooner and stronger if someone has told Lethe).
   if (c.raidIn != null && c.raidIn <= 0 && !(c.bay > 0)) {
     const v = victim(c, []), w = c.strong ? 2 : 1;
@@ -542,7 +547,7 @@ export function eventSpot(c = G.camp) {
 
 /* ---------- the lamp: Iris's own part in it ---------- */
 
-export const canSit = (c = G.camp) => !!c && G.stage >= 4 && active(c).length > 0 && phase(c) === 2 && c.sat !== c.day;
+export const canSit = (c = G.camp) => !!c && G.stage >= 4 && headcount(c) > 0 && phase(c) === 2 && c.sat !== c.day;
 export function sitAtLamp() {
   const c = G.camp;
   if (!canSit(c)) return false;
@@ -551,7 +556,7 @@ export function sitAtLamp() {
   feed(C.LAMP.sat, 'good'); checkpoint();
   return true;
 }
-export const canShare = (c = G.camp) => !!c && !G.bodyOff && G.stage >= 4 && active(c).length > 0 && c.shared !== c.day && G.player.body > 40;
+export const canShare = (c = G.camp) => !!c && !G.bodyOff && G.stage >= 4 && headcount(c) > 0 && c.shared !== c.day && G.player.body > 40;
 export function shareRation() {
   const c = G.camp;
   if (!canShare(c)) return false;
@@ -605,7 +610,7 @@ export function lampPage(c = G.camp) {
   return parts.join(' ');
 }
 export function charonLine(c = G.camp) {
-  if (!c || !active(c).length) return C.CHARON.none;
+  if (!c || !headcount(c)) return C.CHARON.none;
   if (!G.bodyOff && (c.fed < 0.6 || c.tins < 1)) return C.CHARON.hungry;
   return C.CHARON[lead(c)];
 }
@@ -785,6 +790,6 @@ export function resumeCamp(saved) {
   k.members = k.members.filter(m => { const r = G.byId.get(m.id); return r && (G.freed.includes(r) || m.gone === 'died' || m.gone === 'back'); });
   for (const m of k.members) { const r = res(m); m.name = r.name; if (G.freed.includes(r)) r.role = m.skill; r.idle = !!(m.gone || m.sick); r.under = m.gone === 'back'; }
   for (const r of G.freed) if (!r.kin && !k.members.some(m => m.id === r.id)) addMember(r, { quiet: !!c, weak: 0 });
-  if (!c) { k.joined = active(k).length; for (const [why, at] of [['two', 2], ['four', 4], ['warden', Math.max(5, G.goal - 1)]]) if (k.joined >= at) k.asked[why] = 1; if (k.joined >= 2) k.raidIn = TUNE.raidFirst; }
+  if (!c) { k.joined = headcount(k); for (const [why, at] of [['two', 2], ['four', 4], ['warden', Math.max(5, G.goal - 1)]]) if (k.joined >= at) k.asked[why] = 1; if (k.joined >= 2) k.raidIn = TUNE.raidFirst; }
 }
 export const _test = { forage, inform, startEvents, runEvent, victim, oldMan, voices, SHARE, LEAN_OF };
