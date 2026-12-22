@@ -1,6 +1,7 @@
 import { clamp, angDiff, lerp, mulberry, TAU } from '../util.js';
 
 import { TUNE } from './tune.js';
+import { WALL } from '../traversal.js';
 
 // Tiles per stride of Iris's sprint, as saved from the motion lab. A body may carry its own (motion.sprintStride).
 export const JOG_STRIDE = 2.07;
@@ -164,8 +165,10 @@ export class Motion {
       } else if (p.runner && s.landing?.big && s.landing.t > .18) {
         this.phase = this.lead > 0 ? .32 : .82;
       } else if (v > .01 || this.moving > .05) {
-        const rate = p.runner && s.wall != null ? 1.5/.42 : clock*this.rate;
-        this.phase = cycle(this.phase + dt*rate);
+        // Up a wall the strides are the wall's (src/anim/climb.js): each foot is in the capture's catch as it goes
+        // onto the face (the left at .31, the right at .81), and the last is held through the coil.
+        if (p.runner && s.wall != null) this.phase = cycle(.31+.5*WALL.steps*Math.min(1,s.wall/WALL.coil));
+        else this.phase = cycle(this.phase + dt*clock*this.rate);
       }
       this.takeoff = null;
     }

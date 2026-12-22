@@ -2,6 +2,8 @@ import { Quaternion } from '../../vendor/three/three.module.js';
 import { DOWN, RISE, CRASH_DOWN, CRASH_RISE } from '../reactions.js';
 import { angDiff, clamp, lerp, TAU } from '../util.js';
 import { smooth, mix, strikePhase, strikes } from './motion.js';
+import { CLIMB, WALL } from '../traversal.js';
+import { climbPose } from './climb.js';
 
 const spin = new Quaternion();
 function hipsYaw(hips, angle) {
@@ -132,7 +134,27 @@ export function animate(b, dt, s) {
     stack.add('drive',(side+.35)*drive.duration,true,b.brace);
     stack.add('dodge',.76,false,0,.72*b.brace,0);
   }
-  const air = Math.max(u != null ? flight : rush, over, flight,
+  // Up a building's face (src/anim/climb.js): the sprint capture a half cycle a stride, then held poses for the hang,
+  // the pull and the crouch on the coping. The hands and feet are put on the wall and the coping afterwards.
+  let climbing = 0;
+  const cp = p.runner && s.climb != null ? climbPose(s.climb,b.climbPose ||= {}) : null;
+  if (cp) {
+    const t = clamp((s.climb-CLIMB.plant)/(CLIMB.catch-CLIMB.plant),0,1);
+    climbing = 1-smooth(.9,1,s.climb);
+    stack.add('drive',(.31+.5*(s.climbSteps || 2)*t)*drive.duration,true,cp.run);
+    stack.add('sit',.4,false,.85*cp.tuck,0,.4*cp.tuck);
+    stack.add('dodge',.76,false,cp.crouch,.5*cp.crouch,.6*cp.crouch);
+    stack.add('drive',(.56+.3*cp.stepU)*drive.duration,true,.75*cp.step,.4*cp.step,.5*cp.step);
+  }
+  // On a wall run: coiled on the face before the push, knees in and fists up. It lets go over the kick's first frames
+  // instead of all at once, so the push-off has its anticipation and the kick grows out of it.
+  const coil = s.wall != null ? smooth(WALL.coil-.1,1,s.wall) : 0;
+  b.coil = s.wall != null ? coil : mix(b.coil || 0,0,s.blow ? 12 : 30,dt);
+  if (p.runner && b.coil > .002) {
+    stack.add('sit',.4,false,.7*b.coil,0,.35*b.coil);
+    stack.add('cross',.21,false,0,.8*b.coil,0);
+  }
+  const air = Math.max(u != null ? flight : rush, over, flight, climbing,
     evade != null ? smooth(0,.17,evade)*(1-smooth(.82,1,evade)) : 0);
   const slip = dodge != null && evade == null ? Math.sin(Math.PI*dodge) : 0;
   const attack = !fall && strikes[s.blow];
@@ -240,13 +262,21 @@ export function animate(b, dt, s) {
   } else if (dodge != null && evade == null) {
     const a = Math.sin(dodge*Math.PI);
     pitch += .32*a; roll -= .32*(s.dodgeSide || 0)*a; y -= .038*a;
+  } else if (cp) {
+    // Angled out from the face as she runs up it, loaded low on the first plant, chest over the coping as she pulls.
+    b.model.rotation.x = -cp.lean;
+    pitch += cp.bow+.22*cp.load-.12*cp.reach*(1-cp.tuck);
+    y -= .08*cp.load+.05*cp.crouch+.14*cp.fold;
+    z += .1*cp.bow;
   } else if (s.wall != null) {
-    // Lean away from the wall through the last step and open a shoulder
-    // for the turn into the kick.
-    b.model.rotation.x = -.41*rush;
-    pitch += .19*rush;
-    twist += .53*smooth(.61,.93,s.wall);
-    z += .065*rush;
+    // Angled out from the wall through the steps. In the coil the chest comes down over the knees and the shoulders
+    // open toward whoever she is coming off it at.
+    const lean = smooth(0,.16,s.wall);
+    b.model.rotation.x = -.36*lean-.24*coil;
+    pitch += .14*lean+.06*coil;
+    y -= .05*coil;
+    twist += clamp(s.wallAim ?? .9,-1.3,1.3)*.5*coil;
+    z += .05*lean;
   } else if (u != null) {
     const push = smooth(0,.08,u)*(1-smooth(.08,.2,u));
     y -= .042*push;

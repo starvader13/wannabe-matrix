@@ -11,7 +11,7 @@ import { view, onView } from './view.js';
 import { writeNow } from './checkpoint.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid, solidList } from './world.js';
 import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
-import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, wallHeight, leapDistance } from './traversal.js';
+import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, leapDistance, CLIMB, climbHeight, climbSteps, wallRise, WALL, kickHeight } from './traversal.js';
 import { DROP, canSprint } from './player.js';
 import { dressStreet, aimLens, watchProps, seeProps, detail as streetDetail } from './street3d.js';
 import { plantTrees, wind, setLeaves } from './foliage.js';
@@ -872,7 +872,7 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
     !boltNear(e) && !G.ents.some(u => (u.kind === 'usher' || u.kind === 'registrar') && u.alive &&
       !u.away && !u.leaving && dist2(u,e) < 260*260 && (u.aimT > 0 || u.target === e && u.atk.phase !== 'idle'));
   const guard = town && !passing && (threatened3d(e) || e.act?.type === 'fight' || e.kind === 'ally' && e.target && dist2(e,e.target) < 110*110);
-  const x = e.x*S, z = e.y*S, wr = e.wallRun, dg = e.dodge;
+  const x = e.x*S, z = e.y*S, wr = e.wallRun, dg = e.dodge, cl = me ? e.climb : null;
   const timer = me || !town ? 1 : G.ts;
   const held = town && G.hold > 0 && (e.kind === 'usher' || e.kind === 'registrar') && !e.leaving;
   const freeze = A.stopFrame || G.code || G.help || G.over || held && !e.reaction && !(e.hitFlash > 0) && !dx && !dz;
@@ -882,10 +882,10 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   dt *= timer;
   const speed = reset || !dt ? 0 : Math.hypot(dx,dz)*S/dt;
   const recoil = e.hitFlash > 0 || e.stun > 0;
-  const actual = !dg && !wr && !e.vault && (e.moving || recoil) ? Math.min(5.5,speed) : 0;
+  const actual = !dg && !wr && !cl && !e.vault && (e.moving || recoil) ? Math.min(5.5,speed) : 0;
   // Carry the take-off velocity underneath the action. Its displacement
   // belongs to the dodge or the obstacle, not to a change of gait.
-  const carried = me && (dg || wr || e.vault || s.dodge || s.leap != null || s.wall != null || s.vault != null);
+  const carried = me && (dg || wr || cl || e.vault || s.dodge || s.leap != null || s.wall != null || s.vault != null || s.climb != null);
   if (reset && me) A.v = 0;
   else if (!carried) A.v = mix(A.v,actual,actual > A.v ? 35 : 21,dt);
   const height = town ? floorAt(x,z) : 0;
@@ -922,9 +922,28 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   }
   A.h = reset ? floor : mix(A.h,floor,18,dt);
   s.drop = e.dropT > 0 ? 1-e.dropT/(e.dropTotal || DROP) : null;
-  if (s.drop != null && A.lastRoof) A.h = floor+dropHeight(A.lastRoof-floor,s.drop,e.dropSpeed || 0,e.dropTotal || DROP);
+  // Off a wall part way up: from that height, not the roof's.
+  if (s.drop != null && me && e.dropFrom != null) A.h = floor+dropHeight(e.dropFrom,s.drop,0,e.dropTotal || DROP);
+  else if (s.drop != null && A.lastRoof) A.h = floor+dropHeight(A.lastRoof-floor,s.drop,e.dropSpeed || 0,e.dropTotal || DROP);
   else if (me && e.landing?.big) A.h = floor;
   s.wall = wr ? clamp(wr.t/wr.total,0,1) : null;
+  // The building face she is on (a wall run or a climb): how far ahead of her root it stands, in tiles.
+  const face = cl || wr;
+  s.wallD = face?.face != null ? Math.max(.05,(face.face-(face.ax ? e.x : e.y))*face.s*S) : null;
+  s.climb = null;
+  if (cl) {
+    // Up the face: measured from the street she started on to the roof she is going to, so she arrives exactly.
+    if (A.climbOf !== cl) {
+      const ex = cl.ax ? cl.face+cl.s*cl.inset : e.x, ey = cl.ax ? e.y : cl.face+cl.s*cl.inset;
+      const b = cityB.find(c => ex >= c.b.x && ex <= c.b.x+c.b.pw && ey >= c.b.y && ey <= c.b.y+c.b.ph);
+      A.climbOf = cl; A.climbBase = A.h; A.climbTop = b ? b.h+.03-A.h : cl.h;
+      if (b) A.lastRoof = b.h+.03;
+    }
+    const u = clamp(cl.t/cl.total,0,1);
+    s.climb = u; s.climbSteps = climbSteps(A.climbTop); s.climbTop = A.climbTop; s.rise = climbHeight(u,A.climbTop);
+    A.h = A.climbBase+climbHeight(u,A.climbTop);
+    s.lipY = A.climbBase+A.climbTop+CLIMB.lip-A.h;
+  } else A.climbOf = null;
   const vt = e.vault; s.vault = vt ? clamp(vt.t/vt.total,0,1) : null;
   s.leap = dg?.leap ? clamp(1-dg.t/LEAP,0,1) : null;
   s.miss = !!A.leapPlan?.miss;
@@ -946,19 +965,25 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   s.blocked = !!dg?.blocked;
   s.dodge = !!dg && !dg.leap;
   s.dodgeU = s.dodge ? clamp(1-dg.t/DODGE,0,1) : 0;
-  let air = wr ? wallHeight(s.wall) : 0;
+  // On the wall: up it in three steps, then down into the coil. Off it: the kick's floating arc to the landing.
+  let air = wr ? wallRise(s.wall)-WALL.sink*smooth(WALL.coil,1,s.wall) : 0;
   if (s.dodge && !s.blocked && !(e.perfectT > 0)) air = dodgeHeight(s.dodgeU);
-  if (k === 'wallkick' && a.offWall != null) air = wallHeight(1)*Math.max(0,1-a.offWall/.10)**2;
+  const off = me ? e.wallOff : null;
+  s.kickAir = off ? clamp(off.t/off.total,0,1) : null;
+  if (off) air = kickHeight(off.t,off.h0);
+  if (wr) s.rise = air;
+  // While she coils, the head and shoulders find the one she is coming off the wall at.
+  s.wallAim = wr?.aim != null ? angDiff(Math.PI/2-wr.aim,Math.PI/2-e.facing) : null;
   if (me && u != null) air = airHeight(u,vt);
   else if (vt) air = (1-Math.abs(2*s.vault-1)**2.6)*(vt.h-.3);
   A.height = A.h+air;
   A.g.position.set(x,(o.y || 0)+A.height,z);
-  s.ground = town && !e.roof && !vt && !air && s.drop == null ? floorAt : null;
+  s.ground = town && !e.roof && !vt && !air && s.drop == null && s.climb == null ? floorAt : null;
   s.reset = reset;
   s.far = !me && camera.position.distanceToSquared(A.g.position) > Q.people.far**2;
-  s.gaitClock = me && G.slow && !wr && !dg?.leap ? .62 : 1;
+  s.gaitClock = me && G.slow && !wr && !cl && !dg?.leap ? .62 : 1;
   s.travelSpeed = me && !carried && !k ? actual : null;
-  s.v = wr ? 4.8 : vt ? 3.4 : dg?.leap ? 4 : A.v;
+  s.v = wr ? 4.8 : cl ? 0 : vt ? 3.4 : dg?.leap ? 4 : A.v;
   if (me && u != null) {
     const exit = (vt ? Math.max(55,vt.pace) : e.speed*1.18)*S;
     s.v = Math.max(A.v,exit*smooth(.02,.34,u));
@@ -1775,7 +1800,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   const manual = now-look.t < 1500;
   const moving = steering();
   const freeLook = town && !still && G.started && !G.dialog && !G.fade && !p0.auto &&
-    !p0.dodge && !p0.wallRun && !p0.vault && !p0.ko && !p0.stun && !dodgeBT && cam.bt < .02;
+    !p0.dodge && !p0.wallRun && !p0.climb && !p0.vault && !p0.ko && !p0.stun && !dodgeBT && cam.bt < .02;
   frameFight(cam,near ? foe : null,p0,threat || !p0.moving,manual || still,moving || !freeLook,dt);
   const forward = freeLook && !foe && !manual && !threat && !G.slow && !p0.reaction &&
     steeringAhead();
@@ -1894,7 +1919,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   cutRoot.set(focus.x, falling ? cam.floorY : Math.max(focus.y, cam.floorY ?? focus.y), focus.z);
   // In a jump, a slide, a fall, or while the camera is still riding up after a climb, the view sweeps past things.
   // Neither the wall cut nor the lens (street3d.js) opens for something that only crosses it.
-  const air = !!town && !!(p0.dodge || p0.vault || p0.wallRun || p0.dropT > 0 || p0.landing?.big || Math.abs(cam.floorY - focus.y) > 1);
+  const air = !!town && !!(p0.dodge || p0.vault || p0.wallRun || p0.climb || p0.wallOff || p0.dropT > 0 || p0.landing?.big || Math.abs(cam.floorY - focus.y) > 1);
   if (snap) cutEase.k = cutEase.hold = cutEase.seen = 0;
   cutEase.dt = dt; cutEase.air = air;
   cam.cut = !!town && cutWalls(wallPlanes,solid,camera.position,cutRoot,cutEase);

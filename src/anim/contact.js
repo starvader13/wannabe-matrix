@@ -2,6 +2,7 @@ import { Vector3, Quaternion } from '../../vendor/three/three.module.js';
 import { clamp } from '../util.js';
 import { solve, position } from './ik.js';
 import { smooth } from './motion.js';
+import { climbPose } from './climb.js';
 
 const v = () => new Vector3();
 const tip = v(), end = v(), aim = v(), joint = v(), origin = v(), pole = v(), offset = v();
@@ -53,6 +54,21 @@ function palmUp(hand, weight) {
   finger.getWorldPosition(tip);
   position(hand,end);
   local.setFromUnitVectors(tip.sub(end).normalize(),up);
+  hand.parent.getWorldQuaternion(q);
+  local.premultiply(inverse.copy(q).invert()).multiply(q).multiply(hand.quaternion);
+  hand.quaternion.slerp(local,weight);
+}
+
+// Fingers over the top of a ledge, palm down on it: the hand turned to point ahead and down.
+const ahead = v();
+function grip(hand, weight) {
+  const finger = hand.children.find(b => b.name.endsWith('Middle1'));
+  if (!finger) return;
+  hand.updateWorldMatrix(true,false);
+  finger.updateWorldMatrix(false,false);
+  finger.getWorldPosition(tip);
+  position(hand,end);
+  local.setFromUnitVectors(tip.sub(end).normalize(),ahead.set(0,-.55,1).normalize().applyQuaternion(yaw));
   hand.parent.getWorldQuaternion(q);
   local.premultiply(inverse.copy(q).invert()).multiply(q).multiply(hand.quaternion);
   hand.quaternion.slerp(local,weight);
@@ -116,6 +132,17 @@ export function arms(body, s) {
       aim.x += s.plantX+g.position.x; aim.z += s.plantZ+g.position.z;
       aim.y += s.plantY;
       support(hand,w,-m.lead);
+    }
+  }
+  // Up a building's face: both hands go up for the coping and hold it, shoulder width, through the hang and the pull,
+  // elbows out and back, until she is over it (src/anim/climb.js).
+  if (p.runner && s.climb != null && s.lipY != null) {
+    const w = climbPose(s.climb,body.climbPose ||= {}).reach;
+    if (w > .002) for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1;
+      aim.set(side*.15*g.scale.y,s.lipY+.01,Math.max(.05,s.wallD ?? .25)-.05).applyQuaternion(yaw).add(g.position);
+      support(body.hand[i],w,side);
+      grip(body.hand[i],w);
     }
   }
   if (s.blow === 'slam' && f) {

@@ -7,6 +7,7 @@ import { drawHUD } from './ui.js';
 import { drawHall } from './hall.js';
 import { drawHackWorld } from './ui/feed.js';
 import { minuteHand } from './script/spine.js';
+import { CLIMB, climbHeight, wallRise, kickHeight } from './traversal.js';
 
 const CYAN = '#2aa7c9', CORAL = '#e0604a';
 const HOME_TINT = ['#f4b6a6', '#f6d58e', '#a9d3d0', '#c9b6e4', '#f2c1d8', '#b8d4f0'];
@@ -145,6 +146,16 @@ function palette(e) {
   }
 }
 
+// Drawn larger the higher she is: on a roof, mid-leap, on the way up a wall and over its edge, off a wall at a Shade,
+// and coming down off a roof (or a wall) to the street.
+function heightScale(e) {
+  if (e.climb) { const u = clamp(e.climb.t / e.climb.total, 0, 1); return 1 + .2 * clamp(climbHeight(u, e.climb.h) / e.climb.h, 0, 1.08); }
+  if (e.wallRun) return 1 + .1 * wallRise(clamp(e.wallRun.t / e.wallRun.total, 0, 1));
+  if (e.wallOff) return 1 + .1 * kickHeight(e.wallOff.t, e.wallOff.h0);
+  if (e.dropT > 0 && e.dropTotal) { const u = 1 - e.dropT / e.dropTotal; return 1 + .2 * clamp(e.dropFrom != null ? e.dropFrom / CLIMB.flat : 1, 0, 1) * (1 - u * u); }
+  return e.roof ? (e.dodge && e.dodge.leap ? 1.42 : 1.2) : 1;
+}
+
 function drawFighter(e, wire) {
   const r = e.r, pal = palette(e), a = e.atk, A = a.kind ? ATK[a.kind] : null;
   const fading = e.dying ? 1 - e.dying : 1;
@@ -152,7 +163,7 @@ function drawFighter(e, wire) {
   ctx.save();
   ctx.translate(e.x, e.y);
   ctx.globalAlpha = fading;
-  const high = e.roof ? (e.dodge && e.dodge.leap ? 1.42 : 1.2) : 1;          // up on a roof, or higher still mid-leap
+  const high = heightScale(e);                                                // up on a roof, or higher still mid-leap
   if (!wire) { ctx.fillStyle = 'rgba(120,70,40,0.24)'; ctx.beginPath(); ctx.ellipse(8 * (high > 1 ? 2.6 * high : 1), 7 * (high > 1 ? 2.6 * high : 1), r * 1.3, r * 0.8, 0.5, 0, TAU); ctx.fill(); }
   if (high > 1) ctx.scale(high, high);
   if (pal.scale && e.r < 12) ctx.scale(pal.scale, pal.scale);      // a Bulwark is drawn large even if its radius was not raised

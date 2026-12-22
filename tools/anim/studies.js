@@ -4,7 +4,7 @@ import { appearance } from '../../src/people_look.js';
 import { ATK } from '../../src/combat.js';
 import { smooth, strikes, mix } from '../../src/anim/motion.js';
 import { surface } from '../../src/anim/contact.js';
-import { LEAP, airHeight, leapDistance, wallHeight } from '../../src/traversal.js';
+import { LEAP, airHeight, leapDistance, wallRise } from '../../src/traversal.js';
 import { response } from '../../src/anim/velocity.js';
 import { TUNE } from '../../src/anim/tune.js';
 import { makeFeel, feel } from '../../src/feel.js';
@@ -207,7 +207,7 @@ export class Study {
         }
         if (state === 'dive' && u >= 0 && u < 1.5) { s.evade = u/1.5; root.z += dt*1.2; }
         if (state === 'wall-run' && u >= 0 && u < .42) {
-          s.wall = u/.42; s.v = 4.8; root.y = wallHeight(s.wall);
+          s.wall = u/.42; s.v = 4.8; root.y = s.rise = wallRise(s.wall); s.wallD = .25;
         } else if (state === 'wall-run') root.y = 0;
         if (state === 'leap' && u >= 0 && u < .58) {
           s.leap = u/LEAP; s.gather = s.leap < .19; s.v = 4; root.z += 4*dt; root.y = airHeight(s.leap);
