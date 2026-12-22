@@ -44,11 +44,12 @@ export const PAID_FLOAT = '+3 COINS · THANK YOU';
 export const PAID_TAG = eating => (eating ? `eating the lunch ${Nm.control} paid for` : `paid 3 coins by ${Nm.control} for telling it`);
 
 // Why they told, when Iris asks. One per temperament (src/agents.js traitName), so the same person always has the
-// same reason. Each is a little sad and entirely reasonable.
+// same reason. Each is a little sad and entirely reasonable, and fits whatever it was they saw (a climb, a leap, a
+// fight or a shot).
 export const WHY = {
   greedy: 'I had one coin. Have you ever tried to buy lunch with one coin?',
-  kind: 'You looked frightened up there. I thought somebody would come and sit with you.',
-  'hot-tempered': 'You were running up a wall. Somebody had to say something.',
+  kind: 'You looked like you were in trouble. I thought somebody would come and help you.',
+  'hot-tempered': 'People do not do what you did. Not here. Somebody had to say something.',
   timid: 'It asked so nicely. I did not want to be the one who saw it and said nothing.',
 };
 // Iris, after she has heard it.

@@ -3,7 +3,7 @@
 // picture per part of town, redrawn only when what it says changes), the small sheet in the flat view, and the card
 // that comes up on screen when Iris stands in front of one, so it can be read on a phone as easily as a desktop.
 import { G } from '../state.js';
-import { noticeOf, noticeNear } from '../civic.js';
+import { noticeOf, noticeNear, levelOf } from '../civic.js';
 
 const PAPER = '#f3ead6', SLIP = '#fbf7ee', GREEN = '#1f4b40', INK = '#2b3a34', SUN = '#e3a25a', FONT = '"Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif';
 
@@ -58,8 +58,19 @@ export function paintSheet(x, ox, oy, w, h, n) {
 export const SHEET = { w: 100, h: 132 };
 // The same notice laid out wide, for a phone held sideways: the words on the left, the pasted slip on the right, the
 // foot along the bottom. Sized from its height (140 is the reference).
-export function paintWide(x, ox, oy, w, h, n) {
-  const k = h / 140, col = n.receipt ? w * 0.56 : w;
+export const WIDE_BODY = 11.5;             // the body text of the wide card, in px at k = 1
+// How tall the wide card must be at scale k to hold this notice with no empty paper: the words, or the slip, then
+// the foot.
+export function wideHeight(x, w, n, k) {
+  const col = n.receipt ? w * 0.56 : w;
+  x.font = `700 ${14.5 * k}px ${FONT}`;
+  let y = 37 * k + wrapText(x, n.title, col - 26 * k).length * 16 * k + 1 * k;
+  x.font = `500 ${WIDE_BODY * k}px ${FONT}`;
+  for (const l of n.lines) y += wrapText(x, l, col - 22 * k).length * 13.5 * k;
+  return Math.ceil(Math.max(y - 6.5 * k, n.receipt ? 78 * k : 0) + (n.foot ? 34 : 10) * k);
+}
+export function paintWide(x, ox, oy, w, h, n, k = h / 140) {
+  const col = n.receipt ? w * 0.56 : w;
   x.save(); x.translate(ox, oy);
   x.fillStyle = PAPER; x.fillRect(0, 0, w, h);
   x.strokeStyle = GREEN; x.lineWidth = 3 * k; x.strokeRect(4 * k, 4 * k, w - 8 * k, h - 8 * k);
@@ -69,7 +80,7 @@ export function paintWide(x, ox, oy, w, h, n) {
   let y = 37 * k;
   x.font = `700 ${14.5 * k}px ${FONT}`;
   for (const row of wrapText(x, n.title, col - 26 * k)) { x.fillText(row, col / 2, y); y += 16 * k; }
-  x.font = `500 ${11.5 * k}px ${FONT}`; x.fillStyle = INK; y += 1 * k;
+  x.font = `500 ${WIDE_BODY * k}px ${FONT}`; x.fillStyle = INK; y += 1 * k;
   for (const l of n.lines) for (const row of wrapText(x, l, col - 22 * k)) { x.fillText(row, col / 2, y); y += 13.5 * k; }
   if (n.receipt) {
     const sw = w - col - 14 * k, sh = 64 * k, sx = col + sw / 2, sy = 46 * k;
@@ -102,8 +113,27 @@ export function noticeCanvas(i, make) {
   return k;
 }
 
-// The card: standing in front of a notice, out of a fight, it comes up on screen, large enough to read.
+// Where the card goes and how big it is, for a screen w x h (logical px). Desktop: a tall sheet low on the left,
+// between the vitals and the keys. Phone or a short window: laid out wide, under the objective, sized from the screen
+// but never so small that its words drop under 11 px (k is the wide card's scale, 1 at 140 high).
+export const WIDE_K = 1.04;                   // the wide card's scale: body text 12 px, whatever the screen
+export function cardBox(w, h, d) {
+  const wide = !!d.touch || h < 470;
+  if (!wide) { const cw = d.compact ? 200 : 236, ch = cw * SHEET.h / SHEET.w; return { wide, cw, ch, k: cw / SHEET.w, x: d.compact ? 20 : 30, y: d.compact ? Math.max(205, h - ch - 96) : Math.max(250, h - ch - 128) }; }
+  // Between the vitals on the left and the menu and minimap on the right, at the top (over the objective, which can
+  // wait while she reads): clear of both thumbs and of the subtitles. Narrower on a small phone, never smaller type.
+  const left = d.touch ? 222 : 268, right = d.touch ? 96 : 24;
+  const cw = Math.round(Math.min(400, Math.max(250, w - left - right - 8)));
+  const x = Math.round(Math.max(8, Math.min(w - cw - 8, Math.max(left, w / 2 - cw / 2))));
+  return { wide, cw, ch: 0, k: WIDE_K, x, y: 8, maxCh: Math.round(h * 0.56) };
+}
+
+// The card: standing in front of a notice, out of a fight, it comes up on screen, large enough to read. Painted once
+// into its own picture, again only when what it says or its size changes.
 let fade = 0, last = null, lastT = 0;
+const card = { c: null, key: '', wide: false }, PAD = 8;
+// How far the wide card covers the objective at the top of the screen (0 to 1), for src/ui/instruments.js.
+export const cardCover = () => (card.wide && last ? fade : 0);
 export function noticeCard(c, w, h, d) {
   const p = G.player, dt = Math.min(0.1, Math.max(0, G.t - lastT)); lastT = G.t;
   const n0 = !d.real && !d.combat && G.control === 'wren' && !p.away && !(p.ko > 0) && !G.dialog && G.civic ? noticeNear(p) : null;
@@ -111,15 +141,26 @@ export function noticeCard(c, w, h, d) {
   fade = Math.max(0, Math.min(1, fade + (n0 ? dt * 5 : -dt * 4)));
   if (d.still) fade = n0 ? 1 : 0;
   if (fade <= 0 || !last) return;
-  // Desktop: low on the left, between the vitals and the keys. Phone: laid out wide, under the objective, clear of
-  // both thumbs (the stick and the buttons) and of Iris herself.
-  const wide = d.touch || h < 470;
-  const cw = wide ? Math.min(300, w - 440) : d.compact ? 200 : 236, ch = wide ? Math.round(cw * 0.47) : cw * SHEET.h / SHEET.w;
-  const x = wide ? w / 2 - cw / 2 : d.compact ? 20 : 30, y = wide ? 82 : d.compact ? Math.max(205, h - ch - 96) : Math.max(250, h - ch - 128);
+  const { wide, cw, k, x, y } = cardBox(w, h, d);
+  card.wide = wide;
+  const s = Math.max(1, Math.min(3, c.getTransform ? Math.abs(c.getTransform().a) : 1));
+  const key = `${G.civic.rev}:${G.stage}:${last.area}:${wide}:${cw}x${h}@${s}`;
+  if (key !== card.key) {
+    const n = noticeOf(last.area);
+    if (!card.c) card.c = document.createElement('canvas');
+    card.ch = wide ? wideHeight(card.c.getContext('2d'), cw, n, k) : cardBox(w, h, d).ch;
+    const ch = card.ch;
+    const pw = Math.ceil((cw + 2 * PAD) * s), ph = Math.ceil((ch + 2 * PAD) * s);     // room for the old sheet's corner
+    if (card.c.width !== pw || card.c.height !== ph) { card.c.width = pw; card.c.height = ph; }
+    const x2 = card.c.getContext('2d'); x2.setTransform(1, 0, 0, 1, 0, 0); x2.clearRect(0, 0, pw, ph); x2.scale(s, s);
+    if (wide) paintWide(x2, PAD, PAD, cw, ch, n, k); else paintSheet(x2, PAD, PAD, cw, ch, n);
+    card.key = key;
+  }
+  const ch = card.ch;
   c.save();
   c.globalAlpha = fade;
   c.fillStyle = 'rgba(8,11,12,0.35)'; c.fillRect(x + 4, y + 5, cw, ch);
-  (wide ? paintWide : paintSheet)(c, x, y, cw, ch, noticeOf(last.area));
+  c.drawImage(card.c, x - PAD, y - PAD, cw + 2 * PAD, ch + 2 * PAD);
   c.restore();
 }
 
@@ -128,7 +169,7 @@ export function flatNotices(ctx) {
   const C = G.civic;
   if (!C) return;
   for (const n of C.notices) {
-    const lv = noticeOf(n.area).level;
+    const lv = G.stage >= 6 ? 0 : levelOf(n.area);
     ctx.fillStyle = PAPER; ctx.fillRect(n.x - 6, n.y - 2, 12, 15);
     ctx.strokeStyle = GREEN; ctx.lineWidth = 1; ctx.strokeRect(n.x - 6 + 0.5, n.y - 2 + 0.5, 11, 14);
     ctx.fillStyle = SUN; ctx.beginPath(); ctx.arc(n.x, n.y + 3, 2.2, Math.PI, 0); ctx.fill();

@@ -270,10 +270,17 @@ test('the story is never sent home: the six, Adrian, Cass, anyone in doubt, woke
     const was = a[k]; a[k] = v; assert.equal(cv.sendHome(a), false, k); a[k] = was;
   }
   G.stand = { who: a }; assert.equal(cv.sendHome(a), false, 'being defended'); G.stand = null;
-  // And nothing at all from stage five: the Warden owns the street, and the restrictions lift.
-  G.stage = 5; run(0.1);
-  assert.ok(C().areas.every(A => A.phase === cv.CALM)); assert.equal(cv.sendHome(a), false);
-  G.stage = 4;
+  // Stage five: the City holds still under the Warden. Nobody is sent home, nothing new is said, and the last
+  // sheet stays on the wall. Stage six: the restrictions lift and the paper is blank.
+  try {
+    G.stage = 5; run(0.1);
+    assert.ok(C().areas.every(A => A.phase === cv.QUIET), 'frozen, not cleared');
+    assert.equal(cv.sendHome(a), false); assert.equal(cv.closedAt(world.places.cafe[0]), false);
+    assert.equal(cv.noticeOf(0).title, W.NOTICE.quiet('x').title, 'the last sheet stays up');
+    G.stage = 6; run(0.1);
+    assert.ok(C().areas.every(A => A.phase === cv.CALM)); assert.equal(cv.sendHome(a), false);
+    assert.equal(cv.noticeOf(0).lines.join(''), '', 'blank after the Warden');
+  } finally { G.stage = 4; }
 });
 
 test('the loudspeakers and the start of a curfew wait while Iris is in a fight, a scene, playing Max, in the Hall or facing the Warden', () => {
@@ -384,4 +391,151 @@ test('all the words live in src/script/civic.js and use the names table', () => 
   }
   const words = readFileSync(new URL('../src/script/civic.js', import.meta.url), 'utf8');
   assert.ok(!/\b(Lethe|Argus|Elysium|Shades?)\b/.test(words.replace(/^\s*\/\/.*$/gm, '')));
+});
+
+/* ---------- regressions from the independent review ---------- */
+
+const ui = await import(S + 'ui/civic.js');
+const tickC = (secs, each) => { for (let i = 0; i < secs * 30; i++) { G.t += 1 / 30; MIND.now += 1 / 30; cv.updateCivic(1 / 30); if (each) each(); } };
+
+test('review 1: a loudspeaker line for another part of town never plays where Iris is', () => {
+  reset();
+  put(p, spotIn(0).x, spotIn(0).y); cv.initCivic();
+  G.dialog = { pages: ['…'] };
+  const [a, b] = ordinaryIn(0), at = spotIn(0);
+  tell(a, seen('wallrun', at.x, at.y)); MIND.now += 9; tell(b, seen('leap', at.x, at.y));
+  assert.equal(C().areas[0].pending, true, 'a curfew owed in the West Side');
+  put(p, spotIn(2).x, spotIn(2).y); tickC(1);
+  G.dialog = null;
+  const heard = [];
+  tickC(120, () => { if (G.tallyLine && G.tallyLine.pa && !heard.includes(G.tallyLine.text)) heard.push(G.tallyLine.text); });
+  assert.notEqual(C().areas[0].phase, cv.WATCHED, 'the curfew ran over there');
+  assert.deepEqual(heard, [], 'and nothing of it was heard in the East Side');
+  idle(a); idle(b);
+});
+
+test('review 2: the receipt and the prompt drop an informer who is silenced, taken over, woken or out', () => {
+  for (const [k, v] of [['alive', false], ['away', true], ['awake', true], ['out', true]]) {
+    reset();
+    const at = spotIn(0), a = ordinaryIn(0)[0];
+    tell(a, seen('climb', at.x, at.y));
+    assert.ok(cv.noticeOf(0).receipt && cv.receiptFor(a), 'named at first');
+    const was = a[k]; a[k] = v;
+    assert.equal(cv.noticeOf(0).receipt, null, k + ': off the notice');
+    assert.equal(cv.receiptFor(a), null, k + ': off the prompt');
+    cv.updateCivic(1 / 30);
+    assert.equal(C().areas[0].receipt, null, k + ': taken down for good');
+    a[k] = was; idle(a);
+  }
+  // A Continue does not bring back a receipt for someone who has gone out.
+  reset();
+  const at = spotIn(0), a = ordinaryIn(0)[0];
+  tell(a, seen('climb', at.x, at.y));
+  const s = cv.civicSnapshot(); a.out = true;
+  cv.initCivic(); cv.resumeCivic(s);
+  assert.equal(C().areas[0].receipt, null);
+  a.out = false; idle(a);
+});
+
+test('review 3: the notice card stays readable on small landscape phones (body text 11 px or more, on screen)', () => {
+  for (const [w, h] of [[844, 390], [667, 375], [568, 320]]) {
+    const b = ui.cardBox(w, h, { touch: true });
+    assert.ok(b.wide);
+    assert.ok(ui.WIDE_BODY * b.k >= 11, `${w}x${h}: body ${(ui.WIDE_BODY * b.k).toFixed(1)} px`);
+    // As tall as its words need (type measured at about half its size a letter), and never more than half the screen.
+    const m = { font: '', measureText(t) { return { width: String(t).length * 0.55 * parseFloat(this.font.split(' ')[1]) }; } };
+    const n = { ...W.NOTICE.watched('West Side'), receipt: W.RECEIPT('Greta'), level: 1 }, ch = ui.wideHeight(m, b.cw, n, b.k);
+    assert.ok(b.x >= 8 && b.x + b.cw <= w - 8 && b.y >= 0 && ch <= b.maxCh, `${w}x${h}: on screen, ${b.cw}x${ch}`);
+    assert.ok(b.x >= 222 || b.x + b.cw <= 222 || w < 600, `${w}x${h}: clear of the vitals`);
+  }
+  const d = ui.cardBox(1280, 720, {});
+  assert.equal(d.wide, false); assert.equal(d.cw, 236);
+});
+
+test('review 4: a Continue during a second curfew keeps the second curfew\'s notice', () => {
+  reset();
+  cv.setPhase(0, cv.WARN); C().areas[0].again = true; C().areas[0].repeat = true;
+  assert.equal(cv.noticeOf(0).title, W.NOTICE.again('x').title);
+  const s = cv.civicSnapshot();
+  cv.initCivic(); cv.resumeCivic(s);
+  assert.equal(cv.noticeOf(0).title, W.NOTICE.again('x').title);
+});
+
+test('review 5: the reasons for telling fit any trouble, not just a wall or a height', () => {
+  for (const line of Object.values(W.WHY)) assert.ok(!/wall|up there|roof|height|climb|running up|jump|leap/i.test(line), line);
+});
+
+test('review 6: a worker on the way in when the warning starts gets no task and no pay, and goes off', () => {
+  reset();
+  const a = G.residents.find(r => st.ordinary(r) && r.work && r.work.site && !r.awake);
+  const k = cv.areaAt(a.work.door.x);
+  idle(a); ag.begin(a, 'work');
+  assert.equal(a.act.type, 'work'); assert.equal(a.act.phase, 'travel');
+  const sp = a.act.spot, m = a.money;
+  cv.setPhase(k, cv.WARN);
+  put(a, sp.x, sp.y); a.path = [];
+  for (let i = 0; i < 30 * 10; i++) { G.t += 1 / 30; ag.updateResident(a, 1 / 30); }
+  assert.equal(a.money, m, 'nothing paid');
+  assert.ok(!(a.act.type === 'work' && a.act.phase === 'do'), 'not working');
+  assert.notEqual(sp.who, a, 'the place is let go');
+  idle(a); ag.begin(a, 'work');
+  assert.notEqual(a.act.type, 'work', 'no new shift while shut');
+  idle(a);
+});
+
+test('review 7: a curfew owed while Iris is never free runs out after two minutes', () => {
+  reset();
+  G.dialog = { pages: ['…'] };
+  const k = cv.areaAt(p.x), [a, b] = ordinaryIn(k).length >= 2 ? ordinaryIn(k) : G.residents.filter(st.ordinary);
+  tell(a, seen('wallrun', p.x, p.y)); MIND.now += 9; tell(b, seen('leap', p.x, p.y));
+  assert.equal(C().areas[k].pending, true);
+  tickC(100); assert.equal(C().areas[k].phase, cv.WATCHED, 'still owed at 100 s');
+  tickC(25); assert.equal(C().areas[k].phase, cv.CALM, 'dropped after two minutes');
+  G.dialog = null; idle(a); idle(b);
+});
+
+test('review 9: the flat view reads only the level; the card is painted once, not every frame', () => {
+  const src = readFileSync(new URL('../src/ui/civic.js', import.meta.url), 'utf8');
+  const flat = src.slice(src.indexOf('export function flatNotices'));
+  assert.ok(!/noticeOf/.test(flat) && /levelOf/.test(flat));
+  reset();
+  let paints = 0;
+  const fake = () => new Proxy({}, { get: (o, k) => k === 'measureText' ? s => ({ width: String(s).length * 6 }) : k === 'getTransform' ? () => ({ a: 1 }) : k in o ? o[k] : (k === 'fillText' ? () => { paints++; } : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => fake() }) };
+  try {
+    const n = C().notices[0]; put(p, n.rx, n.ry);
+    ui.noticeCard(fake(), 844, 390, { touch: true, still: true });
+    const first = paints; assert.ok(first > 0, 'painted');
+    for (let i = 0; i < 5; i++) { G.t += 1 / 30; ui.noticeCard(fake(), 844, 390, { touch: true, still: true }); }
+    assert.equal(paints, first, 'not painted again while nothing changed');
+    C().rev++; ui.noticeCard(fake(), 844, 390, { touch: true, still: true });
+    assert.ok(paints > first, 'painted again when it changes');
+  } finally { delete globalThis.document; reset(); }
+});
+
+test('review 10: Control\'s café line never cuts off a story line; it waits for the next meal', () => {
+  reset();
+  const cafe = ST.cafes[0], k = cv.areaAt(cafe.b.door.x);
+  for (const x of cafe.spots) x.who = null;
+  cv.setPhase(k, cv.QUIET);
+  const story = G.tallyLine = { text: 'a line of the story', until: G.t + 5 };
+  cv.irisAte(cafe.b);
+  assert.equal(G.tallyLine, story, 'left alone');
+  G.tallyLine = null; cv.irisAte(cafe.b);
+  assert.equal(G.tallyLine.text, W.KEPT_OPEN, 'said next time');
+});
+
+test('review 11: trouble while places reopen keeps the part of town Watched afterwards, and pays its informer', () => {
+  reset();
+  const k = 0, at = spotIn(k), [a] = ordinaryIn(k), m = a.money;
+  cv.setPhase(k, cv.REOPEN);
+  tell(a, seen('vault', at.x, at.y));
+  assert.equal(a.money, m + 3, 'paid');
+  tickC(cv.LONG[cv.REOPEN] + 1);
+  assert.equal(C().areas[k].phase, cv.WATCHED, 'Watched, as the corner said');
+  assert.equal(C().areas[k].pending, false, 'not owed a curfew yet');
+  // And without trouble it goes back to Calm as before.
+  reset(); cv.setPhase(1, cv.REOPEN); tickC(cv.LONG[cv.REOPEN] + 1);
+  assert.equal(C().areas[1].phase, cv.CALM);
+  idle(a);
 });

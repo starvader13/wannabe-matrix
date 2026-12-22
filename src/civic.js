@@ -49,14 +49,14 @@ export const levelOf = i => SHOWN[G.civic ? G.civic.areas[i].phase : 0];
 export const levelWord = i => W.LEVEL_WORD[levelOf(i)];
 // What counts as trouble, and how much: one step, or two for a shot.
 export const LOUD = { wallrun: 1, climb: 1, vault: 1, leap: 1, fight: 1, shot: 2 };
-const SAME = 8, FRESH = 6, GAP = 18, CHATTER = 90, STALE = 40;
+const SAME = 8, FRESH = 6, GAP = 18, CHATTER = 90, STALE = 40, OWED = 120;
 
 // Set by story.js, so this module needs nothing from the story's side: scenes playing, Max's voice, a checkpoint.
 export const CV = { scenes: () => 0, max: () => {}, save: () => {} };
 
 const hashOf = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
 const turnNow = () => Math.floor((MIND.now + CLOCK.off) / DAY);
-const area = () => ({ phase: CALM, left: 0, start: 0, pending: false, lastT: -99, esc: false, paid: false, receipt: null, again: false, repeat: false, mood: 0, told: false, kept: -1 });
+const area = () => ({ phase: CALM, left: 0, start: 0, pending: false, lastT: -99, esc: false, paid: false, receipt: null, again: false, repeat: false, mood: 0, told: false, kept: -1, owedT: 0 });
 
 /* ---------- setting up ---------- */
 
@@ -124,13 +124,17 @@ function step(A, i, w) {
   if (A.phase === CALM) {
     setPhase(i, WATCHED);
     A.paid = false; A.receipt = null;
-    if (w >= 2) A.pending = true;
+    if (w >= 2) owe(A);
     else say(W.PA.watched(areaName(i)), i, 2);
     return true;
   }
-  if (A.phase === WATCHED && !A.pending) { A.pending = true; C.rev++; return true; }
+  if (A.phase === WATCHED && !A.pending) { owe(A); C.rev++; return true; }
+  // Trouble while places are opening again (shown as Watched): noted, and when the reopening ends the part of town
+  // stays Watched instead of going back to Calm. A new disturbance, so a new informer can be paid.
+  if (A.phase === REOPEN && !A.pending) { A.pending = true; A.paid = false; C.rev++; return true; }
   return false;                                  // already owed a curfew, or one is running: it cannot be stretched
 }
+const owe = A => { A.pending = true; A.owedT = MIND.now; };
 // Into a step, from anything (Max correcting a notice can come in here later).
 export function setPhase(i, ph) {
   const C = G.civic, A = C.areas[i];
@@ -161,19 +165,28 @@ function pay(a, A, i) {
 export function updateCivic(dt) {
   const C = G.civic;
   if (!C || dt <= 0) return;
-  if (G.stage >= 5) { clearAll(); return; }             // the Warden owns the street; after it, nothing is restricted
+  // Under the Warden (stage 5) the City holds still: no new line, no new notice, nobody sent home, the last sheet
+  // left on the wall. After it falls (stage 6), nothing is restricted and the paper is left blank.
+  if (G.stage >= 6) { clearAll(); return; }
+  if (G.stage === 5) { if (G.tallyLine && G.tallyLine.pa) G.tallyLine.until = Math.min(G.tallyLine.until, G.t); C.line = C.after = null; return; }
   if (G.stage < 4) return;
+  checkReceipts();
   const turn = turnNow();
   if (turn !== C.turn) { C.turn = turn; C.paid.clear(); }
   const ok = free();
   C.areas.forEach((A, i) => {
     if (A.phase === CALM) return;
-    if (A.phase === WATCHED && A.pending) { if (ok) startCurfew(i); return; }      // owed: waits for her, on hold
+    if (A.phase === WATCHED && A.pending) {                // owed: waits for her, on hold, but not for ever
+      if (ok) startCurfew(i);
+      else if (MIND.now - A.owedT > OWED) { setPhase(i, CALM); CV.save(); }
+      return;
+    }
     A.left -= dt;
     if (A.left > 0) return;
     if (A.phase === WATCHED) setPhase(i, CALM);
     else if (A.phase === WARN) { setPhase(i, QUIET); say(W.PA.quiet(), i, 1); }
     else if (A.phase === QUIET) { setPhase(i, REOPEN); say(W.PA.reopen(areaName(i)), i, 2); CV.save(); }
+    else if (A.pending) { A.pending = false; setPhase(i, WATCHED); say(W.PA.watched(areaName(i)), i, 2); CV.save(); }
     else { setPhase(i, CALM); CV.save(); }
   });
   // Where Iris is, for the corner of the screen: a few steps past an edge before it changes.
@@ -188,7 +201,7 @@ export function updateCivic(dt) {
   if (!C.line && C.after) { C.line = C.after; C.after = null; C.line.at = MIND.now; }
   const L = C.line;
   if (L && MIND.now - L.at > STALE) C.line = null;
-  else if (L && ok && !(tl && tl.until > G.t) && MIND.now - C.saidT >= GAP && (L.prio >= 2 || MIND.now - C.chatT >= CHATTER)) {
+  else if (L && L.area === C.here && ok && !(tl && tl.until > G.t) && MIND.now - C.saidT >= GAP && (L.prio >= 2 || MIND.now - C.chatT >= CHATTER)) {
     C.line = null; C.saidT = MIND.now; if (L.prio < 2) C.chatT = MIND.now;
     G.tallyLine = { text: L.text, until: G.t + 5 + L.text.length / 20, who: W.SPEAKER, pa: true };
     sfx('chime');
@@ -206,6 +219,7 @@ function startCurfew(i) {
 // arrives behind policy waits one place back.
 function say(text, i, prio) {
   const C = G.civic;
+  if (i !== C.here) return;                      // the loudspeakers Iris can hear are the ones where she is
   const L = { text, area: i, prio, at: MIND.now };
   // Behind a change of policy, chatter waits one place back (the thanks after the request for information).
   if (C.line && C.line.prio > prio && MIND.now - C.line.at < STALE) { C.after = L; return; }
@@ -275,6 +289,8 @@ export function irisAte(b) {
   if (!C || !closedAt(b) || !b.site || b.site.spots.some(sp => sp.who && sp.who.act && sp.who.act.site === b.site)) return;
   const A = C.areas[areaAt(b.door.x)];
   if (A.kept === A.start) return;
+  // Never over a line of the story's own (Control talking to her, not over the loudspeakers): it waits for another day.
+  if (G.tallyLine && !G.tallyLine.pa && G.tallyLine.until > G.t) return;
   A.kept = A.start;
   G.tallyLine = { text: W.KEPT_OPEN, until: G.t + 7 };
   feed(W.KEPT_OPEN_THINK, 'think');
@@ -282,11 +298,18 @@ export function irisAte(b) {
 
 /* ---------- the receipt ---------- */
 
+// The person a receipt names, if they can still stand behind it: alive, on the street, still Control's, not woken.
+// Silenced, taken over by a Watcher, woken or gone out, and the slip comes down (checkReceipts) for good.
+const named = r => { const who = r && G.byId && G.byId.get(r.id); return who && who.alive && !who.away && !who.out && !who.awake ? who : null; };
+function checkReceipts() {
+  const C = G.civic;
+  for (const A of C.areas) if (A.receipt && !named(A.receipt)) { A.receipt = null; C.rev++; }
+}
 // The receipt that names this person, while the disturbance it paid for lasts.
 export function receiptFor(a) {
   const C = G.civic;
   if (!C || !a || G.stage !== 4) return null;
-  for (const A of C.areas) if (A.receipt && A.receipt.id === a.id && A.phase !== CALM) return A.receipt;
+  for (const A of C.areas) if (A.receipt && A.receipt.id === a.id && A.phase !== CALM && named(A.receipt) === a) return A.receipt;
   return null;
 }
 // What their prompt says, after what they are doing.
@@ -307,10 +330,10 @@ export function receiptWhy(a, trait) {
 // What the notice in part of town i says now.
 export function noticeOf(i) {
   const C = G.civic, A = C ? C.areas[i] : null, name = areaName(i);
-  if (G.stage >= 5) return W.NOTICE.blank();
+  if (G.stage >= 6) return { ...W.NOTICE.blank(), receipt: null, level: 0 };
   const ph = A ? A.phase : CALM;
   const n = ph === WARN && A.repeat ? W.NOTICE.again(name) : W.NOTICE[PHASES[ph]](name);
-  const r = A && A.receipt && ph !== CALM ? W.RECEIPT(A.receipt.name) : null;
+  const r = A && A.receipt && ph !== CALM && named(A.receipt) ? W.RECEIPT(A.receipt.name) : null;
   return { ...n, receipt: r, level: SHOWN[ph] };
 }
 // The notice Iris is standing in front of, if any (for the card on screen).
@@ -335,7 +358,7 @@ export function civicSnapshot() {
   let s = 'a';
   for (const A of C.areas) {
     const slot = A.receipt && /^r\d{1,2}$/.test(A.receipt.id) ? Math.min(+A.receipt.id.slice(1), 62) : NONE;
-    const flags = (A.pending ? 1 : 0) | (A.paid ? 2 : 0) | (A.again ? 4 : 0) | (A.told ? 8 : 0) | (A.receipt && A.receipt.read ? 16 : 0);
+    const flags = (A.pending ? 1 : 0) | (A.paid ? 2 : 0) | (A.again ? 4 : 0) | (A.told ? 8 : 0) | (A.receipt && A.receipt.read ? 16 : 0) | (A.repeat ? 32 : 0);
     s += B64[A.phase] + B64[Math.min(63, Math.max(0, Math.ceil(A.left)))] + B64[flags] + B64[slot];
   }
   let bits = 0n;
@@ -358,9 +381,10 @@ export function resumeCivic(p) {
   C.areas.forEach((A, i) => {
     const ph = v(1 + i * 4), left = v(2 + i * 4), f = v(3 + i * 4), slot = v(4 + i * 4);
     A.phase = ph; A.left = Math.min(LONG[ph], left); A.start = MIND.now - (LONG[ph] - A.left);
-    A.pending = ph === WATCHED && !!(f & 1); A.paid = !!(f & 2); A.again = !!(f & 4); A.told = !!(f & 8);
+    A.pending = (ph === WATCHED || ph === REOPEN) && !!(f & 1); A.paid = !!(f & 2); A.again = !!(f & 4); A.told = !!(f & 8);
+    A.repeat = ph !== CALM && !!(f & 32); A.owedT = MIND.now;
     const who = slot !== NONE ? G.byId.get('r' + slot) : null;
-    A.receipt = who && ph !== CALM ? { id: who.id, name: who.name, read: !!(f & 16) } : null;
+    A.receipt = who && who.alive && !who.out && ph !== CALM ? { id: who.id, name: who.name, read: !!(f & 16) } : null;
     if (ph === CALM) A.pending = false;
   });
   let bits = 0n;

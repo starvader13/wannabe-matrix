@@ -5,7 +5,8 @@ import { phone } from './cdp.mjs';
 const args = process.argv.slice(2), pi = args.indexOf('--port'), port = pi >= 0 ? +args.splice(pi, 2)[1] : 9356;
 const [base, out, only] = args;
 const want = only ? only.split(',') : null;
-for (const [w, h, desk] of [[1280, 720, true], [844, 390, false]]) {
+const SIZES = process.env.SIZES ? process.env.SIZES.split(",").map(s => { const [w, h] = s.split("x").map(Number); return [w, h, w >= 1000]; }) : [[1280, 720, true], [844, 390, false]];
+for (const [w, h, desk] of SIZES) {
   const tag = w + 'x' + h;
   const ph = await phone({ url: base + '/index.html?mind=off' + (desk ? '' : '&safe=47,47,21'), out, port, profile: (process.env.TMPDIR || '/tmp') + '/bt-civic-' + tag, width: w, height: h, scale: 1 });
   const { run, frames, shot, send } = ph;
@@ -113,8 +114,8 @@ for (const [w, h, desk] of [[1280, 720, true], [844, 390, false]]) {
       for (const t of M.street.tiesOf(P)) { t.metDay = -1; t.meet = null; }
       M.street.ST.paths = 4; P.act = { type: 'idle', t: 0 };
       window.__walk = { d, s, far };
-      H.iris(d.x + s * 1.2 * T, d.y + 30, s > 0 ? -0.3 : Math.PI + 0.3, 2.4, 0.1);
-    }, () => { const P = H.who('Petra'), O = H.who('Odette'), w = window.__walk; window.__say = [P.act.type, P.act.with?.name, O.act.type, Math.round(Math.hypot(P.x - O.x, P.y - O.y)), Math.round(Math.abs(P.x - w.d.x))]; const near = Math.hypot(P.x - G.player.x, P.y - G.player.y); window.__say.push(Math.round(near)); return P.act.type === 'home' && P.act.with === O && near < 62; }, 14);
+      H.iris(d.x + s * 2.2 * T, d.y + 30, s > 0 ? -0.3 : Math.PI + 0.3, 2.4, 0.1);
+    }, () => { const P = H.who('Petra'), O = H.who('Odette'), w = window.__walk; window.__say = [P.act.type, P.act.with?.name, O.act.type, Math.round(Math.hypot(P.x - O.x, P.y - O.y)), Math.round(Math.abs(P.x - w.d.x))]; const near = Math.hypot(P.x - G.player.x, P.y - G.player.y); window.__say.push(Math.round(near)); return P.act.type === 'home' && P.act.with === O && near < 120; }, 16);
 
     // 9. The quiet street: the West Side under curfew, everyone outside their own door.
     await scene('9_quiet_street', () => {

@@ -8,6 +8,7 @@ import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text,
 import { campStamp } from './camp.js';
 import { Nm, Up } from '../names.js';
 import { AREAS, levelOf, levelWord } from '../civic.js';
+import { cardCover } from './civic.js';
 
 // The part of town Iris is in and its level (src/civic.js), one small line under Wanted: "WEST SIDE  /  CURFEW".
 // Only in the City, in stage 4, while she is herself. The level's mark: a hollow tick for Calm, a half for Watched,
@@ -486,11 +487,13 @@ function condensed(c, w, h, flow, floor, boss) {
     label(c,warning ? 'DEFEND   /   '+G.stand.n+' IN '+Math.ceil(G.stand.t)+'s' : 'DEFEND   /   '+flow.left+' LEFT',mid,y+6,fg,'center',span);
     y += 25;
   } else if (goalText()) {
+    c.save(); c.globalAlpha *= 1 - cardCover();          // under a notice card (src/ui/civic.js) it steps back
     shadow(c,mid,y+7,span,82);
     for (const line of wrap(c,goalText(),span,15,500,undefined,true)) {
       text(c,line,mid,y+9,15,fg,500,'center',span); y += 19;
     }
     if (flow.step) { label(c,STEPS[flow.step-1],mid,y+10,fg,'center',span); y += 22; }
+    c.restore();
   }
   if (boss) {
     label(c,'THE WARDEN',mid,y+9,fg,'center',span);
@@ -507,7 +510,11 @@ export function instruments(c, w, h, flow, floor) {
   vitals(c, true);
   right(c, w, true);
   // The Warden's bar is a city thing: not in the Hall.
+  // A notice card laid over the top of the screen (src/ui/civic.js): the objective steps back under it.
+  const cover = cardCover();
+  c.save(); c.globalAlpha *= 1 - cover;
   const y = mission(c, w, flow, boss);
+  c.restore();
   vitals(c, false);
   feed(c, w, right(c, w), floor);
   return y;

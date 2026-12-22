@@ -317,6 +317,8 @@ export function begin(a, type, other) {
   }
   else if (type === 'work') {
     act.dur = 7;
+    // Shut by a curfew (src/civic.js): no new shift.
+    if (closedAt(a.work)) { a.breakT = MIND.now + 12; a.act = { type: 'idle', t: 2 }; return; }
     const s = a.work.site, sp = s && claimSpot(s, a);
     // Every place taken: come back to it after a while (no standing at the door being paid for nothing).
     if (s && !sp) { a.breakT = MIND.now + 12; a.act = { type: 'idle', t: 2 }; return; }
@@ -507,6 +509,8 @@ export function updateResident(a, dt) {
         // Two walking home together keep together (src/street.js paceWith).
         else if (followPath(a, dt, act.with ? paceWith(a, act.with) : a.speed) || (act.cafe && dist(a, act.cafe.serve) < 56)) {
           act.phase = 'do'; act.t = act.dur;
+          // Arrived for a shift at a place shut on the way (src/civic.js): no task to finish, so none is paid. Off home.
+          if (act.type === 'work' && act.site && closedAt(act.site.b)) { if (act.spot && act.spot.who === a) act.spot.who = null; a.breakT = MIND.now + 12; decide(a); break; }
           // At the café: into the queue (or, full, somewhere else in a little while).
           if (act.cafe && !joinQueue(a, act.cafe)) { a.eatCd = MIND.now + 8; planMiss(a, 'eat'); decide(a); }
         }
