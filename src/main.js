@@ -25,6 +25,10 @@ import { makeLoop, screenRate } from './loop.js';
 import { loading } from './loading.js';
 import { initCheckpoint, updateCheckpoint, readTitle, title, titleRows, chooseRow, takePicked, writeNow, forget } from './checkpoint.js';
 import { Nm, Cap, poss } from './names.js';
+import { updateExtras } from './extras.js';
+import { react } from './reactions.js';
+import { bubble, LINES } from './street.js';
+import { directed } from './mind/brain.js';
 
 const cv = document.getElementById('c');
 gen();
@@ -86,6 +90,58 @@ function separate() {
       moveEntity(b, ux * push, uy * push);
     }
   }
+}
+
+// Iris among the people of the street (residents and passers-by, src/extras.js). A passer-by gives way to anyone,
+// never the other way round. Someone she runs into starts, stumbles a step, turns to look and says so; someone in her
+// way steps aside; someone she walks past, unhurried and close, may say good afternoon.
+const startled = a => a.kind === 'resident' && (a.kin || a.authored || a.away || a.dazed || a.dying || a.awake || a.out || a.inStep ||
+  ['fight', 'flee', 'report', 'steal', 'dazed'].includes(a.act.type) || directed(a));
+function giveWay(a, b) {
+  const dx = a.x - b.x, dy = a.y - b.y, min = a.r + b.r - 2;
+  if (Math.abs(dx) > min || Math.abs(dy) > min) return;
+  const d = Math.hypot(dx, dy) || 0.01;
+  if (d < min) moveEntity(a, dx / d * (min - d), dy / d * (min - d));
+}
+function crowd(dt) {
+  const p = G.player, xs = G.extras;
+  if (!p || G.realm !== 'sim' || p.away) return;
+  for (let i = 0; i < xs.length; i++) {
+    const a = xs[i];
+    for (let j = i + 1; j < xs.length; j++) giveWay(a, xs[j]);
+    for (const b of G.ents) if (b.alive && !b.dying && !b.away && !b.roof && !aloft(b)) giveWay(a, b);
+  }
+  if (p.roof || aloft(p) || p.ko > 0) return;
+  const v = Math.hypot(p.vx || 0, p.vy || 0), fx = v > 1 ? p.vx / v : 0, fy = v > 1 ? p.vy / v : 0;
+  const near = (a) => {
+    if (!a.alive || a.roof || startled(a) || (a.stun > 0 && !a.reaction)) return;
+    const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy) || 0.01;
+    if (d > 70) { a.byIris = false; return; }
+    if (a.bumpCd > 0) a.bumpCd -= dt;
+    // Run into: a start and a stumble step back, a look, a word.
+    if (d < a.r + p.r + 2 && v > 75 && !(a.bumpCd > 0)) {
+      a.bumpCd = 3;
+      if (a.extra) { a.reaction = { fall: false, pulled: true, yaw: Math.atan2(dx, dy), age: 0, total: .5 }; a.stun = .5; }
+      else react(a, dx, dy, false, true);
+      a.kx = dx / d * 110; a.ky = dy / d * 110;
+      a.lookAt = p; a.lookUntil = G.t + 2.2;
+      bubble(a, LINES.bumped[(Math.random() * LINES.bumped.length) | 0], true);
+      return;
+    }
+    // In her way, walking: a step to the side.
+    const ahead = (dx * fx + dy * fy) / d;
+    if (a.moving && v > 30 && d < 48 && ahead > .6) {
+      const side = (dx * -fy + dy * fx) >= 0 ? 1 : -1;
+      moveEntity(a, -fy * side * 38 * dt, fx * side * 38 * dt);
+    }
+    // Passing close at a walk: now and then, a good afternoon.
+    if (!a.byIris && d < 52 && v > 12 && v < 90 && !a.talking && !(a.act && a.act.type === 'chat')) {
+      a.byIris = true;
+      if ((a.greetT ?? -99) < G.t - 40 && Math.random() < .3) { a.greetT = G.t; a.lookAt = p; a.lookUntil = G.t + 1.6; bubble(a, LINES.greet[(Math.random() * LINES.greet.length) | 0]); }
+    }
+  };
+  for (const a of G.residents) near(a);
+  for (const a of xs) near(a);
 }
 
 // A kicked bin finds a Shade.
@@ -160,6 +216,8 @@ function update(dt) {
   updateTraffic(wdt);
   updateThings(wdt, binHit);
   separate();
+  updateExtras(wdt);
+  crowd(wdt);
   updateTally(wdt);
   updateStory(dt);
 
@@ -276,7 +334,7 @@ function step(now) {
     if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? `${poss(Cap.max)} ${Nm.scripts} are running again.` : `${poss(Cap.max)} ${Nm.scripts} are paused. None will run until you press {loom} again.`); }
   }
   if (G.over) { if (hit('KeyR')) location.reload(); else if (hit('Enter', 'PageDown')) G.over.page = (G.over.page | 0) + 1; }     // a long ending turns its pages
-  else if (!G.started) titleInput();
+  else if (!G.started) { titleInput(); updateExtras(dt); }      // the street behind the title has its passers-by too
   else if (G.help) { if (!inMenu && !G.menu && hit('Escape', 'Enter')) G.help = false; ageEffects(dt); }
   else if (G.code) { if (hit('PadBack')) closeConsole(); ageEffects(dt); }             // the loom editor is open: the world waits, its sparks do not
   else if (G.dialog) { updateDialog(); ageEffects(dt); }

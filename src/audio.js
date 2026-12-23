@@ -253,6 +253,16 @@ function startAmbience() {
   };
   const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = 55; g.gain.value = 0; o.connect(g).connect(ambBus); o.start();
   amb.hallTone = g;
+  // The crowd's murmur: voices too far off to make out. Noise through a vowel-shaped band, its loudness pulsing at the
+  // pace of speech, three of them spread across the stereo field; louder the more people are near Iris (G.crowd).
+  amb.walla = ac.createGain(); amb.walla.gain.value = 0; amb.walla.connect(ambBus);
+  for (const [f, rate, pan] of [[520, 3.1, -0.5], [760, 4.3, 0.1], [1150, 3.7, 0.55]]) {
+    const s = noiseSrc(), bp = ac.createBiquadFilter(), v = ac.createGain(), lfo = ac.createOscillator(), depth = ac.createGain(), pn = ac.createStereoPanner();
+    bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 1.6;
+    v.gain.value = 0.5; lfo.frequency.value = rate; depth.gain.value = 0.45; lfo.connect(depth).connect(v.gain); lfo.start();
+    pn.pan.value = pan;
+    s.connect(bp).connect(v).connect(pn).connect(amb.walla); s.start();
+  }
   // The tower's hum: what is left when the street drops away at the choice. Straight to the mix, not through the
   // ambient bus, which is ducked at that moment. Two sines a hair apart, so it beats slowly.
   amb.hum = ac.createGain(); amb.hum.gain.value = 0; amb.hum.connect(comp);
@@ -330,6 +340,7 @@ export function updateAudio(dt, cars = []) {
   set(amb.rumble.gain, real ? 0 : 0.5 * (G.slow ? 0.35 : 1));
   set(amb.air.gain, real ? 0.02 : 0.05);
   set(amb.hall.gain, real ? 0.5 : 0); set(amb.hallTone.gain, real ? 0.03 : 0);
+  set(amb.walla.gain, real || G.slow || !G.started ? 0 : 0.12 * Math.min(1, (G.crowd || 0) / 9), 0.8);
   if (!real && G.started && !G.slow && !hush) { amb.birdT -= dt; if (amb.birdT <= 0) { amb.birdT = 2 + Math.random() * 6; if ((G.stage || 0) < 4) bird(); } }
   // The three nearest cars, as engines that rise and fall as they pass
   const near = real || !p ? [] : cars.map(c => ({ c, d: Math.hypot(c.x - p.x, c.y - p.y) })).sort((a, b) => a.d - b.d).slice(0, 3);

@@ -72,7 +72,8 @@ const eff = a => (a.awake ? 1.3 : 0.8);          // sleepers are calmer: Lethe i
 const nearestPlace = (list, a) => list.reduce((b, s) => (!b || dist(s.door, a) < dist(b.door, a) ? s : b), null);
 const BUSY = ['fight', 'flee', 'steal', 'chat', 'listen'];
 // Lethe plays every sleeper, and it deals with the woken through its Shades: sleepers leave them alone.
-const available = o => live(o) && !o.dazed && !BUSY.includes(o.act.type);
+// Free to be talked to: not in the middle of something, and not standing in a café queue (they would lose their place).
+const available = o => live(o) && !o.dazed && !BUSY.includes(o.act.type) && !(o.act.type === 'eat' && o.act.phase === 'queue');
 
 export function traitName(a) {
   const t = a.traits;
@@ -128,7 +129,7 @@ export function spawnResidents(n) {
   for (let i = 0; i < n; i++) {
     const home = places.home[(i + 1) % places.home.length];
     const a = newFighter('resident', home.door.x + rand(-40, 40), home.door.y + rand(-8, 8), {
-      id: 'r' + i, name: NAMES[i % NAMES.length], hp: 60, maxHp: 60, r: 9.5, speed: rand(40, 48),
+      id: 'r' + i, name: NAMES[i % NAMES.length], hp: 60, maxHp: 60, r: 9.5, speed: rand(35, 52),     // strollers to people in a hurry
       color: COATS[i % COATS.length], hair: pick(HAIR), skin: pick(SKIN),
       traits: { kind: rand(), greedy: rand(), temper: rand(), timid: rand() },
       needs: { food: rand(0, 70), fun: rand(0, 70), social: rand(0, 70) },
@@ -136,6 +137,7 @@ export function spawnResidents(n) {
       rel: new Map(), awake: false, lag: 0, path: null,
     });
     a.act = { type: 'idle', t: rand(0.2, 3) };
+    a.lane = (i * 37) % 15 - 7;                     // a line of their own along the pavement (src/world.js followPath)
     G.residents.push(a); G.ents.push(a); G.byId.set(a.id, a);
   }
   G.pop = n;
@@ -467,6 +469,10 @@ function chase(a, o, dt, speed) {
 
 /* ---------- residents ---------- */
 
+// The time of day in their stride: brisk to work in the morning, slower over lunch, unhurried in the evening.
+const DAY_PACE = { morning: 1.1, lunch: 0.92, afternoon: 1, evening: 0.95 };
+const dayPace = a => DAY_PACE[dayPart(a)] || 1;
+
 export function updateResident(a, dt) {
   if (a.away) return;               // Lethe is driving this body directly right now
   mindTick(a, dt);                  // a few times a second: look, listen, remember, maybe react
@@ -475,6 +481,7 @@ export function updateResident(a, dt) {
   tickPerson(a, dt);                // hunger and tiredness (src/street.js), a glance over the shoulder, a form changing hands
   n.fun = Math.min(100, n.fun + dt * 0.5); n.social = Math.min(100, n.social + dt);
   a.cool -= dt; a.moving = false;
+  if (a.act.type !== 'chat' && a.act.type !== 'listen') a.talking = a.listening = false;
   if (a.lag > 0) { a.lag -= dt; return; }
   // As Lethe loses minds, the ones it still plays begin to stutter.
   if (!a.awake && G.glitchLv > 0.2 && Math.random() < dt * 0.12 * G.glitchLv) a.lag = rand(0.2, 0.7);
@@ -508,9 +515,11 @@ export function updateResident(a, dt) {
           if (!a.path) { act.spot.who = null; decide(a); break; }
         }
         if (atKerb(a)) { a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x); }       // waiting for the lights
+        // A look the way they are going before the first step.
+        else if (act.age < .12 + .25 * (a.mind ? a.mind.h : .5) && a.path && a.path.length) { a.lookAt = a.path[0]; a.lookUntil = G.t + .35; }
         // Two walking home together keep together (src/street.js paceWith).
         // Sent home by a curfew, at the pace of the street's mood (src/civic.js homePace).
-        else if (followPath(a, dt, (act.with ? paceWith(a, act.with) : a.speed) * (act.seat ? homePace(a) : 1)) || (act.cafe && dist(a, act.cafe.serve) < 56)) {
+        else if (followPath(a, dt, (act.with ? paceWith(a, act.with) : a.speed) * (act.seat ? homePace(a) : 1) * dayPace(a)) || (act.cafe && dist(a, act.cafe.serve) < 56)) {
           act.phase = 'do'; act.t = act.dur;
           // Arrived for a shift at a place shut on the way, or excused from work while walking there (src/civic.js): no
           // task to finish, so none is paid.
@@ -545,9 +554,13 @@ export function updateResident(a, dt) {
         if (chase(a, o, dt, a.speed) < 34) {
           act.phase = 'do'; act.t = rand(3, 5);
           o.act = { type: 'listen', other: a, t: act.t, age: 0 }; o.path = null;
+          act.who = a; a.talking = o.listening = true; a.listening = o.talking = false;
         }
       } else {
         a.facing = Math.atan2(o.y - a.y, o.x - a.x);
+        // They take turns: one talks (the hands go) for a couple of seconds while the other listens and nods.
+        if ((act.turnT = (act.turnT ?? 0) - dt) <= 0) { act.turnT = 1.6 + 1.3 * ((act.t * 7.31 + a.r) % 1); act.who = act.who === a ? o : a; }
+        a.talking = act.who === a; a.listening = !a.talking; o.talking = !a.talking; o.listening = a.talking;
         act.t -= dt;
         if (act.t <= 0) { finishChat(a, o); if (act.showing) { a.filmed = 0; say(a, SAYS.video, 150); } if (a.pending) { const foe = a.pending; a.pending = null; begin(a, 'fight', foe); } else decide(a); }
       }

@@ -172,9 +172,10 @@ export function dressBody(body, look) {
 // What the quality level allows people (render3d.js sets these): how far away (tiles) a body still throws a shadow,
 // and the share of the usual distance at which it changes to its lighter mesh.
 export const peopleDetail = { shadow: 24, lod: 1 };
+// A body may ask for less (body.thin, the passers-by): a shadow only near the lens, the lighter mesh a little sooner.
 export function setDetail(body, distanceSq, wire) {
-  const far = distant(distanceSq, body.lod, body.name === 'wren', peopleDetail.lod);
-  const shadows = distanceSq < peopleDetail.shadow ** 2 && !wire;
+  const thin = body.thin, far = distant(distanceSq, body.lod, body.name === 'wren', peopleDetail.lod * (thin ? .8 : 1));
+  const shadows = distanceSq < Math.min(peopleDetail.shadow, thin ? 12 : 99) ** 2 && !wire;
   if (body.lod === far && body.shadows === shadows) return;
   body.lod = far; body.shadows = shadows;
   for (const mesh of body.meshes) {

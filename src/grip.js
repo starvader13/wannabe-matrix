@@ -11,6 +11,7 @@ import { live } from './combat.js';
 import { lineClear } from './world.js';
 import { known, slipping } from './mind/tally.js';
 import { Nm, poss } from './names.js';
+import { inStepExtras } from './extras.js';
 
 const BUSY = ['fight', 'flee', 'report', 'steal'];
 // What Lethe says with someone else's mouth.
@@ -43,6 +44,7 @@ export function look({ at = null, r = 330, dur = 1.3, speak = true } = {}) {
     n++;
     if (!mouth || dist(a, p) < dist(mouth, p)) mouth = a;
   }
+  inStepExtras(pt, r, dur, 0);                     // the passers-by turn with them (src/extras.js)
   g.lookT = G.t; g.n = n; g.missed = missed;
   if (n >= 2) {
     // The first time, Iris works out for herself what she just saw.
