@@ -24,6 +24,9 @@ const ex = await import(S + 'extras.js');
 const grip = await import(S + 'grip.js');
 const q = await import(S + 'quality.js');
 const { character } = await import(S + 'anim/motion.js');
+const { idleLife } = await import(S + 'anim/layers.js');
+const { crowd } = await import(S + 'crowd.js');
+const { readFileSync } = await import('node:fs');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -37,7 +40,7 @@ function reset(at = { x: cafe.x, y: cafe.y + 60 }) {
   cv.initCivic();
   Object.assign(G, { dialog: null, fade: null, help: false, code: false, watch: null, registrar: null, stand: null, beat: null, realm: 'sim', control: 'wren', tallyLine: null, tickLine: null, voice: null, banner: null, slow: false, over: null, gapStop: 0, stage: 1 });
   G.ushers.length = 0; G.heat.clear(); p.away = false; p.ko = 0; p.x = at.x; p.y = at.y; p.vx = p.vy = 0;
-  G.extras.length = 0; ex.EX.last = null; ex.EX.calmT = 0; ex.EX.fill = true;
+  ex.clearExtras(); ex.EX.last = null; ex.EX.calmT = 0; ex.EX.fill = true; ex.EX.open = true; G.floaters.length = 0;
   G.inView = () => false;                         // nothing is in shot: people may be made and let go anywhere
   q.setQuality('high'); q.setSaver('off');
 }
@@ -70,7 +73,7 @@ test('they fill the street round Iris, and are never people of the story', () =>
   assert.ok(!JSON.stringify(capture()).includes('passer'));
 });
 
-test('they are gone in the Hall, in a scene, with the Warden, and with Max at the controls', () => {
+test('they are gone in the Hall, in a scene, with the Warden, and with Max at the controls (by state alone)', () => {
   for (const set of [() => { G.realm = 'real'; }, () => { G.dialog = { locked: true, pages: [''], idx: 0 }; }, () => { G.registrar = { alive: true }; }, () => { G.control = 'tick'; }]) {
     reset(); run(3); assert.ok(G.extras.length > 0);
     set(); run(0.1);
@@ -175,4 +178,168 @@ test('someone queuing at a café is not called away to chat (they would lose the
   ag.begin(a, 'chat', b);
   for (let i = 0; i < 60; i++) { G.t += 1 / 30; ag.updateResident(a, 1 / 30); }
   assert.equal(b.act.type, 'eat');
+});
+
+/* ---------- review fixes (wave1) ---------- */
+
+const T = world.T;
+const onRoad = (x, y) => world.tileAt(Math.floor(x / T), Math.floor(y / T)) === world.ROAD;
+const ghosts = () => ex.EX.spots.reduce((n, s) => n + s.who.filter(e => !G.extras.includes(e)).length, 0);
+
+test('a fade lets them go only at its peak, and empties every spot and ring with them (no ghosts filling the spots)', () => {
+  reset(); run(20);
+  for (let k = 0; k < 6; k++) {
+    G.fade = { t: 0, dur: 1 };
+    const n = G.extras.length;
+    run(0.2); assert.equal(G.extras.length, n, 'held through the first half');
+    G.fade.t = 0.6; run(1 / 30);
+    assert.equal(ghosts(), 0, 'no spot keeps someone who has gone');
+    G.fade = null; run(20);
+  }
+  assert.equal(ghosts(), 0);
+  assert.ok(G.extras.filter(e => e.act.type === 'stay').length >= 4, 'still finding places to stand after six fades');
+  assert.ok(G.extras.some(e => e.talking), 'rings still talk');
+});
+
+test('back after a fade or a line of Control\'s, the street refills from out of shot, never popping in', () => {
+  reset();
+  G.inView = (x, y) => Math.hypot(x - p.x, y - p.y) < 450;
+  run(20);
+  const inShot = () => G.extras.filter(e => G.inView(e.x, e.y));
+  // One of Control's lines set large: they hold still where they are, and none vanish.
+  const before = inShot().map(e => [e, e.x, e.y]);
+  G.voice = { who: 'x', text: 'tick', until: G.t + 2.3, t0: G.t, cine: true };
+  run(2);
+  assert.ok(before.every(([e, x, y]) => G.extras.includes(e) && e.x === x && e.y === y), 'held, not hidden');
+  G.voice = null;
+  // A fade where she stands: let go at the peak, then made again only out of shot.
+  G.fade = { t: 0.6, dur: 1 }; run(1 / 30); G.fade = null;
+  const made = new Set();
+  for (let i = 0; i < 90; i++) { const was = new Set(G.extras); run(1 / 30); for (const e of G.extras) if (!was.has(e)) made.add([e.x, e.y]); }
+  assert.ok(made.size > 0);
+  for (const [x, y] of made) assert.ok(!G.inView(x, y), 'made out of shot');
+});
+
+test('every place a ring puts someone has room and is off the road; kerbs hold two side by side', () => {
+  reset(); run(1);
+  for (const s of ex.EX.spots) {
+    for (let n = 2; n <= s.ring; n++) {
+      assert.ok(s.slots[n] && s.slots[n].length === n, s.kind + ' ring of ' + n);
+      for (const q2 of s.slots[n]) assert.ok(world.roomAt(q2.x, q2.y, 9.5) && !onRoad(q2.x, q2.y), s.kind + ' slot on the road or in a wall');
+    }
+    if (s.kind === 'kerb') assert.ok(s.ring <= 2);
+  }
+  assert.ok(ex.EX.spots.some(s => s.kind === 'window'), 'shop windows are places too');
+  // And in play nobody stands about on the road.
+  for (const d of [world.places.cafe[0].door, world.parkSpots[0], world.places.office[0].door]) {
+    reset({ x: d.x, y: d.y + 40 });
+    for (let i = 0; i < 1800; i++) { G.t += 1 / 30; ex.updateExtras(1 / 30); for (const e of G.extras) if (e.act.type === 'stay') assert.ok(!onRoad(e.x, e.y) && world.walkPx(e.x, e.y), 'standing on the road at ' + (e.x | 0) + ',' + (e.y | 0)); }
+  }
+});
+
+test('a wall run or Focus with nobody to fight leaves the street as it was', () => {
+  reset(); run(5);
+  G.slow = true; p.wallRun = { t: 0 };
+  run(1);
+  G.slow = false; p.wallRun = null;
+  assert.equal(G.extras.filter(e => e.act.type === 'leave').length, 0);
+  assert.equal(G.extras.length, 30);
+});
+
+test('knocked back against a wall, a passer-by stops at it', () => {
+  reset(); run(2);
+  let spot;
+  for (let ty = 1; ty < world.H && !spot; ty++) for (let tx = 1; tx < world.W; tx++) if (world.tileAt(tx, ty) === world.PAVE && world.tileAt(tx, ty - 1) === world.BUILD && world.roomAt((tx + .5) * T, ty * T + 10, 9.5)) { spot = { x: (tx + .5) * T, y: ty * T + 10 }; break; }
+  const e = G.extras[0];
+  Object.assign(e, { x: spot.x, y: spot.y, act: { type: 'stroll', t: 50 }, path: null, stun: 0, kx: 0, ky: -110 });
+  run(2);
+  assert.ok(world.walkPx(e.x, e.y));
+});
+
+test('a scene: gone from the street and from the picture, whatever the loop runs', () => {
+  reset(); run(3);
+  G.dialog = { locked: true, pages: [''], idx: 0 };
+  assert.equal(ex.extrasGone(), true);
+  ex.clearExtras();
+  assert.equal(G.extras.length, 0); assert.equal(ghosts(), 0);
+  G.dialog = { pages: [''], idx: 0 };
+  assert.equal(ex.extrasGone(), false, 'an ordinary conversation keeps the street');
+  G.dialog = null;
+  // The loop in a scene runs updateDialog, not the street's update (src/main.js): that branch lets them go, and the
+  // picture does not draw them while extrasGone holds (src/render3d.js drawCity). Neither can be run in node.
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8'), r3 = readFileSync(new URL('../src/render3d.js', import.meta.url), 'utf8');
+  assert.match(main, /else if \(G\.dialog\) \{ updateDialog\(\);[^\n]*if \(extrasGone\(\) && G\.extras\.length\) clearExtras\(\);/);
+  assert.match(r3, /if \(!extrasGone\(\)\) for \(const e of G\.extras\)/);
+});
+
+test('in the mass look nobody fidgets: a fidget running stops, and none starts', () => {
+  const b = { stack: { add() {}, bank: { walk: { duration: 1 } } }, fidget: 'look', ft: .5, fdur: 2.6, fside: 1, fnext: 0 };
+  const m = { p: { offset: .3, arms: 1, side: 1 }, talk: 0 };
+  idleLife(b, 1 / 30, { unison: true }, 0, 0, 0, m);
+  assert.equal(b.fidget, null); assert.equal(b.fyaw, 0);
+  b.fnext = 0;
+  for (let i = 0; i < 60; i++) idleLife(b, 1 / 30, { unison: true }, 0, 0, 0, m);
+  assert.equal(b.fidget, null);
+  for (let i = 0; i < 400 && !b.fidget; i++) idleLife(b, 1 / 30, {}, 0, 0, 0, m);
+  assert.ok(b.fidget, 'and fidgets again after');
+});
+
+test('a lane on the pavement never takes anyone onto the road', () => {
+  const pts = [...world.places.home, ...world.places.cafe, ...world.places.office].map(b => b.door);
+  const off = { 0: 0, 7: 0 };
+  for (let i = 0; i < pts.length; i++) for (const lane of [0, 7]) {
+    const a = pts[i], b = pts[(i * 7 + 3) % pts.length];
+    const e = { x: a.x, y: a.y + 12, r: 9.5, lane, facing: 0, kind: 'resident' };
+    e.path = world.findPath(e.x, e.y, b.x, b.y + 12, true); if (!e.path) continue;
+    for (let k = 0; k < 4000; k++) { if (world.followPath(e, 1 / 30, 45)) break; const tx = Math.floor(e.x / T), ty = Math.floor(e.y / T); if (world.tileAt(tx, ty) === world.ROAD && !world.crossingAt(tx, ty)) off[lane]++; }
+  }
+  assert.ok(off[7] <= off[0] * 1.5 + 20, 'a lane adds next to nothing off the kerb: ' + JSON.stringify(off));
+});
+
+test('a bump: the crowd\'s own dice, one bump per person per three seconds, and a resident is not held', () => {
+  reset(); run(1);
+  const a = G.residents.find(o => st.ordinary(o) && !o.kin && !o.authored);
+  a.act = { type: 'idle', t: 9 }; a.stun = 0; a.reaction = null;
+  const dice = Math.random; let rolled = 0;
+  Math.random = () => { rolled++; return dice(); };
+  G.inView = () => true;
+  let bumps = 0;
+  for (let i = 0; i < 180; i++) {
+    G.t += 1 / 30;
+    a.x = p.x + 12; a.y = p.y; p.vx = 120; p.vy = 0;          // running into them, frame after frame
+    const was = a.bumpAt; crowd(1 / 30); if (a.bumpAt !== was) bumps++;
+    assert.ok(!(a.stun > 0.05), 'a resident walks on');
+  }
+  Math.random = dice;
+  assert.equal(rolled, 0, 'the game\'s dice are not touched');
+  assert.equal(bumps, 2, 'six seconds of it, two bumps');
+  p.vx = 0;
+});
+
+test('a kerb wait crosses the way the kerb faces; leaving is let go only out of shot; their words go with them', () => {
+  reset(); run(2);
+  const s = ex.EX.spots.find(o => o.kind === 'kerb');
+  const e = G.extras[0];
+  p.x = s.x; p.y = s.y + 1;                                    // keep the camera where it is
+  ex.EX.last = { x: p.x, y: p.y };
+  e.x = s.x; e.y = s.y; e.act = { type: 'go', spot: s, t: 0, start: 0 }; s.who.push(e); e.path = [{ x: s.x, y: s.y }];
+  run(0.2);
+  assert.equal(e.act.type, 'stay');
+  e.act.face = s.f + Math.PI; e.act.t = 0;                     // turned round while waiting: crosses all the same
+  run(1 / 30);
+  assert.equal(e.act.type, 'stroll');
+  assert.ok(Math.cos(Math.atan2(e.act.to.y - s.y, e.act.to.x - s.x) - s.f) > .9, 'over the road, not back the way');
+  // Leaving in plain sight: still there after seven seconds.
+  G.inView = () => true;
+  const f = G.extras[1];
+  f.x = p.x + 60; f.y = p.y; f.path = null; f.act = { type: 'leave', t: 8, to: { x: f.x, y: f.y }, run: false };
+  run(1 / 30);
+  assert.ok(G.extras.includes(f), 'not dropped in shot');
+  st.ST.bubbleT = -99; G.t += 20;
+  assert.ok(st.bubble(f, 'Bye now.', true));
+  G.inView = () => false;
+  run(1 / 30);
+  for (let i = 0; i < 30 && G.extras.includes(f); i++) run(1 / 30);
+  assert.ok(!G.extras.includes(f));
+  assert.ok(!G.floaters.some(o => o.owner === f), 'the line went with them');
 });

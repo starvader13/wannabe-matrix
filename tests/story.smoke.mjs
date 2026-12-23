@@ -114,7 +114,7 @@ function update(dt) {
   ag.updateTally(wdt);
   updateStory(dt);
   for (const f of G.fx) f.t += dt;
-  for (const f of G.floaters) { if (f.t === 0) floated.push(f.text); f.t += dt; }
+  for (const f of G.floaters) { if (f.t === 0) { floated.push(f.text); everFloated.add(f.text); } f.t += dt; }
   G.fx = G.fx.filter(f => f.t < f.life);
   G.floaters = G.floaters.filter(f => f.t < f.life);
   G.residents = G.residents.filter(r => r.alive);
@@ -122,7 +122,8 @@ function update(dt) {
   G.ents = G.ents.filter(e => e.alive);
 }
 
-const fed = [], heard = new WeakSet(), floated = [], banners = new Set();
+// everFloated: every floater of the run (floated is cleared now and then); which argument lands first is the dice's.
+const fed = [], heard = new WeakSet(), floated = [], banners = new Set(), everFloated = new Set();
 function frame(dt = 1 / 30) {
   G.t += dt;
   if (!G.over) tickFade(dt);
@@ -454,7 +455,8 @@ function wakeUp(a) {
   assert.match(w.label, new RegExp(`Control will send ${n} Watcher`));
   const stands = seen.stands;
   for (let go = 0; go < 4 && !G.stand; go++) {
-    if (go) { assert.equal(floated[floated.length - 1], 'BROKEN OFF', 'a wake that stops says so'); quiet(); converse(a); }
+    if (go) { assert(floated.includes('BROKEN OFF'), 'a wake that stops says so: ' + floated.join('|')); quiet(); converse(a); }
+    else quiet();                    // nobody already after her (a report earlier in the walk): the wake itself is what is tested
     floated.length = 0;
     choose(/^Wake them/);
     assert(p.channel && p.channel.anchor === a);
@@ -738,7 +740,7 @@ free(1, 1);
 free(0, 2);
 keep('4c');
 say('   arguments that landed:', landed, 'that missed:', misses, '| floaters seen:', ['+1 doubt', 'CLEAN WAKE', 'BRACED'].filter(t => floated.includes(t)).join(', '));
-assert(floated.includes('+1 doubt'));
+assert(everFloated.has('+1 doubt'), 'a landed argument shows its pip over their head');
 
 // from three out, someone at the camp wavers: Argus goes and talks to them
 function steadyTheDoubter() {

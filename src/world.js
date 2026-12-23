@@ -299,7 +299,9 @@ export function followPath(e, dt, speed) {
   let nx = n.x, ny = n.y;
   if (e.lane && next && !(e.laneOff > 0)) {
     const sx = next.x - n.x, sy = next.y - n.y, sl = Math.hypot(sx, sy) || 1, lx = n.x - sy / sl * e.lane, ly = n.y + sx / sl * e.lane;
-    if (roomAt(lx, ly, girth(e))) { nx = lx; ny = ly; }
+    // Only where there is room, and only on the pavement: up to a zebra and over it, everyone takes the middle of it.
+    const road = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD;
+    if (roomAt(lx, ly, girth(e)) && !road(lx, ly) && !road(n.x, n.y) && !road(next.x, next.y)) { nx = lx; ny = ly; }
   }
   if (e.laneOff > 0) e.laneOff -= dt;
   const dx = nx - e.x, dy = ny - e.y, d = Math.hypot(dx, dy);
