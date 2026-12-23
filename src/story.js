@@ -5,7 +5,7 @@ import { live } from './combat.js';
 import { spawnGuard, spawnKeeper, describe, resettleDazed, takeBackOne, updateStandIns, spawnAlly, addHeat, sawShoot } from './agents.js';
 import { say, scene } from './ui.js';
 import * as SP from './script/spine.js';
-import { initPersuade, residentMenu, updateStand, tryExtract, flow, pips, freedCount } from './persuade.js';
+import { initPersuade, residentMenu, updateStand, tryExtract, flow, pips, freedCount, ESC } from './persuade.js';
 import { initOperator, startLoom, updateOperator } from './weft_host.js';
 import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
@@ -572,6 +572,10 @@ export function initStory() {
     if (G.fade && !G.fade.done && G.fade.to === 'real') G.fade = null;
     resetAction(p);
     p.ko = 2.4; p.hp = 0; p.focusOn = false; p.perfectT = 0; p.channel = null; p.auto = false; sfx('ko'); G.shake = 10;
+    // Down in the middle of a defence: no trip home. She gets up where she fell after the grace (src/persuade.js); a
+    // grab that runs its course meanwhile is the only thing that puts them back.
+    p.koStand = !!(G.stand && G.stage === 4 && G.realm === 'sim');
+    if (p.koStand) { p.ko = ESC.koGrace; feed(`You are down. Get up in ${ESC.koGrace}s, and keep the ${Nm.watchers} off ${G.stand.who.name}.`, 'bad'); }
   };
   G.on.cabinet = cabinet;
   G.on.meetArgus = meetArgus;
@@ -585,6 +589,11 @@ export function initStory() {
   G.on.watch = () => { if (openFeed()) feed(`${Nm.max} pulls the street up on the console.`); };
   G.on.canWatch = anyUnlocked;
   G.on.respawn = () => {
+    if (p.koStand) {                                   // up again where she fell, hurt
+      p.koStand = false; p.ko = 0; p.stun = 0; p.kx = p.ky = 0; p.hp = Math.max(1, Math.round(p.maxHp * 0.4));
+      feed('You get back up.', 'good');
+      return;
+    }
     if (G.stage >= 3) { takenBack('You were knocked down, so I tidied you away. Rest now.', true); return; }
     resetAction(p, true);
     p.x = p.home.door.x; p.y = p.home.door.y; p.hp = p.maxHp; p.kx = p.ky = 0; p.stun = 0; p.ko = 0;

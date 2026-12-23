@@ -35,7 +35,7 @@ export const ESC = {
   koGrace: 6,            // seconds Iris can be down in a defend before they are put back
   backTo: 2,             // doubt left after being put back
   linger: 35, lingerLate: 25,   // seconds a woken person can stay inside before another Watcher is sent (the third act: faster)
-  hide: 30, hideNear: 80,       // seconds hidden by a door, and how near a door they must be
+  hide: 30, hideNear: 80, hideCd: 45, maskRate: 0.25,       // seconds hidden by a door, and how near a door they must be
   tower: 3, towerFrom: 2,       // from this act, seconds in the ring at the way out before they are out
   ruth: 260,             // Ruth speaks when they come this close to the tower
   pull: 400, pullFrom: 600,     // the seam pull: how far along the way out, and only this far from it
@@ -102,6 +102,14 @@ export const ARGS = {
     ['I am not saying you were fooled. I am saying only you could catch it.', 'Well. If anyone was going to catch it. Go on, then. What am I looking for?'],
   ],
 };
+// Which argument answers which greeting: TELL[hold][i] is answered best by ARGS[hold][LINK_IDX[hold][i]]. That is the
+// strong line in the case menu; one other line for the same hold is the gentle one (it needs a little trust); the rest
+// answer some other hold and miss. Reading what they just said is how Iris picks the right one.
+const LINK_IDX = { comfort: [2, 0, 1], fear: [1, 0, 2], someone: [2, 3, 0], pride: [1, 3, 2] };
+// The two of the six with no line of their own answer to one of the hold's: Mira's hush, Elias's pride.
+const AUTH_LINK = { mira: 2, elias: 3 };
+export const LINK = {};
+for (const h in TELL) TELL[h].forEach((t, i) => { LINK[t] = ARGS[h][LINK_IDX[h][i]][0]; });
 const MISS = {
   comfort: ['That is a grim way to talk to someone on a full stomach. I am fine. I am better than fine.', 'You have picked the wrong person for that speech. Everything I want is right here.'],
   fear: ['Easy to say, standing out in the open like that. And keep your voice down.', 'None of that makes it any safer, does it? You are not hearing me.'],
@@ -125,10 +133,11 @@ const ODD = {
 let wired = false, waveId = 0;
 
 export const exitPoint = () => ({ x: plaza.tower.x - 80, y: plaza.tower.y });
-export function exits() {
+// The ways out. r: for that walker only (Max's door out is for the one he opened it for).
+export function exits(r = null) {
   const list = [exitPoint()];
   if (G.tempExit > 0 && G.player) list.push(G.player.home.door);       // the door Max is holding open
-  if (G.exitDoor) list.push(G.exitDoor);                               // a door near them Max turned into a way out
+  if (G.exitDoor && (!r || !G.exitDoor.who || G.exitDoor.who === r)) list.push(G.exitDoor);     // a door out, for its walker
   return list;
 }
 
@@ -150,7 +159,7 @@ const inesAsks = a => a.authored === 'ines' && a.doubt >= 3 && story().inesLie =
 export const cameraBy = a => CAMS.find(c => dist(c, a) < 140 && lineClear(c, a)) || null;
 const atCafe = p => places.cafe.some(c => dist(c.door, p) < 140);
 const sleeper = a => !!a && a.alive && !a.dying && !a.bot && !a.awake && !a.out;
-const dots = (n, of) => '●'.repeat(Math.max(0, n)) + '○'.repeat(Math.max(0, of - n));
+const dots = (n, of) => `${Math.max(0, n)}/${of}`;          // 'patience 2/3': plain numbers read at a glance
 const float = (a, text) => G.floaters.push({ x: a.x, y: a.y, up: 34, owner: a, text, t: 0, life: 1.3 });
 // Adrian stays out of reach until the Warden falls; after that, a lost stand or a raid never puts him back out of reach
 const tooDeep = a => a.kin && !a.cracked && !a.loosened;
@@ -169,7 +178,7 @@ function ensure(a, i = 0) {
   return a;
 }
 
-export function pips(a) { return dots(Math.min(3, Math.max(0, (a && a.doubt) || 0)), 3); }
+export function pips(a) { return dots(Math.min(3, Math.max(0, (a && a.doubt) || 0)), 3); }     // 'doubt 2/3'
 
 export function waveSize() { return Math.min(3, 1 + Math.floor(G.freed.length / 3)); }
 
@@ -206,7 +215,9 @@ export function initPersuade() {
     if (!a || a.bot) return;
     // Put back costs one mark, and what was done for it: the case and the showing can be made again. Nobody sulks.
     a.doubt = ESC.backTo; a.argued = a.shown = false; a.shutT = 0; a.steady = a.stay = false;
-    a.grab = null; a.hidden = a.masked = 0; a.outT = 0; a.pulled = false; a.ruthSaid = false;
+    a.grab = null; a.hidden = a.masked = 0; a.outT = 0; a.pulled = false; a.ruthSaid = false; a.held = false;
+    a.hideCd = 0; a.hides = 0; a.exitUsed = false; a.outWarned = false; a.stagger = 0;
+    if (G.exitDoor?.who === a) G.exitDoor = null;
     if (G.player?.hand === a) dropHand();
     G.banner = { title: `${a.name.toUpperCase()} WAS PUT BACK TO SLEEP`, text: `Their doubt is down to ${ESC.backTo} of 3. Talk to them again: one more mark and they are ready.`, t0: G.t, kicker: `THE ${Up.watchers} GOT THROUGH` };
     if (G.stand && G.stand.who === a) endStand();
@@ -255,6 +266,9 @@ function oddity() {
   return null;
 }
 export const oddityHere = () => !!oddity();
+// Iris has brought someone she is walking with to the spot she was taking them to ('Walk with me').
+export const atWalkTo = a => !!(a && a.escort > 0 && a.walkTo && G.player && dist(G.player, a.walkTo) < 220);
+const walkToOdd = a => (atWalkTo(a) ? Object.values(ODD).find(o => o.note === a.walkTo.note) || ODD.edge : null);
 const compass = (from, to) => {
   const a = Math.atan2(to.y - from.y, to.x - from.x);
   return Math.abs(a) < 0.79 ? 'east' : Math.abs(a) > 2.36 ? 'west' : a > 0 ? 'south' : 'north';
@@ -274,7 +288,7 @@ export function nearestOddity(from = G.player) {
 // The conversation's card: the three ways in, which are done, and what each still needs.
 function card(a) {
   const S = auth(a), rel = Math.max(0, Math.round(relOf(a, G.player)));
-  const odd = a.shown ? null : oddity(), far = a.shown || odd ? null : nearestOddity();
+  const odd = a.shown ? null : oddity() || walkToOdd(a), far = a.shown || odd ? null : nearestOddity();
   const proof = a.shown ? 'seen' : a.authored === 'cass' ? 'the sky' : a.authored === 'bas' ? 'the arcade' : a.authored === 'mira' ? `${Nm.max}, by a camera`
     : odd ? odd.note + ' · here' : `${far.note} · ${far.m}m ${far.dir}`;
   return { doubt: Math.min(3, a.doubt | 0), slots: [
@@ -286,17 +300,18 @@ function card(a) {
 
 function wakeBlock(a) {
   if (tooDeep(a)) return TOO_DEEP;
-  if (a.doubt < 3) return 'needs ●●●';
+  if (a.doubt < 3) return 'needs doubt 3/3';
   if (inesAsks(a)) return 'she asked you something';
   if (G.stand) return `finish with ${G.stand.who.name} first`;
   return '';
 }
 
-function subFor(a, lead = '') {
+// The line under the name. With the card on screen (withCard) the doubt is on the card, so it is left off here.
+function subFor(a, lead = '', withCard = false) {
   const S = auth(a), who = a.kin ? 'your father · ' : a.chose ? 'went back by choice · ' : S ? `${S.full} · ${S.who} · ` : '';
   const held = a.read && !a.kin ? ` · held by ${holdName(a.hold)}` : '';
   const pat = a.shutT > 0 ? `not listening ${Math.ceil(a.shutT)}s` : `patience ${dots(a.patience, maxPatience(a))}`;
-  return `${lead}${who}asleep · doubt ${pips(a)} · ${pat}${held}`;
+  return `${lead}${who}asleep${withCard ? '' : ` · doubt ${pips(a)}`} · ${pat}${held}`;
 }
 
 // Iris reads what holds them: from the greeting for anyone, after a chat for one of the six (their own story first).
@@ -316,36 +331,52 @@ function shutOut(a) {
   say(a.name, [pick(SHUT)], () => { if (sleeper(a) && live(a)) begin(a, 'wander'); }, `not listening · ${ESC.shut}s`);
 }
 
-// The four arguments Iris can make to this sleeper, the same every time she talks to them: the strong one that answers
-// their hold, a gentler one that needs a little trust, and two that answer something else. Elias gets no gentle one.
+// The four arguments Iris can make in this conversation: the strong one that answers what they just said (their own
+// for one of the six), a gentler one for the same hold that needs a little trust (none for Elias), and two that answer
+// some other hold. A miss is shown as one, then swapped for a fresh wrong line: crossing lines off solves nothing.
 const seeded = id => { let h = 2166136261; for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return mulberry(h >>> 0); };
-function caseOpts(a) {
-  if (a.caseOpts && a.caseOpts.hold === a.hold) return a.caseOpts.list;
-  const S = auth(a), rng = seeded(a.id), one = l => l[Math.floor(rng() * l.length)];
-  const own = ARGS[a.hold], strong = S?.arg || one(own), rest = own.filter(x => x !== strong);
-  const list = [{ h: a.hold, strong: true, text: strong[0], reply: strong[1] }];
-  if (a.authored !== 'elias') { const w = one(rest); list.push({ h: a.hold, weak: true, text: w[0], reply: w[1] }); }
-  const others = HOLDS.filter(h => h !== a.hold).sort(() => rng() - 0.5).slice(0, 4 - list.length);
-  for (const h of others) { const x = one(ARGS[h]); list.push({ h, text: x[0], reply: x[1] }); }
-  list.sort(() => rng() - 0.5);
-  a.caseOpts = { hold: a.hold, list };
-  return list;
+const argOf = (h, x, kind) => ({ h, kind, text: x[0], reply: x[1] });
+function freshWrong(a, conv) {
+  const used = conv.used, pool = [];
+  for (const h of HOLDS) if (h !== a.hold) for (const x of ARGS[h]) if (!used.has(x[0])) pool.push([h, x]);
+  if (!pool.length) { for (const h of HOLDS) if (h !== a.hold) for (const x of ARGS[h]) if (![...conv.rows].some(r => r.text === x[0])) pool.push([h, x]); }
+  const [h, x] = pool[Math.floor(conv.rng() * pool.length)];
+  used.add(x[0]);
+  return argOf(h, x, 'wrong');
+}
+function caseRows(a, conv) {
+  if (conv.rows) {
+    // A miss stays on screen once, marked; after that its row holds a fresh wrong line.
+    conv.rows = conv.rows.map(r => (r.missed && r.seen ? freshWrong(a, conv) : r));
+    for (const r of conv.rows) if (r.missed) r.seen = true;
+    return conv.rows;
+  }
+  const S = auth(a), own = ARGS[a.hold], tell = TELL[a.hold]?.indexOf(conv.hello) ?? -1;
+  conv.rng = seeded(a.id + ':' + tell); conv.used = new Set();
+  const strong = S?.arg || own[tell >= 0 ? LINK_IDX[a.hold][tell] : AUTH_LINK[a.authored] ?? 0];
+  const rows = [argOf(a.hold, strong, 'strong')];
+  if (a.authored !== 'elias') { const rest = own.filter(x => x !== strong); rows.push(argOf(a.hold, rest[Math.floor(conv.rng() * rest.length)], 'gentle')); }
+  for (const r of rows) conv.used.add(r.text);
+  conv.rows = rows;
+  while (rows.length < 4) rows.push(freshWrong(a, conv));
+  rows.sort(() => conv.rng() - 0.5);
+  return rows;
 }
 const weakOk = a => relOf(a, G.player) >= ESC.weak || a.trusted;
 
 function caseMenu(a, conv, line) {
   const p = G.player, S = auth(a);
-  const options = caseOpts(a).map(o => {
-    const missed = a.tried.has(o.h);
-    const note = missed ? `missed · not ${holdName(o.h)}` : !a.read ? '' : o.weak ? (weakOk(a) ? `${holdName(o.h)} · gentler` : `${holdName(o.h)} · needs trust ${ESC.weak}`) : holdName(o.h);
-    return { label: o.text, disabled: missed, note, fn() {
-      if (o.h === a.hold && (o.strong || weakOk(a))) {
+  const options = caseRows(a, conv).map(o => {
+    const note = o.missed ? `missed · not ${holdName(o.h)}` : o.nearly ? (weakOk(a) ? 'gentler · they trust you now' : `nearly · needs trust ${ESC.weak}`) : '';
+    return { label: o.text, disabled: !!o.missed, note, fn() {
+      if (o.kind === 'strong' || (o.kind === 'gentle' && weakOk(a))) {
         a.argued = true;
         addDoubt(a, 1, 'heard you');
         sleeperMenu(a, conv, o.reply, 'that landed · ');
         return;
       }
-      if (o.h === a.hold) { sfx('deny'); caseMenu(a, conv, pick(NEARLY)); return; }      // the right thing, too soon: no harm done
+      if (o.kind === 'gentle') { o.nearly = true; sfx('deny'); caseMenu(a, conv, pick(NEARLY)); return; }      // the right thing, too soon: no harm done
+      o.missed = true; o.seen = false;
       a.tried.add(o.h);
       a.patience -= S ? (S.worse?.[o.h] ?? S.missCost ?? 1) : 1;           // Elias runs out twice as fast
       addRel(a, p, -4);
@@ -355,7 +386,11 @@ function caseMenu(a, conv, line) {
     } };
   });
   options.push({ label: 'Say nothing yet', fn() { sleeperMenu(a, conv, conv.hello); } });
-  G.dialog = { speaker: a.name, sub: subFor(a, line ? 'that missed · ' : ''), pages: [line || conv.hello], idx: 0, options, onEnd: null, card: card(a) };
+  // What they said stays on the page: it is what the right line answers. Their reaction to a miss is said over their
+  // head instead (one of the six, who has only the one greeting, says it on the page).
+  const keep = line && !S && TELL[a.hold]?.includes(conv.hello);
+  if (keep) G.floaters.push({ x: a.x, y: a.y, up: 40, owner: a, text: line, t: 0, life: 3.2, key: 'reply' });
+  G.dialog = { speaker: a.name, sub: subFor(a, line ? 'not that · ' : '', true), pages: [keep ? conv.hello : line || conv.hello], idx: 0, options, onEnd: null, card: card(a) };
 }
 
 // The pages a conversation opens with: what was just said, then anything one of the six says at a mark just reached.
@@ -431,7 +466,7 @@ function sleeperMenu(a, conv, line, lead = '') {
       sleeperMenu(a, conv, coffee ? S.coffee : a.authored === 'elias' ? S.chat[0] : `How thoughtful. ${Nm.control} will note it down.`);
     } },
     { label: 'Make your case', disabled: a.argued || a.doubt >= 3 || !!S?.noCase || capped || !!deaf,
-      note: a.doubt >= 3 ? 'convinced' : deaf || S?.noCase || (capped ? S.capNote : a.argued ? 'already landed' : a.read ? `answer ${holdName(a.hold)} · patience ${dots(a.patience, maxPatience(a))}` : `one will land · patience ${dots(a.patience, maxPatience(a))}`),
+      note: a.doubt >= 3 ? 'convinced' : deaf || S?.noCase || (capped ? S.capNote : a.argued ? 'already landed' : `answer what they said · patience ${dots(a.patience, maxPatience(a))}`),
       fn() { caseMenu(a, conv, ''); } },
   ];
   if (a.authored === 'bas' && places.arcade.length) {
@@ -444,7 +479,7 @@ function sleeperMenu(a, conv, line, lead = '') {
         show(a, pagesOf(a.name, S.challenge), null, subFor(a, 'challenged · '));
       } });
   } else {
-    const sky = a.authored === 'cass', what = sky ? { note: 'the sky', line: S.sky } : odd;     // it never rains in the City
+    const sky = a.authored === 'cass', what = sky ? { note: 'the sky', line: S.sky } : odd || walkToOdd(a);     // it never rains in the City
     const far = what ? null : nearestOddity();
     options.push({ label: 'Point at it', disabled: a.shown || a.doubt >= 3 || !what || capped || !!deaf,
       note: a.doubt >= 3 ? 'convinced' : a.shown ? 'already shown' : deaf || (capped ? S.capNote : what ? what.note : `nothing here · ${far.note} ${far.m}m ${far.dir}`), fn() {
@@ -489,7 +524,7 @@ function sleeperMenu(a, conv, line, lead = '') {
     } },
     { label: 'Walk away', fn() { G.dialog = null; } },
   );
-  show(a, pages, options, subFor(a, lead), null, true);
+  show(a, pages, options, subFor(a, lead, true), null, true);
 }
 const WALK = ['All right. A little way. Not far.', 'Show me, then. I will walk with you.', 'Fine. But if it is nothing, I am going straight back.'];
 
@@ -521,10 +556,10 @@ function dazedMenu(a) {
   const leave = { label: 'Walk away', fn() { G.dialog = null; } };
   const hand = held ? { label: 'Let go of their hand', note: 'your hands are free', fn() { dropHand(); G.dialog = null; } }
     : { label: 'Hold their hand', note: 'they keep your pace · you cannot fight', disabled: !canHold(a), fn() { G.dialog = null; takeHand(a); } };
-  const hide = { label: 'Hide here', disabled: a.hidden > 0 || !hideSpot(a), note: a.hidden > 0 ? `hidden ${Math.ceil(a.hidden)}s` : hideSpot(a) ? `in a doorway, out of sight · ${ESC.hide}s` : 'no doorway near', fn() { G.dialog = null; hideHere(a); } };
+  const hide = { label: 'Hide here', disabled: a.hidden > 0 || a.hideCd > 0 || !hideSpot(a), note: a.hidden > 0 ? `hidden ${Math.ceil(a.hidden)}s` : a.hideCd > 0 ? `too soon · ${Math.ceil(a.hideCd)}s` : !hideSpot(a) ? 'no doorway near' : a.hides ? `again · ${Nm.control} counts at full speed` : `in a doorway, out of sight · ${ESC.hide}s`, fn() { G.dialog = null; hideHere(a); } };
   const options = inStand ? [tell, leave] : [
     hand,
-    a.stay || a.hidden > 0 ? { label: 'Come with me', note: 'they follow again', fn() { a.stay = false; a.hidden = 0; G.dialog = null; feed(`${a.name} is with you again.`, 'good'); } }
+    a.stay || a.hidden > 0 ? { label: 'Come with me', note: 'they follow again', fn() { if (a.hidden > 0) a.hideCd = ESC.hideCd; a.stay = false; a.hidden = 0; G.dialog = null; feed(`${a.name} is with you again.`, 'good'); } }
       : { label: 'Stay here', note: 'they wait on this spot', fn() { a.stay = true; dropHand(); G.dialog = null; feed(`${a.name} will wait here. ${Nm.control} still knows where they are.`, 'warn'); } },
     hide, tell, leave,
   ];
@@ -537,7 +572,7 @@ export function residentMenu(a) {
   if (a.bot) { const line = lineFor(a); say(a.name, [line], null, 'stand-in · there is no one in there'); voice(a, `a stand-in made by ${Nm.control}, hollow`, line); return; }
   ensure(a);
   if (a.dazed) { dazedMenu(a); return; }
-  a.act = { type: 'listen', other: p, t: 4, age: 0 }; a.path = null; a.escort = 0;
+  a.act = { type: 'listen', other: p, t: 4, age: 0 }; a.path = null;      // a walk with Iris goes on after the talk
   if (G.stage < 4) { earlyMenu(a); return; }
   a.hold = a.hold || holdOf(a);
   if (a.patience <= 0 && !(a.shutT > 0)) a.patience = maxPatience(a);
@@ -584,15 +619,18 @@ function handCheck() {
   const p = G.player, a = p?.hand;
   if (!a) return;
   if (!live(a) || !a.dazed || a.out || G.realm !== 'sim' || p.away) { dropHand(); return; }
-  if (p.ko > 0 || p.stun > 0 || p.reaction) { dropHand('LET GO'); return; }
+  if (p.ko > 0 || p.stun > 0 || p.reaction || p.auto) { dropHand('LET GO'); return; }
   if (p.atk.phase !== 'idle' || p.dodge || p.climb || p.roof || p.vault || p.channel || dist(p, a) > 70) dropHand('LET GO');
 }
+// Into a doorway for ESC.hide seconds. Out again, they cannot hide for ESC.hideCd seconds, and a second hide in the
+// same walk out does not slow Control's count. Watchers already on their way go to the doorway and search it.
 export function hideHere(a) {
-  if (!a?.dazed || !a.steady || !hideSpot(a)) return false;
+  if (!a?.dazed || !a.steady || !hideSpot(a) || a.hideCd > 0 || a.hidden > 0) return false;
   if (G.player?.hand === a) dropHand();
-  a.hidden = ESC.hide; a.stay = true; a.lostT = 0;
-  // Watchers that cannot see them lose them (src/agents.js updateGuard).
-  feed(`${a.name} tucks into a doorway, out of sight for ${ESC.hide}s. ${Nm.control} keeps counting, slower.`, 'good');
+  a.hidden = ESC.hide; a.stay = true; a.lostT = 0; a.hides = (a.hides || 0) + 1;
+  for (const u of G.ushers) if (u.target === a && !u.leaving) u.searchAt = { x: a.x, y: a.y };
+  feed(a.hides > 1 ? `${a.name} tucks into a doorway again. ${Nm.control} keeps counting at full speed now.`
+    : `${a.name} tucks into a doorway, out of sight for ${ESC.hide}s. ${Nm.control} keeps counting, slower.`, 'good');
   float(a, 'HIDDEN'); sfx('ui');
   return true;
 }
@@ -600,7 +638,7 @@ export function hideHere(a) {
 // Max opens a seam beside them and pulls them, and Iris, most of a street nearer the way out. Once per walk out.
 export function seamPull(a) {
   const p = G.player, ex = exitPoint();
-  if (!a?.dazed || !a.steady || a.pulled || dist(a, ex) < ESC.pullFrom) return false;
+  if (!a?.dazed || !a.steady || a.pulled || a.grab || dist(a, ex) < ESC.pullFrom || dist(a, p) > 150) return false;
   const path = findPath(a.x, a.y, ex.x, ex.y);
   if (!path || !path.length) return false;
   let left = ESC.pull, at = { x: a.x, y: a.y };
@@ -613,7 +651,7 @@ export function seamPull(a) {
   a.pulled = true; a.x = at.x; a.y = at.y; a.path = null; a.kx = a.ky = 0; a.lostT = 0; a.hidden = 0; a.stay = false; a.follow = true;
   if (G.realm === 'sim' && !p.away) { const h = p.hand; resetAction(p, true); p.hand = h; p.x = at.x + 18; p.y = at.y; p.kx = p.ky = 0; p.path = null; }
   // Anything after them has to find them again.
-  for (const u of G.ushers) if ((u.target === a || u.target === p) && !u.leaving && dist(u, a) > 120) u.leaving = true;
+  for (const u of G.ushers) if (u.target === a && !u.leaving && dist(u, a) > 120) u.leaving = true;
   G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 8, t: 0, life: 0.7, color: '#ffd27a', owner: a });
   G.stutter = Math.max(G.stutter, 0.45); sfx('glitch');
   emit('pulled', a);
@@ -670,18 +708,19 @@ function steadyNow(s) {
   emit('steady', a);
 }
 
-// A Watcher has its hands on a woken person: the grip runs ESC.grab seconds unless it is hit, dropped or dragged off.
-// (The grab starts in src/agents.js onHit; the Watcher stands holding in updateGuard.)
+// A Watcher has its hands on a woken person: the grip runs ESC.grab seconds of world time unless the Watcher is hit
+// or stunned. Both stand pinned meanwhile (src/agents.js dazed, updateGuard): walking away does nothing. The clock is
+// world time, so bullet time stretches it, and it stands still while Max holds them and in the gap between ticks.
 function grip(r, dt) {
   const g = r.grab;
   if (!g) return;
   const u = g.u;
-  if (!live(u) || u.leaving || u.stun > 0 || !(u.grabbing === r) || dist(u, r) > 56 || !r.dazed) {
+  if (!live(u) || u.leaving || u.stun > 0 || !(u.grabbing === r) || !r.dazed) {
     r.grab = null; if (u && u.grabbing === r) u.grabbing = null;
     float(r, 'GRIP BROKEN'); sfx('pip');
     return;
   }
-  g.t += dt;
+  g.t += G.hold > 0 || G.gapStop > 0 ? 0 : dt * (G.ts ?? 1);
   if (g.t >= ESC.grab) { r.grab = null; u.grabbing = null; resettle(r); }
 }
 
@@ -696,7 +735,8 @@ export function updateStand(dt) {
     grip(r, dt);
     if (!r.dazed) continue;                                  // the grip just put them back
     if (r.masked > 0) r.masked = Math.max(0, r.masked - dt);
-    if (r.hidden > 0 && (r.hidden -= dt) <= 0) { r.hidden = 0; feed(`${r.name} comes out of the doorway and waits.`, 'warn'); }
+    if (r.hideCd > 0) r.hideCd = Math.max(0, r.hideCd - dt);
+    if (r.hidden > 0 && (r.hidden -= dt) <= 0) { r.hidden = 0; r.hideCd = ESC.hideCd; feed(`${r.name} comes out of the doorway and waits.`, 'warn'); }
     if (!r.steady) {
       // Awake with no wave coming for them: nothing left to defend against.
       if (!G.stand || G.stand.who !== r) { r.steady = r.follow = true; r.insideT = 0; }
@@ -705,7 +745,7 @@ export function updateStand(dt) {
     // Control does not forget someone who is awake and still inside: masked by Max, it loses count; hidden, it counts
     // slower, and whoever it sends waits for them to come out.
     if (G.stage === 6 || r.letGo) continue;                // except in step 6, or someone Control let go of
-    r.insideT = (r.insideT || 0) + dt * (r.masked > 0 ? 0 : r.hidden > 0 ? 0.5 : 1);
+    r.insideT = (r.insideT || 0) + dt * (r.masked > 0 ? ESC.maskRate : r.hidden > 0 && r.hides <= 1 ? 0.5 : 1);
     const every = G.act >= 3 ? ESC.lingerLate : ESC.linger;
     if (r.insideT >= every && !(r.hidden > 0)) {
       r.insideT = 0;
@@ -719,11 +759,8 @@ export function updateStand(dt) {
   if (!s) return;
   const a = s.who;
   if (!a.alive || a.out || !a.dazed) { endStand(); return; }
-  // Iris down: a few seconds to get up before they are put back.
-  if (p.ko > 0) {
-    s.koT = (s.koT || 0) + dt;
-    if (s.koT >= ESC.koGrace) { resettle(a); if (G.stand === s) endStand(); return; }
-  } else s.koT = 0;
+  // Iris down in a defence (src/story.js playerKO): she gets up where she fell after ESC.koGrace. Meanwhile only a
+  // grab that runs its course puts them back.
   if (s.phase === 'warn') {
     s.t -= dt;
     if (s.t > 0) return;
@@ -739,21 +776,27 @@ export function updateStand(dt) {
 // Watcher about turns on them. A grip starts the count again.
 export function tryExtract(dt = 1 / 30) {
   if (G.stage < 4) return;
-  const list = exits();
   for (const r of G.residents.slice()) {
     if (!r.dazed || !r.steady || !live(r)) continue;
-    if (!list.some(ex => dist(r, ex) < 70)) { r.outT = 0; continue; }
-    if (G.act < ESC.towerFrom || G.stage === 6 || r.letGo) { extract(r); continue; }
+    if (!exits(r).some(ex => dist(r, ex) < 70)) { r.outT = 0; continue; }
+    if (G.act < ESC.towerFrom || G.stage === 6 || r.letGo) { out(r); continue; }
     if (!r.outT) {
       r.outT = 1e-6;
-      for (const u of G.ushers) if (u.alive && !u.leaving && u.kind === 'usher' && dist(u, r) < 700) u.target = r;
-      feed(`${Nm.control} is holding the door. Keep ${r.name} in the ring for ${ESC.tower}s.`, 'warn');
-      sfx('alarm');
+      if (!r.outWarned) {                      // the alarm and the warning once per walk out, not on every step back in
+        r.outWarned = true;
+        for (const u of G.ushers) if (u.alive && !u.leaving && u.kind === 'usher' && dist(u, r) < 700) u.target = r;
+        feed(`${Nm.control} is holding the door. Keep ${r.name} in the ring for ${ESC.tower}s.`, 'warn');
+        sfx('alarm');
+      }
     }
     if (r.grab) { r.outT = 1e-6; continue; }
     r.outT += dt;
-    if (r.outT >= ESC.tower) { r.outT = 0; extract(r); }
+    if (r.outT >= ESC.tower) { r.outT = 0; out(r); }
   }
+}
+function out(r) {
+  if (G.exitDoor?.who === r) G.exitDoor = null;       // Max's door out was for them alone
+  extract(r);
 }
 
 // "freed n/6" counts the six: anyone else walked out is welcome, but the district hangs on them. A short test game

@@ -235,6 +235,7 @@ listen('act', n => seen.acts.push(n));
 listen('out', () => seen.out++);
 listen('steady', () => seen.steady++);
 listen('resettle', () => seen.lost++);
+listen('grab', () => seen.grabs = (seen.grabs || 0) + 1);
 listen('stand', (a, n) => { seen.stands++; assert(a && n >= 1 && n <= 3, 'stand carries the resident and the count'); });
 listen('call', n => seen.calls.push(n));
 
@@ -423,10 +424,11 @@ function argue(a) {
     for (let k = 0; k < 6 && !a.argued && !(a.shutT > 0); k++) {
       const before = a.patience, i = G.dialog.options.findIndex((o, j) => j < 4 && !o.disabled && !skip.has(j));
       if (i < 0) break;
-      const note = G.dialog.options[i].note;
+      const label = G.dialog.options[i].label;
       press('Digit' + (i + 1)); frame();
       if (a.argued) break;
-      if (/needs trust/.test(note)) { skip.add(i); assert.equal(a.patience, before, 'nearly: no patience lost'); continue; }
+      const now = G.dialog?.options?.find(o => o.label === label);
+      if (now && /^nearly/.test(now.note)) { skip.add(i); assert.equal(a.patience, before, 'nearly: no patience lost'); continue; }
       misses++; assert.equal(a.patience, a.shutT > 0 ? 0 : before - 1, 'a miss costs patience');
       assert(a.tried.size > 0, 'a miss is remembered on them');
     }
@@ -440,9 +442,9 @@ function argue(a) {
 function convince(a) {
   converse(a);
   const hint = G.hint.text;
-  assert.match(hint, /doubt [●○]{3}$/, 'the hint shows pips: ' + hint);
+  assert.match(hint, /doubt [0-3]\/3$/, 'the hint shows the doubt: ' + hint);
   assert(G.dialog.options.every(o => typeof o.note === 'string' || o.label === 'Walk away'), 'every option has its note');
-  if (a.doubt < 3) { const w = option(/^Wake them/); assert(w.disabled); assert.equal(w.note, 'needs ●●●'); }
+  if (a.doubt < 3) { const w = option(/^Wake them/); assert(w.disabled); assert.equal(w.note, 'needs doubt 3/3'); }
   const d0 = a.doubt;
   if (a.doubt < 3) argue(a);
   if (a.doubt < 3) {
@@ -573,7 +575,12 @@ function named(a) {
   const S = S_(a), id = a.authored, heard = [];
   const hear = () => { if (G.dialog) heard.push(...G.dialog.pages); };
   const pick1 = (re, d) => { const d0 = a.doubt; choose(re); hear(); if (d) assert.equal(a.doubt, Math.min(3, d0 + d), `${re} adds ${d}`); };
-  const arg = texts => { choose(/^Make your case/); const o = G.dialog.options.find(o => texts.has(o.label)); pick1(new RegExp('^' + o.label.replace(/[.?*+()[\]]/g, '\\$&')), 1); };
+  // Their hold's lines: the strong one lands; the gentle one may only say 'nearly' (no trust yet), so try the other.
+  const arg = texts => {
+    choose(/^Make your case/); const d0 = a.doubt;
+    for (const o of G.dialog.options.filter(o => texts.has(o.label))) { const i = G.dialog.options.findIndex(x => x.label === o.label); press('Digit' + (i + 1)); frame(); hear(); if (a.doubt > d0) break; }
+    assert.equal(a.doubt, Math.min(3, d0 + 1), 'their hold\'s line adds 1');
+  };
   const due = (a.marksDue || []).length > 0 || a.doubt >= 3;      // then the marks (or a ready line) speak first
   talkAt(a); hear();
   assert.match(G.dialog.sub, new RegExp(S.full), 'the sub names them in full');
@@ -743,13 +750,13 @@ assert(seen.out === 1 && seen.steady === 1);
   shoo(corner, a); put(a, corner); a.act = { type: 'idle', t: 9 };
   wakeUp(a);
   put(p, { x: home.door.x, y: home.door.y + 6 });
-  const lost = seen.lost;
+  const lost = seen.lost, grabs0 = seen.grabs || 0;
   assert(until(() => !G.stand, 120, calm), 'the wave reaches them');
   // A Watcher's grip, not a blow, puts them back; they keep two marks and are not sulking.
   assert(!a.awake && !a.dazed && !a.steady, 'resettled'); assert.equal(a.doubt, pe.ESC.backTo); assert.equal(seen.lost, lost + 1);
-  assert(!(a.shutT > 0) && !a.argued && !a.shown); assert(a.touched); assert(floated.includes('GRABBED'), 'a grab first');
+  assert(!(a.shutT > 0) && !a.argued && !a.shown); assert(a.touched); assert(seen.grabs > grabs0, 'a grab first');
   assert.match(G.banner.title, /WAS PUT BACK TO SLEEP$/);
-  assert.match(String(walkUp(a, false)), /doubt ●●○$/);
+  assert.match(String(walkUp(a, false)), /doubt 2\/3$/);
   say('C. lost stand:', a.name, 'grabbed and put back, doubt', a.doubt);
   quiet(); run(1, calm);
 }

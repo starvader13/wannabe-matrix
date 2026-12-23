@@ -195,6 +195,18 @@ test('after the first rescue, Max calls by radio; nothing waits for him, and mee
   G.freed.pop();
 });
 
+test('Adrian between rescues, and too deep to wake while Control can wear him', () => {
+  const was = G.freed.slice();
+  G.freed.length = 0; G.freed.push({}, {});
+  assert.equal(ag.lineFor(adrian), SP.ADRIAN_LATER[1][1]);
+  G.freed.push({}, {});
+  assert.equal(ag.lineFor(adrian), SP.ADRIAN_LATER[0][1]);
+  G.freed.length = 0; G.freed.push(...was);
+  put(p, { x: adrian.x + 20, y: adrian.y }); pe.residentMenu(adrian);
+  assert.equal(G.dialog.options.find(o => /^Wake them/.test(o.label)).note, SP.TOO_DEEP);
+  assert.equal(G.thought.text, SP.TOO_DEEP_IRIS); G.dialog = null;
+});
+
 test('the story flags ride in the checkpoint, and an old save without them reads back empty', () => {
   G.story.weird = { no: 1 }; G.story['bad key'] = true; G.story.rescued = ['cass', 'nico', { x: 1 }];
   const s = clean(JSON.parse(JSON.stringify(capture())));

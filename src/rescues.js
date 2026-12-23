@@ -8,7 +8,7 @@ import { places } from './world.js';
 import { dist } from './util.js';
 import { live, newFighter } from './combat.js';
 import { order, possess } from './agents.js';
-import { addDoubt, sayAs, cameraBy, oddityHere, ESC } from './persuade.js';
+import { addDoubt, sayAs, cameraBy, oddityHere, atWalkTo } from './persuade.js';
 import { hall } from './hall.js';
 import { tickSay } from './tick.js';
 import { SLEEPERS, IDS, pagesOf, silentLine } from './script/rescues.js';
@@ -125,22 +125,22 @@ function walker(a, dt) {
   a.escort -= dt;
   const p = G.player;
   const lost = a.authored !== 'mira' && p && dist(a, p) > WALK_LOST;          // Mira keeps after her to the camera
-  if (a.escort <= 0 || a.argusSpoke || a.shown || !p || p.away || lost) {
+  if (a.escort <= 0 || a.argusSpoke || (a.shown && a.authored !== 'mira') || !p || p.away || lost) {
     if (a.escort > 0 && lost) feed(`${a.name} lost you, and went back to their afternoon.`, 'warn');
     a.escort = 0; a.walkTo = null;
     if (a.act.type === 'follow') a.act = { type: 'idle', t: 2 };
     return;
   }
-  if (a.act.type !== 'follow') order(a, 'follow', p);
+  if (a.act.type !== 'follow' && G.dialog?.speaker !== a.name) order(a, 'follow', p);      // talking to her: they stand and listen
   if (a.act.type === 'follow') a.act.t = 5;
   if (a.authored === 'mira') {
     const cam = cameraBy(a);
     if (cam && a.underCam !== cam) { a.underCam = cam; feed('Mira is under a camera. Talk to her there.', 'good'); }
   } else if (!a.seeIt && oddityNear(a)) { a.seeIt = true; feed(`${a.name} can see it now. Talk to them here.`, 'good'); }
 }
-// Iris and they are both where something wrong is in plain sight.
-// (Seams flicker up anywhere, so one only counts once they have walked a few seconds.)
-const oddityNear = a => dist(G.player, a) < 90 && ((a.walkTo && dist(G.player, a.walkTo) < 220) || (oddityHere() && a.escort < ESC.walkWith - 5));
+// One test with "Point at it": Iris is where something wrong is in plain sight (src/persuade.js oddity), or at the
+// spot she was walking them to, with them beside her.
+const oddityNear = a => dist(G.player, a) < 90 && (oddityHere() || atWalkTo(a));
 
 export function updateRescues(dt) {
   // Cass: Lethe took Iris out of her memory, and the friendship went with it.

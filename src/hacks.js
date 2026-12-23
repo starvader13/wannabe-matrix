@@ -12,7 +12,7 @@
 // slack (his one budget, shared with the loom), has its own cooldown and raises TRACE (the meter the walls already
 // use). A hot trace turns Lethe's attention to the street; a full one cuts his line and sends Shades, as knocking does.
 import { G, feed, tally, emit } from './state.js';
-import { T, W, H, PW, PH, buildings, walkPx, lineClear, tileAt, PLAZA, PAVE } from './world.js';
+import { T, W, H, PW, PH, buildings, walkPx, lineClear, tileAt, PLAZA, PAVE, plaza } from './world.js';
 import { hRoads, vRoads, jamJunction } from './traffic.js';
 import * as D from './deep.js';
 import { MIND, sees, stir } from './mind/senses.js';
@@ -38,12 +38,17 @@ export const HACKS = {
   traffic: { n: 3, label: 'STOP TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Warden' },
   notice:  { n: 4, label: Up.changeNotice, cost: 20, trace: 10, cool: 20, up: 0.8, lasts: 0, from: FIX_FROM },
   // The escort hacks, once Iris has met him: a woken person off Control's cameras, or a door near them as a way out.
-  mask:    { n: 5, label: Up.mask, cost: 30, trace: 14, cool: 20, up: 0.6, lasts: 20, from: `once you have met ${Nm.max}` },
+  mask:    { n: 5, label: Up.mask, cost: 30, trace: 14, cool: 45, up: 0.6, lasts: 20, from: `once you have met ${Nm.max}` },
   exit:    { n: 6, label: Up.exitDoor, cost: 30, trace: 16, cool: 20, up: 0.9, lasts: 60, from: `once you have met ${Nm.max}` },
 };
 export const ORDER = ['cam', 'door', 'traffic', 'notice', 'mask', 'exit'];
-// Masking puts the trace on Iris instead: Control looks harder for her while it cannot count them.
-export const MASK_HEAT = 15, EXIT_NEAR = 320;
+// Masking puts the trace on Iris instead: Control looks harder for her while it cannot count them (35 heat takes her
+// past the 30 at which it acts). A door out has to be a real way off: the walker still far from the tower, the door a
+// short walk away (EXIT_MIN to EXIT_NEAR), once per walk out, and only for the one it was opened for.
+export const MASK_HEAT = 35, EXIT_MIN = 250, EXIT_NEAR = 450, EXIT_FAR = 700;
+const towerOut = () => ({ x: plaza.tower.x - 80, y: plaza.tower.y });
+export const exitOk = r => !r.exitUsed && dist(r, towerOut()) > EXIT_FAR;
+const exitBand = (r, d) => { const k = dist(r, d.front); return k >= EXIT_MIN && k <= EXIT_NEAR && walkPx(d.front.x, d.front.y); };
 export const HK = {
   reach: 560,          // how far from Iris Argus's line reaches into the street
   snap: 120,           // the feed's cursor picks the nearest target this close
@@ -98,7 +103,7 @@ const GAINED = { cam: 'loop the corner cameras', door: 'open a building for you'
 export const walkers = () => G.residents.filter(r => r.dazed && r.steady && r.alive && !r.out && !r.dying);
 // The escort targets: each walker (mask), and the doors near one (exit). Made fresh each time they are asked for.
 const maskList = () => walkers().map(r => ({ kind: 'mask', id: 'mask' + r.id, name: r.name, x: r.x, y: r.y, who: r }));
-const exitList = () => DOORS.filter(d => walkers().some(r => dist(r, d.front) < EXIT_NEAR)).map(d => ({ kind: 'exit', id: 'exit' + d.id, name: d.name, x: d.front.x, y: d.front.y, door: d }));
+const exitList = () => { const out = []; for (const r of walkers()) if (exitOk(r)) for (const d of DOORS) if (exitBand(r, d)) out.push({ kind: 'exit', id: 'exit' + d.id + r.id, name: d.name, x: d.front.x, y: d.front.y, door: d, who: r }); return out; };
 // What each hack can be fired at. Notices: only the ones with something to change, in a list kept between frames.
 const listOf = { cam: () => CAMS, door: () => DOORS, traffic: () => JUNCS, notice: liveNotices, mask: maskList, exit: exitList };
 
@@ -140,6 +145,7 @@ export function refusal(id, tg) {
   if (tg.kind === 'notice') return noticeRefusal(tg.area);
   if (tg.kind === 'mask' && tg.who.masked > 0) return 'already masked';
   if (tg.kind === 'exit' && G.exitDoor) return 'a door is already open';
+  if (tg.kind === 'exit' && !(tg.who && exitOk(tg.who) && exitBand(tg.who, tg.door))) return 'not a way out for them';
   return null;
 }
 
@@ -186,7 +192,7 @@ function land(u) {
   else if (id === 'notice') correctNotice(tg.area);
   else if (id === 'door') { tg.open = h.lasts; sfx('door'); }
   else if (id === 'mask') maskOn(tg.who, h.lasts);
-  else if (id === 'exit') exitNear(tg.door, h.lasts);
+  else if (id === 'exit') exitNear(tg.door, h.lasts, tg.who);
   else {
     const held = jamJunction(tg.x, tg.y, HK.jamR, h.lasts);
     s.jams.push({ at: tg, x: tg.x, y: tg.y, r: HK.jamR, t: h.lasts, cars: held });
@@ -234,19 +240,23 @@ const LINES = {
 export function maskOn(a, secs = HACKS.mask.lasts) {
   if (!a) return;
   a.masked = secs;
+  if (G.hacks) G.hacks.cool.mask = Math.max(G.hacks.cool.mask || 0, HACKS.mask.cool);     // the offer cools it too
   G.heat.set('player', (G.heat.get('player') || 0) + MASK_HEAT);
   G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 10, t: 0, life: 0.7, color: '#7dffb0', owner: a });
 }
-export function exitNear(door, secs = HACKS.exit.lasts) {
+export function exitNear(door, secs = HACKS.exit.lasts, who = null) {
   if (!door) return;
-  G.exitDoor = { x: door.front.x, y: door.front.y, t: secs, name: door.name };
+  G.exitDoor = { x: door.front.x, y: door.front.y, t: secs, name: door.name, who };
+  if (who) who.exitUsed = true;
+  if (G.hacks) G.hacks.cool.exit = Math.max(G.hacks.cool.exit || 0, HACKS.exit.cool);
   G.fx.push({ type: 'ring', x: door.front.x, y: door.front.y, r: 10, t: 0, life: 0.8, color: '#a4ebbe' });
   sfx('door');
 }
 // The door nearest someone awake, for Max's offer.
 export function doorNear(a) {
-  let best = null, bd = EXIT_NEAR;
-  for (const d of DOORS) { const k = dist(a, d.front); if (k < bd && walkPx(d.front.x, d.front.y)) { bd = k; best = d; } }
+  if (!a || !exitOk(a)) return null;
+  let best = null, bd = Infinity;
+  for (const d of DOORS) { const k = dist(a, d.front); if (k < bd && exitBand(a, d)) { bd = k; best = d; } }
   return best;
 }
 function say(text, key) {

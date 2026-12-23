@@ -166,14 +166,18 @@ function arrow(c, target, color, title) {
 }
 
 const exit = { x: 0, y: 0 }, link = [2, 7], stretched = [10, 6], none = [];
-function destination(c, ex) {
-  if (arrow(c, ex, EXIT, 'EXIT')) return;
+// A way out: its ring, a beam and its name. Off screen, an arrow (only for the nearest: arrow false). Someone already
+// in the ring (busy): the ring alone, so the beam does not run through their tag.
+function destination(c, ex, name = 'EXIT', arrowOk = true, busy = false) {
+  if (!arrowOk && !visible(over(ex, 0, 0))) return;
+  if (arrowOk && arrow(c, ex, EXIT, name)) return;
   ground(c, ex.x, ex.y, 70, EXIT);
+  if (busy) return;
   const a = over(ex, 0, 0), b = over(ex, 3.4, 64);
   if (a.behind || b.behind) return;
   line(c, a.x, a.y, b.x, b.y, DARK, 4);
   line(c, a.x, a.y, b.x, b.y, EXIT, 2);
-  tag(c, 'EXIT  /  walk them in', b.x, b.y - 10, EXIT);
+  tag(c, name + '  /  walk them in', b.x, b.y - 10, EXIT);
 }
 // Ruth's route: dots on the ground from Iris to the tower while she walks someone out. The path is worked out again
 // twice a second, not every frame.
@@ -205,7 +209,7 @@ function residents(c, fl, d) {
     // A Watcher's hands on someone awake: the grip runs down in red. Hit it.
     if (r.dazed && r.grab) {
       const q = over(r, .5, 0);
-      if (!q.behind) { progress(c, q.x, q.y, 26, r.grab.t / ESC.grab, RED); const t = over(r, 2.4, r.r + 74); tag(c, 'GRABBED · hit the ' + Nm.watcher, t.x, t.y, RED); }
+      if (!q.behind) { progress(c, q.x, q.y, 26, r.grab.t / ESC.grab, RED); const t = over(r, 2.05, r.r + 42); tag(c, `GRABBED · only a blow on the ${Nm.watcher} frees them`, t.x, t.y, RED); }
     }
     // At the way out while Control holds the door: the count in the ring.
     if (r.dazed && r.outT > 0) {
@@ -213,8 +217,9 @@ function residents(c, fl, d) {
       if (!q.behind) { progress(c, q.x, q.y, 30, r.outT / ESC.tower, EXIT); const t = over(r, 2.4, r.r + 74); if (!r.grab) tag(c, 'WALKING OUT · stay in the ring', t.x, t.y, EXIT); }
     }
     if (r.steady && r.dazed && (r.hidden > 0 || r.masked > 0)) {
+      // With the E card over them it says so itself (src/agents.js describe); otherwise a tag where the card would be.
       const q = over(r, 2.05, r.r + 42);
-      if (visible(q)) tag(c, r.hidden > 0 ? `hidden ${Math.ceil(r.hidden)}s` : `masked ${Math.ceil(r.masked)}s`, q.x, q.y, r.hidden > 0 ? BONE : EXIT);
+      if (visible(q) && G.hint?.ref !== r) tag(c, r.hidden > 0 ? `hidden ${Math.ceil(r.hidden)}s` : `masked ${Math.ceil(r.masked)}s`, q.x, q.y, r.hidden > 0 ? BONE : EXIT);
     }
     if (r.steady && r.dazed && !r.stay && !(r.hidden > 0)) {
       steady = true;
@@ -248,9 +253,12 @@ function residents(c, fl, d) {
   if (!steady && !G.stand && fl.who && there(fl.who) && distance(p, fl.who) > 300) arrow(c, fl.who, fl.step === 2 ? SEAM : BONE, fl.who.name);
   if (steady) {
     if (walking) routeLine(c, d);
-    destination(c, exit);
-    if (G.tempExit > 0 && p.home?.door) destination(c, p.home.door);
-    if (G.exitDoor) destination(c, G.exitDoor);
+    // One arrow, to the nearest way out; the others only once they are on screen.
+    const ways = [[exit, 'EXIT']];
+    if (G.tempExit > 0 && p.home?.door) ways.push([p.home.door, 'FRONT DOOR']);
+    if (G.exitDoor) ways.push([G.exitDoor, 'DOOR OUT']);
+    ways.sort((x, y) => distance(p, x[0]) - distance(p, y[0]));
+    ways.forEach(([at, name], i) => destination(c, at, name, i === 0, G.residents.some(r => r.dazed && r.outT > 0 && distance(r, at) < 80)));
   }
   const st = G.stand;
   if (st) {
@@ -258,7 +266,7 @@ function residents(c, fl, d) {
     if (there(who) && !arrow(c, who, BONE, who.name)) {
       const warn = st.phase === 'warn', q = over(who, 2.05, who.r + 42);
       ground(c, who.x, who.y, 44, warn ? BONE : RED, warn);
-      tag(c, warn ? st.n + (st.n === 1 ? ` ${Nm.watcher}` : ` ${Nm.watchers}`) + ' coming · ' + Math.ceil(st.t) + 's' : `${Nm.watchers} left ` + fl.left, q.x, q.y);
+      if (!who.grab) tag(c, warn ? st.n + (st.n === 1 ? ` ${Nm.watcher}` : ` ${Nm.watchers}`) + ' coming · ' + Math.ceil(st.t) + 's' : `${Nm.watchers} left ` + fl.left, q.x, q.y);     // grabbed: that tag says it
     }
   }
   for (const m of G.marks) {

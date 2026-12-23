@@ -101,19 +101,19 @@ const OFFERS = [
   // Walking someone out, once Iris has met him: his escort hacks, offered when they would help.
   // Someone she woke has Watchers after them, or Control is about to send one: off its cameras for a while.
   { id: 'mask', label: `${Up.mask} THEM`, get cost() { return HACKS.mask.cost; }, gap: 25,
-    when: () => unlocked('mask') && !!escortee(r => !(r.masked > 0) && (G.ushers.some(u => u.target === r && live(u) && !u.leaving) || (r.insideT || 0) > (G.act >= 3 ? ESC.lingerLate : ESC.linger) - 10)),
+    when: () => unlocked('mask') && !(G.hacks?.cool.mask > 0) && !!escortee(r => !(r.masked > 0) && (G.ushers.some(u => u.target === r && live(u) && !u.leaving) || (r.insideT || 0) > (G.act >= 3 ? ESC.lingerLate : ESC.linger) - 10)),
     line: () => `I can take ${escortee().name} off ${Nm.control}'s cameras for twenty seconds. It will look harder for you instead.`,
     does: () => { const r = escortee(r => !(r.masked > 0)); if (r) maskOn(r); return `${r ? r.name : 'They'} are masked. Twenty seconds. Use them.`; } },
   // A long way still to go, and a door near them: a way out right there, for a minute.
   { id: 'exit', label: Up.exitDoor, get cost() { return HACKS.exit.cost; }, gap: 30,
-    when: () => unlocked('exit') && !G.exitDoor && !!escortee(r => dist(r, exitPoint()) > 700 && !!doorNear(r)),
+    when: () => unlocked('exit') && !G.exitDoor && !(G.hacks?.cool.exit > 0) && !!escortee(r => !!doorNear(r)),
     line: () => `There is a door near ${escortee().name}. I can make it go all the way out, for a minute.`,
-    does: () => { const r = escortee(r => !!doorNear(r)); if (r) exitNear(doorNear(r)); return 'Door is open, all the way out. Walk them in.'; } },
+    does: () => { const r = escortee(r => !!doorNear(r)); if (r) exitNear(doorNear(r), undefined, r); return 'Door is open, all the way out. Walk them in.'; } },
   // Far from the tower: a seam beside them, and the two of them most of a street nearer. Once per walk out.
   { id: 'pull', label: Up.seamPull, cost: 50, gap: 40,
-    when: () => !!G.story?.metArgus && G.stage === 4 && !!escortee(r => !r.pulled && dist(r, exitPoint()) > ESC.pullFrom && !G.ushers.some(u => u.grabbing === r)),
+    when: () => !!G.story?.metArgus && G.stage === 4 && !!escortee(r => !r.pulled && dist(r, G.player) < 150 && dist(r, exitPoint()) > ESC.pullFrom && !G.ushers.some(u => u.grabbing === r)),
     line: () => `I can open a seam beside ${escortee().name} and pull you both most of a street nearer the tower. Once.`,
-    does: () => { const r = escortee(r => !r.pulled && dist(r, exitPoint()) > ESC.pullFrom); return r && seamPull(r) ? 'Through. Keep walking, do not look back.' : 'It would not open. Sorry.'; } },
+    does: () => { const r = escortee(r => !r.pulled && dist(r, G.player) < 150 && dist(r, exitPoint()) > ESC.pullFrom); return r && seamPull(r) ? 'Through. Keep walking, do not look back.' : 'It would not open. Sorry.'; } },
   // Hurt, with a moment to breathe.
   { id: 'patch', label: 'PATCH YOU UP', cost: 15, gap: 30,
     when: p => p.hp < p.maxHp * 0.5 && !(p.ko > 0) && G.ents.every(e => !((e.kind === 'usher' || e.kind === 'registrar') && live(e) && !e.leaving && dist(e, p) < 130)),

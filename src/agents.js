@@ -82,7 +82,7 @@ export function traitName(a) {
 
 export function describe(a) {
   if (a.inStep && G.t >= a.inStep.from) return 'stopped, in step with the others';
-  if (a.dazed) return a.steady ? (a.stay ? 'steady, waiting here' : 'steady, following you') : 'awake, lost and frightened';
+  if (a.dazed) return a.steady ? (G.player?.hand === a ? 'steady, holding your hand' : a.hidden > 0 ? `steady, hidden in a doorway ${Math.ceil(a.hidden)}s` : a.stay ? 'steady, waiting here' : 'steady, following you') + (a.masked > 0 ? ` · masked ${Math.ceil(a.masked)}s` : '') : 'awake, lost and frightened';
   const o = a.act.other, doing = a.act.phase === 'do', part = dayPart(a);
   const them = o === G.player ? 'you' : o && o.name;
   const own = streetSays(a);                       // the street's own words: a queue, a job, a wait, a phone held out
@@ -707,11 +707,14 @@ export function wake(a) {
 // How a woken person keeps up with Iris (their own walk is 40 to 48): near, a brisk walk; further back, a run (still
 // slower than hers). Past `slow` the line between them warns her (src/ui/field.js); past `lost` for `grace` seconds they
 // stop, and come again inside `regain`. Holding her hand they keep her pace, which she keeps to `hand`.
+export const HAND_STAGGER = 0.8;          // seconds a follower reels when a Watcher knocks their hand out of Iris's
 export const FOLLOW = { near: 1.8, far: 2.6, farAt: 160, slow: 350, lost: 600, grace: 5, regain: 350, hand: 120 };
 function dazed(a, dt) {
   const p = G.player;
   if (a.act.type !== 'dazed') a.act = { type: 'dazed', t: 0.5 };
   a.path = null;
+  // In a Watcher's hands, or knocked off their feet a moment: they go nowhere, whatever Iris does.
+  if (a.grab || a.stagger > 0) { if (a.stagger > 0) a.stagger = Math.max(0, a.stagger - dt); a.moving = false; return; }
   // Hand in hand: at her side, at her pace.
   if (p && p.hand === a && live(p)) {
     const f = p.facing || 0, sx = p.x - Math.sin(f) * 15 - Math.cos(f) * 5, sy = p.y + Math.cos(f) * 15 - Math.sin(f) * 5;
@@ -805,7 +808,7 @@ export function resettle(t) {
   feed(`${t.name} was resettled. They will not remember.`, 'bad');
   t.reaction = null; t.balanceT = 0;
   if (t.grab?.u?.grabbing === t) t.grab.u.grabbing = null;
-  t.grab = null; t.hidden = t.masked = 0; t.lostT = 0;
+  t.grab = null; t.hidden = t.masked = 0; t.lostT = 0; t.stagger = 0;
   t.awake = false; t.dazed = false; t.follow = false; t.steady = false; t.stay = false; t.hp = t.maxHp; t.stun = 0; t.kx = t.ky = 0;
   t.x = t.home.door.x; t.y = t.home.door.y;
   for (const [id, v] of t.rel) if (v < 0) t.rel.set(id, 0);
@@ -890,7 +893,9 @@ hooks.onHit = (f, t) => {
       // (src/persuade.js grip). Hit it, and it lets go.
       if (t.dazed) {
         t.hp = Math.max(1, t.hp);
-        if (!t.grab && !f.grabbing) { t.grab = { u: f, t: 0 }; f.grabbing = t; G.floaters.push({ x: t.x, y: t.y, up: 34, owner: t, text: 'GRABBED', t: 0, life: 1.1 }); emit('grab', t, f); }
+        // Hand in hand with Iris, the first touch only knocks the hands apart (they stagger); the next one takes hold.
+        if (G.player?.hand === t) { G.player.hand = null; t.stagger = HAND_STAGGER; G.floaters = G.floaters.filter(x => x.owner !== t); G.floaters.push({ x: t.x, y: t.y, up: 34, owner: t, text: 'HANDS KNOCKED APART', t: 0, life: 1.1 }); emit('handsApart', t, f); return; }
+        if (!t.grab && !f.grabbing) { t.grab = { u: f, t: 0 }; f.grabbing = t; emit('grab', t, f); }
         return;
       }
       if (t.hp < t.maxHp * 0.3) { resettle(t); return; }
@@ -1124,7 +1129,9 @@ export function updateGuard(u, dt) {
   }
   // Sent for someone awake who is hidden in a doorway, or masked by Max and out of its sight: it has lost them.
   { const o = u.target;
-    if (o && o.kind === 'resident' && ((o.hidden > 0 && dist(u, o) > 90) || (o.masked > 0 && (dist(u, o) > 150 || !lineClear(u, o))))) { u.leaving = true; return; } }
+    // Hidden in a doorway: a Watcher already on its way walks to the door and searches it (it finds them at the door).
+    if (o && o.kind === 'resident' && o.hidden > 0 && dist(u, o) > 90) { u.atk.phase = 'idle'; chase(u, o, dt, u.speed * 0.6); return; }
+    if (o && o.kind === 'resident' && o.masked > 0 && (dist(u, o) > 150 || !lineClear(u, o))) { u.leaving = true; return; } }
   updateAttack(u, dt);
   const o = u.target;
   if (!live(o) || o.ko > 0 || u.age > 60) { u.leaving = true; u.callT = 0; u.aimT = 0; return; }
