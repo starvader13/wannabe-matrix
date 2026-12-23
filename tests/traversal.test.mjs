@@ -11,6 +11,7 @@ import { addThing, things, vaultFrom } from '../src/things.js';
 import { cars, updateTraffic } from '../src/traffic.js';
 import { T, W, tiles, BUILD, addBox, addSolid, clearSolids } from '../src/world.js';
 import { DODGE, LEAP, PUSH, leapDistance, airHeight, dodgeHeight, descent, dropHeight, dropTime, vaultDistance } from '../src/traversal.js';
+import { AIM, leapTime } from '../src/roofs.js';
 
 const hz = [30,60,120], wall = 20*T, x = 18*T;
 function scene(angle=0, run=true) {
@@ -251,15 +252,21 @@ test('dodge off a wall, impact reset, focus, pauses, knockback and other actions
   }
 });
 
+// Updated 2026-12-23 (roofs): a leap with a roof ahead is aimed now (src/roofs.js). It lands a set way past the far
+// roof's edge instead of the fixed full range, and comes in at a little over half pace instead of full roof pace.
+// With nothing ahead it is still the full range, and the miss is unchanged.
 test('roof range, momentum and the missed-roof drop are frame-rate independent', () => {
   for (const fps of hz) for (const miss of [true,false]) {
     const p=scene(), start=p.y;
     p.roof=true; tiles.fill(BUILD,0,W*20);
     if (!miss) tiles.fill(BUILD,W*28);
-    pressed.add('Space');
-    for (let i=0;i<Math.ceil(LEAP*fps);i++) frame(1/fps);
-    assert.ok(Math.abs(p.y-start-540*LEAP)<1e-6 && !p.dodge && !p.reaction);
-    if (!miss) assert.ok(p.roof && p.landing && !p.landing.big && p.vy>160);
+    pressed.add('Space'); frame(1/fps);
+    const plan=p.dodge.plan, range=miss ? 540*LEAP : 8*T+7+AIM.land;
+    assert.equal(plan.kind,miss ? 'free' : 'land');
+    assert.ok(Math.abs(plan.range-range)<2.5,plan.range+' against '+range);
+    for (let i=1;i<Math.ceil(leapTime(plan.range)*fps);i++) frame(1/fps);
+    assert.ok(Math.abs(p.y-start-plan.range)<1e-6 && !p.dodge && !p.reaction);
+    if (!miss) assert.ok(p.roof && p.landing && !p.landing.big && p.vy>.55*p.speed*1.18 && p.vy<.65*p.speed*1.18);
     else {
       assert.ok(!p.roof && p.dropT>0);
       pressed.add('Space');

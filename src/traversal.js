@@ -4,9 +4,17 @@ export const PUSH = .09; // fraction spent gathering on the supporting shoe
 
 // Match roof pace through the push and catch. Integrating the curve
 // between frames gives the same range even on a partial final frame.
-export function leapDistance(u, pace) {
-  const t = Math.min(1,Math.max(0,(u-PUSH)/.85));
-  return LEAP*(pace*u+(540-pace)*t*t*(3-2*t));
+// range: how far the whole leap goes (an aimed leap: src/roofs.js), and time: how long it takes. The defaults are the
+// full, unaimed leap. She sets off at roof pace and the rest of the distance is spent over the gap.
+export function leapDistance(u, pace, range = 540*LEAP, time = LEAP) {
+  const t = Math.min(1,Math.max(0,(u-PUSH)/.85)), run = Math.min(pace*time, range*.7);
+  return run*u+(range-run)*t*t*(3-2*t);
+}
+// The share of the leap at which she has gone d pixels (the inverse of leapDistance, which only ever goes forward).
+export function leapAt(d, pace, range, time) {
+  let a = 0, b = 1;
+  for (let i = 0; i < 30; i++) { const m = (a+b)/2; if (leapDistance(m,pace,range,time) < d) a = m; else b = m; }
+  return (a+b)/2;
 }
 
 export function vaultDistance(v,u) {

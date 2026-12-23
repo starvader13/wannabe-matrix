@@ -102,10 +102,13 @@ const SETUP = {
     pressed.add('Space');
     return () => !!(p.vault || p.dodge);
   },
-  roof(rnd, leap) {                                    // from near the edge the camera faces: leap it, or just run off
+  roof(rnd, leap) {                                    // from near the edge the camera faces: leap it, or step off it
+    // (src/roofs.js: the parapet stops her now, and she goes over it by pushing into it for a beat, so the drop
+    // starts nearer the edge, to be over it inside the time W is held)
     const b = buildings[Math.floor(rnd() * buildings.length)], yaw = rnd() * 6.283, cx = b.x + b.pw / 2, cy = b.y + b.ph / 2, dx = Math.cos(yaw), dy = Math.sin(yaw);
     let t = 0; while (cx + dx * (t + 40) > b.x && cx + dx * (t + 40) < b.x + b.pw && cy + dy * (t + 40) > b.y && cy + dy * (t + 40) < b.y + b.ph) t += 4;
-    const p = stand(cx + dx * Math.max(0, t - 40), cy + dy * Math.max(0, t - 40), yaw, 0.1 + rnd() * 0.5, true);
+    const at = Math.max(0, leap ? t - 40 : t + 18);     // the drop: about 24 px in from the edge
+    const p = stand(cx + dx * at, cy + dy * at, yaw, 0.1 + rnd() * 0.5, true);
     if (!p.roof) return null;
     keys.add('KeyW'); for (let i = 0; i < 6; i++) step();
     if (leap) pressed.add('Space');

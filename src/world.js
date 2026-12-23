@@ -75,6 +75,11 @@ export function gen() {
 // Up on the roofs (or mid-leap) buildings are floor and trees pass underneath. Only the tower and the edge of the map stop you.
 const airPx = (px, py) => { const x = Math.floor(px / T), y = Math.floor(py / T); if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false; return tiles[y * W + x] !== TOWER; };
 export const onRoofTile = e => tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) === BUILD;
+// A roof's parapet stands this many pixels in from its walls (src/city3d.js draws it 0.16 of a unit thick). Walking on a
+// roof she stops against it, like any wall (src/roofs.js): only a leap, or stepping over it on purpose, takes her past.
+export const PARAPET = 5;
+const roofTile = (px, py) => tileAt(Math.floor(px / T), Math.floor(py / T)) === BUILD;
+const onTop = (x, y, m) => roofTile(x - m, y - m) && roofTile(x + m, y - m) && roofTile(x - m, y + m) && roofTile(x + m, y + m);
 
 // After dropping off a roof, make sure the whole body is on walkable ground.
 export function settle(e) {
@@ -115,7 +120,9 @@ const bumps = e => !e.roof && (e.kind === 'player' || e.kind === 'usher' || e.ki
 const checked = new Set();
 export function moveEntity(e, dx, dy) {
   const r = girth(e), at = e.roof ? airPx : walkPx;
-  const free = (x, y) => at(x - r, y - r) && at(x + r, y - r) && at(x - r, y + r) && at(x + r, y + r);
+  // Walking on a roof the parapet is a wall too (unless she is already over it, say put there by hand: then let her out).
+  const kept = e.roof && !e.overEdge && !(e.dodge && e.dodge.leap) && onTop(e.x, e.y, r + PARAPET);
+  const free = (x, y) => at(x - r, y - r) && at(x + r, y - r) && at(x - r, y + r) && at(x + r, y + r) && (!kept || onTop(x, y, r + PARAPET));
   let nx = e.x + dx, ny = e.y + dy;
   if (!free(nx, e.y)) nx = e.x;
   if (!free(nx, ny)) ny = e.y;

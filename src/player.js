@@ -1,10 +1,11 @@
 import { G } from './state.js';
 import { wallImpact, knockedDown } from './reactions.js';
 import { clearCars } from './traffic.js';
-import { DODGE, LEAP, dodgeDistance, leapDistance, descent, dropTime, CLIMB, climbTime, climbHeight, climbOut, KICK_AIR, WALL, wallRise } from './traversal.js';
+import { DODGE, LEAP, dodgeDistance, leapDistance, leapAt, descent, dropTime, CLIMB, climbTime, climbHeight, climbOut, KICK_AIR, WALL, wallRise } from './traversal.js';
+import { leapPlan, leapTime, edgeAhead, edgesAhead, EDGE, AIM, OVER } from './roofs.js';
 import { response } from './anim/velocity.js';
 import { down, hit, anyPressed, mouse, moveAxes, device } from './input.js';
-import { girth, moveEntity, findPath, followPath, places, parkSpots } from './world.js';
+import { girth, moveEntity, findPath, followPath, places, parkSpots, roomAt } from './world.js';
 import { ATK, startAttack, updateAttack, newFighter, live, targetable, TELL } from './combat.js';
 import { dist, pick, angDiff, clamp } from './util.js';
 import { sfx } from './audio.js';
@@ -38,8 +39,7 @@ const ease = u => u*u*(3-2*u);
 // Once a frame, whatever else she is doing: breath comes back, and a pace she can no longer be holding goes.
 // (A dodge, a vault or a wall carries the pace she went in with; the locomotion below moves it otherwise.)
 function tire(p, dt) {
-  if (p.roof) p.gear = 1;
-  else if (G.fade || p.auto || p.channel || p.stun > 0 || p.ko > 0 || knockedDown(p)) p.gear = Math.max(0, p.gear - dt/STAMINA.down);
+  if (G.fade || p.auto || p.channel || p.stun > 0 || p.ko > 0 || knockedDown(p)) p.gear = Math.max(0, p.gear - dt/STAMINA.down);
   p.restT += dt;
   if (p.restT > STAMINA.wait) p.stamina = Math.min(100, p.stamina + (Math.hypot(p.vx || 0, p.vy || 0) > 50 ? STAMINA.jog : STAMINA.rest)*dt);
   const held = down('ShiftLeft', 'ShiftRight');
@@ -73,7 +73,8 @@ function land(p, big, slip = false) {
 
 // Off a roof's edge: a short, fast drop (no hanging about on the way down), then she lands hard.
 function dropOff(p, missed = false) {
-  p.roof = false; settle(p);
+  p.fell = null;
+  p.roof = false; p.overEdge = false; p.edge = p.aim = null; clearOfWall(p);
   p.dropSpeed = missed ? descent : 0;
   p.dropT = p.dropTotal = p.roofHeight ? dropTime(p.roofHeight,p.dropSpeed) : DROP;
   p.vaultQ = null; p.dropFrom = null;
@@ -90,6 +91,22 @@ function faceAhead(p, dx, dy) {
     return { ax, s, face, d: Math.abs(face - c) };
   }
   return null;
+}
+
+// Just over the edge her body still overlaps the wall below. Ease her clear of it in the first moments of the fall
+// (p.clear, spent in updatePlayer) instead of jumping her out sideways in one frame.
+function clearOfWall(p) {
+  const r = girth(p)+1, tile = (x, y) => tileAt(Math.floor(x/T), Math.floor(y/T));
+  let ox = 0, oy = 0;
+  for (const s of [1, -1]) {
+    if (tile(p.x+s*r, p.y) === BUILD) { const t = Math.floor((p.x+s*r)/T); ox = (s > 0 ? t*T : (t+1)*T)-s*r-p.x; }
+    if (tile(p.x, p.y+s*r) === BUILD) { const t = Math.floor((p.y+s*r)/T); oy = (s > 0 ? t*T : (t+1)*T)-s*r-p.y; }
+  }
+  if ((!ox && !oy) || !roomAt(p.x+ox, p.y+oy, girth(p))) { p.clear = null; settle(p); return; }
+  p.clear = { x: ox, y: oy };
+  // Which wall she went over, for the camera to go out past it with her (src/render3d.js).
+  const ax = Math.abs(ox) >= Math.abs(oy) ? 'x' : 'y', s = Math.sign(ax === 'x' ? ox : oy);
+  p.fell = { ax, s, face: (ax === 'x' ? p.x+ox : p.y+oy)-s*r };
 }
 
 // Up a building's face: a foot on the wall, a few long strides up it, both hands on the coping, and over onto the roof.
@@ -130,6 +147,53 @@ function dropFrom(p, h) {
   p.dropT = p.dropTotal = dropTime(h, 0);
 }
 
+// Down off a roof on purpose, the careful way (pushing into the parapet with the walk held): over the coping onto her
+// hands, a few steps down the face, and she lets go from the hang. The climb up, played backwards (src/render3d.js).
+function climbDown(p, e) {
+  const h = p.roofHeight || CLIMB.flat, total = climbTime(h, false), s = -e.s, ax = e.ax === 'x';
+  p.climb = { t: total, total, ax, s, face: e.face, d0: Math.min(p.r, 8), inset: e.d, h, down: true,
+    facing: ax ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI/2 : -Math.PI/2) };
+  p.facing = p.climb.facing; p.vx = p.vy = p.kx = p.ky = 0; p.edgePush = 0; p.landing = null;
+}
+// A leap at a roof too high to land on (src/roofs.js 'catch'): her hands find its coping and she pulls herself up,
+// from the hang on: the rest of a climb.
+function catchLedge(p, P) {
+  const f = P.face, h = P.toH ?? CLIMB.flat, total = climbTime(h, true), ax = f.ax === 'x';
+  p.roof = false; p.vx = p.vy = 0; p.landing = null;
+  p.climb = { t: CLIMB.catch*total, total, ax, s: f.s, face: f.face, d0: AIM.hands, inset: p.r+4, h, caught: true,
+    facing: ax ? (f.s > 0 ? 0 : Math.PI) : (f.s > 0 ? Math.PI/2 : -Math.PI/2) };
+  p.facing = p.climb.facing; p.iframes = Math.max(p.iframes, .2);
+  sfx('land');
+}
+// A leap into a face too high to reach: it stops her, and she comes down it from the height she leapt at.
+function hitFace(p) {
+  const h = p.roofHeight || CLIMB.flat;
+  p.roof = false; p.vx = p.vy = 0; clearOfWall(p);
+  dropFrom(p, h);
+  G.shake = Math.max(G.shake, 4); sfx('bump');
+}
+// Up on a roof, each frame she is moving: the edge she is heading for (p.edge), where a leap would take her (p.aim,
+// only while she holds the run, which is what leaps at the edge), and a push held into the parapet. Held for a beat
+// (OVER: long enough that running into an edge is never a fall by itself) it takes her over: stepping up onto the coping and off, or, with the walk
+// held, climbing down the face.
+function roofEdge(p, dt, moving, dx, dy) {
+  if (p.overEdge && (!moving || !(p.edge = edgeAhead(p.x, p.y, dx, dy, 24)))) p.overEdge = false;
+  if (p.overEdge) return;
+  const all = moving ? edgesAhead(p.x, p.y, dx, dy, 64) : [], run = down('ShiftLeft', 'ShiftRight');
+  // Up against a wall and still pushing into it (sliding along it counts, if she is a good way into it).
+  const at = all.find(w => w.d <= EDGE+2.5 && w.into > .5 && Math.abs(w.ax === 'x' ? p.vx : p.vy) < 8);
+  const e = p.edge = at || edgeAhead(p.x, p.y, dx, dy, 64), into = !!at;
+  p.aim = e && run ? leapPlan(p.x, p.y, dx, dy, p.roofHeight || null, true) : null;
+  p.edgePush = into && !p.aim ? (p.edgePush || 0)+dt : 0;
+  if (into && run && !p.aim && !p.noRoofT) { p.noRoofT = 1; say(p, 'NO ROOF', .7, 'roof'); }
+  if (!into) p.noRoofT = 0;
+  if (p.edgePush >= OVER) {
+    p.edgePush = 0;
+    if (down('KeyC')) climbDown(p, e);
+    else { p.overEdge = true; p.vx = (e.ax === 'x' ? e.s : 0)*70; p.vy = (e.ax === 'y' ? e.s : 0)*70; }
+  }
+}
+
 // Words over Iris's head. With a key, a new one replaces the last of its kind instead of printing on top of it.
 function say(p, text, life, key) {
   if (key) G.floaters = G.floaters.filter(f => !(f.owner === p && f.key === key));
@@ -143,6 +207,7 @@ export function resetAction(p, ground = false) {
   if (p.vault) { const v = p.vault; p.x = v.on.x + v.bx; p.y = v.on.y + v.by; }      // over to the clear side
   p.vaultQ = p.dodge = p.vault = p.wallRun = p.landing = p.kickAt = p.climb = p.wallOff = p.dropFrom = null;
   p.dropT = p.dropTotal = p.dropSpeed = p.roofHeight = 0; p.climbT = 0; p.bumpCd = 0;
+  p.overEdge = false; p.edge = p.aim = p.clear = p.fell = null; p.edgePush = 0;
   if (p.reaction?.wall) {
     if (p.reaction.fall) p.stun = 0;
     p.reaction = null;
@@ -408,6 +473,11 @@ export function updatePlayer(dt) {
     }
   }
   if (p.landing) { p.landing.t -= actionDt; if (p.landing.t <= 0) p.landing = null; }
+  if (p.clear) {                                     // clear of the wall she has just gone over (clearOfWall)
+    const c = p.clear, L = Math.hypot(c.x, c.y), m = Math.min(L, 140*actionDt);
+    if (L < .01) p.clear = null;
+    else { p.x += c.x/L*m; p.y += c.y/L*m; c.x -= c.x/L*m; c.y -= c.y/L*m; }
+  }
   // A fall ends in the three-point landing; let go a little way up a wall, she only drops into a crouch.
   if (p.dropT > 0) { p.dropT -= actionDt; if (p.dropT <= 0) { p.dropT = 0; land(p, p.dropFrom == null || p.dropFrom >= 1.6); p.dropFrom = null; } }
   // Off a wall at a Shade: down out of the kick's arc, onto her feet.
@@ -495,12 +565,22 @@ export function updatePlayer(dt) {
     p.atkSpeed = G.slow ? .55 : 1;
   }
 
+  if (p.climb?.down) {
+    const c = p.climb;
+    c.t = Math.max(0, c.t-actionDt);
+    const u = climbU(p);
+    placeClimb(p, u);
+    p.vx = p.vy = 0; p.moving = true; p.facing = c.facing;
+    if (p.roof && climbOut(u, c.d0, c.inset) >= 0) p.roof = false;
+    if (u <= CLIMB.catch) letGo(p);
+    return;
+  }
   if (p.climb) {
     const c = p.climb, u0 = climbU(p);
     // Until her hands are on the coping she can still come off: let go of the push, turn away or dodge.
     // From the catch on she is committed, and goes over.
     const into = moving ? (c.ax ? mx : my) * c.s / Math.hypot(mx, my) : 0;
-    if (u0 < CLIMB.catch && (into < .5 || hit('Space'))) { letGo(p); return; }
+    if (u0 < CLIMB.catch && !c.caught && (into < .5 || hit('Space'))) { letGo(p); return; }
     c.t = Math.min(c.total, c.t + actionDt);
     const u = climbU(p);
     placeClimb(p, u);
@@ -588,12 +668,14 @@ export function updatePlayer(dt) {
   // planter (a car at rank 2) as she reaches it, and off a roof's edge when there is a roof to land on.
   // Space still does both on demand. With no landing roof she just steps off, as she does without Shift.
   let auto = false;
+  if (p.roof && planted) roofEdge(p, dt, moving, dx, dy);
+  else { p.edge = p.aim = null; p.edgePush = 0; }
   if (moving && down('ShiftLeft','ShiftRight') && !q && !(p.dodgeBuf > 0) && planted && p.dodgeCd <= 0 &&
       p.atk.phase === 'idle' && !p.charging && !p.reaction && !p.channel) {
     if (p.roof) {
-      const far = leapDistance(1,p.speed*1.18);
-      auto = (p.vx*dx+p.vy*dy) > 60 && !onRoofTile({ x:p.x+dx*(p.r+6), y:p.y+dy*(p.r+6) }) &&
-        onRoofTile({ x:p.x+dx*far, y:p.y+dy*far });
+      // At the parapet, running or pushing into it, with a roof to go to (src/roofs.js: p.aim).
+      const e = p.edge;
+      auto = !!p.aim && !!e && e.d <= EDGE+8 && ((p.vx*dx+p.vy*dy) > 40 || Math.abs(e.ax === 'x' ? dx : dy) > .5);
     } else {
       const near = vaultAhead(p,dx,dy,30);
       auto = !!near && (!near.len || G.rank >= 2) && !thingAt(p.x,p.y,0) && !!vaultFrom(p,dx,dy);
@@ -624,6 +706,14 @@ export function updatePlayer(dt) {
         p.landing = null;
         if (p.reaction?.wall) { p.reaction = null; p.kx = p.ky = 0; }
         p.dodge = { t: p.roof ? LEAP : DODGE, dx, dy, leap: p.roof, sp: moving ? sp : 0 }; p.wallOff = null;
+        if (p.roof) {
+          // Aimed (src/roofs.js): to a roof in a cone about her heading, landing well inside it. Its clock still runs
+          // from LEAP down, at the rate that makes the leap last leapTime.
+          const plan = (auto && leapPlan(p.x, p.y, dx, dy, p.roofHeight || null, true)) || leapPlan(p.x, p.y, dx, dy, p.roofHeight || null);
+          const time = leapTime(plan.range), pace = p.speed*1.18;
+          Object.assign(p.dodge, { dx: plan.dx, dy: plan.dy, plan, time, edgeU: leapAt(plan.entry, pace, plan.range, time) });
+          p.facing = Math.atan2(plan.dy, plan.dx); p.aim = null; p.edgePush = 0;
+        }
         if (p.roof) { say(p, 'LEAP', 0.6); emit('noise', 'leap', p.x, p.y, { who: p }); }
         p.atk.phase = 'idle'; p.buffer.t = 0; p.kickAt = null;
         p.vx = p.vy = 0;
@@ -641,12 +731,12 @@ export function updatePlayer(dt) {
   }
   if (p.vault) { p.facing = Math.atan2(p.vault.dy,p.vault.dx); return; }
   if (p.dodge) {
-    const dg = p.dodge, bx = p.x, by = p.y, step = Math.min(dg.t,dg.leap && G.slow ? dt*.62 : dt);
+    const dg = p.dodge, bx = p.x, by = p.y, step = Math.min(dg.t,(dg.leap && G.slow ? dt*.62 : dt)*(dg.leap ? LEAP/dg.time : 1));
     // Keep the gap she can clear constant at every refresh rate. Start
     // and end at roof pace, spending the extra speed over the street.
     const roofPace = p.speed*1.18;
     const want = dg.leap
-      ? leapDistance(1-(dg.t-step)/LEAP,roofPace)-leapDistance(1-dg.t/LEAP,roofPace)
+      ? leapDistance(1-(dg.t-step)/LEAP,roofPace,dg.plan.range,dg.time)-leapDistance(1-dg.t/LEAP,roofPace,dg.plan.range,dg.time)
       : (dodgeDistance(1-(dg.t-step)/DODGE)-dodgeDistance(1-dg.t/DODGE))*(G.slow ? .62 : 1);
     // A slow frame can carry a dodge through a whole post. Stop at
     // the first blocked substep, preserving the full clear-street range.
@@ -691,8 +781,15 @@ export function updatePlayer(dt) {
       if (!dg.leap && !dg.blocked && dg.sp && moving) { const sp = Math.min(dg.sp, p.speed); p.vx = mx / (Math.hypot(mx, my) || 1) * sp; p.vy = my / (Math.hypot(mx, my) || 1) * sp; }
       if (dg.leap) {
         p.facing = Math.atan2(dg.dy,dg.dx);
-        p.vx = dg.dx*roofPace; p.vy = dg.dy*roofPace;
-        if (onRoofTile(p)) land(p, false); else dropOff(p,true);
+        const kind = dg.plan.kind;
+        if (kind === 'catch') catchLedge(p, dg.plan);
+        else if (kind === 'wall') hitFace(p);
+        else {
+          // An aimed landing comes in at a little over half pace, so she gathers herself on the roof she meant to reach.
+          const k = kind === 'land' ? .6 : 1;
+          p.vx = dg.dx*roofPace*k; p.vy = dg.dy*roofPace*k;
+          if (onRoofTile(p)) land(p, false); else dropOff(p,true);
+        }
       } else if (!dg.blocked && !p.perfectT) land(p,false,true);
     }
     return;
@@ -763,8 +860,9 @@ export function updatePlayer(dt) {
   const fighting = G.stage >= 3 && G.ushers.some(u => u.target === p && !u.leaving);
   // Roofs and fights are run pace for free. On the street Shift is a sprint while she has the breath for it.
   const shift = down('ShiftLeft', 'ShiftRight'), sprint = shift && !p.roof && !fighting && canSprint(p);
-  const runs = p.roof || fighting || sprint;
-  const walk = !p.roof && down('KeyC') && !shift;
+  // On a roof the run is free (no breath spent) but no longer forced: a jog, a walk with C, and the run with Shift.
+  const runs = (p.roof && shift) || fighting || sprint;
+  const walk = down('KeyC') && !shift;
   // The run builds into a sprint over a few steps and eases back the same way. A fight is quicker.
   p.gear = clamp(p.gear + (runs && moving && !walk ? dt/(p.roof ? dt : fighting ? STAMINA.fight : STAMINA.up) : -dt/STAMINA.down), 0, 1);
   let tvx = 0, tvy = 0;
@@ -773,6 +871,13 @@ export function updatePlayer(dt) {
     const pace = (G.slow ? 0.62 : 1) * (p.dropT > 0 ? 0.6 : 1) * (p.landing && p.landing.big && p.landing.t > 0.18 ? 0 : 1);
     const len = Math.hypot(mx, my), sp = pace * mod(p, 'pace') * (p.atk.phase === 'idle' ? p.speed : p.speed * 0.35) * (walk ? .275 : (.62 + .38*ease(p.gear)) * (runs ? 1 : stroll(amt))) * (G.weak ? 0.78 : 1) * (p.charging ? 0.5 : 1) * (p.roof ? 1.18 : 1);
     tvx = mx / len * sp; tvy = my / len * sp;
+    // Coming up to a roof's edge with nowhere to leap to, she brakes into the parapet over her last strides
+    // instead of hitting it (or going over it: src/world.js keeps her inside it).
+    const e = p.roof && !p.overEdge && !p.aim ? p.edge : null;
+    if (e) {
+      const nx = e.ax === 'x' ? e.s : 0, ny = e.ax === 'y' ? e.s : 0, out = tvx*nx+tvy*ny;
+      if (out > 0) { const k = 1-Math.max(.18, clamp((e.d-EDGE)/22, 0, 1)); tvx -= nx*out*k; tvy -= ny*out*k; }      // a last creep onto it
+    }
   }
   const oldX = p.vx || 0, oldY = p.vy || 0;
   const k = response(p.vx || 0, p.vy || 0, tvx, tvy, p.atk.phase !== 'idle', dt);
