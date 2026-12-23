@@ -36,7 +36,7 @@ function contents(step) {
       ['', G.stage === 1 && !G.dreamed ? 'Something under the clock tower is humming.' :
         G.dreamed ? 'It was only a dream. Was it?' : 'Live your day. Talk to people. Go where you like.']],
     [[Up.buttons], ...basics,
-      ['Later', 'More moves come as you free people. ' + pick(`{tick} lets you play ${Nm.max}`, `{tick} lets you play ${Nm.max}`, `From the menu you can play ${Nm.max}`) + ` at his ${Nm.console} and write ${Nm.scripts} that watch your back.`]],
+      ['Later', 'More moves come as you free people. ' + pick(`{tick} lets you play ${Nm.max}`, `{tick} lets you play ${Nm.max}`, `The ${Up.max} button lets you play him`) + ` at his ${Nm.console} and write ${Nm.scripts} that watch your back.`]],
   ].reverse();
   const people = [
     ['WHO IS WHO'],
@@ -81,7 +81,7 @@ function contents(step) {
       [Nm.max, `Your operator, at the console in the Hall, watching your street. He calls out what you cannot see. Everything he does costs ${Nm.hackTime}, shown under his name, and ${Nm.hackTime} comes back slowly.`],
       ['{ask}', pick('', '', 'His calls unfold beside the button. ') + `Ask him. As his ${Nm.scripts} stand: {ask1} holds every ${Nm.watcher} still, {ask2} fills ${poss(Nm.control)} eyes with static so nobody can report you, {ask3} opens your front door as a way out. The price of each is on the screen.`],
       ['{offer}', 'Take his offer. When he sees a chance he says so and it appears under his name with its price: ring the next street to send the hunt there, patch you up, hold a seam open, trip the Warden. It lasts nine seconds.'],
-      ['Playing him', pick(`{tick} to be ${Nm.max}, {wren} to return.`, `{tick} to be ${Nm.max}, {wren} to return.`, `Open the menu and choose Play as ${Nm.max} to be him; {wren} brings you back.`) + ' Carry tins to Iris\'s cot. Mind the Drone: caught, he is silent for 45 seconds.'],
+      ['Playing him', pick(`{tick} puts you on his line: Iris\'s street from above. {wren} brings you back from anywhere.`, `{tick} puts you on his line: Iris\'s street from above. {wren} brings you back from anywhere.`, `Tap ${Up.max} to be on his line, Iris\'s street from above; tap IRIS to come back.`) + ` Not with a ${Nm.watcher} on her, and not while the ${Nm.warden} is after her. While you are him she hides, but they keep looking, and he pulls you back if one gets close. Once you have met, {feedleave} stands him up in the Hall: carry tins to Iris\'s cot, mind the Drone (caught, he is silent for 45 seconds), and {watch} near the ${Nm.console} sits him back down.`],
       ['The console', pick(null, null, `By the lamp: {use} opens it. ${Cap.scripts} act on ${Nm.city} while you fight. A phone picks what each ${Nm.script} does from ready ones; a tablet or a computer can also write its own. ${Cap.hackTime} refills as you spend it. The menu can pause the ${Nm.scripts}.`)
         || `By the lamp. {use} to read and write short ${Nm.scripts} that act on ${Nm.city} while you fight. ${Cap.hackTime} refills as you spend it. As ${Nm.max}, {loom} pauses them.` + pick('', ` Writing a ${Nm.script} takes a keyboard.`)],
       ['The walls', pick(null, null, `Learn to write ${Nm.scripts} in BOOK. In WALL, knock to see how ${Nm.control} answers. Build a key that gives the same replies, then tap Break. Too much noise and ${Nm.control} traces you.`) || `${Nm.control} built five walls round itself. Knock on one from the console shell, work out its rule, write a key, and break it. Too much noise and ${Nm.control} traces you.`],
@@ -183,8 +183,8 @@ function hackNotes() {
   const price = id => `${H[id].cost} ${Nm.hackTime}, +${H[id].trace} trace, ${H[id].cool}s to cool.`;
   return [
     [`${up(poss(Nm.max))} HACKS`],
-    ['Street feed', pick(`{tick} to play ${Nm.max}: at his console he is straight on the street feed, Iris\'s block from above. `, `{tick} to play ${Nm.max}: at his console he is straight on the street feed, Iris\'s block from above. `, `Play as ${Nm.max}: at his console he is straight on the street feed, Iris\'s block from above. `)
-      + 'Everything within his reach of her is bracketed. {pan} looks along the street, {hackgo} hacks the lit target, {hacks} picks a hack by number, {hackcycle} steps through targets, {feedleave} stands him up ({watch} at the console sits him back down).'],
+    ['Street feed', pick(`{tick} to play ${Nm.max}: he sits down at his console and is straight on the street feed, Iris\'s block from above. `, `{tick} to play ${Nm.max}: he sits down at his console and is straight on the street feed, Iris\'s block from above. `, `Tap ${Up.max}: he sits down at his console and is straight on the street feed, Iris\'s block from above. `)
+      + 'Everything within his reach of her is bracketed. {pan} looks along the street, {hackgo} hacks the lit target, {hacks} picks a hack by number, {hackcycle} steps through targets, {scripts} opens his scripts, {feedleave} stands him up ({watch} near the console sits him back down), {wren} goes back to Iris.'],
     ['Freeze camera', `${Nm.control} keeps cameras on the corners. Each sweeps its junction and reports Iris if it holds her for a moment; in a count, it counts her. Looped, it sees nothing for ${H.cam.lasts}s. ` + price('cam') + when('cam')],
     ['Open door', `Opens a building for Iris alone for ${H.door.lasts}s: {use} at either door and she steps out of the far one. ${poss(Nm.control)} people find it locked. ` + price('door') + when('door')],
     ['Stop traffic', `Jams a junction for ${H.traffic.lasts}s: every car near it stops dead and he writes more into the crossing. ${Nm.watchers} climb through at half pace; Iris goes over the bonnets. ` + price('traffic') + when('traffic')],

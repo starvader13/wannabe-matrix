@@ -312,26 +312,40 @@ test('Focus is held on the left trigger: squeeze opens time, letting go closes i
   push(gp, 'LT', 1); run(); assert.ok(p.focusOn); p.focusOn = false; lift(gp, 'LT'); run(); assert.ok(!p.focusOn);
 });
 
-test('View is Control tapped and Max held; the fighter call is a held click of the right stick, a click is zoom', () => {
+// Changed with the switching work (2026-12-23, src/switching.js): the everyday switch is the easy one. A tap of
+// View is Max; Control playing her (which costs freed people) needs View held for PAD.viewHold, with a ring.
+test('View is Max tapped and Control held (longer, with a ring); the fighter call is a held click of the right stick, a click is zoom', async () => {
+  const { viewHeld } = await import('../src/pad.js');
   const { gp } = street();
-  assert.deepEqual([...tap(gp, 'VIEW')], ['KeyT'], 'a tap lets Control play');
-  push(gp, 'VIEW'); let all = new Set();
-  for (let i = 0; i < 40; i++) { for (const c of poll()) all.add(c); endFrame(); }
-  assert.deepEqual([...all], ['Tab'], 'held, it switches to Max, once');
+  assert.deepEqual([...tap(gp, 'VIEW')], ['Tab'], 'a tap is Max');
+  push(gp, 'VIEW'); let all = new Set(), ringSeen = 0;
+  for (let i = 0; i < 40; i++) { for (const c of poll()) all.add(c); ringSeen = Math.max(ringSeen, viewHeld()); endFrame(); }
+  assert.deepEqual([...all], ['KeyT'], 'held, Control plays her, once');
+  assert(ringSeen > 0.5, 'and the ring filled on the way');
   lift(gp, 'VIEW'); assert.equal(poll().size, 0, 'and letting go after a hold is not also a tap'); endFrame();
+  assert(PAD.viewHold > PAD.hold, 'Control needs a longer hold than the other held buttons');
   // Owner, 2026-12-20: keep the controller's usual meaning. A click of the right stick re-centres; it calls nobody.
   assert.deepEqual([...tap(gp, 'R3')], ['PadCenter'], 'a click re-centres, and calls nobody');
   push(gp, 'R3'); all = new Set();
   for (let i = 0; i < 40; i++) { for (const c of poll()) all.add(c); endFrame(); }
   assert.deepEqual([...all], ['KeyG']);
   lift(gp, 'R3'); poll(); endFrame();
-  // As Argus, View goes straight back to Iris and Y pauses the loom.
+  // As Max, View and B both go straight back to Iris, X sits him down, Y pauses the scripts, A uses.
   G.realm = 'real'; G.control = 'tick';
   assert.equal(context(), 'tick');
   push(gp, 'VIEW'); assert.deepEqual([...poll()], ['Tab']); endFrame(); lift(gp, 'VIEW'); poll(); endFrame();
   assert.deepEqual([...tap(gp, 'Y')], ['KeyO']);
   assert.deepEqual([...tap(gp, 'A')], ['KeyE']);
-  assert.deepEqual([...tap(gp, 'B')], ['KeyE']);
+  assert.deepEqual([...tap(gp, 'B')], ['Tab']);
+  assert.deepEqual([...tap(gp, 'X')], ['KeyF']);
+  // On his street feed: B and View back to Iris, X stands him up, LT his scripts.
+  G.watch = { x: 0, y: 0, camX: 0, camY: 0, t0: 0 };
+  assert.equal(context(), 'feed');
+  assert.deepEqual([...tap(gp, 'B')], ['Tab']);
+  assert.deepEqual([...tap(gp, 'VIEW')], ['Tab']);
+  assert.deepEqual([...tap(gp, 'X')], ['FeedLeave']);
+  assert.deepEqual([...tap(gp, 'LT')], ['KeyE']);
+  G.watch = null; G.realm = 'sim'; G.control = 'wren';
 });
 
 /* ---------- menus ---------- */

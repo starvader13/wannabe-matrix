@@ -14,7 +14,9 @@ import { callNames } from './tick.js';
 import { hackRows, kindOf } from './hacks.js';
 import { openPause } from './ui/menu.js';
 import { hasChoice } from './checkpoint.js';
-import { Up } from './names.js';
+import { Up, Cap } from './names.js';
+import { whyNot, hallOpen, canSit } from './switching.js';
+import { hall } from './hall.js';
 
 // The feel, in one place. Lengths in screen pixels at size 1, times in seconds.
 export const TOUCH = {
@@ -35,7 +37,7 @@ export const TOUCH = {
 const SPOT = {
   strike: [50, 58, 36], dodge: [132, 50, 29], kick: [120, 132, 29], focus: [42, 146, 29],
   use: [198, 132, 29], stop: [152, 208, 25], shoot: [86, 226, 25], tick: [26, 232, 25],
-  swap: [50, 58, 30],
+  swap: [50, 58, 30], max: [222, 222, 24],
 };
 const PILL = [150, 44];                       // Argus's calls and his offer: wide enough to read what they do
 
@@ -55,7 +57,7 @@ let clock = 0, lastTap = null;                // seconds of play the pad has see
 
 // Every button wears its name until the player has used it a few times; a button that has just been unlocked is
 // shown off for a few seconds first. Both are remembered between visits. 'Keep button names' in Settings holds them.
-const NAMES = { dodge: 'DODGE', strike: 'STRIKE', kick: 'KICK', focus: 'FOCUS', shoot: 'SHOOT', stop: 'STOP', tick: Up.max, swap: 'IRIS' };
+const NAMES = { dodge: 'DODGE', strike: 'STRIKE', kick: 'KICK', focus: 'FOCUS', shoot: 'SHOOT', stop: 'STOP', tick: Up.max, swap: 'IRIS', max: Up.max };
 let met = null, used = null;
 const intro = new Map(), fade = new Map();
 let introT = 0;
@@ -143,12 +145,20 @@ export function layout(ctx = context(), force = false) {
   AT.x = pad.lefty ? sf.l + 8 + 22 * ms : pad.w - sf.r - 8 - 22 * ms; AT.y = sf.t + 8 + 22 * ms; AT.r = 22 * ms; AT.w = AT.h = undefined;
   button('menu', 'TMENU', AT, FN);
   if (G.fade || p.ko > 0) return;
+  // Max: one tap from the street, high in the outer arc where no fighting thumb rests. Dimmed, with the reason, when
+  // Iris cannot hide; lit while he is asking to be played for the first time (src/switching.js).
+  if (ctx === 'play' && G.op.unlocked && G.stage >= 4) {
+    const no = whyNot(p);
+    button('max', 'TSWAP', spot('max'), { code: 'Tab', mode: 'tap', dim: !!no, label: no && no.short ? no.short : null, lit: !!G.switchPrompt && !G.tips?.switched });
+  }
   const hint = G.hint && typeof G.hint.text === 'string' && G.hint.text.startsWith('E  ') ? G.hint.text.slice(3).split(' · ')[0] : null;
   if (ctx === 'feed') {
     // Argus's street feed: a finger on a lit thing picks it, and his three hacks fan out beside his button,
     // the one that fits the pick lit. Back to Iris and standing up sit where the thumb rests.
     button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap' });
-    button('leave', 'TX', spot('dodge'), { code: 'FeedLeave', mode: 'tap', label: 'Stand up' });
+    // Standing up is for after he and Iris have met (src/switching.js hallOpen), or when a Drone has seen him.
+    button('leave', 'TX', spot('dodge'), { code: 'FeedLeave', mode: 'tap', label: 'Stand up', dim: !hallOpen() && !(hall.seen > 0) });
+    button('scripts', 'TUSE', spot('kick'), { code: 'KeyE', mode: 'tap', label: Cap.scripts });
     const sel = G.watch && G.watch.sel, rows = hackRows();
     rows.forEach((r, i) => {
       const lit = sel && kindOf(sel) === r.id;
@@ -163,7 +173,7 @@ export function layout(ctx = context(), force = false) {
     if (ctx === 'tick') button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', label: hint ? null : 'Back to Iris' });
     // Iris in the Hall, once people live out here: the camp panel.
     if (ctx === 'hall' && G.camp && G.stage >= 4) button('camp', 'TCREW', spot('kick'), { code: 'KeyC', mode: 'tap', label: 'Camp' });
-    if (ctx === 'tick' && G.hint && G.hint.kind === 'console' && G.on.canWatch?.()) button('watch', 'TTICK', spot('kick'), { code: 'KeyF', mode: 'tap', label: 'Street feed' });
+    if (ctx === 'tick' && canSit()) button('watch', 'TTICK', spot('kick'), { code: 'KeyF', mode: 'tap', label: 'Sit down' });
     return;
   }
   const fights = G.stage >= 3;

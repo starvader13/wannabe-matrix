@@ -9,6 +9,8 @@ import { campStamp } from './camp.js';
 import { Nm, Up } from '../names.js';
 import { AREAS, levelOf, levelWord, moodOf, moodWord } from '../civic.js';
 import { cardCover } from './civic.js';
+import { maxPanel } from './layers.js';
+import { maxHall, whyNot } from '../switching.js';
 
 // The part of town Iris is in, its level and its mood (src/civic.js), one small line under Wanted:
 // "WEST SIDE  /  CURFEW · stubborn". The words are made again only when one of the three changes.
@@ -177,6 +179,7 @@ function vitals(c, shade) {
   const hold = G.stage >= 3 && !!G.strikesOn;
   const ai = area();
   const bottom = (early ? 95 : 138) + (body ? 40 : 0) + (watched ? 40 : 0) + (hold ? 28 : 0) + (ai >= 0 ? 24 : 0);
+  if (maxHall()) return shade ? slab(c, 0, 0, 400, 300) : maxPanel(c, x, 32, d);      // Max on his feet: his panel, not hers
   if (shade) return slab(c, 0, 0, 400, bottom + 110);
   tally(c, x + 2, 31, 5, 5, d.accent, 4, 16);
   label(c, 'IRIS HALE', x + 29, 32, fg);
@@ -297,7 +300,7 @@ function right(c, w, shade) {
       const st = G.control === 'tick' ? (op.carrying ? 'carrying a tin for Iris' : '{wren} to return to Iris')
         : op.down > 0 ? 'down · ' + Math.ceil(op.down) + 's' : !op.auto ? `${Nm.scripts} paused · {resume} to resume`
         : op.fetchT > 0 ? 'fetching you a tin' : G.hold > 0 ? `holding the ${Nm.watchers}`
-        : slots.slice(0, op.slots || 2).includes('cut') ? `a ${Nm.script} has stopped · fix it at his ${Nm.console}` : d.real ? 'at his console' : 'on the line · {tick} to play him';
+        : slots.slice(0, op.slots || 2).includes('cut') ? `a ${Nm.script} has stopped · fix it at his ${Nm.console}` : d.real ? 'at his console' : whyNot()?.short ? 'on the line · not now: ' + whyNot().short : 'on the line · {tick} to play him';
       label(c, `${Up.max}   /   YOUR OPERATOR`, x - 226, y + 6, fg);
       text(c, st, x - 226, y + 25, 13, fg, 500, 'left', 236);
       y += 50;
@@ -377,8 +380,9 @@ function feed(c, w, top, floor) {
 function pocket(c, w) {
   const d = dial, p = G.player, fg = d.fg, col = 150, wide = col + 36, x = d.lefty ? w - 14 - wide : 16;
   slab(c, d.lefty ? w - 270 : 0, 0, 270, 210, d.lefty);
+  if (maxHall()) { maxPanel(c, x, 24, d, true); return; }
   let y = 24;
-  label(c, d.real && G.control === 'tick' ? Up.max : 'IRIS', x, y, fg, 'left', 80, 13);
+  label(c, 'IRIS', x, y, fg, 'left', 80, 13);
   text(c, Math.max(0, Math.ceil(p.hp)), x + col, y, 20, fg, 600, 'right');
   meter(c, x + 1, y + 24, col - 2, 14, 30, p.hp / p.maxHp, d.accent, true);
   breath(c, x, y + 28, col);
@@ -427,7 +431,8 @@ function condensed(c, w, h, flow, floor, boss) {
   if (d.touch) pocket(c,w);
   else if (d.compact) {
     slab(c,0,0,260,190);
-    label(c,d.real && G.control === 'tick' ? Up.max : 'IRIS',x,24,fg);
+    if (maxHall()) maxPanel(c,x,24,d,true); else {
+    label(c,'IRIS',x,24,fg);
     text(c,Math.max(0,Math.ceil(p.hp)),x+124,24,20,fg,600,'right');
     meter(c,x+1,47,112,14,24,p.hp/p.maxHp,d.accent,true);
     breath(c,x,51,114);
@@ -451,6 +456,7 @@ function condensed(c, w, h, flow, floor, boss) {
     if (d.heat >= 30) { label(c,`${Up.watchers} COMING`,x,y,fg); y += 22; }
     const ai = area();
     if (ai >= 0) { areaMark(c,x+1,y,ai,fg); text(c,areaText(ai),x+18,y,12,fg,600,'left',214); }
+    }
     let row = 24;
     function status(str) { text(c,str,edgeX,row,13,fg,600,'right',149); row += 20; }
     slab(c,w-270,0,270,190,true);

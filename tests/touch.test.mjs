@@ -244,6 +244,7 @@ test('only what she can do yet is on screen', () => {
   operator.slots[0] = { state: 'running', woven: 'on call n:\n  if n = 1: !hold 4 end\n  if n = 2: !blind 8 end\nend' };
   G.t += 1; frame();
   assert.ok(btn('tick') && !btn('ask1'), "Max's button, folded");
+  assert.ok(btn('max') && !btn('max').dim, 'and the MAX button: one tap to play him');
   // Knocked out, or between places: only the menu.
   p.ko = 1; frame(); assert.equal(ids(), 'menu'); p.ko = 0;
   G.fade = { t: 0, dur: 1 }; frame(); assert.equal(ids(), 'menu'); G.fade = null;
@@ -268,7 +269,9 @@ test('at every size, on every screen and for either hand: 44 px or more, on the 
       Object.assign(pad.safe, { l: safe[0], r: safe[1], b: safe[2], t: 0 });
       G.t += 1; frame();
       const where = `${w}x${h} size ${size}${lefty ? ' left-handed' : ''}: `, bs = pad.buttons;
-      assert.equal(bs.length, 9, where + ids());
+      // Ten since the switching work (2026-12-23): Max's own button joined the street's (src/switching.js).
+      assert.equal(bs.length, 10, where + ids());
+      assert.ok(btn('max'), where + 'the MAX button');
       for (const b of bs) {
         assert.ok(b.r * 2 >= 44 - 1e-9, where + b.id + ' is ' + (b.r * 2).toFixed(1) + ' across');
         assert.ok(b.x - b.r >= safe[0] && b.x + b.r <= w - safe[1] && b.y + b.r <= h - safe[2] && b.y - b.r >= 0, where + b.id + ' is on the glass, inside the notch');
@@ -557,7 +560,8 @@ test('a sentence never carries a menu path on touch: it is said in words', () =>
   assert.equal(keyed(line), 'Do whatever you like. Or open the menu and choose Let Control play, and I will do it for you.');
   assert.ok(!hasGlyph(keyed(line)));
   assert.equal(keyed('Shall I take it from here? Press {tally}.'), 'Shall I take it from here? Open the menu and choose Let Control play.');
-  assert.equal(keyed('Press {tick} and you are him.'), 'Open the menu and choose Play as Max and you are him.');
+  // Since the switching work Max has his own button on the street: one tap, not a menu path.
+  assert.equal(keyed('Press {tick} and you are him.'), 'Tap MAX and you are him.');
   assert.equal(keyed('press {fighter} and they log in'), "tap Max's button and choose Fighters and they log in");
   assert.equal(keyed('At his console, press {use}.'), 'At his console, tap ' + GLYPH.TUSE + '.', 'a button on glass is tapped, not pressed');
   // In a list of controls the path is still the short way to say it; and nothing changes for keys or a pad.

@@ -133,7 +133,7 @@ export const ARGUS_MEET = [
   [Nm.max, 'Go on. I will be in your ear. Try not to make me watch you lose.'],
 ];
 // Shown the first time Iris is at the console after meeting him (it was the last page of Charon's old brief).
-export const TIP_SWITCH = `Press {tick} and you are ${Nm.max}, while Iris hides in a doorway. At his console, press {use}: what he writes there runs by itself once you are back.`;
+export const TIP_SWITCH = `Press {tick} and you are ${Nm.max}, on his line, while Iris hides in a doorway. Out here at his ${Nm.console}, {use} opens his ${Nm.scripts}: what he writes runs by itself once you are back.`;
 
 // Ranks are things Iris sees as Lethe slows down. Rank 6 is the Warden fight's (climax).
 export const RANK_TEXT = [null,

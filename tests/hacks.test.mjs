@@ -23,6 +23,7 @@ const H = await import(S + 'hacks.js');
 const arc = await import(S + 'arc.js');
 const { context } = await import(S + 'pad.js');
 const { PROMPTS } = await import(S + 'prompts.js');
+const SWI = await import(S + 'switching.js');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -36,6 +37,7 @@ const open = (x, y) => world.walkPx(x - 10, y - 10) && world.walkPx(x + 10, y - 
 function reset() {
   G.stage = 4; G.act = 1; G.realm = 'sim'; G.control = 'wren'; G.watch = null; G.scramble = 0; G.stand = null; G.dialog = null; G.registrar = null;
   G.op.unlocked = true; G.op.down = 0; G.op.slack = 100; G.op.slackMax = 100; G.op.owed = 0;
+  G.swapCd = 0; G.swapHeat = 0; G.heatHold = 0;               // src/switching.js: no wait left from the last test
   D.deep.trace = 0; D.deep.shut = 0;
   G.heat.clear(); M.forgetAll(); G.heatAt = null;
   for (const u of G.ushers) { if (u.host) u.host.away = false; u.alive = false; }
@@ -287,10 +289,13 @@ test('the street feed: Tab at the desk opens it; keys pick and fire; F stands hi
   assert.equal(G.watch.sel, t, 'the cursor lights the nearest target');
   press('Space'); assert(G.hacks.up && G.hacks.up.id === 'door', 'Space fires the lit target\'s own hack'); run(1.2);
   assert(t.open > 0);
-  G.t += 0.1; press('KeyF'); assert.equal(G.watch, null, 'F stands him up');
+  // F stands him up (src/switching.js), once he and Iris have met.
+  G.t += 0.1; (G.story ??= {}).metArgus = true;
+  pressed.add('KeyF'); SWI.updateSwitching(1 / 30, () => {}); endFrame(); assert.equal(G.watch, null, 'F stands him up');
+  G.story.metArgus = false;
   switchControl(); assert.equal(G.control, 'wren');
-  // Back as Argus: a Drone on him breaks the upload.
-  switchControl(); assert(G.watch); G.hacks.cool.cam = 0;
+  // Back as Argus (after the moment before he can be played again): a Drone on him breaks the upload.
+  G.swapCd = 0; switchControl(); assert(G.watch); G.hacks.cool.cam = 0;
   G.op.slack = 100; G.hacks.cool.traffic = 0;
   const c2 = H.nearest(p.x, p.y, 'traffic');
   assert.equal(H.fire('traffic', c2), null); hall.seen = 0.8; H.updateHacks(0.05); assert.equal(G.hacks.up, null, 'a Drone on Max breaks the upload'); hall.seen = 0;

@@ -5,21 +5,22 @@ import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tal
 import { drawAction } from './action.js';
 import { WON } from '../script/climax.js';
 import { Nm, Up } from '../names.js';
+import { canSit } from '../switching.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
 export function controls(c, w, h, d) {
   const p = G.player, tick = G.control === 'tick';
   if (p.auto || p.ko > 0 || G.fade || d.touch) return 0;     // on a phone the buttons are their own labels
-  const where = d.real ? tick ? `THE HALL   /   You are ${Nm.max}, at his ${Nm.console}` : G.stage < 2 ? '' : 'THE HALL   /   The real world'
+  const where = d.real ? tick ? `THE HALL   /   You are ${Nm.max}, on his feet` : G.stage < 2 ? '' : 'THE HALL   /   The real world'
     : G.stage < 2 ? `${Up.city}   /   A lovely afternoon` : `${Up.city}   /   Inside the game`;
   let keys;
-  if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(G.on.canWatch?.() ? ['{WATCH}  Street feed'] : []),'{WREN}  Iris',`{LOOM}  ${G.op.auto === false ? 'Resume' : 'Pause'} ${Nm.scripts}`];
+  if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(canSit() ? ['{WATCH}  Sit down'] : []),'{WREN}  Back to Iris',`{LOOM}  ${G.op.auto === false ? 'Resume' : 'Pause'} ${Nm.scripts}`];
   else if (d.real) keys = G.stage <= 2 ? [] : ['{MOVE}  Move','{USE}  Interact',...(G.camp && G.stage >= 4 ? ['{CAMP}  Camp'] : []),'{HELP}  Help'];
   else if (p.roof) keys = ['{RUN}  Leap to the gold ring','{DODGE}  Leap now','Push into the edge  Step off','{STRIKE}  Strike','{HELP}  Help'];
   else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge',`{TALLY}  Let ${Nm.control} play`,'{HELP}  Help'];
   else if (p.hadGun) keys = ['{SHOOT}  Shoot ('+p.ammo+')','{DODGE}  Dodge','{HELP}  Help'];
-  else if (G.stage >= 4) keys = ['{DODGE}  Dodge',`{ASK}  Ask ${Nm.max}`,'{OFFER}  His offer','{HELP}  Help'];
+  else if (G.stage >= 4) keys = ['{DODGE}  Dodge',...(G.op.unlocked ? [`{tick}  ${Nm.max}`] : []),`{ASK}  Ask ${Nm.max}`,'{OFFER}  His offer','{HELP}  Help'];
   else keys = ['{STRIKE}  Strike','{KICK}  Kick','{DODGE}  Dodge','{HELP}  Help'];
   // Count visible time, not street age. Esc starts a fresh interval.
   const remind = G.is3d && !onPad() && !locked() && look.hint > 0;   // a pad needs no mouse

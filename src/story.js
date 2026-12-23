@@ -26,6 +26,7 @@ import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './ca
 import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
+import { SW, whyNot, onHer, wardenOn, swapFx, seatMax, sitDown, updateSwitching, nobodyYet } from './switching.js';
 
 /* Story stages
    0  A perfect day: Lethe offers to play for you.
@@ -207,52 +208,50 @@ function takenBack(line, quiet = false) {
   feed('You were put back under, and woke on your own doorstep.' + (names.length ? ` ${names.join(' and ')} went back to sleep.` : ''), 'bad');
 }
 
-/* ---------- Argus, the operator ---------- */
+/* ---------- Max, the operator (the layers and their rules: src/switching.js) ---------- */
 
-// Tab: Iris hides in a doorway and the player becomes Argus, out in the Hall. Tab again to go back.
+// Tab (the pad's View, the MAX button): Iris hides in a doorway and the player becomes Max, put straight on the
+// street feed at his console. Tab again (or Esc, B, IRIS) to go back.
 export function switchControl() {
   const p = G.player, op = G.op;
-  if (!op.unlocked || G.fade || G.over) return;
-  if (G.control === 'tick') { backToWren(); return; }
-  if (G.realm !== 'sim') { feed(`${Nm.max} is right here beside you. Go back in first.`); return; }
-  if (op.down > 0) { feed(`${Nm.max} is down for another ${Math.ceil(op.down)} seconds.`, 'warn'); return; }
-  if (p.ko > 0 || p.reaction?.fall) return;
-  // She can duck out of sight round a corner even with them about; not in front of one, and not at arm's length.
-  if (onHer(p)) { feed('You cannot hide with them this close. Break their line of sight first.', 'warn'); return; }
+  if (G.control === 'tick') { if (!G.fade && !G.over) backToWren(); return; }
+  if (!op.unlocked) { nobodyYet(); return; }
+  const no = whyNot(p);
+  if (no) { if (no.text) feed(no.text, no.code === 'hall' ? undefined : 'warn'); if (no.code === 'seen' || no.code === 'warden') sfx('deny'); return; }
   if (p.channel && p.channel.anchor) { G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: 'BROKEN OFF', t: 0, life: 0.9 }); sfx('deny'); }
   resetAction(p);
   // In a set piece (a count, a seam) it goes on without her: a doorway does not hide her from a head count, and the
-  // seam's clock keeps running. Argus is there to help: loop the camera that has her, jam the street the Shades use.
+  // seam's clock keeps running. Max is there to help: loop the camera that has her, jam the street the Watchers use.
   const piece = helpable();
   p.away = true; p.hidden = !piece; p.present = piece; p.leftHp = p.hp; p.auto = false; p.channel = null; p.focusOn = false; p.perfectT = 0;
   G.control = 'tick'; G.realm = 'real'; G.hint = null;
   hall.me.x = op.x; hall.me.y = op.y; hall.daze = 0; hall.seen = 0; hall.grace = 1.5;
-  // At his desk with a hack in hand, he is straight onto the street feed: the quick way to help her.
-  const desk = Math.hypot(hall.me.x - hall.console.x, hall.me.y - hall.console.y) < 70;
-  if (desk && openFeed()) feed(`Iris ducks into a doorway and holds still. You are ${Nm.max}, at the console, watching her street.`);
-  else feed(`Iris ducks into a doorway and holds still. You are ${Nm.max} now.`);
+  // What she was wanted for stays wanted while she is away (src/switching.js updateSwitching).
+  G.swapHeat = G.heat.get('player') || 0; G.heatHold = 0;
+  const tips = G.tips || (G.tips = {});
+  tips.switched = true; G.switchPrompt = false;
+  // He sits down at the console by himself and is straight on her street; only a tin in his hands keeps him up.
+  if (!op.carrying && anyUnlocked()) seatMax();
+  if (!op.carrying && openFeed()) { swapFx('wipe'); feed(`Iris ducks into a doorway and holds still. You are ${Nm.max}, on the line, watching her street.`); }
+  else { swapFx('dip'); feed(`Iris ducks into a doorway and holds still. You are ${Nm.max}, in the Hall.` + (op.carrying ? ' The tin is for her cot.' : '')); }
   if (piece) feed(G.beat.kind === 'count' ? 'The count is still on, and she can still be seen. Loop the camera that has her.' : 'The seam is still closing. Every second here is a second she is not running.', 'warn');
   sfx('ui');
 }
 
-// A Shade or the Warden at arm's length, or close and looking straight at her.
-function onHer(p) {
-  return G.ents.some(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving &&
-    (dist(e, p) < 110 || (dist(e, p) < 230 && lineClear(e, p))));
-}
-// A set piece Argus can help with from the console (the count and the seam; not the Warden, who is a fight).
+// A set piece Max can help with from the console (the count and the seam; not the Warden, who is a fight).
 export const helpable = () => !!(G.beat && G.stage === 4 && (G.beat.kind === 'count' || G.beat.kind === 'run'));
 
-// Playing Argus while one of them reaches her body: he pulls you straight back, as an operator would.
+// Playing Max while one of them reaches her body: he pulls you straight back, as an operator would.
 export function watchOverHer() {
   const p = G.player;
   if (G.control !== 'tick' || !p || !p.away || G.fade || G.over) return;
-  // Close, a gun on her, or already hurt (a shot from further off, a blow): her own hands are needed at once.
+  // Close, a gun on her, already hurt (a shot from further off, a blow), or the Warden come for her: her own hands
+  // are needed at once.
   const aimed = G.ushers.some(u => u.target === p && !u.leaving && u.aimT > 0);
-  if (!onHer(p) && !aimed && !(p.ko > 0) && !(p.hp < (p.leftHp ?? p.hp))) return;
+  if (!onHer(p) && !aimed && !wardenOn() && !(p.ko > 0) && !(p.hp < (p.leftHp ?? p.hp))) return;
   backToWren();
-  p.iframes = Math.max(p.iframes || 0, 0.4);
-  feed(`${Nm.max} pulls you back: one of them is on her.`, 'bad');
+  p.iframes = Math.max(p.iframes || 0, SW.iframes);
+  feed(wardenOn() ? `${Nm.max} pulls you back: the ${Nm.warden} is here.` : `${Nm.max} pulls you back: one of them is on her.`, 'bad');
   tickSay('They are on you. Go. Go!', { dur: 3 });
 }
 
@@ -263,6 +262,9 @@ function backToWren() {
   G.op.x = hall.me.x; G.op.y = hall.me.y;
   G.control = 'wren'; G.realm = 'sim'; p.away = false; p.hidden = false; p.present = false; G.hint = null;
   G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
+  // No flicking straight back to Max, and Wanted holds a moment before it cools.
+  G.swapCd = SW.cool; G.heatHold = SW.holdHeat;
+  swapFx('back');
   feed('You are Iris again.');
   sfx('ui');
 }
@@ -579,7 +581,7 @@ export function initStory() {
   G.on.doubter = doubter;
   G.on.douse = () => { hall.lampOff = 25; sfx('ui'); feed('You douse the lamp. The camp goes dark and quiet.', 'good'); };
   G.on.tickCaught = tickCaught;
-  G.on.watch = () => { if (openFeed()) feed(`${Nm.max} pulls the street up on the console.`); };
+  G.on.watch = sitDown;
   G.on.canWatch = anyUnlocked;
   G.on.respawn = () => {
     if (G.stage >= 3) { takenBack('You were knocked down, so I tidied you away. Rest now.', true); return; }
@@ -751,6 +753,7 @@ export function updateStory(dt) {
   const p = G.player, real = G.realm === 'real';
   G.woken = G.freed.length;
   watchOverHer();
+  updateSwitching(dt, backToWren);
   updateHacks(dt);
   updateStandIns(dt);
   updateOperator(dt);

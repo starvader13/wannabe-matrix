@@ -1,6 +1,6 @@
 import { modOf } from './deep.js';
 import { G, feed, roleCount, think } from './state.js';
-import { down, hit, moveAxes } from './input.js';
+import { down, hit, moveAxes, device } from './input.js';
 import { clamp, TAU, angDiff } from './util.js';
 import { sfx } from './audio.js';
 import { say, scene } from './ui.js';
@@ -104,7 +104,8 @@ function findHint(m) {
     return set('locker', l, !l.tins ? 'Empty locker' : tick ? (op.carrying ? 'Your hands are full' : hungerOn() && portion() ? `E  Take a tin for Iris (${l.tins} left)` : G.camp ? `E  Put the tins in the camp crate (${l.tins})` : `Ration tins (${l.tins} left)`)
       : canEat() && portion() ? `E  Take a ration tin (${l.tins} left)` : G.camp && G.stage >= 3 ? `E  Put the tins in the camp crate (${l.tins})` : `Ration tins (${l.tins} left)`, l);
   }
-  if (tick && near(hall.console, 48)) return set('console', hall.console, G.on.canWatch?.() ? `E  Use the ${Nm.console} · F  Watch the street` : `E  Use the ${Nm.console}`);
+  // On a phone the Sit down button says the rest, so the label is only what E does.
+  if (tick && near(hall.console, 48)) return set('console', hall.console, G.on.canWatch?.() && device.kind !== 'touch' ? `E  Use the ${Nm.console} · {watch}  Sit down` : `E  Use the ${Nm.console}`);
   if (!tick && G.stage >= 4 && near(hall.console, 48)) {
     // A Drone caught him: he is out cold for a while, and the prompt says so instead of offering a talk he cannot have.
     if (argusDue()) return op.down > 0 ? set('argusDown', hall.console, `${Nm.max} is down for ${Math.ceil(op.down)}s`) : set('argus', hall.console, `E  Talk to ${Nm.max}`);
@@ -357,8 +358,7 @@ export function updateHall(dt) {
   if (hit('KeyE')) interact();
   // C: the camp panel (also a pad button and a touch button in the Hall, and a row in the pause menu).
   if (hit('KeyC') && G.camp && G.stage >= 4) openCamp();
-  // F at the console: watch Iris's street and work it (Argus's own hacks).
-  if (tick && hit('KeyF') && G.hint && G.hint.kind === 'console' && G.on.watch) G.on.watch();
+  // F near the console sits Max back down on the street feed: src/switching.js sitDown.
 }
 
 /* ---------- drawing ---------- */

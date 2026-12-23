@@ -373,7 +373,7 @@ function feedInput(f, dt) {
     if (t) { f.x = t.x; f.y = t.y; }
     fire(id, t);
   }
-  if (G.t > f.t0 && hit('KeyF', 'Escape', 'FeedLeave')) { closeFeed(); feed(`${Nm.max} pushes back from the console. The street keeps going without you watching it.`); sfx('ui'); }
+  // Standing up (F, the pad's X, Stand up) and the way back to Iris (Esc, Tab, B) are src/switching.js's.
 }
 
 /* ---------- each frame ---------- */

@@ -1094,7 +1094,8 @@ export function updateGuard(u, dt) {
   }
   updateAttack(u, dt);
   const o = u.target;
-  if (!live(o) || o.ko > 0 || u.age > 60) { u.leaving = true; u.callT = 0; u.aimT = 0; return; }
+  // Iris hidden in a doorway while Max is played is still wanted: they do not give up on her for it (src/switching.js).
+  if ((!live(o) && !(o === G.player && o.away && G.control === 'tick')) || o.ko > 0 || u.age > 60) { u.leaving = true; u.callT = 0; u.aimT = 0; return; }
   if (u.atk.phase === 'windup' && o === G.player && targetable(o)) duringBlow(u, o, dt);     // feints, parries, tracking
   // Mid-blow at arm's length it is in no doubt where she is, however long the exchange runs (the hunt only looks between blows).
   if (u.hunt && u.atk.phase !== 'idle' && o === G.player && dist(u, o) < 72) { u.hunt.seenT = MIND.now; if (u.hunt.mode !== 'search') u.hunt.mode = 'chase'; }

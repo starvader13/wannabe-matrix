@@ -67,7 +67,8 @@ export function hunt(u, o, dt) {
     if (!u.saidSearch) { u.saidSearch = true; G.floaters.push({ x: u.x, y: u.y, up: 30, owner: u, text: 'SEARCHING', t: 0, life: 1.1 }); }
   }
   // Searching: sweep a few spots round the last place she was known to be, each Shade from its own side.
-  h.lostT += dt;
+  // While Max is being played she is only hidden, not gone: they keep looking until she is back (src/switching.js).
+  if (!(o.away && !o.present && G.control === 'tick')) h.lostT += dt;
   if (h.lostT > LOSE) return null;
   h.spotT -= dt;
   if (!h.spot || h.spotT <= 0 || Math.hypot(h.spot.x - u.x, h.spot.y - u.y) < 20) {

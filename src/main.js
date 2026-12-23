@@ -336,7 +336,7 @@ function step(now) {
   if (G.over) { if (hit('KeyR')) location.reload(); else if (hit('Enter', 'PageDown')) G.over.page = (G.over.page | 0) + 1; }     // a long ending turns its pages
   else if (!G.started) { titleInput(); updateExtras(dt); }      // the street behind the title has its passers-by too
   else if (G.help) { if (!inMenu && !G.menu && hit('Escape', 'Enter')) G.help = false; ageEffects(dt); }
-  else if (G.code) { if (hit('PadBack')) closeConsole(); ageEffects(dt); }             // the loom editor is open: the world waits, its sparks do not
+  else if (G.code) { G.codeT = G.t; if (hit('PadBack')) closeConsole(); ageEffects(dt); }   // codeT: the Esc that closes it is not also a way back to Iris             // the loom editor is open: the world waits, its sparks do not
   else if (G.dialog) { updateDialog(); ageEffects(dt); }
   else update(dt);
   updateCheckpoint(dt);

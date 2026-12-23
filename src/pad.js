@@ -27,7 +27,8 @@ export const PAD = {
   // Triggers: past `trigger` a squeeze counts (an analog trigger needs little travel), and it lets go only
   // below `triggerOff`, so it cannot flutter. Any other button is pressed past `button`.
   trigger: .12, triggerOff: .07, button: .5,
-  hold: .38,                                  // how long a "hold" button (View, R3) is held before it is a hold
+  hold: .38,                                  // how long a "hold" button (R3) is held before it is a hold
+  viewHold: .6,                               // View held this long lets Control play (a ring fills): a tap is Max
   repeat: .42, repeatEvery: .14,              // menus: a held direction steps again after, and then every
   flick: .6, flickOff: .4,                    // menus: the stick counts as a direction here, and lets go here
   latchOff: .25,                              // a clicked-in (L3) sprint ends once the stick has rested this long
@@ -59,19 +60,22 @@ const MAP = {
   help: { VIEW: 'PadSettings', B: 'Escape', START: 'Escape', LB: 'PageUp', RB: 'PageDown', DL: 'PageUp', DR: 'PageDown', SL: 'PageUp', SR: 'PageDown', X: 'KeyX', Y: 'PadCalm' },
   dialog: { A: 'NavOk', B: 'Escape', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
   hall: { A: 'KeyE', B: 'KeyE', Y: 'KeyC', START: 'KeyH', VIEW: 'Tab', R3: 'PadCenter' },      // Y: the camp panel (src/ui/camp.js)
-  tick: { A: 'KeyE', B: 'KeyE', X: 'KeyF', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO', R3: 'PadCenter' },
-  // Argus's street feed: the stick moves the cursor, A takes the lit target, the D-pad picks a hack by number.
-  feed: { A: 'HackGo', B: 'FeedLeave', LB: 'HackPrev', RB: 'HackNext', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
+  // Max on his feet: B (like View) is the way back to Iris, X sits him down at the console (src/switching.js).
+  tick: { A: 'KeyE', B: 'Tab', X: 'KeyF', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO', R3: 'PadCenter' },
+  // Max's street feed: the stick moves the cursor, A takes the lit target, the D-pad picks a hack by number,
+  // B (like View) goes back to Iris, X stands him up in the Hall, LT opens his scripts.
+  feed: { A: 'HackGo', B: 'Tab', X: 'FeedLeave', LT: 'KeyE', LB: 'HackPrev', RB: 'HackNext', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
   play: {
     A: 'Space', B: 'KeyE', X: 'KeyJ', Y: 'KeyK', RB: 'KeyL', LB: 'KeyF',
     DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH',
   },
 };
 // On the street two buttons do one thing tapped and another held. (A held button cannot be pressed by accident.)
+// View: a tap is Max (the everyday switch); held, a ring fills and Control plays her (the one that costs).
 // R3: a click re-centres the camera behind her, as in most third-person games (src/camera.js centreStep); held, it
 // calls the fighters. How far back the camera stands is a setting (Settings › Camera › Camera distance).
 // (L3 is the run latch, so the two stick clicks never share a job.)
-const HELD = { VIEW: { tap: 'KeyT', hold: 'Tab' }, R3: { tap: 'PadCenter', hold: 'KeyG' } };
+const HELD = { VIEW: { tap: 'Tab', hold: 'KeyT', after: PAD.viewHold }, R3: { tap: 'PadCenter', hold: 'KeyG' } };
 const REPEATS = new Set(['NavUp', 'NavDown', 'NavLeft', 'NavRight', 'PageUp', 'PageDown']);
 const TAPS = new Set(['PadResume', 'PadCenter']);              // pressed and let go at once, never held
 
@@ -158,7 +162,7 @@ function held(i, dt) {
   if (!code) return;
   S.t[i] += dt;
   if (typeof code === 'object') {
-    if (!S.fired[i] && code.hold && S.t[i] >= PAD.hold) { S.fired[i] = true; src.tap(code.hold); }
+    if (!S.fired[i] && code.hold && S.t[i] >= (code.after ?? PAD.hold)) { S.fired[i] = true; src.tap(code.hold); }
   } else if (REPEATS.has(code) && S.t[i] >= PAD.repeat) { S.t[i] -= PAD.repeatEvery; src.tap(code); }
 }
 
@@ -265,6 +269,14 @@ function feel(gp) {
   else if (now.stop > was.stop + .01) rumble(gp, ...(now.stop >= R.heavyStop ? R.heavy : R.light));
   else if (now.landing && now.landing !== was.landing) rumble(gp, ...(now.landing.big ? R.bigLanding : R.landing));
   else if (now.slow && !was.slow) rumble(gp, ...R.slow);
+}
+
+// View held on the street, for the ring that fills on screen (src/ui/layers.js): 0 to 1 of the way to letting
+// Control play, or 0 when it is not held (or has already fired).
+export function viewHeld() {
+  const i = NAMES.indexOf('VIEW'), code = S.code[i];
+  if (!code || typeof code !== 'object' || code.hold !== 'KeyT' || S.fired[i]) return 0;
+  return Math.min(1, S.t[i] / PAD.viewHold);
 }
 
 // For tests: forget every pad and start clean.

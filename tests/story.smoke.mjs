@@ -373,15 +373,18 @@ if (!G.bodyOff) {
 // Argus's seat, and the console
 {
   press('Tab'); frame(); assert.equal(G.control, 'tick'); assert.equal(G.realm, 'real');
-  // At his desk, Tab puts him straight on the street feed (src/hacks.js); F stands him up again.
-  assert(G.watch, 'Max starts on the street feed'); press('KeyF'); frame(); assert.equal(G.watch, null, 'F leaves the feed');
+  // Tab sits him down at his console and puts him straight on the street feed (src/switching.js). Before he and Iris
+  // have met he stays on the line; after, F stands him up in the Hall.
+  assert(G.watch, 'Max starts on the street feed'); press('KeyF'); frame(); assert(G.watch, 'before they have met, F keeps him on the line');
+  const met = !!G.story.metArgus; G.story.metArgus = true;
+  press('KeyF'); frame(); assert.equal(G.watch, null, 'F stands him up'); G.story.metArgus = met;
   put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 20 }); hall.grace = 99; frame();
   assert.equal(G.hint.kind, 'console'); press('KeyE'); frame();
   assert.equal(consoleOpen(), false); assert.equal(G.code, false, 'no page to draw on: the editor stays shut');
   press('Tab'); frame(); assert.equal(G.control, 'wren'); assert.equal(G.realm, 'sim');
   quiet();
-  // a Drone catches Argus: he is down for 45 seconds and so are his threads
-  press('Tab'); frame(); assert.equal(G.control, 'tick');
+  // a Drone catches Argus: he is down for 45 seconds and so are his threads (after the moment before he can be played again)
+  assert(until(() => !(G.swapCd > 0), 3)); press('Tab'); frame(); assert.equal(G.control, 'tick');
   const mark = fed.length, w = hall.wardens[0];
   assert(until(() => G.control === 'wren', 4, () => { hall.grace = 0; put(hall.me, { x: w.x + Math.cos(w.facing) * 70, y: w.y + Math.sin(w.facing) * 70 }); }), 'the Drone sees Max');
   assert(said(/caught Max/, mark)); assert(G.op.down > 43);
@@ -740,7 +743,8 @@ assert(floated.includes('+1 doubt'));
 // from three out, someone at the camp wavers: Argus goes and talks to them
 function steadyTheDoubter() {
   if (!G.doubt || G.doubt === 'done') return;
-  quiet(); press('Tab'); frame(); assert.equal(G.control, 'tick');
+  quiet(); until(() => !(G.swapCd > 0), 3); press('Tab'); frame(); assert.equal(G.control, 'tick');
+  if (G.watch) { press('KeyF'); frame(); }     // he sits down at the console: up, to walk to the lamp
   put(hall.me, { x: hall.camp.x + 20, y: hall.camp.y - 20 }); hall.grace = 99; frame();
   if (G.hint && G.hint.kind === 'douse') { press('KeyE'); frame(); frame(); }
   assert.equal(G.hint.kind, 'doubt'); press('KeyE'); frame(); adv();

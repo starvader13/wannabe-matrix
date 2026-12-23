@@ -10,6 +10,7 @@ import { hall } from '../hall.js';
 import { T, BUILD, tileAt } from '../world.js';
 import { BONE, RED, BLUE, MONO, rect, text, label, limit, TAU } from './paint.js';
 import { Nm, Up, poss, up } from '../names.js';
+import { hallOpen } from '../switching.js';
 
 export const GREEN = '#7dffb0';
 const G_RGB = '125,255,176', R_RGB = '255,80,52', B_RGB = '172,222,241';
@@ -204,7 +205,7 @@ export function drawWatch(c, w, h, d) {
   if (msg) { rect(c, w / 2 - mw2 / 2, my2 - 14, mw2, 28, 'rgba(8,14,20,0.75)'); text(c, msg.text, w / 2, my2, 14, msg.color, 600, 'center', mw2 - 20); }
   if (!d.touch) {
     rect(c, 0, h - 52, w, 52, 'rgba(8,14,20,0.55)');
-    text(c, '{pan}  Look along the street     {hackgo}  Hack the lit one     {hacks}  By number     {hackcycle}  Next     {feedleave}  Stand up     {wren}  Back to Iris',
+    text(c, '{pan}  Look along the street     {hackgo}  Hack the lit one     {hacks}  By number     {hackcycle}  Next     {scripts}  Scripts     ' + (hallOpen() ? '{feedleave}  Stand up     ' : '') + '{wren}  Back to Iris',
       w / 2, h - 26, 13, BONE, 500, 'center', w - 40);
   }
 }

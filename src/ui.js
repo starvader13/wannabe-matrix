@@ -1,3 +1,4 @@
+import { layers, lineLayers, swapOverlay } from './ui/layers.js';
 import { G } from './state.js';
 import { PW, PH } from './world.js';
 import { hit, device } from './input.js';
@@ -136,7 +137,7 @@ export function drawHUD(ctx, w, h, mini) {
     takeTurns(d);
     if (!d.real && G.act >= 2) rect(ctx, -sl, -st, w + sl + sr, h + sb + st, G.act >= 3 ? '#543a8c21' : '#ffc44617');
     if (G.dialog) return dialog(ctx, w, h, d.real);      // someone is talking: nothing else on screen
-    if (G.watch) return drawWatch(ctx, w, h, d);         // Argus's street feed has its own screen (src/ui/feed.js)
+    if (G.watch) { drawWatch(ctx, w, h, d); lineLayers(ctx, w, h, d); return; }    // Max's street feed has its own screen (src/ui/feed.js)
     sectors(ctx, w, h);
     field(ctx, w, h, unit, d, fl);
     subtitleShade(ctx, w, h);
@@ -150,9 +151,11 @@ export function drawHUD(ctx, w, h, mini) {
     filingCue(ctx, w, h, d);
     announce(ctx, w, h, top, d);
     cinema(ctx, w, h, d);                                 // the story's key lines, large and centred
+    layers(ctx, w, h, d, unit);                           // which layer you are in, and the way between (src/ui/layers.js)
     savedMark(ctx, w, d);
   } finally {
     if (G.padLost && G.started && !G.over) padLost(ctx, w, h);
+    if (G.swapFx && G.started && !G.over) swapOverlay(ctx, w, h);      // the switch's wipe or dip, over everything
     ctx.restore();
     // The thumbs' own layer, in screen pixels, over everything but a menu.
     if (G.started && !G.over && !G.help && !G.dialog) drawTouch(ctx);
