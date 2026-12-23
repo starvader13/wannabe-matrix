@@ -320,7 +320,7 @@ test('a kerb wait crosses the way the kerb faces; leaving is let go only out of 
   reset(); run(2);
   const s = ex.EX.spots.find(o => o.kind === 'kerb');
   const e = G.extras[0];
-  p.x = s.x; p.y = s.y + 1;                                    // keep the camera where it is
+  p.x = s.x; p.y = s.y + 24;                                   // keep the camera where it is (off the spot: nobody heads for her feet)
   ex.EX.last = { x: p.x, y: p.y };
   e.x = s.x; e.y = s.y; e.act = { type: 'go', spot: s, t: 0, start: 0 }; s.who.push(e); e.path = [{ x: s.x, y: s.y }];
   run(0.2);

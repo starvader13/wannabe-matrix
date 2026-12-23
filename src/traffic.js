@@ -1,7 +1,7 @@
 // Traffic on Elysium's streets. Cars keep to their lane, stop at red lights, and stop for anyone in the road.
 // Nobody is ever run over: Lethe would not allow it. Only the 3D view has cars; the flat view has none.
 import { G } from './state.js';
-import { T, W, H, PW, PH, girth, tileAt, ROAD, crossingAt, roomAt, moveEntity } from './world.js';
+import { T, W, H, PW, PH, girth, tileAt, ROAD, crossingAt, roomAt, openAt, moveEntity } from './world.js';
 import { mulberry } from './util.js';
 import { sfx } from './audio.js';
 
@@ -67,10 +67,15 @@ const roadAt = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD;
 const onRoad = e => roadAt(e.x, e.y);
 // Gathered once a frame: the few out in the road or at its edge are all any car has to look at.
 const foot = [];
+// At a place of their own (seated, or a resident at a seat, a desk, a spot they went to): not just passing.
+const atPlace = e => !!e.seated || (e.kind === 'resident' && !!(e.act && (e.act.eatAt || e.act.spot || e.act.seat) && e.act.phase !== 'travel'));
 function gatherFoot() {
   foot.length = 0;
   const near = e => {
     if (onRoad(e)) { e.kerbside = false; foot.push(e); return; }
+    // At a place of their own by the kerb (a café seat, a desk: never stepped back off it, offRoad), they stay put on
+    // the pavement: the cars brush past, as they would. (A soak had a car wait out three greens on one at a table.)
+    if (atPlace(e)) return;
     const g = girth(e);
     if (roadAt(e.x - g, e.y) || roadAt(e.x + g, e.y) || roadAt(e.x, e.y - g) || roadAt(e.x, e.y + g)) { e.kerbside = true; foot.push(e); }
   };
@@ -85,9 +90,16 @@ function gatherFoot() {
 // lean on the horn and creep through, easing the brawlers out of the lane. (A soak had two at it in a junction for
 // a minute and a half, the traffic queued back over three junctions.)
 const pushy = e => e.kind === 'usher' || e.kind === 'registrar' || (e.kind === 'resident' && e.act && e.act.type === 'fight');
+// Out in a junction: its middle, over the other road (a car there clears it, src/traffic.js exitBlocked).
+const inBox = c => (c.dx ? vRoads : hRoads).some(m => Math.abs((c.dx ? c.x : c.y) - m) < 1.5 * T + c.len / 2);
 function blockedAhead(c, look) {
+  const box = inBox(c);
   for (const e of foot) {
     if (c.nudge && pushy(e)) continue;
+    // One out in a junction goes on past those on the pavement at its corners, waiting to cross: they wait for it,
+    // and it on them, else. (A car stood half a minute across a junction on two at a corner, and the other road's
+    // whole green with it.) Anyone out in the road it waits for, as ever.
+    if (box && e.kerbside) continue;
     const a = along(c, e.x, e.y), r = e.r || 10;
     if (a > -c.len * 0.4 && a < look + r && inLane(c, e, r, 0)) { c.blockWho = e; return 'someone'; }
   }
@@ -125,10 +137,13 @@ function boxTaken(c) {
 // zebra or inside a junction, and nobody on foot is ever penned in by one.
 const BOX = 5 * T + 12;                            // the stop line to the far edge of the far zebra, near enough
 function exitBlocked(c, d) {
-  const end = d + BOX + c.len;
+  const end = d + BOX + c.len, green = lightFor(c.dx ? 'h' : 'v') === 'green';
   for (const e of foot) {
     const a = along(c, e.x, e.y), r = e.r || 10;
-    if (!(a > d - r && a < d + BOX + r && inLane(c, e, r, 2.2 * T))) continue;
+    // (On its green, those still on the pavement heading for the zebras over its road wait at the kerb for their own
+    // turn, src/traffic.js kerbWait: only someone already over the kerb is in its way. At a busy corner a stream of
+    // them walking up to the kerb held a car through three greens.)
+    if (!(a > d - r && a < d + BOX + r && inLane(c, e, r, green && !onRoad(e) ? 0 : 2.2 * T))) continue;
     // A Watcher standing over the junction or on the far zebra: waited on as anyone is, and nudged past the same.
     if (pushy(e)) { c.boxW = e; if (c.nudge) continue; }
     c.blockWho = e; return 'someone';
@@ -138,7 +153,10 @@ function exitBlocked(c, d) {
     const a = along(c, o.x, o.y), ha = halfAlong(c, o);
     if (a + ha < d || a - ha > end || Math.abs(side(c, o.x, o.y)) >= c.wid / 2 + halfSide(c, o) + 2) continue;
     if (!o.dx !== !c.dx) { if (a - ha < d + BOX) return o; }                    // still crossing the junction
-    else if (o.v < 0.4 * MAX) return o;                                        // a slow queue on the far side
+    // A slow queue on the far side; or one that soon will be, the lights past it not green in 3 s: all along a road
+    // they change together. (One went in at the end of a green behind a car that then stopped at the next red, and
+    // stood across the junction for the other road's whole green: 26 s.)
+    else if (o.v < 0.4 * MAX || lightFor(c.dx ? 'h' : 'v', G.t + 3) !== 'green') return o;
   }
   return null;
 }
@@ -219,7 +237,14 @@ function nudging(c) {
 // between them and whoever they are after, they slip along it, round it the side their quarry is (or the nearer),
 // as the street's own people do (clearCars), instead of pressing against it and being pushed back for ever. Returns
 // the car they are up against, in the way or not (src/agents.js has a Watcher getting nowhere against one come over it).
-export function slipCar(e, o, step) {
+// Of a car's two sides, the one to go along (+1 or -1 across it): this one, unless it has no room along the car and
+// the other has. (Room: clear of walls and furniture, a body's width out from its flank, at its ends and middle.)
+function sideRoom(c, e, own) {
+  const g = girth(e), out = c.wid / 2 + g + 2;
+  const room = s => [-.5, 0, .5].every(k => openAt(c.x + c.dx * k * c.len + (c.dx ? 0 : s * out), c.y + c.dy * k * c.len + (c.dx ? s * out : 0), g));
+  return room(own) || !room(-own) ? own : -own;
+}
+export function slipCar(e, o, step, far = o) {
   if (!G.is3d || e.roof || e.vault || !(step > 0)) return null;
   const g = girth(e) + 3;
   for (const c of cars) {
@@ -231,10 +256,19 @@ export function slipCar(e, o, step) {
     // Which way round is settled as they meet it, and kept till they are clear of it (no dithering at its corner).
     const end = hx - Math.abs(ox) < hy - Math.abs(oy), k = (end ? 'y' : 'x') + c.id;
     if (!e.slip || e.slip.k !== k) {
-      const t = end ? o.y - e.y : o.x - e.x, own = end ? oy : ox, half = end ? hy : hx;
-      e.slip = { k, s: Math.abs(t) > half ? Math.sign(t) : Math.sign(own || 1) };
+      // Round the end nearer where they are going: the next of their way, or if that is about level with them, the
+      // one they are after (far). With both straight ahead of the car or behind it, by whichever of its sides has room
+      // all along it (a kerb with lamp posts and planters close by its flank may have none).
+      const tn = end ? o.y - e.y : o.x - e.x, tf = end ? far.y - e.y : far.x - e.x, own = end ? oy : ox, half = end ? hy : hx;
+      const t = Math.abs(tn) > half ? tn : tf;
+      e.slip = { k, s: Math.abs(t) > half ? Math.sign(t) : end === !!c.dx ? sideRoom(c, e, Math.sign(own || 1)) : Math.sign(own || 1) };
     }
+    const bx = e.x, by = e.y;
     if (end) moveEntity(e, 0, e.slip.s * step); else moveEntity(e, e.slip.s * step, 0);         // round its end; along its side
+    // Blocked that way (a lamp post or a planter at the kerb, too close to its flank to pass): the other way round,
+    // once. (A Watcher stood wedged there for good, its way along the car's kerb side shut.)
+    if (Math.hypot(e.x - bx, e.y - by) < step * 0.2) { if ((e.slip.t = (e.slip.t || 0) + step) > 20 && !e.slip.flip) Object.assign(e.slip, { s: -e.slip.s, flip: true, t: 0 }); }
+    else e.slip.t = 0;
     return c;
   }
   e.slip = null;
@@ -336,7 +370,16 @@ export function kerbWait(e, n) {
 const WEAVE = 4;                                   // seconds at the kerb before going round a car stood across the way
 // Waiting at the kerb, they stand a body's width back from it, on every side: at a junction's corner, never out in
 // the lane of the road beside them.
-const atPlace = e => !!e.seated || !!(e.act && (e.act.eatAt || e.act.spot || e.act.seat) && e.act.phase !== 'travel');
+// Which way is off the road for someone at its edge (how far, each way, to have their body clear of it); 0,0 if clear.
+export function offKerb2(e, x = e.x, y = e.y) {
+  const g = girth(e) + 1;
+  let dx = 0, dy = 0;
+  if (roadAt(x - g, y)) dx += (Math.floor((x - g) / T) + 1) * T - (x - g);
+  if (roadAt(x + g, y)) dx -= x + g - Math.floor((x + g) / T) * T;
+  if (roadAt(x, y - g)) dy += (Math.floor((y - g) / T) + 1) * T - (y - g);
+  if (roadAt(x, y + g)) dy -= y + g - Math.floor((y + g) / T) * T;
+  return [dx, dy];
+}
 function stepBack(e) {
   const g = girth(e) + 1;
   let dx = 0, dy = 0;
@@ -403,8 +446,10 @@ function offKerb(e) {
 // The nearest spot just off the road, looking out in eight directions (a junction's middle is road four ways), and
 // not through a car.
 const DIR8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-// Someone standing still there already (Iris at the head of a zebra): not a spot to step up onto.
-const standing = (e, x, y, g) => G.ents.some(o => o !== e && !o.moving && o.alive !== false && !o.away && !o.roof && Math.hypot(o.x - x, o.y - y) < (o.r || 10) + g);
+// Someone standing still there already (Iris at the head of a zebra, or the passers-by waiting there with her): not a
+// spot to step up onto.
+const stoodAt = (e, x, y, g) => o => o !== e && !o.moving && o.alive !== false && !o.away && !o.roof && Math.hypot(o.x - x, o.y - y) < (o.r || 10) + g;
+const standing = (e, x, y, g) => G.ents.some(stoodAt(e, x, y, g)) || G.extras.some(stoodAt(e, x, y, g));
 function kerbNear(e, not = null) {
   const tx0 = Math.floor(e.x / T), ty0 = Math.floor(e.y / T), g = girth(e), r = g + 3;
   // With someone (a chat begun in the road), to the kerb they have made for, not the far side from them: of the
@@ -498,6 +543,14 @@ export function clearCars(e, dt = 0) {
       const k = 40 * dt, n = Math.sign((c.dx ? ox : oy) || 1), lx = c.dx ? n * (g + 6) : 0, ly = c.dx ? 0 : n * (g + 6);
       const s = cars.some(o => o !== c && inCar(o, e.x + lx, e.y + ly, g)) ? -n : n;
       if (c.dx) e.x += s * k; else e.y += s * k;
+    }
+    // Walking into the front of one standing for them, they step aside out of its lane, to the side they are on: the
+    // car waits on whoever stands ahead of it, and they on the car. (A resident, her way back over a zebra under a car
+    // that had stopped on it for her, held it there, and the junction behind it, for twenty seconds.)
+    else if ((e.kind === 'resident' || e.extra) && e.moving && dt > 0 && Math.abs(c.v) < 5 && (c.dx ? ox * c.dx : oy * c.dy) > 0) {
+      const k = 40 * dt, n = Math.sign((c.dx ? oy : ox) || 1), lx = c.dx ? 0 : n * (g + 6), ly = c.dx ? n * (g + 6) : 0;
+      const s = cars.some(o => o !== c && inCar(o, e.x + lx, e.y + ly, g)) ? -n : n;
+      if (c.dx) e.y += s * k; else e.x += s * k;
     }
   }
 }

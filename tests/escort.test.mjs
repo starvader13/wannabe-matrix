@@ -208,6 +208,20 @@ test(`a grab pins them: walking away does nothing, and only a blow on the ${Nm.w
   quiet();
 });
 
+test(`a grab taken at arm's length closes in: the ${Nm.watcher} steps right up to them, body to body`, () => {
+  // The browser QA: every grab began 44 to 48.5 px apart (bodies 11 and 9.5), and stayed there: the hand on screen
+  // stopped short of her.
+  const a = walker(), u = usherAt(a, -46);
+  hooks.onHit(u, a);
+  assert.ok(a.grab && u.grabbing === a, 'grabbed');
+  const at = { x: a.x, y: a.y };
+  for (let i = 0; i < 9; i++) frame();                   // 0.3 s
+  assert.ok(a.grab && u.grabbing === a, 'still held');
+  assert.ok(dist(a, u) <= u.r + a.r, `in contact: ${dist(a, u).toFixed(1)} px apart, bodies ${u.r} and ${a.r}`);
+  assert.ok(dist(a, at) < 2, 'the one held is not pushed off by it');
+  quiet();
+});
+
 test(`two ${Nm.watcher}s on one: the second one's blows do not knock them out of the first one's hands`, () => {
   // A play-test saw Bas shown GRABBED 38 to 87 px from the Watcher holding him: the other Watcher's blows had pushed
   // him off while the grip ran on.

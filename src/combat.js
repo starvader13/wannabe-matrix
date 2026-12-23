@@ -1,7 +1,7 @@
 import { react, advanceReaction, knockedDown } from './reactions.js';
 import { G, feed } from './state.js';
 import { angDiff, rand } from './util.js';
-import { moveEntity, lineClear } from './world.js';
+import { moveEntity, lineClear, tileAt, T, ROAD } from './world.js';
 import { sfx } from './audio.js';
 import { thingAt, strikeThing, kickBin } from './things.js';
 import { mod } from './deep.js';
@@ -211,6 +211,13 @@ function slam(e, sp, dt) {
 // moves them out of its hands while the grip holds. The one holding them is not: Iris's blow that frees them still
 // knocks it back (the grip breaks when they part, src/persuade.js).
 export const pinned = e => !!(e.grab && e.grab.u && e.grab.u.grabbing === e);
+// Who does not give, bodies pressed together (src/main.js separate): one held in a grip; and Iris standing still, to
+// the people of the street walking past, when their push is towards the road (they go round her: jostled a pixel a
+// time, she was edged off a zebra's end into a car's lane, and it waited on her for minutes). Along a pavement one
+// tile wide, there is no way round her, and they squeeze by as ever. A Watcher's shove still moves her.
+const roadAt = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD;
+const toRoad = (e, o) => { const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy) || 1, r = (e.r || 10) + 12; return !roadAt(e.x, e.y) && roadAt(e.x + dx / d * r, e.y + dy / d * r); };
+export const holds = (e, o) => pinned(e) || (e.kind === 'player' && o.kind === 'resident' && Math.hypot(e.vx || 0, e.vy || 0) < 5 && !(e.kx || e.ky) && toRoad(e, o));
 export function physics(e, dt) {
   advanceReaction(e,dt);
   if (pinned(e)) e.kx = e.ky = 0;

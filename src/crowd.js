@@ -6,6 +6,9 @@ import { react } from './reactions.js';
 import { bubble, LINES } from './street.js';
 import { directed } from './mind/brain.js';
 import { exRoll } from './extras.js';
+import { offKerb2 } from './traffic.js';
+import { tileAt, T, ROAD } from './world.js';
+const roadAt = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD, onRoad = e => roadAt(e.x, e.y);
 
 // In the air: a leap, a drop, a vault, a wall run or a climb (as src/main.js separate).
 const aloft = e => !!(e.dodge && e.dodge.leap) || e.dropT > 0 || !!e.vault || !!e.wallRun || !!e.climb;
@@ -15,11 +18,43 @@ const aloft = e => !!(e.dodge && e.dodge.leap) || e.dropT > 0 || !!e.vault || !!
 // way steps aside; someone she walks past, unhurried and close, may say good afternoon.
 const startled = a => a.kind === 'resident' && (a.kin || a.authored || a.away || a.dazed || a.dying || a.awake || a.out || a.inStep ||
   ['fight', 'flee', 'report', 'steal', 'dazed'].includes(a.act.type) || directed(a));
-function giveWay(a, b) {
+// Never out over the kerb, though, when standing: a passer-by standing on the pavement makes room along it or back
+// from it, not into the road. (Iris idle at a zebra's end: those waiting by her were edged off the kerb and stood
+// there, and the cars waited on them.) One walking may be pushed to the kerb's very edge, never off it: three meeting
+// on a narrow pavement get past each other, and nobody is shoved round a corner through the junction.
+// share: how much of the overlap is theirs to undo (two passers-by share it). True if they moved.
+function giveWay(a, b, share = 1) {
   const dx = a.x - b.x, dy = a.y - b.y, min = a.r + b.r - 2;
-  if (Math.abs(dx) > min || Math.abs(dy) > min) return;
+  if (Math.abs(dx) > min || Math.abs(dy) > min) return false;
   const d = Math.hypot(dx, dy) || 0.01;
-  if (d < min) moveEntity(a, dx / d * (min - d), dy / d * (min - d));
+  if (d >= min) return false;
+  const k = (min - d) * share / d;
+  let px = dx * k, py = dy * k;
+  // Walking into someone standing in their way: a step round them, to the side they are already on.
+  if (a.moving && !b.moving) {
+    const hx = Math.cos(a.facing), hy = Math.sin(a.facing);
+    if (dx * hx + dy * hy < 0) { const sd = Math.sign(dy * hx - dx * hy) || 1; px += -hy * sd * (min - d) * share; py += hx * sd * (min - d) * share; }
+  }
+  // How far over the kerb a body would be there (0: clear of the road). For one on the pavement, a push that puts
+  // them further over is cut to the part of it that does not; and none at all if no part of it will do. (Walking
+  // too: one pushed out to walk along the kerb's very edge, a shoulder over it, held each car at the lights.)
+  const now = Math.hypot(...offKerb2(a)), bad = (x, y) => Math.hypot(...offKerb2(a, x, y)) > now + .01;
+  if (!onRoad(a) && bad(a.x + px, a.y + py)) {
+    if (!bad(a.x + px, a.y)) py = 0;
+    else if (!bad(a.x, a.y + py)) px = 0;
+    else return false;
+  }
+  moveEntity(a, px, py);
+  return true;
+}
+// Two passers-by pressed together: each gives half; one that cannot (the kerb behind them) leaves it all to the
+// other. (One giving all of it, the other none, left two stuck nose to nose for twenty seconds when the one whose
+// turn it was had the road at its back.) One stepping up off the road is let up onto the pavement: the one on it
+// gives way. (Three waiting shoulder to shoulder at a kerb kept one out in the road for half a minute.)
+function share(a, b) {
+  if (onRoad(a) !== onRoad(b)) { const [on, off] = onRoad(a) ? [a, b] : [b, a]; if (!giveWay(off, on)) giveWay(on, off); return; }
+  const ma = giveWay(a, b, .5), mb = giveWay(b, a, .5);
+  if (ma !== mb) giveWay(ma ? a : b, ma ? b : a, .5);
 }
 export function crowd(dt) {
   const p = G.player, xs = G.extras;
@@ -29,7 +64,7 @@ export function crowd(dt) {
   for (let i = 0; i < xs.length; i++) {
     const a = xs[i];
     if (!shot(a.x, a.y)) continue;
-    for (let j = i + 1; j < xs.length; j++) giveWay(a, xs[j]);
+    for (let j = i + 1; j < xs.length; j++) share(a, xs[j]);
     for (const b of G.ents) if (b.alive && !b.dying && !b.away && !b.roof && !aloft(b)) giveWay(a, b);
   }
   if (p.roof || aloft(p) || p.ko > 0) return;

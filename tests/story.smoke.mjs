@@ -26,7 +26,7 @@ const world = await import(S + 'world.js');
 const { pressed, hit, endFrame } = await import(S + 'input.js');
 const { makePlayer, updatePlayer } = await import(S + 'player.js');
 const ag = await import(S + 'agents.js');
-const { physics, live, hooks, pinned } = await import(S + 'combat.js');
+const { physics, live, hooks, pinned, holds } = await import(S + 'combat.js');
 const { updateShots } = await import(S + 'guns.js');
 const { initStory, updateStory, tickFade, switchControl } = await import(S + 'story.js');
 const { updateDialog } = await import(S + 'ui.js');
@@ -93,7 +93,7 @@ function separate() {
       const d = Math.hypot(dx, dy) || 0.01;
       if (d >= min) continue;
       bowl(a, b); bowl(b, a);
-      const pa = pinned(a), pb = pinned(b);                // as main.js: one in a grip does not give
+      const pa = holds(a, b), pb = holds(b, a);                // as main.js: one in a grip does not give
       if (pa && pb) continue;
       const push = (min - d) / (pa || pb ? 1 : 2), ux = dx / d, uy = dy / d;
       if (!pa) world.moveEntity(a, -ux * push, -uy * push);
@@ -652,7 +652,8 @@ function named(a) {
       // it leaves, breaks off the run.)
       if (foes().length) { assert(until(() => !foes().length, 40, i => { calm(); fightAll(i); }), 'nobody after her'); quiet(); if (dist(a, arc.door) > 70) put(a, beside(arc.door, 40)); }
       shoo(arc.door, a, 50); put(p, { x: arc.door.x, y: arc.door.y + 8 }); frame();
-      until(() => !(p.stun > 0) && G.hint, 3, calm);
+      // (Read once the world is moving: in a hit-stop from a blow nearby, the prompt is still the last one worked out.)
+      until(() => !(p.stun > 0) && !(G.hitstop > 0), 3, calm); frame();
       assert.match(G.hint.text, /Lantern Run/); press('KeyE'); frame();
       assert(until(() => G.dialog, 4), 'a run while he watches'); hear();
       assert(said(/^NEW HIGH SCORE\. For both of you\.$/, mark)); assert(a.shown && a.doubt === 3);

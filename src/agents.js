@@ -492,14 +492,24 @@ function chase(a, o, dt, speed) {
   // nowhere up against one (wedged between it and a lamp post at the kerb, say) comes over it instead, as it does a
   // car between it and Iris.
   if (bump) {
-    const on = a.path && a.path.find(q => Math.hypot(q.x - a.x, q.y - a.y) > 48);
-    const c = slipCar(a, on || o, speed * dt);
+    // (Its next point under a car standing by them, or too close by it to stand at: that car is in their way, whatever
+    // lies further on. A Watcher stood pressed to a car's flank, walking at a point under it, and at last went back
+    // over the car.)
+    const p0 = a.path && a.path[0], under = p0 && Math.hypot(p0.x - a.x, p0.y - a.y) < 60 && thingAt(p0.x, p0.y, girth(a) - 1);
+    const on = under && under.len && under.v < 5 ? p0 : a.path && a.path.find(q => Math.hypot(q.x - a.x, q.y - a.y) > 48);
+    const c = slipCar(a, on || o, speed * dt, o);
     // (Getting nowhere from one frame to the next: within a frame the car pushes back what the route walked into it.)
     a.carStill = c && dt > 0 && Math.hypot(x0 - (a.carX ?? NaN), y0 - (a.carY ?? NaN)) < speed * dt * 0.25 ? (a.carStill || 0) + dt : 0;
     a.carX = x0; a.carY = y0;
-    if (c && a.kind === 'usher' && a.carStill > 0.5) {
-      const v = vaultFrom(a, c.dx ? 0 : Math.sign(c.x - a.x) || 1, c.dx ? Math.sign(c.y - a.y) || 1 : 0, 16);
-      if (v) { v.total *= 1.25; a.vault = v; a.path = null; a.slip = null; a.carStill = 0; stir('guardvault', a.x, a.y, { who: a }); }
+    // And how long, up against a car, they have come no nearer their quarry (8 px): pressed between the car's flank
+    // and a lamp post, the route and the car push them to and fro, and they are never still for long.
+    const cg = a.carGain || (a.carGain = { best: d, t: 0 });
+    if (!c || d < cg.best - 8) { cg.best = d; cg.t = 0; } else cg.t += dt;
+    if (c && a.kind === 'usher' && (a.carStill > 0.5 || cg.t > 1.2) && !overBack(a, c)) {
+      // Never to land further from their quarry (a Watcher waiting its turn by a car went over it, away, and back),
+      // unless a second and a half against it has got them no nearer.
+      const v = vaultFrom(a, c.dx ? 0 : Math.sign(c.x - a.x) || 1, c.dx ? Math.sign(c.y - a.y) || 1 : 0, 16), shut = cg.t > 1.5;
+      if (v && !overBack(a, v.on) && (shut || Math.hypot(c.x + v.bx - o.x, c.y + v.by - o.y) < Math.hypot(a.x - o.x, a.y - o.y) + 8)) { v.total *= 1.25; a.vault = v; a.path = null; a.slip = null; a.carStill = 0; cg.t = 0; a.overCar = v.on; a.overAt = G.t; stir('guardvault', a.x, a.y, { who: a }); }
     }
   }
   return d;
@@ -1147,14 +1157,20 @@ function updateCaller(u, o, dt) {
 }
 
 // A car between them does not keep a Shade off for long: it comes over the bonnet. A beat first, so it can be met.
+// Only over a car that stands between them across its width, with her on its far side: one end-on to them, her
+// ahead of it or behind it, is gone round instead (chase, src/traffic.js slipCar: round the end nearer her). Over it
+// sideways got them nowhere, and back over the next second, for good (the browser QA: seven times in nine). Nor ever
+// straight back over the car just come over.
+const across = (t, e) => t.dx ? e.y - t.y : e.x - t.x;
+const overBack = (u, t) => u.overCar === t && G.t - u.overAt < 3;
 function comeOver(u, o, dt) {
   const t = covered(u, o);
-  if (!t || !t.len || o.vault || o.roof) { u.overT = 0; return false; }
+  if (!t || !t.len || o.vault || o.roof || across(t, u) * across(t, o) >= 0 || Math.abs(across(t, o)) < t.wid / 2 || overBack(u, t)) { u.overT = 0; return false; }
   const a = Math.atan2(o.y - u.y, o.x - u.x);
   const v = vaultFrom(u, Math.cos(a), Math.sin(a), 16) || vaultFrom(u, t.dx ? 0 : Math.sign(o.x - u.x), t.dx ? Math.sign(o.y - u.y) : 0, 16);
-  if (!v) return false;
+  if (!v || overBack(u, v.on)) return false;            // (the way over may be another car, the one just crossed)
   u.overT = (u.overT || 0) + dt; u.facing = a;
-  if (u.overT > 0.35) { u.overT = 0; v.total *= 1.25; u.vault = v; u.path = null; stir('guardvault', u.x, u.y, { who: u }); }
+  if (u.overT > 0.35) { u.overT = 0; v.total *= 1.25; u.vault = v; u.path = null; u.overCar = v.on; u.overAt = G.t; stir('guardvault', u.x, u.y, { who: u }); }
   return true;
 }
 
@@ -1179,7 +1195,16 @@ export function updateGuard(u, dt) {
   if (u.grabbing) {
     const t = u.grabbing;
     if (!live(t) || t.grab?.u !== u) u.grabbing = null;
-    else { u.facing = Math.atan2(t.y - u.y, t.x - u.x); u.moving = false; u.atk.phase = 'idle'; return; }
+    else {
+      // The blow that took hold landed at arm's length (44 to 48 px between them: on screen its hand stopped short of
+      // them). It steps right in, quickly, till they are body to body, and holds them there. (The grip, src/persuade.js,
+      // breaks if they are parted: from however close it has come.)
+      const d = dist(u, t), gap = d - (u.r + t.r - 2);
+      u.facing = Math.atan2(t.y - u.y, t.x - u.x); u.moving = gap > 0.5; u.atk.phase = 'idle';
+      if (gap > 0.5) { const k = Math.min(gap, 240 * dt) / d; moveEntity(u, (t.x - u.x) * k, (t.y - u.y) * k); }
+      t.grab.d = Math.min(t.grab.d ?? d, dist(u, t));
+      return;
+    }
   }
   // Sent for someone awake who is hidden in a doorway, or masked by Max and out of its sight: it has lost them.
   { const o = u.target;

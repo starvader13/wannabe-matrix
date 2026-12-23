@@ -4,6 +4,7 @@
 //   SEED=n [VARIANT=watchers|curfew|road] node tools/traffic_soak.mjs [minutes]       (V=1 also prints each minute's traffic)
 // watchers: two Watchers come for Iris wherever she goes; curfew: Control sends a part of town home every three
 // minutes, in turn; road: Iris stands out in the road (the cars stop for her: she is the one person they always will).
+// zebra: Iris idle the whole run at the zebra head by the busiest junction (HEAD=n for the n-th), jostled, not held.
 // corner: Iris stands still at the kerb end of a zebra, by a junction's corner, four minutes at a time (the play-test's
 // gridlock beside her). SOLIDS=1 lays down the 3D street's furniture (and the café's table), as in the browser, and the planner's map
 // with it (src/nav.js), as src/main.js does while the loading screen is up.
@@ -17,7 +18,7 @@ const { G } = await import(S + 'state.js');
 const world = await import(S + 'world.js');
 const { makePlayer } = await import(S + 'player.js');
 const ag = await import(S + 'agents.js');
-const { physics, pinned } = await import(S + 'combat.js');
+const { physics, pinned, holds, ATK } = await import(S + 'combat.js');
 const { initStory } = await import(S + 'story.js');
 const { initHall } = await import(S + 'hall.js');
 const { initConsole } = await import(S + 'console.js');
@@ -27,6 +28,7 @@ const q = await import(S + 'quality.js');
 const { updateThings } = await import(S + 'things.js');
 const cv = await import(S + 'civic.js');
 const nav = await import(S + 'nav.js');
+const { crowd } = await import(S + 'crowd.js');
 const VARIANT = process.env.VARIANT || '';
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -41,6 +43,7 @@ if (process.env.SOLIDS) { world.layStreetSolids(); nav.navWarm(); ag.cafeSolids(
 const p = G.player, dt = 1 / 30, mins = +(process.argv[2] || 15), verbose = !!process.env.V;
 const { T, ROAD } = world;
 if (VARIANT === 'curfew') { G.stage = 4; cv.initCivic(); }
+if (process.env.STAGE) G.stage = +process.env.STAGE;          // (the story's later stages put more about)
 const roads = [];
 for (let ty = 2; ty < world.H - 2; ty++) for (let tx = 2; tx < world.W - 2; tx++) if (world.tileAt(tx, ty) === ROAD && !world.crossingAt(tx, ty) && (tx % 15 >= 3) !== (ty % 13 >= 3)) roads.push([(tx + .5) * T, (ty + .5) * T]);
 
@@ -57,7 +60,7 @@ function separate() {
       if (Math.abs(dx) > min || Math.abs(dy) > min) continue;
       const d = Math.hypot(dx, dy) || 0.01;
       if (d >= min) continue;
-      const pa = pinned(a), pb = pinned(b);
+      const pa = holds(a, b), pb = holds(b, a);
       if (pa && pb) continue;
       const push = (min - d) / (pa || pb ? 1 : 2), ux = dx / d, uy = dy / d;
       if (!pa) world.moveEntity(a, -ux * push, -uy * push);
@@ -71,6 +74,10 @@ for (let ty = 2; ty < world.H - 2; ty++) for (let tx = 2; tx < world.W - 2; tx++
   const a = world.crossingAt(tx, ty - 1) || world.crossingAt(tx, ty + 1) || world.crossingAt(tx - 1, ty) || world.crossingAt(tx + 1, ty);
   if (a && world.tileAt(tx, ty) === world.PAVE && world.roomAt((tx + .5) * T, (ty + .5) * T, 10)) heads.push([(tx + .5) * T, (ty + .5) * T]);
 }
+// zebra: the browser QA's gridlock. Iris idle for the whole run at the head of a zebra by the busiest junction there is
+// (HEAD=n: the n-th busiest), not held there: the crowd may jostle her, and she is only put back if moved 40 px.
+const busy = h => { let rd = 0; for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (world.tileAt(Math.floor(h[0] / T) + dx, Math.floor(h[1] / T) + dy) === ROAD) rd++; return rd + 6 * tr.cars.filter(c => Math.hypot(c.x - h[0], c.y - h[1]) < 500).length; };
+const zebraHead = VARIANT !== 'zebra' ? null : process.env.AT ? process.env.AT.split(',').map(Number) : [...heads].sort((a, b) => busy(b) - busy(a))[+(process.env.HEAD || 0)];
 // Iris walks from one pavement spot to another every 40 s, so the crowd lives in a new part of town each time.
 const pave = [];
 for (let ty = 2; ty < world.H - 2; ty++) for (let tx = 2; tx < world.W - 2; tx++) if (world.tileAt(tx, ty) === world.PAVE && world.roomAt((tx + .5) * T, (ty + .5) * T, 10)) pave.push([(tx + .5) * T, (ty + .5) * T]);
@@ -79,13 +86,59 @@ const onRoad = e => world.tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) === R
 // A fight, a run or a grab happens where it happens (src/agents.js ROAD_OK): those are not idling.
 const FREE = e => !['fight', 'flee', 'steal'].includes(e.act.type);
 
-const wStill = new Map(), inCar = new Map(), odo = new Map(), was = new Map(), idle = new Map(), on = new Map(), still = new Map();
-const worst = { idle: [0, ''], on: [0, ''], stuck: [0, ''], kerbEx: [0, ''], kerbRes: [0, ''], carOverlap: [0, ''], inCar: [0, ''], wStill: [0, ''] };
+const gain = new Map(), wStill = new Map(), inCar = new Map(), odo = new Map(), was = new Map(), idle = new Map(), on = new Map(), still = new Map();
+const worst = { idle: [0, ''], on: [0, ''], stuck: [0, ''], kerbEx: [0, ''], kerbRes: [0, ''], carOverlap: [0, ''], inCar: [0, ''], wStill: [0, ''], wNoGain: [0, ''], wDither: [0, ''] };
 const ms = { res: 0, traffic: 0, extras: 0 }, frames = [];
 const keep = (k, v, tag) => { if (v > worst[k][0]) worst[k] = [v, tag]; };
-let flowMin = 1, win = null;
+let flowMin = 1, win = null, zebraMoved = 0;
+// behind: the browser QA's Watcher behind a stopped car. Iris steps into the road 70 px ahead of a moving car until it
+// stops; a Watcher is put 40 px behind its back bumper, and has 15 s to reach her (to striking distance). Over and over, a
+// new car each time (none of the Watchers of the other variants about).
+const trials = [], tried = new Set(); let bt = null;
+function behindStep() {
+  const W = world;
+  if (!bt) {
+    for (const u of G.ushers) { u.alive = false; u.leaving = true; G.ents = G.ents.filter(x => x !== u); }
+    G.ushers.length = 0;
+    if (i0 * dt < 20) return;                                             // (the cars spread out first)
+    const front = c => [c.x + c.dx * (c.len / 2 + 70), c.y + c.dy * (c.len / 2 + 70)];
+    const c = tr.cars.find(c => !tried.has(c) && c.v > 15 && c.x > 200 && c.y > 200 && c.x < W.PW - 200 && c.y < W.PH - 200 && (([x, y]) => W.tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD)(front(c)));
+    if (!c) { if (tried.size) tried.clear(); return; }
+    tried.add(c); const [fx, fy] = front(c); bt = { c, fx, fy, t: 0, phase: 'stop' };
+  }
+  p.x = bt.fx; p.y = bt.fy; p.kx = p.ky = 0; bt.t += dt;
+  if (bt.phase === 'stop') {
+    if (bt.c.v <= 1) {
+      const c = bt.c, u = ag.spawnGuard(p); if (!u) { bt = null; return; }
+      u.spawnT = 0; u.x = c.x - c.dx * (c.len / 2 + 40); u.y = c.y - c.dy * (c.len / 2 + 40); u.kx = u.ky = 0;
+      Object.assign(bt, { phase: 'chase', u, t: 0, d0: Math.hypot(u.x - p.x, u.y - p.y), flips: 0, side: 0, best: Infinity, noGain: 0, worstNoGain: 0 });
+    } else if (bt.t > 4) bt = null;
+    return;
+  }
+  const { u, c } = bt, d = Math.hypot(u.x - p.x, u.y - p.y);
+  // Which side of the car's line the Watcher is on: a change of side is a crossing over (or round) it.
+  const sd = Math.sign((u.x - c.x) * c.dy - (u.y - c.y) * c.dx);
+  if (sd && bt.side && sd !== bt.side) bt.flips++;
+  if (sd) bt.side = sd;
+  if (d < bt.best - 8) { bt.best = d; bt.noGain = 0; } else bt.worstNoGain = Math.max(bt.worstNoGain, bt.noGain += dt);
+  // In reach: where it strikes from (src/agents.js updateGuard: its blow's range, to her body; a hair over for rounding).
+  const reach = ATK.usher.range + p.r - 6 + 1;
+  if (d < reach || bt.t > 15) {
+    trials.push({ car: c.id, reach: d < reach ? +bt.t.toFixed(2) : null, flips: bt.flips, noGain: +bt.worstNoGain.toFixed(1), at: [Math.round(u.x), Math.round(u.y)], c: [Math.round(c.x), Math.round(c.y), c.dx, c.dy] });
+    bt = null;
+  }
+}
+let i0 = 0;
+// How long any car near Iris (in the camera's reach, 700 px) has stood without moving, at a stretch. (From 30 s in:
+// the first seconds the cars are where they were dealt and the crowd is all just made round her, crossing at once.)
+const carStood = new Map(); let carStill = [0, ''];
 for (let i = 0; i < 60 * mins / dt; i++) {
-  if (i % ((VARIANT === 'corner' ? 240 : 40) / dt) === 0) {
+  i0 = i;
+  if (VARIANT === 'behind') behindStep();
+  // (Back on her spot if shoved 40 px off it, or over the kerb: a Watcher of Control's shoves her as it likes, and a
+  // car rightly waits on her out in its lane. Idle on the pavement is the case here.)
+  else if (VARIANT === 'zebra') { if (i === 0 || Math.hypot(p.x - zebraHead[0], p.y - zebraHead[1]) > 40 || Math.hypot(...tr.offKerb2(p))) { p.x = zebraHead[0]; p.y = zebraHead[1]; if (i) zebraMoved++; } }
+  else if (i % ((VARIANT === 'corner' ? 240 : 40) / dt) === 0) {
     const from = VARIANT === 'road' ? roads : VARIANT === 'corner' ? heads : pave;
     const [x, y] = from[Math.floor(pr() * from.length)]; p.x = x; p.y = y; p.stand = { x, y };
     if (VARIANT === 'watchers') for (let k = 0; k < 2; k++) { const g = ag.spawnGuard(p); if (g) g.spawnT = 0; }
@@ -106,6 +159,7 @@ for (let i = 0; i < 60 * mins / dt; i++) {
   tr.cars.forEach((c, k) => { const m = Math.hypot(c.x - before[k][0], c.y - before[k][1]); if (m < 50) odo.set(c, (odo.get(c) || 0) + m); });     // (not the wrap round the map)
   const t4 = performance.now();
   ex.updateExtras(dt);
+  crowd(dt);                                                   // passers-by in shot give way to everyone (src/crowd.js)
   ag.updateTally(dt);
   const t5 = performance.now();
   ms.res += t1 - t0; ms.traffic += t3 - t2; ms.extras += t5 - t4; frames.push(t1 - t0 + t3 - t2 + t5 - t4);
@@ -119,6 +173,10 @@ for (let i = 0; i < 60 * mins / dt; i++) {
       if (verbose) console.log('minute', i * dt / 60, 'moved', moved.toFixed(2), tr.cars.filter(c => (odo.get(c) || 0) - win.get(c) <= 300).map(c => `${c.id}@${Math.round(c.x)},${Math.round(c.y)} ${c.block ? (c.block === 'someone' ? c.blockWho?.name : c.block.id) : '-'}`).join(' | '));
     }
     win = new Map(tr.cars.map(c => [c, odo.get(c) || 0]));
+  }
+  for (const c of tr.cars) {
+    if (i * dt > 30 && Math.abs(c.v) < 1 && c.x > 0 && c.y > 0 && c.x < world.PW && c.y < world.PH && Math.hypot(c.x - p.x, c.y - p.y) < 700) { const v = (carStood.get(c) || 0) + dt; carStood.set(c, v); if (v > carStill[0]) carStill = [v, `${c.id} at ${Math.round(c.x)},${Math.round(c.y)} waiting on ${c.block === 'someone' ? c.blockWho?.name : c.block?.id || '-'}`]; }
+    else carStood.delete(c);
   }
   // No two cars on the map inside each other; nobody inside a car.
   const onMap = c => c.x > 0 && c.y > 0 && c.x < world.PW && c.y < world.PH, box = c => [(c.dx ? c.len : c.wid) / 2, (c.dx ? c.wid : c.len) / 2];
@@ -140,6 +198,28 @@ for (let i = 0; i < 60 * mins / dt; i++) {
     const o = u.target, chasing = u.alive && !u.leaving && !(u.spawnT > 0) && !(u.stun > 0) && !(u.ko > 0) && !(u.aimT > 0) && u.variant !== 'caller' && o && o.alive !== false && !o.away;
     if (chasing && Math.hypot(o.x - u.x, o.y - u.y) > 60 && sp < 10) { const v = (wStill.get(u) || 0) + dt; wStill.set(u, v); keep('wStill', v, `${u.id} at ${Math.round(u.x)},${Math.round(u.y)}, after ${o.name || o.kind} at ${Math.round(o.x)},${Math.round(o.y)}`); }
     else wStill.delete(u);
+    // And getting somewhere: a Watcher after Iris, further off than where the fight takes it over (src/mind/fight.js
+    // guardMelee: inside 190 px it circles and waits its turn; 200 for a stride) and near enough that the way to her is
+    // about the straight line (400 px), comes 8 px nearer at least every so often: for how long it has not. And past
+    // the fight, never back and forth: over the last 3 s, walked 60 px or more but got under a quarter of that from
+    // where it was (over a car and back, round and round a corner): for how long at a stretch.
+    const g = gain.get(u) || { best: Infinity, t: 0, ox: NaN, oy: NaN, trail: [], dither: 0 }; gain.set(u, g);
+    // (Not while it searches for her where it was told she was, src/mind/hunt.js: a search goes round about.)
+    const after = chasing && !(u.hunt && u.hunt.mode === 'search');
+    const dd = o ? Math.hypot(o.x - u.x, o.y - u.y) : 0, tag = () => `${u.id} at ${Math.round(u.x)},${Math.round(u.y)}, ${Math.round(dd)} px from ${o.name || o.kind} at ${Math.round(o.x)},${Math.round(o.y)}`;
+    // (Nor for 4 s after she jumps across town, as the soak moves her: it turns round and sets off.)
+    if (o && !(Math.hypot(o.x - g.ox, o.y - g.oy) <= 30)) { g.jump = G.t; g.ox = o.x; g.oy = o.y; }
+    const fresh = G.t - (g.jump ?? -9) < 4;
+    if (!after || fresh || dd <= 200 || dd > 400) { g.best = dd; g.t = 0; }
+    else if (dd < g.best - 8) { g.best = dd; g.t = 0; }
+    else { g.t += dt; keep('wNoGain', g.t, tag()); }
+    if (!after || fresh || dd <= 200 || u.vault) { if (!u.vault) { g.trail.length = 0; g.dither = 0; } }
+    else {
+      g.trail.push([u.x, u.y]); if (g.trail.length > 3 / dt) g.trail.shift();
+      let walked = 0; for (let k = 1; k < g.trail.length; k++) walked += Math.hypot(g.trail[k][0] - g.trail[k - 1][0], g.trail[k][1] - g.trail[k - 1][1]);
+      const net = Math.hypot(u.x - g.trail[0][0], u.y - g.trail[0][1]);
+      if (g.trail.length >= 3 / dt && walked > 60 && net < walked / 4) { g.dither += dt; keep('wDither', g.dither, tag()); } else g.dither = 0;
+    }
   }
   for (const e of [...G.residents, ...G.extras]) {
     if (!e.alive || e.away) continue;
@@ -159,10 +239,11 @@ for (let i = 0; i < 60 * mins / dt; i++) {
 frames.sort((a, b) => a - b);
 const r3 = x => +x.toFixed(3), n = frames.length;
 console.log(JSON.stringify({
-  seed: SEED, variant: VARIANT, solids: !!process.env.SOLIDS, mins, knots: tr.knots.n, knotPass: tr.knots.pass, gaveUp: { extras: tr.kerbLog.extras, residents: tr.kerbLog.residents },
+  seed: SEED, variant: VARIANT, solids: !!process.env.SOLIDS, mins, ...(zebraHead ? { head: zebraHead.map(Math.round), irisMoved: zebraMoved } : {}),
+  carStill: +carStill[0].toFixed(1), carStillWho: carStill[1], ...(VARIANT === 'behind' ? { trials } : {}), knots: tr.knots.n, knotPass: tr.knots.pass, gaveUp: { extras: tr.kerbLog.extras, residents: tr.kerbLog.residents },
   carOverlap: Math.round(worst.carOverlap[0]), carOverlapWho: worst.carOverlap[1], inCar: +worst.inCar[0].toFixed(1), inCarWho: worst.inCar[1], flowMin: +flowMin.toFixed(2),
   roadIdle: +worst.idle[0].toFixed(1), roadIdleWho: worst.idle[1], onRoad: +worst.on[0].toFixed(1), onRoadWho: worst.on[1],
-  stuck: +worst.stuck[0].toFixed(1), stuckWho: worst.stuck[1], watcherStill: +worst.wStill[0].toFixed(1), watcherStillWho: worst.wStill[1],
+  stuck: +worst.stuck[0].toFixed(1), stuckWho: worst.stuck[1], watcherStill: +worst.wStill[0].toFixed(1), watcherStillWho: worst.wStill[1], watcherNoGain: +worst.wNoGain[0].toFixed(1), watcherNoGainWho: worst.wNoGain[1], watcherDither: +worst.wDither[0].toFixed(1), watcherDitherWho: worst.wDither[1],
   kerbExtra: +worst.kerbEx[0].toFixed(1), kerbExtraWho: worst.kerbEx[1], kerbResident: +worst.kerbRes[0].toFixed(1), kerbResidentWho: worst.kerbRes[1],
   ms: { median: r3(frames[n >> 1]), p95: r3(frames[Math.floor(n * .95)]), residents: r3(ms.res / n), traffic: r3(ms.traffic / n), extras: r3(ms.extras / n) },
 }));

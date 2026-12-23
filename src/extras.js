@@ -82,7 +82,9 @@ function makeSpots() {
 // for a body (never on the road, never in a wall or a trunk). At a kerb two wait side by side along it, facing the road.
 // Elsewhere the ring turns until it fits, and draws in a little if it must; a ring that cannot fit is a smaller ring.
 const SLOT_R = 9.5;
-const standable = (x, y) => roomAt(x, y, SLOT_R) && tileAt(Math.floor(x / T), Math.floor(y / T)) !== ROAD;
+// (None of the body over the kerb either: a pair waiting side by side at a zebra by a junction put one with an elbow
+// in the cross street's lane, and its cars waited on them.)
+const standable = (x, y) => roomAt(x, y, SLOT_R) && [[0, 0], [-SLOT_R, 0], [SLOT_R, 0], [0, -SLOT_R], [0, SLOT_R]].every(([dx, dy]) => tileAt(Math.floor((x + dx) / T), Math.floor((y + dy) / T)) !== ROAD);
 function slots(sp) {
   sp.slots = [];
   if (sp.seat) return;
@@ -217,12 +219,15 @@ function drop(e, i) {
 }
 let made = 0;
 
+// Iris standing on a spot takes it: nobody heads for her feet. (Iris idle at a zebra's end drew a dozen passers-by to
+// its kerb spot; they pressed round her, edged into the road, and the cars waited on them for minutes.)
+const irisOn = s => Math.hypot(s.x - G.player.x, s.y - G.player.y) < 20;
 // A spot near Iris, weighted by kind; one with room in its ring, in a part of town not under curfew.
 function pickSpot(from, near = NEAR) {
   const p = G.player, list = [];
   let sum = 0;
   for (const s of EX.spots) {
-    if (s.who.length >= s.ring || Math.hypot(s.x - p.x, s.y - p.y) > near || curfewAt(s.x)) continue;
+    if (s.who.length >= s.ring || Math.hypot(s.x - p.x, s.y - p.y) > near || curfewAt(s.x) || irisOn(s)) continue;
     if (from && Math.hypot(s.x - from.x, s.y - from.y) < 40) continue;
     if (s.thing && (s.thing.hurt > 0 || (s.thing.by && s.thing.by.alive && s.thing.by.act?.thing === s.thing))) continue;
     // Somewhere near rather than across town, and a ring already started draws people to it: the café front with two
@@ -338,7 +343,16 @@ function step(e, dt, bad, seen) {
     case 'go': {
       const s = e.act.spot;
       if ((e.act.start -= dt) > 0) { e.lookAt = { x: s.x, y: s.y }; e.lookUntil = G.t + .5; return; }
-      if (!walkTo(e, dt, s, e.speed * paceAt(e.x))) return;
+      if (irisOn(s) && Math.hypot(s.x - e.x, s.y - e.y) < 60) { go(e); return; }        // she has stood on it meanwhile
+      // Getting nowhere (Iris, or a knot of people, stood in the one way through, a pavement a body wide beside a
+      // shop): under 6 px in a second, they think better of it and go somewhere else. Not while waiting
+      // to cross.
+      const g = e.act.got || (e.act.got = { x: e.x, y: e.y, t: 0 });
+      if (G.wt - (e.kerbAt ?? -9) < .1) Object.assign(g, { x: e.x, y: e.y, t: 0 });
+      else if ((g.t += dt) >= 1) { if (Math.hypot(e.x - g.x, e.y - g.y) < 6) { go(e); return; } Object.assign(g, { x: e.x, y: e.y, t: 0 }); }
+      // Near enough is there (off the road): the ring puts each in their place (ring). The very middle of a spot others
+      // are standing or settling on is somewhere nobody can get to, and they went round it for good.
+      if ((Math.hypot(s.x - e.x, s.y - e.y) > 16 || tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) === ROAD) && !walkTo(e, dt, s, e.speed * paceAt(e.x))) return;
       arrive(e, s, s.kind === 'kerb' ? r(2, 5) : s.kind === 'window' ? r(4, 9) : s.kind === 'bench' ? r(14, 30) : r(10, 26));
       return;
     }
@@ -346,7 +360,9 @@ function step(e, dt, bad, seen) {
       const a = e.act;
       a.age += dt;
       // Settle into place in the ring.
-      if (a.at) { const dx = a.at.x - e.x, dy = a.at.y - e.y, d = Math.hypot(dx, dy); if (d > 2) { const k = Math.min(1, 30 * dt / d); moveEntity(e, dx * k, dy * k); e.moving = d > 6; } }
+      // (Jostled off their place after the first few seconds, they stand where they are put rather than shuffle back
+      // for ever: a pair shuffling at a kerb looked to the cars like two about to step out, and the cars never went.)
+      if (a.at) { const dx = a.at.x - e.x, dy = a.at.y - e.y, d = Math.hypot(dx, dy); if (d > 2 && (a.age < 3 || d > 12)) { const k = Math.min(1, 30 * dt / d); moveEntity(e, dx * k, dy * k); e.moving = d > 6; } }
       if (a.face != null) e.facing += angDiff(a.face, e.facing) * Math.min(1, 5 * dt);
       // A resident wants the bench: up, and on.
       if (a.seat && a.spot.thing.by && a.spot.thing.by.alive && a.spot.thing.by.act?.thing === a.spot.thing) { go(e); return; }
@@ -366,7 +382,16 @@ function step(e, dt, bad, seen) {
     }
     case 'stroll': {
       const a = e.act;
-      if (a.to) { if (walkTo(e, dt, a.to, e.speed)) go(e); return; }
+      // Near enough, off the road, is there; and getting nowhere (under 6 px in 2 s, not waiting to cross), they
+      // think better of it. (One over a zebra stood 8 px short of the far kerb, a shoulder over it, for half a minute,
+      // and the car beside him waited out two greens.)
+      if (a.to) {
+        const g = a.got || (a.got = { x: e.x, y: e.y, t: 0 }), road = tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) === ROAD;
+        if (G.wt - (e.kerbAt ?? -9) < .1) Object.assign(g, { x: e.x, y: e.y, t: 0 });
+        else if ((g.t += dt) >= 2) { if (Math.hypot(e.x - g.x, e.y - g.y) < 6) { go(e); return; } Object.assign(g, { x: e.x, y: e.y, t: 0 }); }
+        if (!road && Math.hypot(a.to.x - e.x, a.to.y - e.y) < 16 || walkTo(e, dt, a.to, e.speed)) go(e);
+        return;
+      }
       if ((a.t -= dt) <= 0) go(e);
       return;
     }
@@ -407,8 +432,10 @@ function walkTo(e, dt, to, speed) {
   }
   // At the kerb: wait for the lights at a zebra, and for a gap in the cars anywhere (src/traffic.js kerbWait). Kept
   // waiting too long (a car parked over the way), they think better of it and go somewhere else.
+  // (Standing, not walking: a car sees one walking at the kerb's edge, facing the road, as stepping out in front of
+  // it, and waits; and they on it. One stopped in a junction waited half a minute on two at the corner.)
   if (e.path.length && kerbWait(e, e.path[0])) {
-    e.kerbT = (e.kerbT || 0) + dt; e.kerbAt = G.wt;
+    e.kerbT = (e.kerbT || 0) + dt; e.kerbAt = G.wt; e.moving = false;
     e.facing += angDiff(Math.atan2(e.path[0].y - e.y, e.path[0].x - e.x), e.facing) * Math.min(1, 5 * dt);
     if (e.kerbT > KERB_MAX && (e.act.type === 'go' || e.act.type === 'stroll')) { e.kerbT = 0; kerbLog.extras++; go(e); }
     return false;

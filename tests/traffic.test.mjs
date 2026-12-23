@@ -361,8 +361,10 @@ test('a route begun out in the road does not lead back into a car waiting for th
   a.act = { type: 'goto', phase: 'travel', t: 3, age: 1, other: null, dest: { x: x - 2 * T, y: cy + 200 }, label: 'there' };
   a.path = [{ x: x - 32, y: cy + 16 }, { x: x - 2 * T, y: cy + 200 }];       // the first point under the car
   G.ents.push(a);
+  // (How far it has driven, not where it is: let go soon, it is round the edge of the map and back by the end.)
+  const r0 = c.roll;
   for (let i = 0; i < 10 * 30; i++) { G.t += 1 / 30; G.wt += 1 / 30; ag.updateResident(a, 1 / 30); physics(a, 1 / 30); tr.updateTraffic(1 / 30); }
-  assert.ok(c.y > cy + 300, `the car went on: ${Math.round(c.y)}`);
+  assert.ok((c.roll - r0) * 0.3 * T > 300, `the car went on: ${Math.round((c.roll - r0) * 0.3 * T)} px`);
   assert.ok(!onRoad(a) && a.y > cy + 120, `and she went on her way: ${Math.round(a.x)},${Math.round(a.y)}`);
   restore();
 });

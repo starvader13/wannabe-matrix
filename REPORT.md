@@ -6,7 +6,30 @@ Branch `batchA` (a-story's nav merged with a-traffic's street, `e2fe242`). Commi
 - `1b69c4d` Watchers round stopped cars, nudge from the box, no mid-game map rebuilds, grabs hold, street fixes
 - the final commit (see `git log`): kerb spots beside a partner, brawls in the road, soak metric, smoke fixes, this report
 
-## Results (final code)
+## Results after the fix round (branch `batchA-fix`)
+
+- `node --test tests/`: 801 pass, 0 fail.
+- Soak sweep, seeds 1 to 12, all with the furniture (`SOLIDS=1`): **120/120 within the bar.** That is:
+  - plain, watchers, curfew, road and corner, 15 minutes each (60 runs);
+  - `zebra` at the QA corner and the three busiest heads, 200 s each (48 runs);
+  - `behind`, 3 minutes each (12 runs).
+  - 15-minute runs, worst case: flow 1.00, 8.9 s on the road, Watcher standstill 2.4 s, no gain 3.7 s, back and forth 0.5 s.
+  - No car overlaps, nobody inside a car, no one gave up.
+  - Zebra: no car near Iris stood more than 14 s, and nobody was out in the road more than 7.4 s.
+  - Behind: 1,001 trials, all reached her. The slowest took 3.7 s, with at most 1 crossing of the car's line and at most 1.8 s without gain.
+- Smokes, seeds 1, 2, 3, 7 and 11: story, resume, `SOLIDS=1` story, and `TRAFFIC=1 SOLIDS=1` story all print `ok` (20/20).
+- The reviewer's repros:
+  - Watchers soak with no turn exemption (`NOTURN=1`), seeds 1 to 12: every standstill under 3 s (worst 2.4 s).
+  - `planter`: the stuck Watcher walks free (570 px in 10 s).
+  - `pin`: Iris's freeing blow knocks the grabber back.
+  - `kerbspots`: a resident eating at a kerb place keeps it (pushed 0 times).
+  - `smoke_i`: `ok`.
+  - `cafe.mjs`: 0.4 ms and 0.0 ms.
+  - `car.mjs`: the grab comes at 4.6 s.
+  - `box.mjs`: the car drives on, 3,142 px in 40 s, with a Watcher or the registrar in the box.
+  - `soak.mjs`, seeds 5 and 12: no overlap, nothing stuck.
+
+## Results (final code, before the fix round)
 
 - `node --test tests/`: 791 pass, 0 fail.
 - Soak sweep: seeds 1 to 12 × plain, watchers, curfew, road, corner, all with the street furniture (`SOLIDS=1`), 15 minutes each. **60/60 within the bar.**
@@ -61,6 +84,68 @@ Branch `batchA` (a-story's nav merged with a-traffic's street, `e2fe242`). Commi
   - On a long walk to a kerb, every half second they check for a nearer one that is now clear.
 - **A fist fight in a junction.** Cars waited 90 s and the queue backed up over three junctions. Cars now treat a brawl like a Watcher: they wait, then use the horn and creep through, easing the brawlers aside.
 
+## Fix round (branch `batchA-fix`)
+
+From the final review, then the browser QA run (`qaA/`).
+
+**Review items**
+- **A Watcher froze in a kerb planter after vaulting a car** (seed 12 watchers, `SOLIDS=1`, t≈646.7).
+  - Vault landings are checked against furniture for anyone who bumps into it (`things.js clearLane`), and again when the vault ends, because the landing rides a rolling car (`slide`).
+  - Right inside a box with a wall on its near side, `moveEntity` now goes out another face that is clear of everything (`world.js clearSpot`).
+  - The stuck rescue in `navFollow` reaches 40 px (was 16).
+  - The soak's allowance for waiting a turn is gone. The 3 s standstill bar holds without it.
+- **The grab pinned the grabber too.** `combat.js pinned` covers only the one held, so Iris's freeing blow knocks the Watcher back again (5.7 px; was 0).
+- **The kerb step-back pushed people off their own places.** It now skips anyone at a place of their own: a seat, a desk, a spot.
+- **A car drove into the side of another car** (seed 5 watchers, overlap 313). A car from the other road still out in the junction is now let clear before a car goes in on its green (`traffic.js boxTaken`).
+
+**QA A: gridlock at a zebra head.** In the QA, Iris stood idle 200 s at (2032,1360) and car7 stood 207 s. The causes, each fixed at the root:
+- About a dozen passers-by had made for her exact spot, which was a kerb waiting spot. A spot Iris stands on is now taken: nobody heads for it, and anyone already on the way picks another (`extras.js irisOn`).
+- Routes ran through her tile. The rule that a route point someone stands on counts as reached now covers passers-by too (`world.js standingOn`).
+- The crowd shoved people, and Iris, over the kerb:
+  - A passer-by on the pavement, standing or walking, is never pushed further over the kerb (`crowd.js giveWay`). Someone walking along the kerb's very edge, with a shoulder over it, held each car at the lights for a whole extra turn (25 s).
+  - Two passers-by share a push. The one on the pavement lets someone step up off the road. Someone walking into a person who is standing still steps round them.
+  - Iris standing still is not pushed towards the road by residents walking past (`combat.js holds`). Along a pavement she blocks, one tile wide, they squeeze by as before. A Watcher's shove still moves her.
+- Kerb-spot pairs had one slot with an elbow over the kerb (`extras.js standable` now checks the whole body).
+- A resident at a place of their own by the kerb no longer holds a car (`traffic.js gatherFoot`).
+- Someone of the street walking into a person standing still right in their way goes round them, as round a post. They go the way that gets them on, never into a wall, and never out onto the road unless their way goes there anyway, onto a zebra. With that way shut, they squeeze straight by. This happens only by the road, where pressing into someone puts a shoulder over the kerb. Indoors, a queue or a café's tables are better shuffled through (`world.js followPath`). The QA corner's pavement is one tile wide with Iris in the middle of it. Two residents bound for the zebra stood pressed against her, a shoulder over the kerb, for 40 s and 70 s, with the car beside them waiting.
+- Someone walking into the front of a car standing for them steps aside out of its lane (`traffic.js clearCars`). They had been walking at a point under it, so the car waited on them and they on the car. A resident did that on a zebra and held the junction behind for 20 s.
+- A pair shuffling on their spot looked like two about to step out. After 3 s they stand where they are put.
+- People stepping up off the road picked kerb spots where passers-by were already standing (`traffic.js kerbNear` now counts passers-by).
+- A car out in a junction goes on past people on the pavement at its corners, waiting to cross. They wait for it, and it had been waiting on them: half a minute, and the other road's whole green with it. Anyone out in the road it still waits for (`traffic.js blockedAhead`). A passer-by waiting at a kerb now stands still rather than counting as walking (`extras.js walkTo`).
+- People walking head-on into each other go round each other too: four residents at a zebra head stood locked for 15 s, with a passer-by out in the road behind them.
+- On a car's green, people still on the pavement heading for the zebras over its road wait at the kerb for their own turn. Only someone already over the kerb is in its way over the junction (`traffic.js exitBlocked`). At a busy corner, a stream of them walking up to the kerb had held a car through three greens.
+- A route point someone stands on is skipped, for residents, only where the way on from there does not run along the road. A resident skipping the corner a neighbour stood on walked 1,000 px up the road's edge.
+- A passer-by strolling over a zebra counts near enough to the far side, off the road, as there. Getting nowhere (under 6 px in 2 s), they go somewhere else. One stood 8 px short of the far kerb, a shoulder over it, for half a minute.
+- A car does not go into a junction behind a car whose lights will not be green in 3 s (`traffic.js exitBlocked`). One went in at the end of a green, the car ahead stopped at the next red, and it stood across the junction for the other road's whole green: 26 s.
+- A passer-by who gets nowhere (under 6 px in a second, while not waiting to cross) goes somewhere else. Near enough to a spot (16 px) counts as there, but only off the road.
+- **The soak now runs `crowd()`, as the browser does.** That alone made the old code fail the plain soak: seed 11 had someone stuck 20.6 s.
+- **New `zebra` soak variant.** Iris stands idle for 200 s at the head of a zebra and is not held there: she is put back only if shoved 40 px. Corners: the QA's own (2032,1360) and the three busiest zebra heads (`HEAD=0/1/2`). It measures the longest a car near her stands still (`carStill`), counted from 30 s in.
+  - Iris is put back if a Watcher shoves her over the kerb, as well as if she is moved 40 px. A car rightly waits on her out in its lane; idle on the pavement is the case being tested.
+  - Old code: carStill 26 to 85 s and up to 65 s on the road, on all 6 runs tried.
+  - New code: within 20 s and 10 s on all 28 runs in the test (seeds 1 2 3 5 7 9 11).
+
+**QA B: a Watcher behind a stopped car went back and forth.**
+- Cause: `comeOver` vaulted across the car's width whenever the car was on the line to Iris. With her straight ahead of the car, every vault landed beside it, and the next one went back.
+- Now a Watcher comes over a car only when Iris is on its far side, across its width, and never straight back over the car it has just crossed (3 s).
+- The wedged-against-a-car vault never lands further from Iris.
+- `slipCar` goes round the end nearer the target (or Iris, when the next route point is level). With both in line with the car, it takes the side that has room all along (`sideRoom`). Blocked that way, it tries the other way once.
+- A route point just by them under a standing car, or too close to it to stand at, marks that car as in their way, whatever lies beyond it. Before, they pressed into its flank walking at the point.
+- A Watcher who has got no nearer in 1.5 s against a car (pinned between its flank and a lamp post or planter) comes over it.
+- "Not straight back over the car just crossed" checks the car actually being vaulted. The car that set off the vault may be a different one.
+- A route point someone stands on is skipped, for those who bump into furniture, only where the way on from there is clear. A Watcher skipping a corner a passer-by stood on walked into the building.
+- **New `behind` soak variant.** It is the QA's setup, one car after another: Iris 70 px ahead until the car stops, then a Watcher 40 px behind the back bumper. It records the time to striking distance, crossings of the car's line, and the longest stretch with no gain.
+  - Old code: about 11 of 20 reached, with 15 crossings.
+  - New code: every trial reaches within 8 s, with at most 1 crossing and under 4 s without gain.
+- **New soak progress metrics (`watchers`).**
+  - `watcherNoGain`: a chasing Watcher between 200 and 400 px from Iris comes 8 px nearer at least every 4 s.
+    - Inside 190 px the fight takes over (`mind/fight.js guardMelee`) and circles.
+    - Not counted while it searches for her, or for 4 s after the soak moves her across town.
+  - `watcherDither`: never more than 2 s of back and forth, meaning 3 s that walked 60 px but got under a quarter of that.
+
+**QA C: grab gap.** Grabs started 44 to 48.5 px apart, and the hand stopped short. The Watcher now steps in, quickly, until the bodies touch. The grip-break distance follows it in. The test fails on the old code.
+
+**QA D: first-use shader compile (33 to 59 ms, about 1.2 s after the first Bulwark).** Not done. It needs the browser to measure, and none was allowed here. Noted for Batch B: warm the Figure/Strands variants (`renderer.compile` on a hidden Bulwark figure during loading), then measure Batch B's fight-start freeze too.
+
 ## Test changes made on purpose
 
 - `living.test #10`: the desk-holders are picked from people on the street. One who had gone indoors held no desk, which broke the test's own set-up.
@@ -68,6 +153,9 @@ Branch `batchA` (a-story's nav merged with a-traffic's street, `e2fe242`). Commi
   - Seed 7: Shades from Control's act-2 beats (Amara and Seren, taken over).
   - Only `TRAFFIC=1` seed 11: Tobiah's Shade.
 - `story.smoke`, Ines: the smoke also accepts a Shade already out of Tobiah when Iris walks up to her. That is in the design (the first time Iris comes near her), and it happened in a `SOLIDS=1` seed 2 run during this work. On the final code it never fires on seeds 1, 2, 3, 7 or 11 (the review's logs and mine), so that branch is a guard, not something the smokes exercise.
+- `lively.test`, kerb wait: Iris was stood on the kerb spot itself only to keep the camera there. A passer-by no longer heads for a spot she stands on (QA A), so she now stands 24 px off it.
+- `traffic.test`, "a route begun out in the road…": it checked the car's position 10 s on. Let go sooner now (QA A: she steps aside out of its lane), the car is round the map's edge by then. It now checks the distance driven, still 300 px.
+- `story.smoke`, Bas's arcade prompt: the smoke read the prompt while a nearby blow's hit-stop still held the world, so it saw the last prompt worked out (seed 11 `SOLIDS=1` after this round). It now waits for the hit-stop to end.
 - The soak's Watcher-standstill measure briefly had an allowance for a Watcher "waiting its turn" outside Iris's reach. The review found the one case it hid was a Watcher frozen inside a kerb planter. The allowance is gone, and the soak meets the unchanged 3 s bar without it (see the fix round below).
 
 Every new unit test was checked to fail on the code before its fix.
