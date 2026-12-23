@@ -620,9 +620,13 @@ function named(a) {
   } else if (id === 'ines') {
     // Tobiah is at her elbow. The first time Iris comes near, a Shade steps out of him.
     G.dialog = null;
-    const t = G.residents.find(r => r.tobiah && live(r)); assert(t, 'Control plays Tobiah beside her');
-    shoo(corner, a); put(a, corner); a.act = { type: 'idle', t: 9 }; put(t, beside(a, 30)); put(p, beside(a, 110)); a.tobiahWorn = false;
-    const mark = fed.length; frame(); frame();
+    // (Iris walking up to talk to her may already have been the first time: then the Shade is out of him already.)
+    const stepped = r => G.ushers.some(u => u.host === r && u.alive && !u.dying);       // (still stepping out, too)
+    const t = G.residents.find(r => r.tobiah && (live(r) || stepped(r))); assert(t, 'Control plays Tobiah beside her');
+    const worn = stepped(t);
+    shoo(corner, a); put(a, corner); a.act = { type: 'idle', t: 9 }; put(p, beside(a, 110));
+    if (!worn) { put(t, beside(a, 30)); a.tobiahWorn = false; }
+    const mark = worn ? 0 : fed.length; frame(); frame();
     assert(G.ushers.some(u => u.host === t), 'a Watcher stepped out of Tobiah'); assert(said(new RegExp(S.possessed), mark));
     assert(until(() => !foes().length, 40, i => { calm(); fightAll(i); }), 'and was beaten'); quiet(); run(0.5, calm);
     talkAt(a); hear(); assert(hello);
@@ -638,11 +642,17 @@ function named(a) {
     assert(hello);
     if (a.doubt < 3) { choose(/^Make your case/); pick1(/When did you last lose/, 1); }
     if (a.doubt < 3) {
+      // (A Shade out after her, Tobiah's say, from passing Ines on the way: dealt with first, or its blow breaks off the run.)
+      if (foes().length) { G.dialog = null; assert(until(() => !foes().length, 40, i => { calm(); fightAll(i); }), 'nobody after her'); quiet(); }
       talkAt(a); p.coins = Math.max(p.coins, 4); choose(/Challenge him at Lantern Run/); assert(pages().includes(S.challenge)); adv(); G.dialog = null;
       assert(a.challenged && a.arcade, 'he heads for the arcade');
       const arc = a.arcade, mark = fed.length;
       assert(until(() => dist(a, arc.door) < 70, 40, i => { calm(); if (i % 30 === 0 && dist(a, arc.door) > 70 && a.act.type !== 'goto') put(a, beside(arc.door, 40)); }), 'Bas waits at the arcade');
+      // (Tobiah's Shade, out of him as she passed Ines, may be on her by now: dealt with first, or a blow, or the stagger
+      // it leaves, breaks off the run.)
+      if (foes().length) { assert(until(() => !foes().length, 40, i => { calm(); fightAll(i); }), 'nobody after her'); quiet(); if (dist(a, arc.door) > 70) put(a, beside(arc.door, 40)); }
       shoo(arc.door, a, 50); put(p, { x: arc.door.x, y: arc.door.y + 8 }); frame();
+      until(() => !(p.stun > 0) && G.hint, 3, calm);
       assert.match(G.hint.text, /Lantern Run/); press('KeyE'); frame();
       assert(until(() => G.dialog, 4), 'a run while he watches'); hear();
       assert(said(/^NEW HIGH SCORE\. For both of you\.$/, mark)); assert(a.shown && a.doubt === 3);

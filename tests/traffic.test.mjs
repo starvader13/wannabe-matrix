@@ -510,3 +510,18 @@ test('walking into the side of a car that waits on them, slid back and forth alo
   assert.ok(road < 10, `out in the road ${road.toFixed(1)}s: ${a.x.toFixed(1)},${a.y.toFixed(1)}`);
   restore();
 });
+
+test('a fist fight out in the road: the car waits a while, then creeps through, easing the brawlers aside', () => {
+  restore();
+  const y = tr.hRoads[1] + 0.75 * T, x = tr.vRoads[2] + 4 * T;
+  const fight = { type: 'fight', phase: 'do' };
+  const a = standing(x, y - 6, { act: fight }), b = standing(x + 14, y + 6, { act: fight });
+  const [c] = street([{ dx: 1, dy: 0, x: x - 160, y }], [a, b]);
+  G.t = LIGHT.h;
+  const x0 = c.x;
+  drive(tr.NUDGE - 0.5);
+  assert.ok(c.x + c.len / 2 < a.x, 'it stops for them first');
+  drive(tr.NUDGE + 6);
+  assert.ok(c.x - c.len / 2 > x + 20, `then gets past (${Math.round(c.x - x0)} px)`);
+  restore();
+});

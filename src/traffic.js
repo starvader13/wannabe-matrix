@@ -81,7 +81,10 @@ function gatherFoot() {
 // What is in the box just ahead of this car: someone on foot ('someone'), the car in its way, or null. Only what is
 // really in its lane counts: a car in the other lane, or one beside it, is not ahead.
 // A Watcher who has stood in a car's way a while is nudged through (src/traffic.js updateTraffic): not waited for.
-const pushy = e => e.kind === 'usher' || e.kind === 'registrar';
+// So is a fist fight out in the road (people of the street brawling in a junction): the cars wait on it a while, then
+// lean on the horn and creep through, easing the brawlers out of the lane. (A soak had two at it in a junction for
+// a minute and a half, the traffic queued back over three junctions.)
+const pushy = e => e.kind === 'usher' || e.kind === 'registrar' || (e.kind === 'resident' && e.act && e.act.type === 'fight');
 function blockedAhead(c, look) {
   for (const e of foot) {
     if (c.nudge && pushy(e)) continue;
@@ -372,6 +375,12 @@ export function offRoad(e, dt, speed) {
   // Getting no nearer (a wall, a car that has pulled up in the way): another kerb.
   if (d < (e.kerbTo.best ?? Infinity) - 0.5) { e.kerbTo.best = d; e.kerbTo.t = 0; }
   else if ((e.kerbTo.t += dt) > 0.8) e.kerbTo = kerbNear(e, e.kerbTo);
+  // A long way to go (the near kerbs had a car across the way): every half second, a nearer one now clear of it?
+  if (e.kerbTo && d > 2 * T && ((e.kerbTo.look = (e.kerbTo.look || 0) + dt) > 0.5)) {
+    e.kerbTo.look = 0;
+    const k = kerbNear(e);
+    if (k && Math.hypot(k.x - e.x, k.y - e.y) < d - T && !carOnWay(e, k.x, k.y, girth(e))) e.kerbTo = k;
+  }
   return true;
 }
 // Stepped off: a route begun out in the road (after a run, a fight) still starts back out there. The points that only
@@ -396,10 +405,11 @@ function kerbNear(e, not = null) {
   for (const [dx, dy] of DIR8) for (let k = 1; k <= 6; k++) {
     const tx = tx0 + dx * k, ty = ty0 + dy * k, t = tileAt(tx, ty);
     if (t === ROAD) continue;
-    // Just over the kerb, in line with where they stand; or a step or two along it, if a lamp post or someone stands
-    // there (a straight step off the road, not a walk out over a junction for want of that one spot).
+    // Just over the kerb, in line with where they stand; or a step or so along it, if a lamp post or someone stands
+    // there (the one they are talking to, say): a straight step off the road, not a walk out over a junction for want
+    // of that one spot.
     const x0 = dx ? (dx > 0 ? tx * T + r : (tx + 1) * T - r) : e.x, y0 = dy ? (dy > 0 ? ty * T + r : (ty + 1) * T - r) : e.y;
-    for (const along of dx && dy ? [0] : [0, 12, -12, 24, -24]) {
+    for (const along of dx && dy ? [0] : [0, 12, -12, 24, -24, 36, -36, 48, -48]) {
       const x = x0 + (dx ? 0 : along), y = y0 + (dx ? along : 0);
       if (roadAt(x, y) || !roomAt(x, y, g) || (not && Math.hypot(x - not.x, y - not.y) < 4) || standing(e, x, y, g)) continue;
       spots.push({ x, y, d: Math.hypot(x - e.x, y - e.y) + (carOnWay(e, x, y, g) ? 1e4 : 0) });
@@ -415,11 +425,15 @@ function kerbNear(e, not = null) {
   }
   return best;
 }
-// Is a car standing across the straight way from someone to (x, y)?
+// Is a car standing across the straight way from someone to (x, y)? A car they are already up against (it stopped
+// beside them) is in the way only of steps that go further into it, not of every step off the road: that ruled out
+// every kerb but one across the junction, for someone talking beside a car.
 function carOnWay(e, x, y, g) {
   for (const c of cars) {
     const hx = (c.dx ? c.len : c.wid) / 2 + g, hy = (c.dx ? c.wid : c.len) / 2 + g;
-    for (let i = 1; i <= 4; i++) { const px = e.x + (x - e.x) * i / 4, py = e.y + (y - e.y) * i / 4; if (Math.abs(px - c.x) < hx && Math.abs(py - c.y) < hy) return true; }
+    const depth = (px, py) => Math.min(hx - Math.abs(px - c.x), hy - Math.abs(py - c.y));      // > 0: inside
+    const d0 = Math.max(0, depth(e.x, e.y));
+    for (let i = 1; i <= 4; i++) { const dd = depth(e.x + (x - e.x) * i / 4, e.y + (y - e.y) * i / 4); if (dd > 0 && dd >= d0) return true; }
   }
   return false;
 }

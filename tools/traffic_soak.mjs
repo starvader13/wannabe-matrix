@@ -133,11 +133,15 @@ for (let i = 0; i < 60 * mins / dt; i++) {
     if (inside) { const v = (inCar.get(e) || 0) + dt; inCar.set(e, v); keep('inCar', v, `${e.name} at ${Math.round(e.x)},${Math.round(e.y)}`); } else inCar.delete(e);
   }
   // A Watcher after Iris, still out of reach (over 60 px off), and getting nowhere: for how long at a stretch. (Not
-  // while arriving, leaving, knocked about, or standing to aim.)
+  // while arriving, leaving, knocked about, or standing to aim; nor waiting its turn a stride outside her reach while
+  // another of them is at her, as the fight mind has them do: src/mind/fight.js guardMelee. Iris never fights back
+  // here, so that fight goes on all day.)
+  const atHer = o => G.ushers.filter(m => m.alive && m.target === o && Math.hypot(o.x - m.x, o.y - m.y) < 60);
   for (const u of G.ushers) {
     const lp = was.get(u) || u, sp = Math.hypot(u.x - lp.x, u.y - lp.y) / dt; was.set(u, { x: u.x, y: u.y });
     const o = u.target, chasing = u.alive && !u.leaving && !(u.spawnT > 0) && !(u.stun > 0) && !(u.ko > 0) && !(u.aimT > 0) && u.variant !== 'caller' && o && o.alive !== false && !o.away;
-    if (chasing && Math.hypot(o.x - u.x, o.y - u.y) > 60 && sp < 10) { const v = (wStill.get(u) || 0) + dt; wStill.set(u, v); keep('wStill', v, `${u.id} at ${Math.round(u.x)},${Math.round(u.y)}, after ${o.name || o.kind} at ${Math.round(o.x)},${Math.round(o.y)}`); }
+    const turn = o && Math.hypot(o.x - u.x, o.y - u.y) < 100 && atHer(o).some(m => m !== u);
+    if (chasing && !turn && Math.hypot(o.x - u.x, o.y - u.y) > 60 && sp < 10) { const v = (wStill.get(u) || 0) + dt; wStill.set(u, v); keep('wStill', v, `${u.id} at ${Math.round(u.x)},${Math.round(u.y)}, after ${o.name || o.kind} at ${Math.round(o.x)},${Math.round(o.y)}`); }
     else wStill.delete(u);
   }
   for (const e of [...G.residents, ...G.extras]) {
