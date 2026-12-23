@@ -49,7 +49,7 @@ test('Adrian can be woken again after his stand is lost', () => {
   p.channel = null;
   assert.ok(G.stand && G.stand.who === sol);
   ag.resettle(sol);
-  assert.equal(sol.doubt, 1);
+  assert.equal(sol.doubt, 2, 'put back keeps two marks (the escort rework: a loss costs one mark, not two)');
   assert.equal(G.stand, null);
   sol.doubt = 3; sol.shutT = 0;
   pe.residentMenu(sol);

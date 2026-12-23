@@ -524,6 +524,7 @@ function findHint() {
     if (prev && (h.ref || h.kind) === prev) score *= 0.55;
     cands.push([score, h]);
   };
+  const fw = G.stage === 4 ? flow().who : null;
   for (const r of G.residents) {
     if (!live(r)) continue;
     const d = dist(p, r);
@@ -532,7 +533,9 @@ function findHint() {
     const hold = G.stage < 2 || r.bot || r.awake || r.dazed ? '' : slipping(r) ? `slipping ${poss(Nm.control)} hold · ` : `held by ${Nm.control} · `;
     let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${describe(r)}${civicTag(r)}`;
     if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
-    add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, r.moving ? 1.5 : 1);
+    // The sleeper Iris is working on wins over a shop door or a passer-by beside them.
+    const focus = G.stage === 4 && !r.bot && !r.awake && (r === fw || r.doubt >= 1) ? 0.6 : 1;
+    add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, (r.moving ? 1.5 : 1) * focus);
   }
   if (G.stage === 0) add({ kind: 'clock', ref: 'clock', x: plaza.tower.x, y: plaza.tower.y + 70, text: 'E  Look at the clock' }, Math.max(0, dist(p, plaza.tower) - 66), 50);
   for (const b of buildings) {
@@ -815,7 +818,7 @@ export function updateStory(dt) {
     if (autoMark < marks.length && p.autoT > marks[autoMark][0]) { tally(marks[autoMark][1], 9); autoMark++; }
   }
 
-  if (G.stage >= 4) tryExtract();     // anyone steady who reaches an exit walks out
+  if (G.stage >= 4) tryExtract(dt);     // anyone steady who reaches an exit walks out
   updateTips(dt);
   if (G.stage === 3) {
     // Let the finishing blow land and settle before Charon starts talking.
@@ -825,8 +828,10 @@ export function updateStory(dt) {
       if (retryGuard > 3) { retryGuard = 0; spawnGuard(p); }
     }
   } else if (G.stage === 4) {
-    // After the first rescue, Argus wants her at the console before anyone else is woken (unless someone is already up).
-    const text = beatText() || (argusDue() && flow().step < 3 ? SP.ARGUS_DUE + (G.op.down > 0 ? ` · he is down for ${Math.ceil(G.op.down)}s` : '') : '') || flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
+    // After the first rescue Max would like to meet her at the console: said after the step she is on, never instead
+    // of it (nothing waits for the meeting; it gives him his escort hacks).
+    const fl = flow(), meet = argusDue() && fl.step >= 1 && fl.step <= 2 ? ' · ' + SP.ARGUS_DUE + (G.op.down > 0 ? ` (he is down for ${Math.ceil(G.op.down)}s)` : '') : '';
+    const text = beatText() || (fl.text ? fl.text + meet : '') || 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.objective = /\d\s*\/\s*\d/.test(text) ? text : `${text}  (freed ${freedCount()}/${G.goal})`;
     // All six out: Lethe is losing the district. Charon has one thing to say before the Warden walks in.
     // She waits for the last one's words on the way out (src/rescues.js), and the Warden comes once her own dialog is

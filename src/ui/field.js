@@ -4,6 +4,9 @@ import { BONE, INK, RED, ICE, DARK, TAU, limit, text, rect, dot, line, label, ta
 import { known } from '../mind/tally.js';
 import { turn } from './notices.js';
 import { Nm } from '../names.js';
+import { findPath } from '../world.js';
+import { FOLLOW } from '../agents.js';
+import { ESC } from '../persuade.js';
 
 // SEAM: the gold every seam in the game is drawn in (the gap's outlines, the district's curtain), never green.
 const EXIT = '#a4ebbe', SEAM = '#ffd27a', XY = new Float64Array(82);
@@ -82,6 +85,13 @@ export function map(c, w, h, mini, d, scale, create) {
   if (G.stage >= 4 && steady) {
     dot(c, (plaza.tower.x - 80) * s, plaza.tower.y * s, 6, EXIT, 2);
     if (G.tempExit > 0 && p.home?.door) dot(c, p.home.door.x * s, p.home.door.y * s, 6, EXIT, 2);
+    if (G.exitDoor) dot(c, G.exitDoor.x * s, G.exitDoor.y * s, 6, EXIT, 2);
+  }
+  // The six still asleep, pinned: a diamond, amber once they are ready to wake.
+  if (G.stage === 4) for (const r of G.residents) {
+    if (!r.authored || r.bot || r.awake || r.dying || r.away) continue;
+    const x = r.x * s, y = r.y * s, col = r.doubt >= 3 ? SEAM : BONE;
+    c.save(); c.translate(x, y); c.rotate(Math.PI / 4); rect(c, -4, -4, 8, 8, INK); rect(c, -2.6, -2.6, 5.2, 5.2, col); c.restore();
   }
   c.translate(p.x * s, p.y * s);
   if (G.is3d) {
@@ -165,37 +175,82 @@ function destination(c, ex) {
   line(c, a.x, a.y, b.x, b.y, EXIT, 2);
   tag(c, 'EXIT  /  walk them in', b.x, b.y - 10, EXIT);
 }
+// Ruth's route: dots on the ground from Iris to the tower while she walks someone out. The path is worked out again
+// twice a second, not every frame.
+const route = { t: -9, pts: null };
+function routeLine(c, d) {
+  const p = G.player;
+  if (G.t - route.t > 0.5 || !route.pts) { route.t = G.t; route.pts = findPath(p.x, p.y, exit.x, exit.y) || []; }
+  let last = { x: p.x, y: p.y }, carry = 30, n = 0;
+  const off = d.still ? 0 : (G.t * 40) % 48;
+  for (const pt of route.pts) {
+    const L = distance(last, pt);
+    for (let k = carry - off * (n ? 0 : 1); k < L && n < 22; k += 48, n++) {
+      if (k < 0) continue;
+      const x = last.x + (pt.x - last.x) * k / L, y = last.y + (pt.y - last.y) * k / L, q = G.toScreen(x, y, .05);
+      if (q.behind) continue;
+      dot(c, q.x / unit - safe.l, q.y / unit - safe.t, 3.2, '#101310a6'); dot(c, q.x / unit - safe.l, q.y / unit - safe.t, 2, EXIT);
+    }
+    carry = (carry - L) % 48; if (carry < 0) carry += 48;
+    last = pt;
+    if (n >= 22) break;
+  }
+}
 function residents(c, fl, d) {
   const p = G.player;
-  let steady = false;
+  let steady = false, walking = false;
+  exit.x = plaza.tower.x - 80; exit.y = plaza.tower.y;
   for (const r of G.residents) {
     if (!there(r)) continue;
-    if (r.steady && r.dazed && !r.stay) {
+    // A Watcher's hands on someone awake: the grip runs down in red. Hit it.
+    if (r.dazed && r.grab) {
+      const q = over(r, .5, 0);
+      if (!q.behind) { progress(c, q.x, q.y, 26, r.grab.t / ESC.grab, RED); const t = over(r, 2.4, r.r + 74); tag(c, 'GRABBED · hit the ' + Nm.watcher, t.x, t.y, RED); }
+    }
+    // At the way out while Control holds the door: the count in the ring.
+    if (r.dazed && r.outT > 0) {
+      const q = over(r, .5, 0);
+      if (!q.behind) { progress(c, q.x, q.y, 30, r.outT / ESC.tower, EXIT); const t = over(r, 2.4, r.r + 74); if (!r.grab) tag(c, 'WALKING OUT · stay in the ring', t.x, t.y, EXIT); }
+    }
+    if (r.steady && r.dazed && (r.hidden > 0 || r.masked > 0)) {
+      const q = over(r, 2.05, r.r + 42);
+      if (visible(q)) tag(c, r.hidden > 0 ? `hidden ${Math.ceil(r.hidden)}s` : `masked ${Math.ceil(r.masked)}s`, q.x, q.y, r.hidden > 0 ? BONE : EXIT);
+    }
+    if (r.steady && r.dazed && !r.stay && !(r.hidden > 0)) {
       steady = true;
-      const dist = distance(p, r), a = over(p, .6, 0), b = over(r, .6, 0);
-      if (dist > 520 && arrow(c, r, RED, r.name + ' lost you · go back')) continue;
+      const dist = distance(p, r), a = over(p, .6, 0), b = over(r, .6, 0), held = p.hand === r;
+      if (r.follow) walking = true;
+      if (!r.follow && arrow(c, r, RED, r.name + ' lost you · go back')) continue;
       if (a.behind || b.behind) continue;
-      c.setLineDash(dist > 400 ? stretched : link);
+      const far = dist > FOLLOW.lost, slow = dist > FOLLOW.slow;
+      c.setLineDash(held ? none : slow ? stretched : link);
       c.lineDashOffset = d.still ? 0 : -d.phase * 90;
       line(c, a.x, a.y, b.x, b.y, DARK, 4);
-      line(c, a.x, a.y, b.x, b.y, dist > 520 ? RED : dist > 400 ? BONE : EXIT, 2);
+      line(c, a.x, a.y, b.x, b.y, far || !r.follow ? RED : slow ? BONE : EXIT, held ? 3 : 2);
       c.setLineDash(none); c.lineDashOffset = 0;
-      if (dist > 520) {
-        const q = over(r, 2.05, r.r + 42);
-        tag(c, r.name + ' lost you · go back', q.x, q.y);
-      }
+      const q = over(r, 2.05, r.r + 42);
+      if (!r.follow) tag(c, r.name + ' lost you · go back', q.x, q.y, RED);
+      else if (far) tag(c, `${r.name} is calling for you · ${Math.max(0, Math.ceil(FOLLOW.grace - (r.lostT || 0)))}s`, q.x, q.y, RED);
+      else if (slow) tag(c, `slow down · ${r.name} is falling behind`, q.x, q.y);
     }
+    // Someone walking with Iris to see something wrong: where she is taking them.
+    if (r.escort > 0 && r.walkTo && !r.authored) { ground(c, r.walkTo.x, r.walkTo.y, 60, SEAM, true); const q = over(r.walkTo, 2, 40); if (visible(q)) tag(c, `${r.walkTo.note} · show ${r.name}`, q.x, q.y, SEAM); else arrow(c, r.walkTo, SEAM, r.walkTo.note); }
     if (r.bot || r.awake || r === G.hint?.ref || distance(p, r) > 300) continue;
     const q = over(r, 1.72, r.r + 24);
     if (!visible(q)) continue;
     tally(c, q.x - 6, q.y, r.doubt | 0, 3, BONE, 6, 13);
-    if (r.shutT > 0) line(c, q.x - 11, q.y + 6, q.x + 11, q.y - 6, RED, 2);
-    else if (r.doubt >= 3) line(c, q.x - 9, q.y + 10, q.x + 9, q.y + 10, BONE, 2);
+    if (r.shutT > 0) {
+      line(c, q.x - 11, q.y + 6, q.x + 11, q.y - 6, RED, 2);
+      progress(c, q.x, q.y + 4, 15, 1 - r.shutT / ESC.shut, RED);
+    } else if (r.doubt >= 3) { line(c, q.x - 9, q.y + 10, q.x + 9, q.y + 10, BONE, 2); tag(c, 'READY', q.x, q.y - 26, SEAM); }
   }
+  // Nobody to walk out and nobody to defend: the one the objective names, if they are off in the distance.
+  if (!steady && !G.stand && fl.who && there(fl.who) && distance(p, fl.who) > 300) arrow(c, fl.who, fl.step === 2 ? SEAM : BONE, fl.who.name);
   if (steady) {
-    exit.x = plaza.tower.x - 80; exit.y = plaza.tower.y;
+    if (walking) routeLine(c, d);
     destination(c, exit);
     if (G.tempExit > 0 && p.home?.door) destination(c, p.home.door);
+    if (G.exitDoor) destination(c, G.exitDoor);
   }
   const st = G.stand;
   if (st) {

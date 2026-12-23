@@ -8,7 +8,7 @@ import { places } from './world.js';
 import { dist } from './util.js';
 import { live, newFighter } from './combat.js';
 import { order, possess } from './agents.js';
-import { addDoubt, sayAs, cameraBy } from './persuade.js';
+import { addDoubt, sayAs, cameraBy, oddityHere, ESC } from './persuade.js';
 import { hall } from './hall.js';
 import { tickSay } from './tick.js';
 import { SLEEPERS, IDS, pagesOf, silentLine } from './script/rescues.js';
@@ -116,16 +116,31 @@ export function arcadeRun(b) {
   return true;
 }
 
-// Mira walks with Iris while she is asked to. Once she is under a camera, Iris is told.
-function mira(a, dt) {
+// Someone with doubt walks with Iris while she asks (src/persuade.js 'Walk with me', and Mira to a camera). Too far
+// behind, or the time up, and they go back to their afternoon. Once they can see the thing she brought them to (or,
+// for Mira, once she is under a camera), Iris is told to talk to them there.
+const WALK_LOST = 420;
+function walker(a, dt) {
   if (!(a.escort > 0)) return;
   a.escort -= dt;
-  if (a.escort <= 0 || a.argusSpoke) { a.escort = 0; return; }
-  if (a.act.type !== 'follow') order(a, 'follow', G.player);
+  const p = G.player;
+  const lost = a.authored !== 'mira' && p && dist(a, p) > WALK_LOST;          // Mira keeps after her to the camera
+  if (a.escort <= 0 || a.argusSpoke || a.shown || !p || p.away || lost) {
+    if (a.escort > 0 && lost) feed(`${a.name} lost you, and went back to their afternoon.`, 'warn');
+    a.escort = 0; a.walkTo = null;
+    if (a.act.type === 'follow') a.act = { type: 'idle', t: 2 };
+    return;
+  }
+  if (a.act.type !== 'follow') order(a, 'follow', p);
   if (a.act.type === 'follow') a.act.t = 5;
-  const cam = cameraBy(a);
-  if (cam && a.underCam !== cam) { a.underCam = cam; feed('Mira is under a camera. Talk to her there.', 'good'); }
+  if (a.authored === 'mira') {
+    const cam = cameraBy(a);
+    if (cam && a.underCam !== cam) { a.underCam = cam; feed('Mira is under a camera. Talk to her there.', 'good'); }
+  } else if (!a.seeIt && oddityNear(a)) { a.seeIt = true; feed(`${a.name} can see it now. Talk to them here.`, 'good'); }
 }
+// Iris and they are both where something wrong is in plain sight.
+// (Seams flicker up anywhere, so one only counts once they have walked a few seconds.)
+const oddityNear = a => dist(G.player, a) < 90 && ((a.walkTo && dist(G.player, a.walkTo) < 220) || (oddityHere() && a.escort < ESC.walkWith - 5));
 
 export function updateRescues(dt) {
   // Cass: Lethe took Iris out of her memory, and the friendship went with it.
@@ -135,8 +150,8 @@ export function updateRescues(dt) {
     const ines = authored('ines');
     if (sleeping(ines) && !ines.away) tobiah(ines, dt);
     const b = authored('bas'); if (sleeping(b)) bas(b, dt);
-    const m = authored('mira'); if (sleeping(m)) mira(m, dt);
   }
+  if (G.stage === 4 && G.realm === 'sim') for (const r of G.residents) if (r.escort > 0 && sleeping(r)) walker(r, dt);
   if (G.dialog || G.fade) return;
   if (scenes.length) {
     const s = scenes.shift();

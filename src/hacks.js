@@ -37,8 +37,13 @@ export const HACKS = {
   door:    { n: 2, label: 'OPEN DOOR', cost: 35, trace: 16, cool: 14, up: 0.9, lasts: 20, from: 'from the second act, or after the first seam' },
   traffic: { n: 3, label: 'STOP TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Warden' },
   notice:  { n: 4, label: Up.changeNotice, cost: 20, trace: 10, cool: 20, up: 0.8, lasts: 0, from: FIX_FROM },
+  // The escort hacks, once Iris has met him: a woken person off Control's cameras, or a door near them as a way out.
+  mask:    { n: 5, label: Up.mask, cost: 30, trace: 14, cool: 20, up: 0.6, lasts: 20, from: `once you have met ${Nm.max}` },
+  exit:    { n: 6, label: Up.exitDoor, cost: 30, trace: 16, cool: 20, up: 0.9, lasts: 60, from: `once you have met ${Nm.max}` },
 };
-export const ORDER = ['cam', 'door', 'traffic', 'notice'];
+export const ORDER = ['cam', 'door', 'traffic', 'notice', 'mask', 'exit'];
+// Masking puts the trace on Iris instead: Control looks harder for her while it cannot count them.
+export const MASK_HEAT = 15, EXIT_NEAR = 320;
 export const HK = {
   reach: 560,          // how far from Iris Argus's line reaches into the street
   snap: 120,           // the feed's cursor picks the nearest target this close
@@ -83,12 +88,19 @@ export function initHacks() {
   });
   // Every junction can be jammed.
   for (const x of vRoads) for (const y of hRoads) if (x > T && y > T && x < PW - T && y < PH - T) JUNCS.push({ kind: 'traffic', id: `j${JUNCS.length}`, name: 'the junction', x, y });
-  G.hacks = { cool: { cam: 0, door: 0, traffic: 0, notice: 0 }, up: null, jams: [], known: new Set(), fired: { cam: 0, door: 0, traffic: 0, notice: 0 }, hotT: 0, said: 0 };
+  G.hacks = { cool: { cam: 0, door: 0, traffic: 0, notice: 0, mask: 0, exit: 0 }, up: null, jams: [], known: new Set(), fired: { cam: 0, door: 0, traffic: 0, notice: 0, mask: 0, exit: 0 }, hotT: 0, said: 0 };
+  G.exitDoor = null;
   G.watch = null;
 }
-const GAINED = { cam: 'loop the corner cameras', door: 'open a building for you', traffic: 'jam a junction', notice: `change ${poss(Nm.control)} notices` };
+const GAINED = { cam: 'loop the corner cameras', door: 'open a building for you', traffic: 'jam a junction', notice: `change ${poss(Nm.control)} notices`,
+  mask: `mask someone you woke from ${poss(Nm.control)} cameras ({offer} when he offers)`, exit: 'turn a door near someone you woke into a way out ({offer} when he offers)' };
+// Who is awake, steady and still inside: the people the escort hacks are for.
+export const walkers = () => G.residents.filter(r => r.dazed && r.steady && r.alive && !r.out && !r.dying);
+// The escort targets: each walker (mask), and the doors near one (exit). Made fresh each time they are asked for.
+const maskList = () => walkers().map(r => ({ kind: 'mask', id: 'mask' + r.id, name: r.name, x: r.x, y: r.y, who: r }));
+const exitList = () => DOORS.filter(d => walkers().some(r => dist(r, d.front) < EXIT_NEAR)).map(d => ({ kind: 'exit', id: 'exit' + d.id, name: d.name, x: d.front.x, y: d.front.y, door: d }));
 // What each hack can be fired at. Notices: only the ones with something to change, in a list kept between frames.
-const listOf = { cam: () => CAMS, door: () => DOORS, traffic: () => JUNCS, notice: liveNotices };
+const listOf = { cam: () => CAMS, door: () => DOORS, traffic: () => JUNCS, notice: liveNotices, mask: maskList, exit: exitList };
 
 // When the story gives each one to Argus. The cameras come with him; doors once the hunt gets serious (the second act,
 // or the first seam Lethe makes her run for); traffic for the last act and the Warden.
@@ -99,6 +111,7 @@ export function unlocked(id) {
   if (id === 'traffic') return G.act >= 3 || G.stage >= 5;
   // Control's notices are only up while it runs the City, and Max only offers to change one once Iris has met him.
   if (id === 'notice') return G.stage === 4 && !!G.story?.metArgus;
+  if (id === 'mask' || id === 'exit') return G.stage === 4 && !!G.story?.metArgus;
   return false;
 }
 export const anyUnlocked = () => ORDER.some(unlocked);
@@ -125,6 +138,8 @@ export function refusal(id, tg) {
   if (tg.kind === 'door' && tg.open > 0) return 'already open';
   if (tg.kind === 'traffic' && s.jams.some(j => j.at === tg)) return 'already jammed';
   if (tg.kind === 'notice') return noticeRefusal(tg.area);
+  if (tg.kind === 'mask' && tg.who.masked > 0) return 'already masked';
+  if (tg.kind === 'exit' && G.exitDoor) return 'a door is already open';
   return null;
 }
 
@@ -170,6 +185,8 @@ function land(u) {
   if (id === 'cam') { tg.frozen = h.lasts; tg.spot = 0; }
   else if (id === 'notice') correctNotice(tg.area);
   else if (id === 'door') { tg.open = h.lasts; sfx('door'); }
+  else if (id === 'mask') maskOn(tg.who, h.lasts);
+  else if (id === 'exit') exitNear(tg.door, h.lasts);
   else {
     const held = jamJunction(tg.x, tg.y, HK.jamR, h.lasts);
     s.jams.push({ at: tg, x: tg.x, y: tg.y, r: HK.jamR, t: h.lasts, cars: held });
@@ -209,7 +226,29 @@ const LINES = {
   door: [`Door is open, for her only. ${Nm.control} still thinks it is locked.`, 'Unlocked. In the front, out the back.', 'There is your way through.'],
   traffic: ['Junction is jammed. Let them climb through that.', 'Every car in that crossing just forgot how to drive.', 'Gridlock. Not my best work, but it will hold.'],
   notice: MAX_FIX,
+  mask: [`Masked. ${poss(Nm.control)} cameras see an empty street where they are standing.`, 'They are off its books for twenty seconds. Move them.'],
+  exit: ['That door is a way out now. A minute. Walk them through it.', 'Door is open, and it goes all the way out.'],
 };
+
+// The escort hacks' effects, also taken from Iris's side when he offers them (src/tick.js, key 4).
+export function maskOn(a, secs = HACKS.mask.lasts) {
+  if (!a) return;
+  a.masked = secs;
+  G.heat.set('player', (G.heat.get('player') || 0) + MASK_HEAT);
+  G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 10, t: 0, life: 0.7, color: '#7dffb0', owner: a });
+}
+export function exitNear(door, secs = HACKS.exit.lasts) {
+  if (!door) return;
+  G.exitDoor = { x: door.front.x, y: door.front.y, t: secs, name: door.name };
+  G.fx.push({ type: 'ring', x: door.front.x, y: door.front.y, r: 10, t: 0, life: 0.8, color: '#a4ebbe' });
+  sfx('door');
+}
+// The door nearest someone awake, for Max's offer.
+export function doorNear(a) {
+  let best = null, bd = EXIT_NEAR;
+  for (const d of DOORS) { const k = dist(a, d.front); if (k < bd && walkPx(d.front.x, d.front.y)) { bd = k; best = d; } }
+  return best;
+}
 function say(text, key) {
   // Argus is the one talking: in the feed it is his own line; with Iris it comes over the line.
   if (G.watch) { G.watch.line = { text, t: G.t }; return; }
@@ -320,7 +359,7 @@ export function targetsInReach() {
   for (const id of ORDER) if (unlocked(id)) for (const t of listOf[id]()) if (inReach(t)) out.push(t);
   return out;
 }
-const kindOf = tg => (tg.kind === 'cam' ? 'cam' : tg.kind === 'door' ? 'door' : tg.kind === 'notice' ? 'notice' : 'traffic');
+const kindOf = tg => (HACKS[tg.kind] ? tg.kind : 'traffic');
 // The nearest target to a point: of one kind, or of any the cursor can pick.
 export function nearest(x, y, id = null, r = Infinity) {
   let best = null, bd = r;

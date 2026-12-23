@@ -12,6 +12,7 @@ import { openSettings } from './menu.js';
 import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate, measure, safe } from './paint.js';
 import { Nm, Cap, Up, poss, up } from '../names.js';
 import { NOTES as CIVIC, NOTES_MORE as CIVIC_MORE } from '../script/civic.js';
+import { ESC } from '../persuade.js';
 
 const sheet = plate();
 
@@ -56,10 +57,11 @@ function contents(step) {
   ].filter(Boolean);
   const rescue = [];
   if (later) rescue.push(['FREEING SOMEONE'],
-    ['01   Convince', 'Talk to a sleeper. Their greeting hints at what keeps them asleep. Answer that or point to something wrong nearby. Three marks of doubt convince them.'],
-    ['02   Wake', `It costs nothing and cannot fail. ${Nm.control} hears it. The menu tells you how many ${Nm.watchers} will come.`],
-    ['03   Defend', `Keep the ${Nm.watchers} off them inside the ring. If no ${Nm.watcher} touches them, it is a clean wake.`],
-    ['04   Walk out', `Once steady, they follow on their own. Walk them into the green ring by the clock tower before more ${Nm.watchers} come.`],
+    ['01   Convince', `Talk to a sleeper. Their greeting gives away what holds them (Iris says it: comfort, fear, love or pride). The card counts three marks of doubt: ${Nm.words} (the argument that answers their hold; a gentler one needs a little trust), ${Nm.proof} (show them something wrong: if nothing is in sight, ask them to walk with you to it) and ${Nm.trust} (chat and coins, up to 30). A wrong argument costs patience; out of patience they stop listening for ${ESC.shut}s, but small talk and coins still reach them.`],
+    ['02   Wake', `Hold still beside them. ${Nm.control} hears it, and the menu says how many ${Nm.watchers} will come. A blow in the first half breaks it off; past halfway it holds.`],
+    ['03   Defend', `Keep the ${Nm.watchers} off them. A ${Nm.watcher} that gets its hands on them starts a grab: hit it within ${ESC.grab}s and it lets go. If you are knocked down, you have ${ESC.koGrace}s to get up. Put back to sleep, they keep two marks of doubt. If no ${Nm.watcher} touches them, it is a clean wake.`],
+    ['04   Walk out', `Once steady they follow on their own; the line between you turns pale when they fall behind. Hold their hand and they keep your pace (you cannot fight), or hide them in a doorway for ${ESC.hide}s. Every ${ESC.linger}s inside, another ${Nm.watcher} comes. Walk them into the green ring by the clock tower; from the second act ${Nm.control} holds the door, and they must stay in the ring for ${ESC.tower}s.`],
+    [`${poss(Nm.max)} help`, `After the first rescue, meet ${Nm.max} at his ${Nm.console} (log out at the tower). From then on he offers ({offer}) to mask someone from ${poss(Nm.control)} cameras, to turn a door near them into a way out, or to pull you both through a seam.`],
     [`WHAT ${Up.control} DOES ABOUT YOU`],
     ['The count', `${Nm.control} stops the street and counts heads. Four times, everyone it holds turns to where it thinks you are. Be out of their sight each time, on a roof, round a corner or behind ${poss(Nm.max)} static, and it loses you completely. Be seen, and ${Nm.watchers} step out of the nearest people.`],
     ['A seam', `${Nm.max} finds a loose stitch across the district. Touch it before the clock runs out. The roofs are the short way. Each seam you pull makes the Warden arrive weaker.`]);

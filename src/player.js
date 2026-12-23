@@ -251,6 +251,7 @@ export function secure(p) {
 // what she was committed to she has done (a climb with her hands on the coping is over the top, an aimed leap has
 // landed), and the rest comes off (a climb lower down, a leap at nothing, the step over a coping, a fall).
 function settleAction(p) {
+  p.hand = null;                     // a hand held (src/persuade.js takeHand) is let go in any cut
   const c = p.climb, dg = p.dodge?.leap ? p.dodge : null, h = c ? climbHeight(climbU(p), c.h) : p.roof ? p.roofHeight || 0 : 0;
   if (c) {
     const u = climbU(p);
@@ -633,7 +634,9 @@ export function updatePlayer(dt) {
   if (p.channel) {
     const c = p.channel;
     p.focusOn = false;                       // hands busy: time runs at its own pace again
-    if (moving || p.stun > 0 || (c.anchor && (!live(c.anchor) || dist(c.anchor, p) > 64))) {
+    // A firm channel (a wake) holds through a blow once it is past halfway; moving off it always breaks it.
+    const firm = c.firm && c.t >= c.total / 2;
+    if (moving || (p.stun > 0 && !firm) || (c.anchor && (!live(c.anchor) || dist(c.anchor, p) > 64))) {
       breakOff(p);
     } else {
       c.t += dt;
@@ -974,7 +977,8 @@ export function updatePlayer(dt) {
     // Bullet time slows Iris too, only far less than the world: about 0.6 against its 0.22.
     const pace = (G.slow ? 0.62 : 1) * (p.dropT > 0 ? 0.6 : 1) * (p.landing && p.landing.big && p.landing.t > 0.18 ? 0 : 1);
     const len = Math.hypot(mx, my), sp = pace * mod(p, 'pace') * (p.atk.phase === 'idle' ? p.speed : p.speed * 0.35) * (walk ? .275 : (.62 + .38*ease(p.gear)) * (runs ? 1 : stroll(amt))) * (G.weak ? 0.78 : 1) * (p.charging ? 0.5 : 1) * (p.roof ? 1.18 : 1);
-    tvx = mx / len * sp; tvy = my / len * sp;
+    const top = p.hand ? Math.min(sp, p.handPace || 120) : sp;      // holding a hand: no faster than they can keep up
+    tvx = mx / len * top; tvy = my / len * top;
     // Coming up to a roof's edge with nowhere to leap to, she brakes into the parapet over her last strides
     // instead of hitting it (or going over it: src/world.js keeps her inside it).
     const e = p.roof && !p.overEdge && !p.aim ? p.edge : null;

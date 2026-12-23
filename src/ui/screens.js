@@ -222,8 +222,10 @@ export function dialog(c, w, h, real) {
   const sublines = split && sub ? wrap(c, sub, measure, 14) : null;
   // Under a finger a choice needs more room than under a number key.
   const step = touch ? (n > 6 ? 33 : n > 4 ? 38 : 44) : n > 6 ? 27 : compact ? 30 : n > 4 ? 32 : 36, lh = size + 6;
-  const height = split ? Math.max(58 + n * step, 108 + lines.length * lh + (sublines?.length || 0) * 18)
-    : 96 + lines.length * lh + (n ? n * step : 32);
+  // A conversation with a sleeper carries its card: the three ways in and the doubt so far (src/persuade.js card).
+  const cardH = d.card && n ? (compact ? 48 : 56) : 0;
+  const height = split ? Math.max(58 + n * step, 108 + cardH + lines.length * lh + (sublines?.length || 0) * 18)
+    : 96 + cardH + lines.length * lh + (n ? n * step : 32);
   let y = h - height;
   rect(c, -safe.l, -safe.t, w + safe.l + safe.r, y + safe.t, '#080b0c46');
   rect(c, -safe.l, y, w + safe.l + safe.r, height + safe.b, real ? '#080e14fa' : '#151714f7');
@@ -232,7 +234,7 @@ export function dialog(c, w, h, real) {
   for (let i = 0; i < 21; i++) rect(c, right - i * 6, y, 1, i % 5 ? 5 : 12, dim);
   const start = y;
   if (split) {
-    label(c, real ? 'THE HALL' : `${Up.city} REGISTRY   /   FORM 7   /   STATEMENT`, x, y + 27, dim, 'left', measure, 10);
+    label(c, real ? 'THE HALL' : d.card ? `CONVERSATION   /   ${Up.city}` : `${Up.city} REGISTRY   /   FORM 7   /   STATEMENT`, x, y + 27, dim, 'left', measure, 10);
     line(c, x + measure + 20, y + 28, x + measure + 20, h - 28, '#fff5dc44');
   }
   y += split ? 63 : 34;
@@ -244,6 +246,7 @@ export function dialog(c, w, h, real) {
   if (sublines) {
     for (const row of sublines) { y += 18; text(c, row, x, y + 7, 14, dim); }
   }
+  if (cardH) { card(c, d.card, x, y + 30, Math.min(measure, 520), cardH - 18, color, dim, accent, compact); y += cardH; }
   y += 39;
   for (const row of lines) { text(c, row, x, y, size, color, 400, 'left', measure, SERIF); y += lh; }
   if (!n) { label(c, pick('{NEXT}   CONTINUE', '{NEXT}   CONTINUE', 'TAP TO CONTINUE'), right, h - 34, color, 'right', 200, 13); return; }
@@ -280,6 +283,21 @@ export function dialog(c, w, h, real) {
   }
 }
 const shortChoice = option => option.label.length < 45;
+
+// The card: DOUBT n/3, then WORDS, PROOF and TRUST, each lit once it has given its mark, with what it still needs.
+function card(c, k, x, y, width, h, color, dim, accent, compact) {
+  const lead = compact ? 64 : 78, each = (width - lead) / 3;
+  label(c, 'DOUBT', x, y + 4, dim, 'left', lead, 10);
+  text(c, k.doubt + ' / 3', x, y + h - 9, compact ? 17 : 19, k.doubt >= 3 ? accent : color, 700, 'left', lead - 8);
+  k.slots.forEach((s, i) => {
+    const X = x + lead + i * each, w = each - 6;
+    if (s.done) rect(c, X, y - 4, w, h, color);
+    else { c.strokeStyle = dim; c.lineWidth = 1; c.strokeRect(X + .5, y - 3.5, w - 1, h - 1); }
+    const fg = s.done ? DARK : color;
+    label(c, (s.done ? '✓ ' : '') + s.k, X + 8, y + 6, s.done ? DARK : dim, 'left', w - 14, 10);
+    text(c, s.done ? 'done' : marks(s.note), X + 8, y + h - 12, compact ? 12 : 13, fg, 600, 'left', w - 14);
+  });
+}
 
 // The ending is measured before it is drawn: the words shrink a step at a time until they fit above the footer and
 // the restart button, and an ending still too long is turned in pages (Enter, A or a tap on NEXT). The footer and

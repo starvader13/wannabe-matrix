@@ -120,9 +120,10 @@ export const ESCORT = [
 ];
 export const ESCORT_LETHE = 'Please do not wake them. They asked for this, and I promised.';
 
-// Meeting Argus, required after the first rescue: the next wake waits for it.
-export const ARGUS_DUE = 'Log out at the tower. Someone at the console wants to meet you';
-export const ARGUS_BLOCK = `${Nm.max} wants to meet you first`;
+// Meeting Max, after the first rescue. Nothing waits for it: he calls on the radio, and meeting him at the console
+// gives him his escort hacks (src/hacks.js mask and door out, src/tick.js the seam pull).
+export const ARGUS_DUE = 'Someone at the console wants to meet you: log out at the tower';
+export const ARGUS_RADIO = `First one out. Nice. I am ${Nm.max}, the voice in your ear. When you have a minute, log out at the tower and come and meet me: I have built you something for the walk out.`;
 export const ARGUS_MEET = [
   [Nm.max, `So you are the one who walks into walls on purpose. ${Nm.max}. I am the voice. Hello.`],
   ['Iris', 'He moves easily. Nobody else out here does.', THOUGHT],

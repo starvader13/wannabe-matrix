@@ -57,7 +57,8 @@ function near(tg, d = 120) {
 test('the balance table: every hack has its numbers, inside the agreed ranges', () => {
   // Round 3 half 2 added a fourth: Max changes one of Control's notices (src/civic.js). It lasts until the next
   // trouble rather than for a time, so its 'lasts' is 0.
-  assert.deepEqual(H.ORDER, ['cam', 'door', 'traffic', 'notice']);
+  // The escort branch added two more, once Iris has met Max: a mask for someone she woke, and a door near them out.
+  assert.deepEqual(H.ORDER, ['cam', 'door', 'traffic', 'notice', 'mask', 'exit']);
   for (const id of H.ORDER) {
     const h = H.HACKS[id];
     for (const k of ['cost', 'trace', 'cool', 'up', 'lasts']) assert(Number.isFinite(h[k]) && (h[k] > 0 || (id === 'notice' && k === 'lasts')), id + '.' + k);
