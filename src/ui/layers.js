@@ -31,7 +31,7 @@ export function chip(c, x, y, which) {
 }
 // IRIS · LINE · HALL, the current one lit and underlined. The HALL is dim until Max can stand up in it.
 export function strip(c, x, y, cur, align = 'left') {
-  const gap = 18, words = LAYERS.map(([id, w]) => w);
+  const gap = 24, words = LAYERS.map(([id, w]) => w);
   c.font = '700 11px ' + MONO;
   const ws = words.map(w => c.measureText(w).width + 3), total = ws.reduce((a, b) => a + b, 0) + gap * 2;
   let tx = align === 'center' ? x - total / 2 : x;
@@ -80,7 +80,7 @@ export function maxPanel(c, x, y, d, compact = false) {
   rect(c, x, y + 10, compact ? 180 : 226, 4, 'rgba(255,245,220,0.15)');
   rect(c, x, y + 10, (compact ? 180 : 226) * seen, 4, RED);
   y += 26;
-  const doing = G.op.carrying ? 'Carrying a tin for Iris' : canSit() ? '{watch}  Sit down at the ' + Nm.console : far > SW.seatR ? `Walk back towards the ${Nm.console}` : '';
+  const doing = G.op.carrying ? 'Carrying a tin for Iris' : canSit() ? (d.touch ? '' : '{watch}  ') + 'Sit down at the ' + Nm.console : far > SW.seatR ? `Walk back towards the ${Nm.console}` : '';
   if (doing) { text(c, doing, x, y, 12, fg, 600, 'left', compact ? 200 : 236); y += 20; }
   irisCard(c, x, y + 2, compact ? 200 : 228, d); y += 66;
   return y;
@@ -136,22 +136,30 @@ function ring(c, w, h) {
   label(c, `KEEP HOLDING: LET ${Up.control} PLAY`, x, y + 36, BONE, 'center', 300, 11);
 }
 // Max on his feet, away from the console: a mark over it, or at the edge of the screen pointing to it.
-function consoleMark(c, w, h, unit) {
+function consoleMark(c, w, h, unit, d) {
   const m = hall.me, cs = hall.console;
   if (!G.toScreen || Math.hypot(m.x - cs.x, m.y - cs.y) < 150) return;
   const q = G.toScreen(cs.x, cs.y, 1.6);
   let x = q.x / unit - safe.l, y = q.y / unit - safe.t;
-  const off = q.behind || x < 40 || x > w - 40 || y < 90 || y > h - 70;
-  if (q.behind) { x = w - x; y = h - 70; }
-  x = limit(x, 40, w - 40); y = limit(y, 90, h - 70);
-  rect(c, x - 44, y - 12, 88, 22, 'rgba(8,14,20,0.75)');
-  label(c, (off ? '◂ ' : '') + Up.console, x, y, BLUE, 'center', 84, 10);
+  // Kept inside a frame clear of the corner panels; off it, the mark sits on the frame's edge pointing the way.
+  // (On a phone: right of the vitals, left of the buttons, above the thumbs.)
+  const L = d.touch ? 300 : 70, R = d.touch ? w - 210 : w - 70, T = d.touch ? 70 : 110, B = d.touch ? h - 170 : h - 110, cx = (L + R) / 2, cy = (T + B) / 2;
+  if (q.behind) { x = 2 * cx - x; y = 2 * cy - y; }
+  const off = q.behind || x < L || x > R || y < T || y > B;
+  if (off) {
+    const dx = x - cx, dy = y - cy, k = Math.min(Math.abs((dx > 0 ? R - cx : cx - L) / (dx || 1e-6)), Math.abs((dy > 0 ? B - cy : cy - T) / (dy || 1e-6)));
+    x = cx + dx * k; y = cy + dy * k;
+  }
+  const arrow = !off ? '' : Math.abs(x - cx) * (h / w) > Math.abs(y - cy) ? (x > cx ? ' ▸' : '◂ ') : (y > cy ? ' ▾' : ' ▴');
+  const word = (arrow === '◂ ' ? arrow : '') + Up.console + (arrow !== '◂ ' ? arrow : '');
+  rect(c, x - 48, y - 12, 96, 22, 'rgba(8,14,20,0.75)');
+  label(c, word, x, y, BLUE, 'center', 92, 10);
   if (!off) rect(c, x - 1, y + 10, 2, 12, BLUE);
 }
 
 // Drawn over the street or the Hall (not the feed), after the instruments.
 export function layers(c, w, h, d, unit) {
-  if (layer() === 'hall') consoleMark(c, w, h, unit);
+  if (layer() === 'hall') consoleMark(c, w, h, unit, d);
   cue(c, w, h, d);
   ring(c, w, h);
   flash(c, w, h);

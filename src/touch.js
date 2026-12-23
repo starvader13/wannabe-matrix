@@ -158,7 +158,9 @@ export function layout(ctx = context(), force = false) {
     button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap' });
     // Standing up is for after he and Iris have met (src/switching.js hallOpen), or when a Drone has seen him.
     button('leave', 'TX', spot('dodge'), { code: 'FeedLeave', mode: 'tap', label: 'Stand up', dim: !hallOpen() && !(hall.seen > 0) });
-    button('scripts', 'TUSE', spot('kick'), { code: 'KeyE', mode: 'tap', label: Cap.scripts });
+    // His scripts: under the menu button (there is no map on the feed), clear of the hack pills.
+    const mb = pad.buttons.find(b => b.id === 'menu');
+    button('scripts', 'TUSE', { x: mb.x, y: mb.y + mb.r * 2 + 16, r: mb.r }, { code: 'KeyE', mode: 'tap', label: Cap.scripts });
     const sel = G.watch && G.watch.sel, rows = hackRows();
     rows.forEach((r, i) => {
       const lit = sel && kindOf(sel) === r.id;

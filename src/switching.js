@@ -128,7 +128,7 @@ export function irisState(p = G.player) {
   return {
     hp: p.hp, maxHp: p.maxHp, hunted, near,
     state: p.present ? 'seen' : hunted ? 'searched' : 'hiding',
-    warn: G.t - (G.irisWarn ?? -99) < 1.5,
+    warn: hunted > 0 && G.t - (G.irisWarn ?? -99) < 1.5,
   };
 }
 

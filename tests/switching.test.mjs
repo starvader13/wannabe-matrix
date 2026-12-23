@@ -290,3 +290,31 @@ test('the exploit that is closed: leaving for Max no longer sends every Watcher 
   ag.updateGuard(u, 1 / 30); assert.ok(u.leaving);
   p.away = false; G.realm = 'sim'; u.alive = false;
 });
+
+test('the street hint bar names the Max key, and the reason when he cannot be played; his Hall talk stays in the Hall', async () => {
+  const { controls } = await import(S + 'ui/notices.js');
+  const texts = [];
+  const ctx = new Proxy({ measureText: s => ({ width: String(s).length * 7 }), fillText: s => texts.push(String(s)) }, { get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => { o[k] = v; return true; } });
+  reset(); G.stage = 4;
+  controls(ctx, 1280, 720, { real: false, compact: false, touch: false, combat: false, fg: '#fff', dt: 0 });
+  assert.ok(texts.some(t => /Tab {2}Max/.test(t)), 'Tab  Max: ' + texts.join('|'));
+  texts.length = 0; const u = guard(p.x + 70, p.y);
+  controls(ctx, 1280, 720, { real: false, compact: false, touch: false, combat: false, fg: '#fff', dt: 0 });
+  assert.ok(texts.some(t => /Max {2}· SEEN/.test(t)), 'the reason: ' + texts.join('|'));
+  u.alive = false; G.ushers = []; G.ents = G.ents.filter(e => e.alive);
+  // Max's words in the Hall do not follow her back into the City.
+  reset(); G.story.metArgus = true; switchControl(); G.t += 1; press('KeyF'); frame();
+  assert.match(G.tickLine.text, /This is the Hall/);
+  switchControl(); assert.equal(G.tickLine, null);
+});
+
+test('on a phone the feed\'s Scripts button sits clear of the hack pills and the way back', async () => {
+  const { layout, pad } = await import(S + 'touch.js');
+  reset(); pad.w = 844; pad.h = 390; useDevice('touch'); switchControl(); layout('feed', true);
+  const s = pad.buttons.find(b => b.id === 'scripts');
+  for (const b of pad.buttons) if (b !== s) {
+    const apart = b.pill ? Math.abs(s.x - b.x) > s.r + b.w / 2 || Math.abs(s.y - b.y) > s.r + b.h / 2 : Math.hypot(s.x - b.x, s.y - b.y) >= s.r + b.r;
+    assert.ok(apart, 'Scripts is clear of ' + b.id);
+  }
+  useDevice('keys');
+});

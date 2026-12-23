@@ -5,7 +5,7 @@ import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tal
 import { drawAction } from './action.js';
 import { WON } from '../script/climax.js';
 import { Nm, Up } from '../names.js';
-import { canSit } from '../switching.js';
+import { canSit, whyNot } from '../switching.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
@@ -20,7 +20,7 @@ export function controls(c, w, h, d) {
   else if (p.roof) keys = ['{RUN}  Leap to the gold ring','{DODGE}  Leap now','Push into the edge  Step off','{STRIKE}  Strike','{HELP}  Help'];
   else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge',`{TALLY}  Let ${Nm.control} play`,'{HELP}  Help'];
   else if (p.hadGun) keys = ['{SHOOT}  Shoot ('+p.ammo+')','{DODGE}  Dodge','{HELP}  Help'];
-  else if (G.stage >= 4) keys = ['{DODGE}  Dodge',...(G.op.unlocked ? [`{tick}  ${Nm.max}`] : []),`{ASK}  Ask ${Nm.max}`,'{OFFER}  His offer','{HELP}  Help'];
+  else if (G.stage >= 4) keys = ['{DODGE}  Dodge',...(G.op.unlocked ? [`{tick}  ${Nm.max}` + (whyNot()?.short ? '  · ' + whyNot().short : '')] : []),`{ASK}  Ask ${Nm.max}`,'{OFFER}  His offer','{HELP}  Help'];
   else keys = ['{STRIKE}  Strike','{KICK}  Kick','{DODGE}  Dodge','{HELP}  Help'];
   // Count visible time, not street age. Esc starts a fresh interval.
   const remind = G.is3d && !onPad() && !locked() && look.hint > 0;   // a pad needs no mouse

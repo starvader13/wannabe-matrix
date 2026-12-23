@@ -264,6 +264,7 @@ function backToWren() {
   G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
   // No flicking straight back to Max, and Wanted holds a moment before it cools.
   G.swapCd = SW.cool; G.heatHold = SW.holdHeat;
+  G.tickLine = null;                         // what he was saying out there belongs out there
   swapFx('back');
   feed('You are Iris again.');
   sfx('ui');
