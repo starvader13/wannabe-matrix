@@ -26,7 +26,7 @@ import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './ca
 import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
-import { SW, whyNot, onHer, wardenOn, swapFx, seatMax, sitDown, updateSwitching, nobodyYet } from './switching.js';
+import { SW, whyNot, whyNotBack, justClosed, onHer, wardenOn, swapFx, seatMax, sitDown, updateSwitching, nobodyYet } from './switching.js';
 
 /* Story stages
    0  A perfect day: Lethe offers to play for you.
@@ -214,7 +214,12 @@ function takenBack(line, quiet = false) {
 // street feed at his console. Tab again (or Esc, B, IRIS) to go back.
 export function switchControl() {
   const p = G.player, op = G.op;
-  if (G.control === 'tick') { if (!G.fade && !G.over) backToWren(); return; }
+  if (G.control === 'tick') {
+    if (justClosed()) return;                           // the key that closed a menu or the editor is not also a way back
+    const no = whyNotBack();
+    if (!no) backToWren(); else if (no.text) { feed(no.text, 'warn'); sfx('deny'); }
+    return;
+  }
   if (!op.unlocked) { nobodyYet(); return; }
   const no = whyNot(p);
   if (no) { if (no.text) feed(no.text, no.code === 'hall' ? undefined : 'warn'); if (no.code === 'seen' || no.code === 'warden') sfx('deny'); return; }
@@ -225,15 +230,18 @@ export function switchControl() {
   const piece = helpable();
   p.away = true; p.hidden = !piece; p.present = piece; p.leftHp = p.hp; p.auto = false; p.channel = null; p.focusOn = false; p.perfectT = 0;
   G.control = 'tick'; G.realm = 'real'; G.hint = null;
-  hall.me.x = op.x; hall.me.y = op.y; hall.daze = 0; hall.seen = 0; hall.grace = 1.5;
-  // What she was wanted for stays wanted while she is away (src/switching.js updateSwitching).
-  G.swapHeat = G.heat.get('player') || 0; G.heatHold = 0;
+  // A Drone that had him when he left still has him: its meter waits where it was, and so does he (no grace, no
+  // walk back to the chair). Otherwise a moment's grace, for a seat a Drone happens to be looking at.
+  const seen = hall.seen > 0;
+  hall.me.x = op.x; hall.me.y = op.y; hall.daze = 0; hall.grace = seen ? 0 : 1.5;
+  // Wanted stays where it is while she is away (src/agents.js updateTally does not cool or drop it).
+  G.heatHold = 0;
   const tips = G.tips || (G.tips = {});
   tips.switched = true; G.switchPrompt = false;
   // He sits down at the console by himself and is straight on her street; only a tin in his hands keeps him up.
-  if (!op.carrying && anyUnlocked()) seatMax();
-  if (!op.carrying && openFeed()) { swapFx('wipe'); feed(`Iris ducks into a doorway and holds still. You are ${Nm.max}, on the line, watching her street.`); }
-  else { swapFx('dip'); feed(`Iris ducks into a doorway and holds still. You are ${Nm.max}, in the Hall.` + (op.carrying ? ' The tin is for her cot.' : '')); }
+  if (!op.carrying && !seen && anyUnlocked()) seatMax();
+  if (!op.carrying && !seen && openFeed()) { swapFx('wipe'); feed(`Iris ducks into a doorway and holds still. You are ${Nm.max}, on the line, watching her street.`); }
+  else { swapFx('dip'); feed(`Iris ducks into a doorway and holds still. You are ${Nm.max}, in the Hall.` + (seen ? ' A Drone still has him in sight.' : op.carrying ? ' The tin is for her cot.' : ''), seen ? 'warn' : undefined); }
   if (piece) feed(G.beat.kind === 'count' ? 'The count is still on, and she can still be seen. Loop the camera that has her.' : 'The seam is still closing. Every second here is a second she is not running.', 'warn');
   sfx('ui');
 }

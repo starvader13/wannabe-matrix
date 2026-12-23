@@ -1191,13 +1191,19 @@ export function updateKeeper(r, dt) {
   }
 }
 
+const heldHeat = () => !!G.player && ((G.control === 'tick' && G.player.away) || G.heatHold > 0);
 // Lethe watches everything. Trouble builds "heat" on whoever caused it, and heat brings Shades.
 let tallyT = 0;
 export function updateTally(dt) {
   tickWorld(dt);                                  // the minds' clock, the town's grid, and bullet time seen from the street
   updateStreet(dt);                               // the café counters, the workplaces' places, a beat of the street's talk
   updateCivic(dt);                                // the three parts of town: Calm, Watched, Curfew (src/civic.js)
+  // Iris hidden while Max is played, and for a moment after she is back (src/switching.js): her Wanted neither cools
+  // nor drops, so leaving her is not a way to shake it. What the story clears in that time (a clean count, a seam
+  // shut, being put back under) and what Max's hacks add to it (a hot trace) both stand.
+  const held = heldHeat();
   for (const [id, h] of G.heat) {
+    if (id === 'player' && held) continue;
     const nh = h - dt * 1.5;
     if (nh <= 0) G.heat.delete(id); else G.heat.set(id, nh);
   }
@@ -1207,6 +1213,7 @@ export function updateTally(dt) {
   for (const [id, h] of G.heat) {
     if (h < 30) continue;
     const o = G.byId.get(id);
+    if (o === G.player && held && !live(o)) continue;                        // hidden: kept, but nobody new is sent
     if (!live(o) || o.ko > 0 || o.dazed) { G.heat.delete(id); continue; }   // the woken are handled by the wave, not by attention
     const active = G.ushers.filter(u => u.target === o && !u.leaving).length;
     if (active < Math.min(3, Math.ceil(h / 45))) {

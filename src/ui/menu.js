@@ -58,7 +58,7 @@ function pauseRows() {
   ];
   if (G.realm === 'sim' && !tick && p && !p.auto) rows.push({ name: `Let ${Nm.control} play`, note: 'she carries on by herself until you move', go() { resume(); queue.push('KeyT'); } });
   if (op.unlocked) {
-    rows.push({ name: tick ? 'Back to Iris' : `Play as ${Nm.max}`, note: tick ? '' : 'Iris hides in a doorway while you are him', go() { resume(); queue.push('Tab'); } });
+    rows.push({ name: tick ? 'Back to Iris' : `Play as ${Nm.max}`, note: tick ? '' : 'Iris hides in a doorway while you are him', go() { resume(); G.menuT = -9; queue.push('Tab'); } });      // (this key is meant for the game: src/switching.js justClosed)
     rows.push({ name: op.auto ? `Pause ${Nm.scripts}` : `Resume ${Nm.scripts}`, note: op.auto ? `${poss(Nm.max)} ${Nm.scripts} are running` : `no ${Nm.script} runs while they are paused`, go() { queue.push('KeyO'); resume(); } });
   }
   // The camp panel, also on C, the pad's Y and a button in the Hall (src/ui/camp.js).
@@ -145,6 +145,7 @@ function act(r, m) {
 export function updateMenu() {
   const m = G.menu;
   if (!m) return;
+  G.menuT = G.t;                                   // the key that closes it is not also a key for the game (src/switching.js justClosed)
   if (m.screen === 'camp') return updateCampPanel(m);
   const settings = m.screen === 'settings', rows = settings ? settingsRows(m.tab) : pauseRows();
   const n = rows.length, first = settings ? -1 : 0;                      // -1 is the row of tabs

@@ -8,6 +8,7 @@ import { G, step, keys, pressed, stand, _debug } from '../tools/cam/probe.mjs';
 import { buildings, roomAt, girth, margin, propClear, roofAt, moveEntity, PW, PH, T } from '../src/world.js';
 import { leapPlan, holds, sound, isRoof, AIM, FULL, EDGE } from '../src/roofs.js';
 import { spawnKeeper } from '../src/agents.js';
+import { whyNot } from '../src/switching.js';
 
 // Iris at (x, y), the camera (and W) heading `deg`, with nothing left over from the last test.
 const fresh = { auto: false, climb: null, overEdge: null, wallOff: null, dodge: null, clear: null, stun: 0, stamina: 100 };
@@ -194,18 +195,27 @@ test('9. the Warden cannot grab her off a wall she has caught high up', () => {
   k.alive = false; k.away = true; G.ents.splice(G.ents.indexOf(k), 1); G.registrar = null; G.filing = null; G.stage = 4;
 });
 
-test('10. switching to Max mid-catch: she is over the top when he hands her back, not in the wall', () => {
+// Since the switching review (2026-12-23) Tab mid-move is refused (src/switching.js whyNot 'move'): handing over
+// would land her for free. She finishes the pull-up herself, over the top, and Max can be played from there.
+test('10. switching to Max mid-catch: refused until she is over the top, never in the wall', () => {
   const p = at(864, 560, -90);
-  G.op.unlocked = true; G.op.down = 0;
+  G.op.unlocked = true; G.op.down = 0; G.swapCd = 0;
   pressed.add('Space'); step();
   assert.equal(p.dodge.plan.kind, 'catch');
+  pressed.add('Tab'); step();
+  assert.equal(G.control, 'wren', 'not mid-leap');
   while (p.dodge) step();
   assert.ok(p.climb?.caught, 'hanging from the coping');
   pressed.add('Tab'); step();
-  assert.equal(G.control, 'tick');
+  assert.equal(G.control, 'wren', 'not hanging from the coping either');
+  for (let i = 0; i < 240 && p.climb; i++) step();
+  assert.equal(holds(p), 'roof', `up on the roof by herself (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
+  pressed.add('Tab'); step();
+  assert.equal(G.control, 'tick', 'from the roof, Max: ' + JSON.stringify(whyNot()));
+  for (let i = 0; i < 60; i++) step();
   pressed.add('Tab'); frames(50);
   assert.equal(G.control, 'wren');
-  assert.equal(holds(p), 'roof', `up on the roof (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
+  assert.equal(holds(p), 'roof', `still on the roof (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
 });
 
 test('11. a leap at nothing that comes down on a corner of a roof is put onto it, and gathers there', () => {

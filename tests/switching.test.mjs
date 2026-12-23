@@ -41,12 +41,12 @@ const at = spot();
 function reset() {
   G.stage = 4; G.act = 1; G.realm = 'sim'; G.control = 'wren'; G.watch = null; G.dialog = null; G.registrar = null; G.fade = null; G.over = null; G.code = false;
   G.op.unlocked = true; G.op.down = 0; G.op.slack = 100; G.op.carrying = false; G.op.x = 96; G.op.y = 770;
-  G.swapCd = 0; G.swapHeat = 0; G.heatHold = 0; G.swapFx = null; G.swapFlash = -99; G.calm = false; G.codeT = -9; G.irisWarn = -99; G.irisNear = Infinity;
+  G.swapCd = 0; G.swapHeat = 0; G.heatHold = 0; G.swapFx = null; G.swapFlash = -99; G.calm = false; G.codeT = -9; G.menuT = -9; G.help = false; G.menu = null; G.padLost = false; G.irisWarn = -99; G.irisNear = Infinity;
   G.story = { ...(G.story || {}), metArgus: false }; G.freed.length = 0; G.tips = {}; G.switchPrompt = false; G.switchAge = 0; G.tickLine = null;
   G.heat.clear(); M.forgetAll(); D.deep.trace = 0; D.deep.shut = 0;
   for (const u of G.ushers) { if (u.host) u.host.away = false; u.alive = false; }
   G.ushers = []; G.ents = G.ents.filter(e => e.alive && e.kind !== 'registrar');
-  Object.assign(p, { x: at.x, y: at.y, away: false, hidden: false, present: false, roof: false, ko: 0, hp: p.maxHp, iframes: 0, channel: null });
+  Object.assign(p, { x: at.x, y: at.y, away: false, hidden: false, present: false, roof: false, ko: 0, hp: p.maxHp, iframes: 0, channel: null, auto: false, climb: null, dodge: null, vault: null, wallRun: null, overEdge: null, dropFrom: null, dropT: 0, reaction: null });
   hall.seen = 0; hall.grace = 99; G.feed.length = 0;
   H.initHacks();
   for (const r of G.residents) { r.away = false; r.x = 40; r.y = 40; r.act = { type: 'idle', t: 99 }; }
@@ -155,16 +155,20 @@ test('Watchers do not give up on her while Max is played; their search clock wai
   assert.equal(u.hunt.lostT, 3, 'the search clock waited');
   assert.ok(LOSE > 0);
   // Wanted stays where it was while she is away, despite Control losing sight of her.
-  for (let i = 0; i < 90; i++) { G.heat.set('player', Math.max(0, (G.heat.get('player') || 0) - 1.5 / 30)); G.t += 1 / 30; SW.updateSwitching(1 / 30, () => {}); }
+  const tally = n => { for (let i = 0; i < n; i++) { G.t += 1 / 30; ag.updateTally(1 / 30); SW.updateSwitching(1 / 30, () => {}); } };
+  tally(90);
   assert.ok(G.heat.get('player') >= 60, 'Wanted held');
   // One of them reaches her: back, unhurt for a moment.
   u.x = p.x + 60; frame();
   assert.equal(G.control, 'wren'); assert.ok(p.iframes >= SW.SW.iframes - 1e-9);
   // ...and Wanted holds a few seconds more before it cools.
-  for (let i = 0; i < 60; i++) { G.heat.set('player', (G.heat.get('player') || 0) - 1.5 / 30); G.t += 1 / 30; SW.updateSwitching(1 / 30, () => {}); }
-  assert.ok(G.heat.get('player') >= 60, 'held for the first seconds back');
-  for (let i = 0; i < 90; i++) { G.heat.set('player', (G.heat.get('player') || 0) - 1.5 / 30); G.t += 1 / 30; SW.updateSwitching(1 / 30, () => {}); }
-  assert.ok(G.heat.get('player') < 60, 'then it cools as before');
+  const h0 = G.heat.get('player');
+  tally(60);
+  // (Control may spend some on sending a Watcher, 25 at a time, as ever: none of it cools away.)
+  const spent = h0 - G.heat.get('player');
+  assert.ok(spent >= -1e-9 && Math.abs(spent / 25 - Math.round(spent / 25)) < 1e-6, 'held for the first seconds back: ' + spent);
+  tally(90);
+  assert.ok(G.heat.get('player') < h0, 'then it cools as before');
   u.alive = false;
 });
 
@@ -317,4 +321,147 @@ test('on a phone the feed\'s Scripts button sits clear of the hack pills and the
     assert.ok(apart, 'Scripts is clear of ' + b.id);
   }
   useDevice('keys');
+});
+
+/* ---------- the review of 2026-12-23: each finding, closed ---------- */
+
+const menu = await import(S + 'ui/menu.js');
+const campUi = await import(S + 'ui/camp.js');
+const C = await import(S + 'civic.js');
+const A = await import(S + 'arc.js').catch(() => null);
+
+test('review #2: the Esc that resumes the pause menu, or shuts the camp panel, does not also send Max back to Iris', () => {
+  // The order of src/main.js: the menu takes the key, then the game (whose Esc is the way back).
+  reset(); switchControl(); G.t += 2;
+  assert.ok(menu.openPause(true)); press('Escape'); menu.updateMenu();
+  assert.equal(G.help, false, 'the menu is closed'); frame();
+  assert.equal(G.control, 'tick', 'Max is still on the line');
+  // Tab (the pad's B and View) the same frame: the same.
+  menu.openPause(true); press('Escape'); menu.updateMenu(); press('Tab'); switchControl(); frame();
+  assert.equal(G.control, 'tick', 'nor a Tab in the same moment');
+  // A moment later Esc is the way back again.
+  for (let i = 0; i < 10; i++) frame(); press('Escape'); frame(); assert.equal(G.control, 'wren');
+  // The camp panel, Max on his feet in the Hall.
+  reset(); G.story.metArgus = true; G.camp = G.camp || { day: 1, members: [] };
+  switchControl(); G.t += 2; press('KeyF'); frame(); assert.equal(SW.layer(), 'hall');
+  assert.ok(campUi.openCamp()); press('Escape'); menu.updateMenu(); assert.equal(G.help, false); frame();
+  assert.equal(G.control, 'tick', 'the camp panel shut, Max still in the Hall');
+});
+
+test("review #2: the pause menu's own 'Back to Iris' row still takes Max back", () => {
+  reset(); switchControl(); G.t += 2;
+  let q = [];
+  for (let i = 0; i < 12 && !q.includes('Tab'); i++) { G.help = false; G.menu = null; menu.openPause(); G.menu.sel = i; press('Enter'); menu.updateMenu(); endFrame(); q = menu.menuKeys(); }
+  assert.ok(q.includes('Tab'), 'the row is there'); assert.equal(G.help, false);
+  G.t += 1 / 60; switchControl();                            // the next frame: src/main.js reads the queued Tab
+  assert.equal(G.control, 'wren');
+});
+
+test('review #2: src/main.js spends the closing key on the menu, skipping the game for that frame', async () => {
+  const src = await (await import('node:fs/promises')).readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.match(src, /const wasHelp = !!G\.help;/);
+  assert.match(src, /!G\.help && !wasHelp\) \{\s*if \(hit\('KeyV'\)\)/, 'Tab is not read the frame a menu closed');
+  assert.match(src, /else if \(wasHelp\) ageEffects\(dt\);\s*\/\/[^\n]*\n\s*else update\(dt\);/, 'nor is the rest of the game');
+});
+
+test('review #3: a Wanted the story clears while Max is played stays cleared (a clean count, a seam shut, put back under)', () => {
+  reset(); G.heat.set('player', 60); switchControl(); frame();
+  G.heat.delete('player');                                   // what a clean count does (src/arc.js)
+  for (let i = 0; i < 10; i++) { ag.updateTally(1 / 30); frame(); }
+  assert.ok(!(G.heat.get('player') > 0), 'cleared while away: ' + G.heat.get('player'));
+  // Back, and put back under inside the hold: her doorstep, no Wanted waiting for her there.
+  reset(); G.heat.set('player', 60); switchControl(); frame(); press('Escape'); frame();
+  assert.equal(G.control, 'wren'); assert.ok(G.heatHold > 0);
+  G.on.respawn(); for (let i = 0; i < 10; i++) { ag.updateTally(1 / 30); frame(); }
+  assert.ok(!(G.heat.get('player') > 0), 'cleared by being put back under: ' + G.heat.get('player'));
+});
+
+test('review #3 and #4: Wanted neither cools nor drops while she is away; what a hot trace adds there stays', () => {
+  reset(); G.heat.set('player', 10); switchControl(); frame();
+  G.heat.set('player', G.heat.get('player') + 44);           // two hot traces from his hacks (src/hacks.js hot())
+  for (let i = 0; i < 90; i++) { ag.updateTally(1 / 30); frame(); }
+  assert.ok(G.heat.get('player') >= 54 - 1e-9, 'the trace stands: ' + G.heat.get('player'));
+  // Not from the snapshot: from the real Wanted. Back to Iris, held a moment, then it cools.
+  press('Escape'); frame(); const h0 = G.heat.get('player');
+  for (let i = 0; i < 60; i++) { ag.updateTally(1 / 30); frame(); }
+  assert.ok(G.heat.get('player') >= h0 - 25 - 1e-9, 'held');
+  assert.ok(!('swapHeat' in G) || !(G.swapHeat > 0), 'no snapshot');
+});
+
+test('review #5: time as Max does not run out a curfew she owes; it starts when she is free again', () => {
+  reset(); C.initCivic();
+  const ar = G.civic.areas[0]; C.setPhase(0, 1); ar.pending = true; ar.owedT = M.MIND.now;
+  switchControl(); assert.equal(G.control, 'tick');
+  for (let i = 0; i < 1300; i++) { ag.updateTally(0.1); G.t += 0.1; updateStory(0.1); endFrame(); if (G.control !== 'tick') break; }
+  assert.equal(G.control, 'tick', 'still Max after 130 s');
+  assert.ok(ar.pending, 'the curfew is still owed: ' + ar.phase);
+  assert.ok(M.MIND.now - ar.owedT < 5, 'its clock waited');
+  // As Iris, it still lapses after the usual wait if she is never free (not changed).
+  press('Escape'); frame(); assert.equal(G.control, 'wren');
+});
+
+test('review #6: a Drone that has Max in sight cannot be escaped by switching: he cannot leave, and its meter waits for him', () => {
+  reset(); G.story.metArgus = true; switchControl(); G.t += 2; press('KeyF'); frame();
+  hall.me.x = 1400; hall.me.y = 850; hall.seen = 0.95;
+  assert.equal(SW.whyNotBack().code, 'seen'); assert.equal(SW.whyNotBack().short, 'SEEN');
+  press('Escape'); frame(); assert.equal(G.control, 'tick', 'Esc refused'); assert.ok(said(/Drone has/));
+  switchControl(); assert.equal(G.control, 'tick', 'Tab refused');
+  // Pulled back by force (one of them on her): that is never refused. And then the Drone's meter is still there.
+  hall.seen = 0.95; G.control = 'tick'; p.away = true;
+  const u = guard(p.x + 60, p.y); u.target = p; frame(); assert.equal(G.control, 'wren', 'pulled back');
+  u.alive = false; u.leaving = true; G.ushers = []; G.ents = G.ents.filter(e => e !== u);
+  assert.ok(hall.seen >= 0.9, 'the meter is kept: ' + hall.seen);
+  for (let i = 0; i < 60; i++) frame(); G.swapCd = 0;
+  switchControl(); assert.equal(G.control, 'tick');
+  assert.ok(hall.seen >= 0.9, 'kept across the switch: ' + hall.seen);
+  assert.notEqual(hall.me.x, SW.seat().x, 'not carried off to the chair'); assert.equal(hall.me.x, 1400);
+  assert.equal(G.watch, null, 'on his feet, to get out of its sight'); assert.equal(hall.grace, 0, 'no grace either');
+  // Out of its sight, the meter runs down and he can go.
+  hall.seen = 0; assert.equal(SW.whyNotBack(), null); press('Escape'); frame(); assert.equal(G.control, 'wren');
+});
+
+test('review #7: a wipe or dip is never left frozen over the pause, the notes, a lost pad, a scene or the editor', () => {
+  for (const cover of ['help', 'padLost', 'dialog', 'code']) {
+    reset(); switchControl(); assert.ok(G.swapFx, 'a wipe');
+    assert.ok(SW.fxShown(), 'drawn while playing');
+    G[cover] = cover === 'dialog' ? { pages: ['x'], idx: 0 } : true;
+    assert.equal(SW.fxShown(), null, cover + ': not drawn over it'); assert.equal(G.swapFx, null, cover + ': and gone');
+    G[cover] = cover === 'dialog' ? null : false;
+    assert.equal(SW.fxShown(), null, cover + ': nor back when it closes');
+  }
+});
+
+test('review #8: the Esc the browser keeps (it lets the captured mouse go) is taken as Esc while Max is on his feet', async () => {
+  const { lockEsc } = await import(S + 'input.js');
+  const doc = { hidden: false, hasFocus: () => true };
+  reset(); G.story.metArgus = true; switchControl(); G.t += 2; press('KeyF'); frame(); assert.equal(SW.layer(), 'hall');
+  assert.equal(lockEsc(doc), true, 'in the Hall as Max');
+  assert.equal(lockEsc({ hidden: true, hasFocus: () => false }), false, 'not a lost window or a hidden tab');
+  assert.equal(lockEsc({ hidden: false, hasFocus: () => false }), false);
+  G.help = true; assert.equal(lockEsc(doc), false, 'not a menu opening'); G.help = false;
+  press('KeyF'); frame(); assert.ok(G.watch); assert.equal(lockEsc(doc), false, 'not the feed (it never captures)');
+  press('Escape'); frame(); assert.equal(lockEsc(doc), false, 'not Iris');
+});
+
+test('review #9: no handing over mid-move (a climb, a leap, a vault, a fall), with Control walking her, or during a fade', () => {
+  for (const [k, v] of [['climb', { t: 0 }], ['dodge', { leap: true, t: .3 }], ['vault', { t: .1 }], ['wallRun', { t: .1 }], ['overEdge', { ax: 'x' }], ['dropFrom', 30], ['dropT', .4]]) {
+    reset(); p[k] = v;
+    assert.equal(SW.whyNot().code, 'move', k); switchControl(); assert.equal(G.control, 'wren', k + ': Tab refused'); p[k] = null;
+  }
+  reset(); p.dodge = { leap: false, t: .2 }; assert.equal(SW.whyNot(), null, 'a dodge on the street is not a move that has to land'); p.dodge = null;
+  reset(); p.auto = true; assert.equal(SW.whyNot().code, 'auto'); switchControl(); assert.equal(G.control, 'wren'); assert.ok(p.auto, 'the reins are not dropped');
+  assert.ok(said(/walking her/)); p.auto = false;
+  // A fade: no way in, and no way back either (Esc as well as Tab).
+  reset(); G.fade = { t: 0, dur: 1 }; switchControl(); assert.equal(G.control, 'wren'); G.fade = null;
+  switchControl(); assert.equal(G.control, 'tick'); G.t += 2;
+  G.fade = { t: 0, dur: 1 }; press('Escape'); SW.updateSwitching(0, () => { G.control = 'wren'; }); endFrame(); assert.equal(G.control, 'tick', 'Esc waits for the fade');
+  switchControl(); assert.equal(G.control, 'tick', 'Tab too'); G.fade = null;
+  press('Escape'); frame(); assert.equal(G.control, 'wren');
+});
+
+test('review #10: the new-hack line names the one key, through names.js', async () => {
+  const src = await (await import('node:fs/promises')).readFile(new URL('../src/hacks.js', import.meta.url), 'utf8');
+  assert.ok(!/Play him \(\{tick\}\)/.test(src), 'the old two-step line is gone');
+  assert.match(src, /\$\{Nm\.max\} can \$\{GAINED\[id\]\} now\. Press \{tick\} to work her street from his \$\{Nm\.console\}\./);
+  assert.equal(keyed('Press {tick} to work her street.'), 'Press Tab to work her street.');
 });

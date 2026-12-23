@@ -227,7 +227,7 @@ export function updateCivic(dt) {
   // A new turn of the street's day: anyone can be paid again, Iris's name comes off, lost work is a new day's work,
   // and every street's mood drifts one step back towards uneasy.
   if (turn !== C.turn) { C.turn = turn; C.paid.clear(); C.lost.clear(); for (const A of C.areas) { A.named = false; if (A.mood) A.mood -= Math.sign(A.mood); if (A.leave && A.leave.how === 'lost') A.leave = null; } C.rev++; }
-  const ok = free();
+  const ok = free(), away = G.control === 'tick' && !!G.player?.away;
   checkLeave(dt, ok);
   // Everything the politics says to Iris waits for her to be free (never over a fight, a scene or the story's lines):
   // Max telling her a neighbour has been named, someone answering the loudspeaker, Control's own word after she acts.
@@ -236,6 +236,7 @@ export function updateCivic(dt) {
   C.areas.forEach((A, i) => {
     if (A.phase === CALM) return;
     if (A.phase === WATCHED && A.pending) {                // owed: waits for her, on hold, but not for ever
+      if (away) A.owedT += dt;                             // time spent as Max does not run it out: it waits for her
       if (ok) startCurfew(i);
       else if (MIND.now - A.owedT > OWED) { setPhase(i, CALM); CV.save(); }
       return;

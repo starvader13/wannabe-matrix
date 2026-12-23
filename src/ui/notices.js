@@ -5,7 +5,7 @@ import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tal
 import { drawAction } from './action.js';
 import { WON } from '../script/climax.js';
 import { Nm, Up } from '../names.js';
-import { canSit, whyNot } from '../switching.js';
+import { canSit, whyNot, whyNotBack } from '../switching.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
@@ -15,7 +15,7 @@ export function controls(c, w, h, d) {
   const where = d.real ? tick ? `THE HALL   /   You are ${Nm.max}, on his feet` : G.stage < 2 ? '' : 'THE HALL   /   The real world'
     : G.stage < 2 ? `${Up.city}   /   A lovely afternoon` : `${Up.city}   /   Inside the game`;
   let keys;
-  if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(canSit() ? ['{WATCH}  Sit down'] : []),'{WREN}  Back to Iris',`{LOOM}  ${G.op.auto === false ? 'Resume' : 'Pause'} ${Nm.scripts}`];
+  if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(canSit() ? ['{WATCH}  Sit down'] : []),'{WREN}  Back to Iris' + (whyNotBack()?.short ? '  · ' + whyNotBack().short : ''),`{LOOM}  ${G.op.auto === false ? 'Resume' : 'Pause'} ${Nm.scripts}`];
   else if (d.real) keys = G.stage <= 2 ? [] : ['{MOVE}  Move','{USE}  Interact',...(G.camp && G.stage >= 4 ? ['{CAMP}  Camp'] : []),'{HELP}  Help'];
   else if (p.roof) keys = ['{RUN}  Leap to the gold ring','{DODGE}  Leap now','Push into the edge  Step off','{STRIKE}  Strike','{HELP}  Help'];
   else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge',`{TALLY}  Let ${Nm.control} play`,'{HELP}  Help'];

@@ -15,7 +15,7 @@ import { hackRows, kindOf } from './hacks.js';
 import { openPause } from './ui/menu.js';
 import { hasChoice } from './checkpoint.js';
 import { Up, Cap } from './names.js';
-import { whyNot, hallOpen, canSit } from './switching.js';
+import { whyNot, whyNotBack, hallOpen, canSit } from './switching.js';
 import { hall } from './hall.js';
 
 // The feel, in one place. Lengths in screen pixels at size 1, times in seconds.
@@ -37,7 +37,7 @@ export const TOUCH = {
 const SPOT = {
   strike: [50, 58, 36], dodge: [132, 50, 29], kick: [120, 132, 29], focus: [42, 146, 29],
   use: [198, 132, 29], stop: [152, 208, 25], shoot: [86, 226, 25], tick: [26, 232, 25],
-  swap: [50, 58, 30], max: [222, 222, 24],
+  swap: [50, 58, 30], max: [300, 230, 24],         // max: past the end of the column his calls and offer fan out in (pill)
 };
 const PILL = [150, 44];                       // Argus's calls and his offer: wide enough to read what they do
 
@@ -155,7 +155,8 @@ export function layout(ctx = context(), force = false) {
   if (ctx === 'feed') {
     // Argus's street feed: a finger on a lit thing picks it, and his three hacks fan out beside his button,
     // the one that fits the pick lit. Back to Iris and standing up sit where the thumb rests.
-    button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap' });
+    const nb = whyNotBack();                     // a Drone with its eye on him: the way back waits (src/switching.js)
+    button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', dim: !!nb, label: nb && nb.short ? nb.short : null });
     // Standing up is for after he and Iris have met (src/switching.js hallOpen), or when a Drone has seen him.
     button('leave', 'TX', spot('dodge'), { code: 'FeedLeave', mode: 'tap', label: 'Stand up', dim: !hallOpen() && !(hall.seen > 0) });
     // His scripts: under the menu button (there is no map on the feed), clear of the hack pills.
@@ -172,7 +173,7 @@ export function layout(ctx = context(), force = false) {
   if (ctx !== 'play') {
     // The Hall: there is nothing to fight. As Argus, one more button takes you back to Iris.
     if (hint) button('use', 'TUSE', spot(ctx === 'tick' ? 'dodge' : 'strike'), { code: 'KeyE', mode: 'tap', label: hint, big: ctx !== 'tick' });
-    if (ctx === 'tick') button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', label: hint ? null : 'Back to Iris' });
+    if (ctx === 'tick') { const nb = whyNotBack(); button('swap', 'TSWAP', spot('swap'), { code: 'Tab', mode: 'tap', dim: !!nb, label: nb && nb.short ? nb.short : hint ? null : 'Back to Iris' }); }
     // Iris in the Hall, once people live out here: the camp panel.
     if (ctx === 'hall' && G.camp && G.stage >= 4) button('camp', 'TCREW', spot('kick'), { code: 'KeyC', mode: 'tap', label: 'Camp' });
     if (ctx === 'tick' && canSit()) button('watch', 'TTICK', spot('kick'), { code: 'KeyF', mode: 'tap', label: 'Sit down' });

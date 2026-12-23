@@ -1,4 +1,5 @@
 import { layers, lineLayers, swapOverlay } from './ui/layers.js';
+import { fxShown } from './switching.js';
 import { G } from './state.js';
 import { PW, PH } from './world.js';
 import { hit, device } from './input.js';
@@ -155,7 +156,7 @@ export function drawHUD(ctx, w, h, mini) {
     savedMark(ctx, w, d);
   } finally {
     if (G.padLost && G.started && !G.over) padLost(ctx, w, h);
-    if (G.swapFx && G.started && !G.over) swapOverlay(ctx, w, h);      // the switch's wipe or dip, over everything
+    if (fxShown()) swapOverlay(ctx, w, h);      // the switch's wipe or dip, over the play (never over a pause, src/switching.js)
     ctx.restore();
     // The thumbs' own layer, in screen pixels, over everything but a menu.
     if (G.started && !G.over && !G.help && !G.dialog) drawTouch(ctx);

@@ -308,6 +308,9 @@ function step(now) {
     next();
     return;
   }
+  // A menu, a panel or the notes up when this frame began: the key that closes them is spent on closing them, not
+  // passed on to the game in the same frame (Esc that resumes would otherwise also send Max back to Iris).
+  const wasHelp = !!G.help;
   if (G.started && !G.over && !G.dialog && !G.code) {
     if (hit('KeyH')) { G.help = !G.help; G.notesPage = 0; G.menu = null; }
     inMenu = !!(G.help && G.menu);
@@ -326,7 +329,7 @@ function step(now) {
     }
   }
   // Help is a pause: the keys under it wait.
-  if (G.started && !G.over && !G.dialog && !G.code && !G.help) {
+  if (G.started && !G.over && !G.dialog && !G.code && !G.help && !wasHelp) {
     if (hit('KeyV')) calm();
     if (hit('Tab')) switchControl();
     // M: let a model help people think, or not. Everyone has a mind of their own either way.
@@ -338,6 +341,7 @@ function step(now) {
   else if (G.help) { if (!inMenu && !G.menu && hit('Escape', 'Enter')) G.help = false; ageEffects(dt); }
   else if (G.code) { G.codeT = G.t; if (hit('PadBack')) closeConsole(); ageEffects(dt); }   // codeT: the Esc that closes it is not also a way back to Iris             // the loom editor is open: the world waits, its sparks do not
   else if (G.dialog) { updateDialog(); ageEffects(dt); }
+  else if (wasHelp) ageEffects(dt);                // the frame a menu closed: its key is spent
   else update(dt);
   updateCheckpoint(dt);
   look(dt);

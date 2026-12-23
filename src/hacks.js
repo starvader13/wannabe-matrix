@@ -385,7 +385,7 @@ export function updateHacks(dt) {
   // The story hands him a new one: he says so.
   for (const id of ORDER) if (!s.known.has(id) && unlocked(id)) {
     s.known.add(id);
-    feed(`${Nm.max} can ${GAINED[id]} now. Play him ({tick}) and work the street from his console.`, 'good');
+    feed(`${Nm.max} can ${GAINED[id]} now. Press {tick} to work her street from his ${Nm.console}.`, 'good');      // one key puts him on the line (src/switching.js)
   }
   updateCams(dt);
   for (const d of DOORS) if (d.open > 0) d.open = Math.max(0, d.open - dt);

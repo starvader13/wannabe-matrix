@@ -294,6 +294,52 @@ test('at every size, on every screen and for either hand: 44 px or more, on the 
   globalThis.innerWidth = W; globalThis.innerHeight = H;
 });
 
+// Review of the switching work (2026-12-23): at 844x390 and 667x375 an offer from Max sat over the MAX button, so a tap
+// meant for him spent hack time. MAX is past the end of the column now, whatever is unfolded in it.
+test("the MAX button is never under Max's offer or his calls, at any size, for either hand", () => {
+  for (const [w, h, safe] of [[844, 390, [0, 0, 0]], [844, 390, [47, 47, 21]], [667, 375, [0, 0, 0]], [740, 360, [0, 0, 0]], [932, 430, [59, 59, 21]], [1024, 768, [0, 0, 20]]]) {
+    for (const size of [.9, 1, 1.3]) for (const lefty of [false, true]) for (const mode of ['offer', 'fan', 'fan+offer']) {
+      street({ stage: 4, rank: 4 });
+      G.op.unlocked = true; G.op.slack = 100; G.freed = [{ name: 'Adrian', role: 'fighter' }];
+      operator.slots[0] = { state: 'running', woven: 'on call n:\n  if n = 1: !hold 4 end\n  if n = 2: !blind 8 end\n  if n = 3: !door 20 end\nend' };
+      globalThis.innerWidth = w; globalThis.innerHeight = h;
+      setSetting('touchSize', size); setSetting('lefty', lefty);
+      Object.assign(pad.safe, { l: safe[0], r: safe[1], b: safe[2], t: 0 });
+      if (mode.includes('offer')) G.tick = { offer: { label: 'RING THE NEXT STREET', cost: 20, until: G.t + 9 } };
+      if (mode.includes('fan')) pad.fan = true;
+      G.t += 1; frame();
+      const where = `${w}x${h} size ${size}${lefty ? ' left-handed' : ''} ${mode}: `, m = btn('max');
+      assert.ok(m, where + 'the MAX button');
+      const pills = pad.buttons.filter(b => b.pill);
+      assert.ok(pills.length >= (mode === 'fan+offer' ? 5 : 1), where + pills.length + ' in the column');
+      for (const b of pills) {
+        const dx = Math.max(Math.abs(m.x - b.x) - b.w / 2, 0), dy = Math.max(Math.abs(m.y - b.y) - b.h / 2, 0);
+        assert.ok(Math.hypot(dx, dy) >= m.r + TOUCH.grow, where + 'MAX is ' + Math.hypot(dx, dy).toFixed(1) + ' px from ' + b.id);
+        // and MAX's name band is not under it either
+        const n = nameAt(m);
+        assert.ok(n.x + n.w <= b.x - b.w / 2 || n.x >= b.x + b.w / 2 || n.y + n.h <= b.y - b.h / 2 || n.y >= b.y + b.h / 2, where + "MAX's name is under " + b.id);
+      }
+      for (const b of pad.buttons) if (b !== m && !b.pill) assert.ok(Math.hypot(m.x - b.x, m.y - b.y) >= m.r + b.r + 3, where + 'MAX and ' + b.id + ' are apart');
+      // A thumb on MAX plays Max: it is not an offer taken.
+      press('max'); assert.ok(hit('Tab') && !hit('Digit4') && !hit('Digit1'), where + 'a tap on MAX is Tab only'); lift(); endFrame();
+    }
+  }
+  globalThis.innerWidth = W; globalThis.innerHeight = H; Object.assign(pad.safe, { l: 0, r: 0, b: 0, t: 0 });
+});
+
+// Review #8 (2026-12-23): the browser keeps the Esc that lets a captured mouse go. Max on his feet in the 3D Hall,
+// that Esc is the way back to Iris, so losing the capture there is read as Esc (src/input.js lockEsc).
+test('a captured mouse let go while Max is in the Hall is read as Esc; anywhere else it is only let go', () => {
+  street({ stage: 4, rank: 4 }); useDevice('keys');
+  const lose = () => (listeners['doc:pointerlockchange'] || []).forEach(f => f({}));
+  Object.assign(G, { control: 'tick', realm: 'real', watch: null });
+  lose(); assert.ok(pressed.has('Escape'), 'Max in the Hall: Esc'); endFrame();
+  G.watch = { t0: 0 }; lose(); assert.ok(!pressed.has('Escape'), 'on the feed (the game let it go)'); G.watch = null; endFrame();
+  G.help = true; lose(); assert.ok(!pressed.has('Escape'), 'a menu opening'); G.help = false; endFrame();
+  hidden = true; lose(); assert.ok(!pressed.has('Escape'), 'a hidden tab'); hidden = false; endFrame();
+  Object.assign(G, { control: 'wren', realm: 'sim' }); lose(); assert.ok(!pressed.has('Escape'), 'Iris on the street'); endFrame();
+});
+
 test('every button wears its name until it is known, and a new one is shown off', () => {
   const p = street({ stage: 0, rank: 0 });
   let d = btn('dodge');
