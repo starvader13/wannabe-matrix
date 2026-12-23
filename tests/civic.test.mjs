@@ -218,11 +218,17 @@ test('a curfew empties a street: the task in hand is finished and paid, no new s
   if (clerk) assert.notEqual(clerk.act.type, 'work', 'and did not start another');
   assert.equal(cafe.queue.length, 0);
   assert.ok(!cafe.spots.some(x => x.who), 'nobody behind the counter: the café has shut');
-  // A minute into the quiet, the street has emptied: those sent home are on their way or there.
+  // A minute into the quiet, the street has emptied: those sent home are on their way or there. (Three passers-by are
+  // put in the street first, so it has someone to empty whichever way the day's walks took everyone else.)
+  const out = G.residents.filter(r => st.ordinary(r) && ![staff, ...shoppers, clerk, late].includes(r) && !cafe.staff.includes(r.id) && cv.areaAt(r.x) !== k && cv.sendHome(Object.assign({}, r, { x: cafe.b.door.x }))).slice(0, 3);
+  out.forEach((r, i) => { idle(r); r.act.t = 0.1 + i * 0.2; put(r, cafe.b.door.x + (i - 1) * 24, cafe.b.door.y + 30); });
+  assert.equal(out.length, 3);
   run(30);
   const sent = G.residents.filter(r => cv.areaAt(r.x) === k && cv.sendHome(r));
   const there = G.residents.filter(r => r.act.type === 'home' && cv.sendHome(r));
-  assert.ok(sent.length > 0 && there.length >= sent.length * 0.8, `going home: ${there.length} of ${sent.length}`);
+  assert.ok(there.length >= sent.length * 0.8, `going home: ${there.length} of ${sent.length}`);
+  const gone = out.filter(r => r.act.type === 'home');
+  assert.ok(gone.length >= 2, `put out in the shut street, going home: ${gone.length} of 3`);
   assert.ok(!G.residents.some(r => cv.areaAt(r.x) === k && cv.sendHome(r) && r.act.type === 'work' && r.act.phase === 'do'), 'nobody at work');
 });
 

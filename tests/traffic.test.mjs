@@ -1,0 +1,240 @@
+// The street's traffic and the people round it (src/traffic.js, with src/agents.js, src/extras.js and src/world.js):
+// cars see only what is really in their lane, keep the box clear, undo a knot; nobody of the street stands about in
+// the road, waits forever at a kerb, or is penned in by a car. Each case here was a play-breaking jam in a play-test.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const mem = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
+let seed = 3; Math.random = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const S = new URL('../src/', import.meta.url).href;
+const { G } = await import(S + 'state.js');
+const world = await import(S + 'world.js');
+const { makePlayer } = await import(S + 'player.js');
+const ag = await import(S + 'agents.js');
+const { physics } = await import(S + 'combat.js');
+const { initStory } = await import(S + 'story.js');
+const { initHall } = await import(S + 'hall.js');
+const { initConsole } = await import(S + 'console.js');
+const tr = await import(S + 'traffic.js');
+const ex = await import(S + 'extras.js');
+const q = await import(S + 'quality.js');
+
+const { T, ROAD } = world;
+world.gen(); G.view.w = 1000; G.view.h = 600;
+const home = world.places.home[0];
+G.player = makePlayer(home.door.x, home.door.y + 6, home);
+G.ents.push(G.player); G.byId.set('player', G.player);
+ag.spawnResidents(30); ag.spawnOda(); initHall(); initStory(); initConsole();
+G.started = true; G.is3d = true; G.realm = 'sim'; G.control = 'wren';
+const p = G.player, everyone = [...G.ents];
+const tile = (x, y) => world.tileAt(Math.floor(x / T), Math.floor(y / T));
+const onRoad = e => tile(e.x, e.y) === ROAD;
+const LEN = 3.05 * T, WID = 1.45 * T, MAX = 6.2 * T;
+const LIGHT = { h: 0.5, v: 9.5 };                // a moment of the cycle with that axis on green for seven seconds
+
+// An empty street: these cars, these people on foot, nobody else (Iris is off out of it).
+function street(list = [], people = []) {
+  tr.cars.length = 0;
+  list.forEach((c, i) => tr.cars.push({ id: 'car' + i, kind: 'car_sedan', color: '#fff', len: LEN, wid: WID, v: 0, stopT: 0, roll: 0, ignore: 0, ...c }));     // (ignore: what the old code kept)
+  G.ents.length = 0; G.ents.push(p, ...people); p.away = true;
+  G.extras.length = 0;
+  return tr.cars;
+}
+function drive(secs, each = null, dt = 1 / 30) {
+  for (let i = 0; i < secs / dt; i++) { G.t += dt; G.wt += dt; tr.updateTraffic(dt); if (each) each(); }
+}
+const standing = (x, y, more = {}) => ({ id: 'w' + x + y, kind: 'resident', alive: true, x, y, r: 9.5, facing: 0, moving: false, ...more });
+function restore() { G.ents.length = 0; G.ents.push(...everyone); p.away = false; tr.cars.length = 0; G.extras.length = 0; }
+const front = c => ({ x: c.x + c.dx * c.len / 2, y: c.y + c.dy * c.len / 2 });
+// How much two cars' footprints overlap, in square pixels.
+function overlap(a, b) {
+  const ax = (a.dx ? a.len : a.wid) / 2, ay = (a.dx ? a.wid : a.len) / 2, bx = (b.dx ? b.len : b.wid) / 2, by = (b.dx ? b.wid : b.len) / 2;
+  return Math.max(0, Math.min(a.x + ax, b.x + bx) - Math.max(a.x - ax, b.x - bx)) * Math.max(0, Math.min(a.y + ay, b.y + by) - Math.max(a.y - ay, b.y - by));
+}
+
+test('oncoming cars pass each other: the other lane is never "ahead" (the play-test jam: two nose to nose for good)', () => {
+  const x = tr.vRoads[1];
+  G.t = LIGHT.v;
+  const [a, b] = street([{ dx: 0, dy: 1, x: x - 24, y: 560 }, { dx: 0, dy: -1, x: x + 24, y: 860 }]);
+  let saw = false;
+  drive(4, () => { if (a.block === b || b.block === a) saw = true; });
+  assert.ok(!saw, 'neither ever waited for the other');
+  assert.ok(a.y > 1100 && b.y < 320, `both drove on past each other: ${Math.round(a.y)} ${Math.round(b.y)}`);
+  restore();
+});
+
+test('someone on the pavement right at the kerb is no car\'s business; someone in its lane is', () => {
+  const x = tr.vRoads[1];
+  G.t = LIGHT.v;
+  const kerbside = standing(x - 1.5 * T - 7, 700);                     // the play-test's Yara, at her spot by the kerb
+  assert.notEqual(tile(kerbside.x, kerbside.y), ROAD);
+  let [c] = street([{ dx: 0, dy: 1, x: x - 24, y: 560 }], [kerbside]);
+  drive(2);
+  assert.ok(c.y > 760, 'the car drove past her');
+  const inLane = standing(x - 24, 700);
+  [c] = street([{ dx: 0, dy: 1, x: x - 24, y: 560 }], [inLane]);
+  drive(3);
+  assert.equal(c.v, 0); assert.equal(c.block, 'someone');
+  assert.ok(front(c).y < 700 - 9.5, 'and it stopped short of whoever is in its lane');
+  restore();
+});
+
+test('keep the box clear: a car waits at the stop line, not in the junction or on a zebra, when it cannot get over', () => {
+  const y = tr.hRoads[1] + 24, jx = tr.vRoads[1], stop = jx - 2.5 * T - 4;      // eastbound lane, its stop line
+  // A queue that has not moved, just past the far zebra.
+  G.t = LIGHT.h;
+  let [a] = street([{ dx: 1, dy: 0, x: 250, y }, { dx: 1, dy: 0, x: jx + 2.5 * T + 14 + LEN / 2, y, held: 99 }]);
+  drive(6);
+  assert.ok(a.v < 1 && front(a).x <= stop + 6 && front(a).x > stop - 40, `waits at the line: front ${Math.round(front(a).x)}, line ${Math.round(stop)}`);
+  // Someone crossing on the far zebra, in its lane: the same.
+  G.t = LIGHT.h;
+  const walker = standing(jx + 2 * T, y, { moving: true, facing: -Math.PI / 2 });
+  [a] = street([{ dx: 1, dy: 0, x: 250, y }], [walker]);
+  drive(5);
+  assert.ok(a.v < 1 && front(a).x <= stop + 6, `waits at the line for her: front ${Math.round(front(a).x)}`);
+  // Once she is over, it goes.
+  walker.y = tr.hRoads[1] - 3 * T;
+  drive(2);
+  assert.ok(front(a).x > jx + 3 * T, 'and goes on once she is over');
+  restore();
+});
+
+test('a knot is undone without one car driving through the other: two nosed into a junction across each other', () => {
+  const jx = tr.vRoads[1], jy = tr.hRoads[1];
+  // Eastbound A and southbound B, each with its nose just into the other's lane: each is waiting for the other.
+  G.t = LIGHT.h;
+  const [a, b] = street([{ dx: 1, dy: 0, x: jx - 24 - 23 - 49 + 14, y: jy + 24 }, { dx: 0, dy: 1, x: jx - 24, y: jy + 24 - 23 - 49 + 14 }]);
+  const start = overlap(a, b);
+  let most = start;
+  const knots = tr.knots?.n ?? 0;
+  drive(1, null);
+  if ('block' in a) assert.ok(a.block === b && b.block === a, 'a knot: each waits on the other');
+  let goneA = false, goneB = false;
+  drive(24, () => { most = Math.max(most, overlap(a, b)); goneA ||= a.x > jx + 200; goneB ||= b.y > jy + 200; });
+  assert.ok(most <= start + 1, `neither drove into the other (overlap ${start} at the start, ${Math.round(most)} at worst)`);
+  assert.equal(tr.knots?.n, knots + 1, 'undone once');
+  assert.ok(goneA && goneB, 'both went on');
+  restore();
+});
+
+test('nobody idles in the road: a resident standing on a zebra walks off it to the kerb, and stays near', () => {
+  restore();
+  const a = G.residents.find(r => r.kind === 'resident' && !r.bot && !r.authored && !r.kin);
+  const at = { x: 33.5 * T, y: 40.5 * T };                               // the play-test's Teo, chatting on a zebra
+  assert.equal(world.crossingAt(33, 40), 'h');
+  Object.assign(a, { x: at.x, y: at.y, path: null, kx: 0, ky: 0, stun: 0, lag: 0 }); a.act = { type: 'idle', t: 99, age: 0 };
+  for (let i = 0; i < 90; i++) { G.t += 1 / 30; G.wt += 1 / 30; ag.updateResident(a, 1 / 30); physics(a, 1 / 30); }
+  assert.ok(!onRoad(a), `off the road: at ${Math.round(a.x)},${Math.round(a.y)}`);
+  assert.ok(Math.hypot(a.x - at.x, a.y - at.y) < 2.5 * T, 'to the nearer kerb, not off somewhere');
+  assert.equal(a.act.type, 'idle', 'and on with what they were doing');
+});
+
+test('at the kerb: across the road only when no car is close and moving; a car stopped short of them waits', () => {
+  const y = tr.hRoads[2], x = 24 * T;                                    // mid-block, nowhere near a zebra
+  const w = standing(x, y - 1.5 * T - 10);
+  street([{ dx: 1, dy: 0, x: x - 320, y: y + 24, v: MAX }]);
+  assert.equal(tr.crossSafe(w, 0, 1), false, 'a car coming fast');
+  tr.cars[0].x = x - 200; tr.cars[0].v = 0;
+  assert.equal(tr.crossSafe(w, 0, 1), true, 'a car standing short of their way waits for them');
+  tr.cars[0].x = x; assert.equal(tr.crossSafe(w, 0, 1), false, 'a car standing across their way: not through it');
+  tr.cars[0].x = x + 200; tr.cars[0].v = MAX; assert.equal(tr.crossSafe(w, 0, 1), true, 'a car gone past');
+  tr.cars[0].x = x - 320; assert.equal(tr.crossSafe(w, 1, 0), true, 'walking along the pavement beside its road is not crossing it');
+  // A red light it will stop at, short of their way, is as good as stopped.
+  const jx = tr.vRoads[1], zebra = { x: jx + 2 * T, y: tr.hRoads[1] - 1.5 * T - 10 };
+  G.t = LIGHT.v;                                                          // east-west traffic on red
+  street([{ dx: -1, dy: 0, x: zebra.x + 260, y: tr.hRoads[1] - 24, v: MAX }]);
+  assert.equal(tr.crossSafe(standing(zebra.x, zebra.y), 0, 1), true);
+  assert.equal(tr.kerbWait(standing(zebra.x, zebra.y), { x: zebra.x, y: zebra.y + 3 * T }), false, 'their lights: over they go');
+  G.t = LIGHT.h;
+  assert.equal(tr.kerbWait(standing(zebra.x, zebra.y), { x: zebra.x, y: zebra.y + 3 * T }), true, 'the cars\' lights: they wait');
+  restore();
+});
+
+test('a resident waits at the kerb for a car coming, then crosses (never stepping out in front of it)', () => {
+  restore();
+  const y = tr.hRoads[2], x = 24 * T;
+  const a = G.residents.find(r => r.kind === 'resident' && !r.bot && !r.authored && !r.kin);
+  Object.assign(a, { x, y: y - 1.5 * T - 10, kx: 0, ky: 0, stun: 0, lag: 0 });
+  a.act = { type: 'goto', phase: 'travel', t: 3, age: 1, other: null, dest: { x, y: y + 2.5 * T }, label: 'there' };
+  a.path = [{ x, y: y + 2.5 * T }];
+  G.t = LIGHT.h;
+  const [c] = street([{ dx: 1, dy: 0, x: x - 300, y: y + 24, v: MAX }]);
+  G.ents.push(a);
+  let early = false, over = false;
+  for (let i = 0; i < 8 * 30 && !over; i++) {
+    G.t += 1 / 30; G.wt += 1 / 30; ag.updateResident(a, 1 / 30); physics(a, 1 / 30); tr.updateTraffic(1 / 30);
+    if (onRoad(a) && front(c).x < x + 20 && c.x - c.len / 2 < x + 20) early = true;
+    over = a.y > y + 1.5 * T + 9;
+  }
+  assert.ok(!early, 'never in the road while the car was still to pass');
+  assert.ok(over, 'and over the road once it had');
+  assert.ok(c.x > x + 100 && c.v > 0.8 * MAX, 'the car never had to stop for them');
+  restore();
+});
+
+test('people walking into a car stopped across a zebra slip round it, and the car goes on (the play-test deadlock)', () => {
+  restore();
+  // A car stopped with its nose on a zebra, and people crossing on it into its side. Their lights.
+  const jy = tr.hRoads[3], zx = 33.5 * T, lane = jy - 24;
+  assert.equal(world.crossingAt(33, Math.floor(lane / T)), 'h');
+  const walkers = G.residents.filter(r => r.kind === 'resident' && !r.bot && !r.authored && !r.kin).slice(0, 4);
+  walkers.forEach((a, i) => {
+    Object.assign(a, { x: zx - 6 + i * 4, y: jy + 1.5 * T + 10 + i * 12, kx: 0, ky: 0, stun: 0, lag: 0 });
+    a.act = { type: 'goto', phase: 'travel', t: 3, age: 1, other: null, dest: { x: zx, y: jy - 2.6 * T }, label: 'there' };
+    a.path = [{ x: zx, y: jy - 2.6 * T }];
+  });
+  G.t = LIGHT.v;                                                          // east-west on red: the zebra is theirs
+  const [c] = street([{ dx: -1, dy: 0, x: zx - 4 + LEN / 2, y: lane }], walkers);
+  const x0 = c.x;
+  for (let i = 0; i < 14 * 30; i++) {
+    G.t += 1 / 30; G.wt += 1 / 30;
+    for (const a of walkers) { ag.updateResident(a, 1 / 30); physics(a, 1 / 30); }
+    tr.updateTraffic(1 / 30);
+  }
+  for (const a of walkers) assert.ok(!onRoad(a) && a.y < jy, `${a.name} got over: ${Math.round(a.x)},${Math.round(a.y)}`);
+  assert.ok(c.x < x0 - 100, 'and the car went on');
+  restore();
+});
+
+test('on foot, a road is crossed square on: a pedestrian route never cuts across a road on the slant', () => {
+  const routes = [[2031, 70, 1456, 112], [1005, 109, 784, 272], [600, 846, 577, 1000], [1083, 1234, 1118, 1576], [96, 527, 900, 900], [2400, 1700, 300, 120]];
+  for (const [sx, sy, gx, gy] of routes) {
+    const path = world.findPath(sx, sy, gx, gy, true);
+    assert.ok(path && path.length);
+    const pts = [{ x: sx, y: sy }, ...path];
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      // Along each leg, every half tile: a diagonal step never starts or ends on a road tile.
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4);
+      let tx = Math.floor(a.x / T), ty = Math.floor(a.y / T);
+      for (let k = 1; k <= n; k++) {
+        const nx = Math.floor((a.x + (b.x - a.x) * k / n) / T), ny = Math.floor((a.y + (b.y - a.y) * k / n) / T);
+        if (nx !== tx && ny !== ty) assert.ok(world.tileAt(nx, ny) !== ROAD && world.tileAt(tx, ty) !== ROAD, `a slant over the road at ${nx},${ny}`);
+        tx = nx; ty = ny;
+      }
+    }
+  }
+});
+
+test('someone of the street caught on a wall\'s corner by their lane steps clear and walks on', () => {
+  // A long leg east along a pavement row with a building corner just below their line.
+  assert.equal(world.tileAt(40, 4), world.BUILD); assert.equal(world.tileAt(39, 4), world.PAVE); assert.equal(world.tileAt(40, 3), world.PAVE);
+  const e = { id: 'x1', extra: true, kind: 'extra', r: 9.5, x: 1272, y: 121, lane: 6.8, facing: 0, path: [{ x: 2032, y: 112 }, { x: 2064, y: 144 }] };
+  for (let i = 0; i < 60; i++) world.followPath(e, 1 / 30, 40);
+  assert.ok(e.x > 1272 + 50, `walked on: ${Math.round(e.x)},${Math.round(e.y)}`);
+});
+
+test('every kerb a passer-by waits at leads over the road to pavement on the far side', () => {
+  restore();
+  q.setQuality('high'); q.setSaver('off'); G.inView = () => false;
+  ex.clearExtras(); ex.EX.last = null; ex.EX.calmT = 0;
+  ex.updateExtras(1 / 30);
+  const kerbs = ex.EX.spots.filter(s => s.kind === 'kerb');
+  assert.ok(kerbs.length > 20);
+  for (const s of kerbs) {
+    const to = { x: s.x + Math.cos(s.f) * 4.2 * T, y: s.y + Math.sin(s.f) * 4.2 * T };
+    assert.ok(world.walkPx(to.x, to.y) && tile(to.x, to.y) !== ROAD, `the kerb at ${Math.round(s.x)},${Math.round(s.y)} leads somewhere`);
+  }
+  ex.clearExtras();
+});

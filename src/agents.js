@@ -1,7 +1,7 @@
 import { G, feed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
 import { T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox } from './world.js';
-import { lightFor } from './traffic.js';
+import { kerbWait, offRoad } from './traffic.js';
 import { rand, pick, dist, clamp, TAU } from './util.js';
 import { knockedDown } from './reactions.js';
 import { ATK, startAttack, updateAttack, hooks, newFighter, live, targetable } from './combat.js';
@@ -433,13 +433,20 @@ export function order(a, verb, arg) {
   }
 }
 
-// A walker on the pavement whose next step is onto a zebra waits there until that road's traffic has a red.
+// A walker on the pavement whose next step is into the road waits there: at a zebra until that road's traffic has a
+// red, anywhere until no car is coming (src/traffic.js kerbWait). Once out in the road they keep going.
 function atKerb(a) {
-  if (!G.is3d || !a.path || !a.path.length) return false;
-  if (tileAt(Math.floor(a.x / T), Math.floor(a.y / T)) === ROAD) return false;          // already crossing: keep going
-  const n = a.path[0], d = Math.hypot(n.x - a.x, n.y - a.y) || 1, k = Math.min(d, 18) / d;
-  const ax = crossingAt(Math.floor((a.x + (n.x - a.x) * k) / T), Math.floor((a.y + (n.y - a.y) * k) / T));
-  return !!ax && lightFor(ax) !== 'red';
+  const w = !!(a.path && a.path.length) && kerbWait(a, a.path[0]);
+  const gap = G.wt - (a.kerbAt ?? G.wt);
+  a.kerbT = w && gap <= 0.1 ? (a.kerbT || 0) + gap : 0; a.kerbAt = G.wt;      // how long they have stood there
+  return w;
+}
+
+// Is there road on the straight line between two people (looked at every half tile)?
+function roadBetween(a, o) {
+  const n = Math.ceil(Math.hypot(o.x - a.x, o.y - a.y) / (T / 2));
+  for (let i = 0; i <= n; i++) if (tileAt(Math.floor((a.x + (o.x - a.x) * i / n) / T), Math.floor((a.y + (o.y - a.y) * i / n) / T)) === ROAD) return true;
+  return false;
 }
 
 // Move toward another character: straight at them when close and unobstructed, by path otherwise.
@@ -449,7 +456,11 @@ function chase(a, o, dt, speed) {
   a.act.rp = (a.act.rp || 0) - dt;
   // Walking straight at someone and getting nowhere (a tree, a parked car): take the long way round for a moment.
   if (a.around > 0) a.around -= dt;
-  if (d < 150 && !(a.around > 0) && lineClear(a, o)) {
+  // A resident walking over to someone for a word (not after them in a fight or a grab, not keeping up with Iris)
+  // goes as anyone on foot does: by the pavement, over the road at a zebra when the lights say so, never down the
+  // middle of it. (Watchers and the Warden go however they like.)
+  const calm = a.kind === 'resident' && (a.act.type === 'chat' || a.act.type === 'goto');
+  if (d < 150 && !(a.around > 0) && lineClear(a, o) && !(calm && G.is3d && roadBetween(a, o))) {
     const gone = Math.hypot(a.x - (a.wasX ?? a.x), a.y - (a.wasY ?? a.y)); a.wasX = a.x; a.wasY = a.y;
     a.stuckT = dt > 0 && d > 34 && gone < speed * dt * 0.35 ? (a.stuckT || 0) + dt : 0;
     if (a.stuckT > 0.35) { a.stuckT = 0; a.around = 1.3; a.act.rp = 0; a.side = -(a.side || 1); }
@@ -458,8 +469,9 @@ function chase(a, o, dt, speed) {
     moveEntity(a, dx * step, dy * step);
     a.facing = Math.atan2(dy, dx); a.moving = true; a.path = null;
   } else {
-    if (a.act.rp <= 0 || !a.path || !a.path.length) { a.path = findPath(a.x, a.y, o.x, o.y); a.act.rp = 0.7; }
-    if (a.path) followPath(a, dt, speed);
+    if (a.act.rp <= 0 || !a.path || !a.path.length) { a.path = findPath(a.x, a.y, o.x, o.y, calm); a.act.rp = 0.7; }
+    if (a.path && !(calm && atKerb(a))) followPath(a, dt, speed);
+    else if (a.path && a.path.length) a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x);
     // A path knows nothing of cars. Slip along the side of one that is in the way.
     const t = a.around > 0 && thingAt(a.x, a.y, a.r + 3);
     if (t && t.len) moveEntity(a, (t.dx ? a.side || 1 : 0) * speed * dt, (t.dx ? 0 : a.side || 1) * speed * dt);
@@ -470,6 +482,8 @@ function chase(a, o, dt, speed) {
 /* ---------- residents ---------- */
 
 // The time of day in their stride: brisk to work in the morning, slower over lunch, unhurried in the evening.
+// A fight, a run or a grab happens where it happens: nobody walks off to the kerb in the middle of one.
+const ROAD_OK = new Set(['fight', 'flee', 'steal']);
 const DAY_PACE = { morning: 1.1, lunch: 0.92, afternoon: 1, evening: 0.95 };
 const dayPace = a => DAY_PACE[dayPart(a)] || 1;
 
@@ -488,6 +502,9 @@ export function updateResident(a, dt) {
   if (a.stun > 0) return;
   if (a.dazed) { dazed(a, dt); return; }
   if (inStep(a)) return;            // Lethe has everyone standing in step for a moment: the day waits, then goes on
+  // Stood still out in the road: off it to the kerb first, then on with the day (src/traffic.js offRoad).
+  if (ROAD_OK.has(a.act.type)) a.kerbTo = null;
+  else if (offRoad(a, dt, a.speed)) return;
   if (a.bot) watch(a, dt);
   updateAttack(a, dt);
   const act = a.act;
