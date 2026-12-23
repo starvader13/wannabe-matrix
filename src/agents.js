@@ -1,7 +1,7 @@
 import { G, feed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
 import { T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox } from './world.js';
-import { kerbWait, offRoad } from './traffic.js';
+import { kerbWait, offRoad, kerbLog } from './traffic.js';
 import { rand, pick, dist, clamp, TAU } from './util.js';
 import { knockedDown } from './reactions.js';
 import { ATK, startAttack, updateAttack, hooks, newFighter, live, targetable } from './combat.js';
@@ -484,6 +484,16 @@ function chase(a, o, dt, speed) {
 // The time of day in their stride: brisk to work in the morning, slower over lunch, unhurried in the evening.
 // A fight, a run or a grab happens where it happens: nobody walks off to the kerb in the middle of one.
 const ROAD_OK = new Set(['fight', 'flee', 'steal']);
+// Waiting longer than a full turn of the lights to cross, an errand given up counts as given up at the kerb (kerbLog).
+const KERB_STARVED = 12;
+// Keeping by Iris, or by someone on the move (walking with her, going to someone, listening to her), out in the road:
+// they stay with them rather than step off and be pulled back again. (Two standing chatting in the road both step
+// off, to the same kerb: src/traffic.js offRoad.)
+function withHer(a) {
+  const o = a.act.other;
+  return !!o && o.alive !== false && Number.isFinite(o.x) && (o.kind === 'player' || (o.moving && !o.kerbTo)) && dist(a, o) < 160 &&
+    tileAt(Math.floor(o.x / T), Math.floor(o.y / T)) === ROAD;
+}
 const DAY_PACE = { morning: 1.1, lunch: 0.92, afternoon: 1, evening: 0.95 };
 const dayPace = a => DAY_PACE[dayPart(a)] || 1;
 
@@ -503,7 +513,7 @@ export function updateResident(a, dt) {
   if (a.dazed) { dazed(a, dt); return; }
   if (inStep(a)) return;            // Lethe has everyone standing in step for a moment: the day waits, then goes on
   // Stood still out in the road: off it to the kerb first, then on with the day (src/traffic.js offRoad).
-  if (ROAD_OK.has(a.act.type)) a.kerbTo = null;
+  if (ROAD_OK.has(a.act.type) || withHer(a)) a.kerbTo = null;
   else if (offRoad(a, dt, a.speed)) return;
   if (a.bot) watch(a, dt);
   updateAttack(a, dt);
@@ -523,7 +533,7 @@ export function updateResident(a, dt) {
 
     case 'wander': case 'eat': case 'work': case 'play': case 'home': case 'use': case 'meet':
       if (act.phase === 'travel') {
-        if (act.age > 45) { if (act.spot && act.spot.who === a) act.spot.who = null; planMiss(a, act.type); decide(a); break; }
+        if (act.age > 45) { if (a.kerbT > KERB_STARVED) kerbLog.residents++; if (act.spot && act.spot.who === a) act.spot.who = null; planMiss(a, act.type); decide(a); break; }
         // Moved to another place at work (a rival got there first): a new route, when the town has one to spare.
         if (act.repath) {
           if (!act.spot) { decide(a); break; }
@@ -628,7 +638,7 @@ export function updateResident(a, dt) {
     // Sent somewhere by name: a place, a point, or after a person.
     case 'goto':
       if (act.phase === 'travel') {
-        if (act.age > 45 || (act.other && !live(act.other))) { decide(a); break; }
+        if (act.age > 45 || (act.other && !live(act.other))) { if (a.kerbT > KERB_STARVED) kerbLog.residents++; decide(a); break; }
         if (act.other) { if (chase(a, act.other, dt, a.speed) < 40) { act.phase = 'do'; } }
         else if (atKerb(a)) a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x);
         else if (followPath(a, dt, a.speed)) act.phase = 'do';

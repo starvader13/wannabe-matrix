@@ -19,7 +19,7 @@ import { MIND, events } from './mind/senses.js';
 import { ST, LINES, quiet, bubble } from './street.js';
 import { mulberry, TAU, angDiff } from './util.js';
 import { areaAt, WARN, QUIET, REOPEN } from './civic.js';
-import { kerbWait, offRoad } from './traffic.js';
+import { kerbWait, offRoad, kerbLog } from './traffic.js';
 
 export const CAP = { high: 30, medium: 15, low: 0 };
 // px from Iris: where they live (fewer people keep closer, so the street round her looks as full), when they are let
@@ -162,7 +162,7 @@ const paceAt = x => { const A = G.civic?.areas[areaAt(x)]; return !A ? 1 : A.pha
 /* ---------- once a frame ---------- */
 
 let pathBudget = 0;
-export const KERB_MAX = 10;                       // seconds at a kerb before giving up on the way over
+export const KERB_MAX = 14;                       // seconds at a kerb before giving up on the way over (a turn of the lights and a gap)
 export function updateExtras(dt, inView = G.inView) {
   const list = G.extras, p = G.player;
   if (!p) return;
@@ -357,7 +357,9 @@ function step(e, dt, bad, seen) {
       // they wait where they stand, side by side, as people at a crossing do).
       if (a.spot.kind === 'kerb') {
         const f = a.spot.f, to = { x: e.x + Math.cos(f) * 4.2 * T, y: e.y + Math.sin(f) * 4.2 * T };
-        if (a.t > -KERB_MAX && kerbWait(e, to)) return;
+        e.kerbT = Math.max(0, -a.t);                                     // (how long they have stood waiting to cross)
+        if (a.t > -KERB_MAX && kerbWait(e, to)) { e.kerbAt = G.wt; return; }
+        if (a.t <= -KERB_MAX) kerbLog.extras++;
         leaveSpot(e); e.act = { type: 'stroll', t: 0, to }; return;
       }
       go(e);
@@ -395,7 +397,7 @@ function walkTo(e, dt, to, speed) {
   if (e.path.length && kerbWait(e, e.path[0])) {
     e.kerbT = (e.kerbT || 0) + dt; e.kerbAt = G.wt;
     e.facing += angDiff(Math.atan2(e.path[0].y - e.y, e.path[0].x - e.x), e.facing) * Math.min(1, 5 * dt);
-    if (e.kerbT > KERB_MAX && (e.act.type === 'go' || e.act.type === 'stroll')) { e.kerbT = 0; go(e); }
+    if (e.kerbT > KERB_MAX && (e.act.type === 'go' || e.act.type === 'stroll')) { e.kerbT = 0; kerbLog.extras++; go(e); }
     return false;
   }
   e.kerbT = 0;

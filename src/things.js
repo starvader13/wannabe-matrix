@@ -166,7 +166,7 @@ export function strikeThing(t, x, y, dx, dy, power) {
   if (t.len) {
     // where on the car, in its own frame: side (to its left), along (towards its nose)
     const ox = px - t.x, oy = py - t.y, along = ox * t.dx + oy * t.dy, side = ox * t.dy - oy * t.dx;
-    t.hurt = Math.min(1, t.hurt + power);
+    t.hurt = Math.min(1, (t.hurt || 0) + power);
     (t.dents ||= []).push({ side: side / T, along: along / T, h: power > 0.5 ? 0.46 : 0.6, ns: dx * t.dy - dy * t.dx, na: dx * t.dx + dy * t.dy, amt: power > 0.5 ? 0.13 * power : 0.03 });
     if (t.dents.length > 3) t.dents.shift();
     t.rock = (t.rock || 0) + (dx * t.dy - dy * t.dx) * power * 2.2; t.dip = (t.dip || 0) + (dx * t.dx + dy * t.dy) * power;

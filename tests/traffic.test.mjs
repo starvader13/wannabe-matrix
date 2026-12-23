@@ -238,3 +238,111 @@ test('every kerb a passer-by waits at leads over the road to pavement on the far
   }
   ex.clearExtras();
 });
+
+/* ---------- review fixes ---------- */
+
+test('at a zebra, someone waiting off its middle still crosses on their red, past a car waiting at its stop line', () => {
+  // The review's starvation: the slanted first step, carried across the road, ended inside the waiting car.
+  const jx = tr.vRoads[1], zx = jx + 2 * T, kerbY = tr.hRoads[1] + 1.5 * T + 10;       // south kerb of the zebra east of the junction
+  assert.equal(world.crossingAt(Math.floor(zx / T), Math.floor(tr.hRoads[1] / T)), 'h');
+  G.t = LIGHT.v;                                                          // east-west traffic on red
+  const stop = jx + 2.5 * T + 4;
+  street([{ dx: -1, dy: 0, x: stop + LEN / 2, y: tr.hRoads[1] - 24 }, { dx: 1, dy: 0, x: jx - 2.5 * T - 4 - LEN / 2, y: tr.hRoads[1] + 24 }]);
+  for (const off of [-15, 0, 15]) {
+    const w = standing(zx + off, kerbY);
+    assert.equal(tr.kerbWait(w, { x: zx, y: kerbY - T }), false, `${off} px off the middle: over they go`);
+  }
+  restore();
+});
+
+test('waiting at a junction\'s corner they stand clear of the road beside them, and its cars go by', () => {
+  // The review's Mira: waiting 1 px onto the pavement at a corner, she was in the lane of the cross road.
+  const jx = tr.vRoads[1], jy = tr.hRoads[1];
+  const corner = { x: jx + 1.5 * T + 6, y: jy + 1.5 * T + 9 };          // the corner south-east of the junction: road to the west and north
+  assert.equal(tile(corner.x - 10, corner.y), ROAD); assert.notEqual(tile(corner.x + 10, corner.y + 10), ROAD);
+  G.t = LIGHT.h;                                                          // east-west green: she waits to cross it northwards
+  const w = standing(corner.x - 1, corner.y);                             // on the corner, her elbow over the kerb of the north-south road
+  const [c] = street([{ dx: 0, dy: -1, x: jx + 24, y: jy + 400 }], [w]);
+  for (let i = 0; i < 30; i++) tr.kerbWait(w, { x: w.x, y: jy });
+  const g = world.girth(w);
+  assert.ok(tile(w.x - g, w.y) !== ROAD && tile(w.x, w.y + g) !== ROAD, `a body's width back from the kerb: ${w.x.toFixed(1)},${w.y.toFixed(1)}`);
+  G.t = LIGHT.v;
+  drive(5);
+  assert.ok(c.y < jy - 100, 'the car on the road beside her went by');
+  restore();
+});
+
+test('kept at the kerb a while by a queue standing across a zebra, people go round the cars', () => {
+  const jx = tr.vRoads[1], zx = jx + 2 * T, kerbY = tr.hRoads[1] - 1.5 * T - 10;
+  G.t = LIGHT.v;
+  const [c] = street([{ dx: 1, dy: 0, x: zx + 10, y: tr.hRoads[1] + 24, held: 99, slowT: 5 }]);      // a car stood across it
+  const w = standing(zx, kerbY);
+  assert.equal(tr.kerbWait(w, { x: zx, y: kerbY + 4 * T }), true, 'at first they wait');
+  w.kerbT = 5;
+  assert.equal(tr.kerbWait(w, { x: zx, y: kerbY + 4 * T }), false, 'after a while, round it');
+  c.v = MAX; c.slowT = 0; c.held = 0;
+  assert.equal(tr.kerbWait(w, { x: zx, y: kerbY + 4 * T }), true, 'never round one that is moving');
+  restore();
+});
+
+test('walking with Iris, or listening to her, out in the road: they keep by her, not to and fro to the kerb', () => {
+  restore();
+  const x = tr.vRoads[1], y = tr.hRoads[1] + 5 * T;
+  p.x = x; p.y = y; p.away = false;
+  assert.ok(onRoad(p));
+  const a = G.residents.find(r => r.kind === 'resident' && !r.bot && !r.authored && !r.kin && !r.dazed);
+  Object.assign(a, { x: x + 30, y, kx: 0, ky: 0, stun: 0, lag: 0, path: null });
+  assert.ok(onRoad(a));
+  ag.order(a, 'follow', p);
+  let flips = 0, lastH = null, lx = a.x, ly = a.y;
+  for (let i = 0; i < 20 * 30; i++) {
+    G.t += 1 / 30; G.wt += 1 / 30; a.act.t = 5; ag.updateResident(a, 1 / 30); physics(a, 1 / 30);
+    const mx = a.x - lx, my = a.y - ly; lx = a.x; ly = a.y;
+    if (Math.hypot(mx, my) > 0.3) { const h = Math.atan2(my, mx); if (lastH !== null && Math.abs(Math.atan2(Math.sin(h - lastH), Math.cos(h - lastH))) > 2.5) flips++; lastH = h; }
+  }
+  assert.ok(flips <= 2, `${flips} turns back and forth`);
+  assert.ok(Math.hypot(a.x - p.x, a.y - p.y) < 80, 'still by her');
+});
+
+test('two chatting in the middle of the road step off to the same kerb', () => {
+  restore();
+  const [a, b] = G.residents.filter(r => r.kind === 'resident' && !r.bot && !r.authored && !r.kin && !r.dazed).slice(0, 2);
+  const y = tr.hRoads[2];                                                // the middle of an east-west road, mid-block
+  for (const [o, dx] of [[a, -14], [b, 14]]) Object.assign(o, { x: 24 * T + dx, y: y + (o === a ? -2 : 2), kx: 0, ky: 0, stun: 0, lag: 0, path: null });
+  a.act = { type: 'chat', phase: 'do', t: 99, other: b, age: 0 }; b.act = { type: 'listen', other: a, t: 99, age: 0 };
+  for (let i = 0; i < 90; i++) { G.t += 1 / 30; G.wt += 1 / 30; for (const o of [a, b]) { ag.updateResident(o, 1 / 30); physics(o, 1 / 30); } a.act.t = b.act.t = 99; }
+  assert.ok(!onRoad(a) && !onRoad(b), 'both off the road');
+  assert.ok(Math.sign(a.y - y) === Math.sign(b.y - y) && Math.hypot(a.x - b.x, a.y - b.y) < 60, `at the same kerb: ${Math.round(a.y)} ${Math.round(b.y)}`);
+});
+
+test('a Watcher standing in a car\'s way is not waited on forever: after a moment the car creeps through, easing them aside', () => {
+  const x = tr.vRoads[1], at = 650;
+  G.t = LIGHT.v;
+  const u = standing(x - 24, at, { kind: 'usher', id: 'u1' });
+  const [c] = street([{ dx: 0, dy: 1, x: x - 24, y: 480 }], [u]);
+  drive(tr.NUDGE - 0.5);
+  assert.ok(c.v < 0.5 * T && front(c).y < at - 9, 'it stops for them first, like for anyone');
+  let inside = false;
+  drive(tr.NUDGE + 6, () => { if (Math.abs(u.x - c.x) < c.wid / 2 - 2 && Math.abs(u.y - c.y) < c.len / 2 - 2) inside = true; });
+  assert.ok(c.y - c.len / 2 > at, `then goes on past them: ${Math.round(c.y)}`);
+  assert.ok(!inside && Math.abs(u.y - at) < 30, 'easing them aside, never through them or along in front');
+  // Anyone else it waits for as long as it takes.
+  const r = standing(x - 24, at);
+  const [d] = street([{ dx: 0, dy: 1, x: x - 24, y: 480 }], [r]);
+  G.t = LIGHT.v;
+  drive(tr.NUDGE + 6);
+  assert.ok(d.v < 0.5 * T && front(d).y < at - 9);
+  restore();
+});
+
+test('off the edge of the map, a car comes round again only when the way in is clear', () => {
+  const y = tr.hRoads[1] + 24, lim = world.PW + 14 * T;
+  const [a, b] = street([{ dx: 1, dy: 0, x: lim - 2, y, v: MAX }, { dx: 1, dy: 0, x: -14 * T + 20, y, held: 99 }]);
+  drive(0.5);
+  assert.ok(a.x >= lim - 1 && a.v === 0, 'it waits at the far edge');
+  assert.equal(overlap(a, b), 0);
+  b.held = 0; b.x = 300;
+  drive(0.5);
+  assert.ok(a.x < 0, 'and comes round once the way is clear');
+  restore();
+});
