@@ -149,7 +149,7 @@ const maxPatience = a => auth(a)?.patience || (relOf(a, G.player) >= 30 ? 3 : 2)
 // How far doubt can go on its own. Elias will not wake for anything but Iris's word; Mira needs to hear Argus.
 export function doubtCap(a) {
   if (a.authored === 'elias' && !story().eliasPromise) return 2;
-  if (a.authored === 'mira' && !a.argusSpoke) return 1;
+  if (a.authored === 'mira' && !a.argusSpoke && !a.onCamera) return 1;
   return 3;
 }
 // What happens in the street can give one of the six a single mark at most: the rest is their own story.
@@ -183,12 +183,12 @@ function ensure(a, i = 0) {
 
 // One short word per person still in the City whose convince state is not what a fresh street gives them, so a
 // Continue picks every conversation up exactly where it was (src/checkpoint.js keeps it as `sl`):
-//   slot (0-35, base 36) · doubt (0-3) · flags (three base-36 characters, FLAGS below) · holds already tried (a
+//   slot (0-35, base 36) · doubt (0-3) · flags (three base-36 characters, FLAGS below, room for 15) · holds already tried (a
 //   hex digit, one bit per HOLDS) · marks still to be spoken (0-7, one bit per mark 1-3) · patience (0-9) ·
 //   seconds of not listening (0-20, base 36) · how they feel about Iris (two base-36 characters, rel + 100) ·
 //   what holds them (an index into HOLDS: everyone else's traits are rolled afresh on each load).
 // Nothing in the middle of happening is kept (a walk with her, a challenge, a defend): those start over, as fights do.
-const FLAGS = ['argued', 'shown', 'read', 'trusted', 'nudged', 'argusSpoke', 'greeted', 'heardArgus', 'tobiahWorn', 'wiped', 'chose', 'cracked', 'drifted'];
+const FLAGS = ['argued', 'shown', 'read', 'trusted', 'nudged', 'argusSpoke', 'greeted', 'heardArgus', 'tobiahWorn', 'wiped', 'chose', 'cracked', 'drifted', 'stirred'];      // new ones only ever go on the end
 export const SLEEPER_WORD = /^([0-9a-z])([0-3])([0-9a-z]{3})([0-9a-f])([0-7])([0-9])([0-9a-k])([0-9a-z]{2})([0-3])$/;
 const slotOf = id => (/^r\d{1,2}$/.test(id) ? +id.slice(1) : -1);
 const relWord = a => Math.max(0, Math.min(200, Math.floor(relOf(a, { id: 'player' })) + 100)).toString(36).padStart(2, '0');     // floored: never over a line it had not reached
@@ -197,8 +197,9 @@ function wordOf(a) {
   if (i < 0 || i > 35 || a.bot || a.out || a.doubt === undefined) return '';
   let bits = 0; FLAGS.forEach((f, k) => { if (a[f]) bits |= 1 << k; });
   let tried = 0; HOLDS.forEach((h, k) => { if (a.tried?.has(h)) tried |= 1 << k; });
-  let due = 0; for (const k of a.marksDue || []) if (k >= 1 && k <= 3) due |= 1 << (k - 1);
-  const w = i.toString(36) + Math.max(0, Math.min(3, a.doubt | 0)) + bits.toString(36).padStart(3, '0') + tried.toString(16) + due
+  const cam = a.onCamera;                              // mid-way through Max's talk: as she was before it
+  let due = 0; for (const k of (cam ? cam.due : a.marksDue) || []) if (k >= 1 && k <= 3) due |= 1 << (k - 1);
+  const w = i.toString(36) + Math.max(0, Math.min(3, (cam ? cam.from : a.doubt) | 0)) + bits.toString(36).padStart(3, '0') + tried.toString(16) + due
     + Math.max(0, Math.min(9, a.patience | 0)) + Math.max(0, Math.min(20, Math.ceil(a.shutT || 0))).toString(36) + relWord(a) + Math.max(0, HOLDS.indexOf(a.hold));
   return w;
 }
@@ -487,12 +488,14 @@ function inesQuestion(a, conv, pages) {
 // Mira hears Argus through the camera's speaker. Each of his pages is a mark; the last one opens the menu again.
 function miraCamera(a, conv) {
   const steps = auth(a).camera;
-  a.argusSpoke = true; a.escort = 0;
+  // The whole talk counts, or none of it: until Max's last page, a checkpoint keeps her as she was before it (wordOf),
+  // and a talk broken off is undone the next time Iris speaks to her (residentMenu). Only then is it spent.
+  a.onCamera = { from: a.doubt, due: [...(a.marksDue || [])] }; a.escort = 0;
   let i = 0;
   const next = () => {
     const [who, text, mark] = steps[i++];
     if (mark) addDoubt(a, 1);
-    if (i >= steps.length) { sleeperMenu(a, conv, [[who, text]], 'through the camera · '); return; }
+    if (i >= steps.length) { a.argusSpoke = true; a.onCamera = null; sleeperMenu(a, conv, [[who, text]], 'through the camera · '); return; }
     show(a, [[who, text]], null, subFor(a, 'through the camera · '), next);
   };
   next();
@@ -635,6 +638,7 @@ export function residentMenu(a) {
   const p = G.player;
   if (a.bot) { const line = lineFor(a); say(a.name, [line], null, 'stand-in · there is no one in there'); voice(a, `a stand-in made by ${Nm.control}, hollow`, line); return; }
   ensure(a);
+  if (a.onCamera) { a.doubt = a.onCamera.from; a.marksDue = a.onCamera.due; a.onCamera = null; }       // Max's talk was broken off
   if (a.dazed) { dazedMenu(a); return; }
   a.act = { type: 'listen', other: p, t: 4, age: 0 }; a.path = null;      // a walk with Iris goes on after the talk
   if (G.stage < 4) { earlyMenu(a); return; }

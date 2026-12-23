@@ -7,7 +7,7 @@ import { G, feed, listen, think } from './state.js';
 import { places } from './world.js';
 import { dist } from './util.js';
 import { live, newFighter } from './combat.js';
-import { order, possess } from './agents.js';
+import { order, possess, goneForGood } from './agents.js';
 import { addDoubt, sayAs, cameraBy, oddityHere, atWalkTo } from './persuade.js';
 import { hall } from './hall.js';
 import { tickSay } from './tick.js';
@@ -43,6 +43,8 @@ export function initRescues() {
     if ((a.authored === 'ines' && st.inesLie) || a.authored === 'elias') { st.campDue ??= []; if (!st.campDue.includes(a.authored)) st.campDue.push(a.authored); }
     else scenes.push({ lines: S.out, after: S.after || null });
   });
+  // Taken back before Iris saw them at the camp: the scene waiting for them there is gone with them.
+  listen('taken', a => { const due = G.story?.campDue; if (a?.authored && Array.isArray(due)) G.story.campDue = due.filter(id => id !== a.authored); });
   // A line went quiet for good: Argus says so, and the cabinet will remember the name.
   listen('silent', t => {
     if (!t || t.bot || t.authored) return;
@@ -166,6 +168,11 @@ export function updateRescues(dt) {
   const due = story().campDue;
   if (G.realm === 'real' && G.control === 'wren' && Array.isArray(due) && due.length) {
     campT += dt;
-    if (campT > 1.5) { campT = 0; const s = CAMP_SCENE[due.shift()]?.(); if (s) play(s.lines, s.sub); }
+    if (campT > 1.5) {
+      campT = 0;
+      // Only a scene of ours, and only with its speaker at the camp now (not taken back since, nor gone for good).
+      const id = due.shift(), a = typeof id === 'string' && Object.hasOwn(CAMP_SCENE, id) ? authored(id) : null;
+      if (a && a.out && G.freed.includes(a) && !goneForGood(a)) { const s = CAMP_SCENE[id](); play(s.lines, s.sub); }
+    }
   } else campT = 0;
 }

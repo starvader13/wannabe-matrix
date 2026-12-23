@@ -232,7 +232,7 @@ test('a street event gives one of the six a single mark at most', () => {
 
 test('walking out: rescued in order, a word on the way out, and the camp scenes wait for the Hall', () => {
   reset(); rs.initRescues();
-  for (const id of ['bas', 'elias']) { const a = fresh(id); emit('out', a); }
+  for (const id of ['bas', 'elias']) { const a = fresh(id); a.out = true; G.freed.push(a); emit('out', a); }      // as freeOne does it
   assert.deepEqual(G.story.rescued, ['bas', 'elias']);
   G.dialog = null; rs.updateRescues(0.1);
   assert.deepEqual(G.dialog.speakers, ['Bas', 'Iris', 'Bas', 'Iris', 'Bas']); assert.equal(G.dialog.pages[4], '…I\'ll take it.');
@@ -246,6 +246,7 @@ test('walking out: rescued in order, a word on the way out, and the camp scenes 
   rs.updateRescues(0.1); const end = G.dialog.onEnd; G.dialog = null; G.op.down = 0; end();
   assert.equal(G.tickLine.text, SLEEPERS.mira.after);
   for (const id of ['bas', 'elias', 'mira']) Object.assign(who(id), { out: false, alive: true });
+  G.freed = G.freed.filter(a => !['bas', 'elias'].includes(a.authored));
 });
 
 test('the Warden comes only once all six are out', () => {

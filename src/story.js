@@ -17,7 +17,7 @@ import { initTick, updateTick, tickSay } from './tick.js';
 import { initArc, updateArc, beatText, keeperArrives, keeperFell } from './arc.js';
 import { slipping } from './mind/tally.js';
 import { checkpoint, STEPS } from './checkpoint.js';
-import { restoreFreed } from './agents.js';
+import { restoreFreed, goneForGood } from './agents.js';
 import { streetSnapshot, resumeStreet, servedIris, SAVE_ROOM, say as streetSay } from './street.js';
 import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
 import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
@@ -366,7 +366,10 @@ function doubterBack(f) {
   G.doubt = null;
   if (f === 'done') { G.doubt = 'done'; return; }
   const m = typeof f === 'string' && /^(r\d{1,3}):(\d{1,3})$/.exec(f), who = m && G.freed.find(r => r.id === m[1] && r.out);
-  if (who) G.doubt = { who, t: Math.min(80, Math.max(1, +m[2])) };
+  // Still out, still alive, and still at the camp: a dead member stays in G.freed (their rescue counts), but nobody
+  // can talk them round.
+  const here = who && !goneForGood(who) && (!G.camp || G.camp.members.some(x => x.id === who.id && !x.gone && !x.fading));
+  if (here) G.doubt = { who, t: Math.min(80, Math.max(1, +m[2])) };
 }
 
 function goBack(who, blessed) {
@@ -693,11 +696,11 @@ export function resumeStory(s) {
   resumeCivic(s.p);                                             // the three parts of town, a curfew's time left, who was paid
   lockersBack(s.lk);                                            // what is left in the Hall's lockers
   sleepersBack(s.sl);                                           // every conversation where it was (an older save: what its flags prove)
-  doubterBack(st.doubter);                                      // the camp's doubter: talked round, gone back, or still sitting apart
   const sol = G.residents.find(r => r.kin);
   if (sol && s.sol) { sol.cracked = s.sol.cracked; sol.loosened = s.sol.loosened; if (sol.cracked) sol.doubt = 3; }
   G.woken = G.freed.length; G.glitchLv = Math.min(1, G.woken / G.goal);
   resumeCamp(s.camp);                                           // the camp, as it was (an older save starts a fresh one)
+  doubterBack(st.doubter);                                      // the camp's doubter (after the camp: only someone still in it)
   G.rank = Math.max(s.rank, 0); G.act = s.act;
   const a = G.arc;
   Object.assign(a, { counts: s.arc.counts, runs: s.arc.runs, clean: s.arc.clean, splinters: s.arc.splinters, keeper: 0, done: new Set(s.arc.done), queue: s.arc.queue.slice(), wait: 12 });

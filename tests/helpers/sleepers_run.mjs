@@ -23,6 +23,14 @@ const pe = await import(S + 'persuade.js');
 const { arcadeRun } = await import(S + 'rescues.js');
 const { SLEEPERS } = await import(S + 'script/rescues.js');
 const { capture, clean, peek, SAVE_KEY } = await import(S + 'checkpoint.js');
+const { makeHost } = await import(S + 'weft_host.js');
+const { CAMS } = await import(S + 'hacks.js');
+// Max's console, as a script line would call it: !stir on someone.
+const stir = a => { G.op.slack = 100; return makeHost({ G, unlocked: 'all' }).verb('stir', [a]); };
+// Mira under the nearest camera, and what her menu offers.
+const miraCam = () => { const m = who('mira'), c = CAMS[0]; m.x = c.x + 20; m.y = c.y + 20; m.path = null; p.x = m.x + 20; p.y = m.y; return m; };
+const miraState = () => { const m = miraCam(), d = talk(m); return { doubt: m.doubt, argusSpoke: !!m.argusSpoke, camera: d.options.some(o => /camera/.test(o.label) && !o.disabled), marksDue: [...(m.marksDue || [])] }; };
+const stage4 = story => G.on.resume(clean({ v: 1, stage: 4, t: 1000, goal: 6, dreamed: true, rank: 2, act: 1, freed: '', story: { metArgus: true, ...story } }));
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -33,7 +41,7 @@ G.started = true;
 const p = G.player, who = id => G.residents.find(r => r.authored === id && !r.bot);
 
 // Every field the card, the Wake check and the six's own stories read.
-const FIELDS = ['doubt', 'argued', 'shown', 'read', 'trusted', 'nudged', 'argusSpoke', 'greeted', 'heardArgus', 'tobiahWorn', 'wiped', 'chose', 'cracked', 'patience', 'hold'];
+const FIELDS = ['doubt', 'argued', 'shown', 'read', 'trusted', 'nudged', 'argusSpoke', 'greeted', 'heardArgus', 'tobiahWorn', 'wiped', 'chose', 'cracked', 'stirred', 'patience', 'hold'];
 const state = a => ({ ...Object.fromEntries(FIELDS.map(f => [f, f === 'doubt' || f === 'patience' ? a[f] : f === 'hold' ? a.hold : !!a[f]])),
   shut: Math.ceil(a.shutT || 0), tried: [...(a.tried || [])].sort(), marksDue: [...(a.marksDue || [])], rel: Math.floor(a.rel.get('player') || 0) });
 // The menu as Iris sees it: open the conversation, pick a row by its words.
@@ -42,7 +50,20 @@ const choose = (re, d = G.dialog) => { const o = d.options.find(o => re.test(o.l
 const wakeRow = a => talk(a).options.find(o => /^Wake/.test(o.label));
 const near = (a, at) => { a.x = at.x; a.y = at.y; a.path = null; p.x = at.x + 20; p.y = at.y; };
 
-if (process.env.MODE === 'make') {
+if (process.env.MODE === 'stir') {
+  // !stir on Elias at doubt 0: once lifts him, a second time is refused. Then the save.
+  stage4();
+  const elias = who('elias'), first = stir(elias), again = stir(elias);
+  process.stdout.write(JSON.stringify({ save: JSON.parse(JSON.stringify(capture())), first, again, doubt: elias.doubt }) + '\n');
+} else if (process.env.MODE === 'mira') {
+  // Mira under a camera, Max talking: a save after each of his pages, then the whole talk through.
+  stage4();
+  const m = miraCam(), saves = [];
+  const start = m.doubt;
+  talk(m); choose(/Stand her under the camera/);
+  for (let k = 0; k < 20 && G.dialog && !G.dialog.options; k++) { saves.push(JSON.parse(JSON.stringify(capture()))); const d = G.dialog; G.dialog = null; d.onEnd && d.onEnd(); }
+  process.stdout.write(JSON.stringify({ saves, start, after: { doubt: m.doubt, argusSpoke: !!m.argusSpoke } }) + '\n');
+} else if (process.env.MODE === 'make') {
   // Into step 4 the way a Continue does it, from the plainest checkpoint of that step.
   G.on.resume(clean({ v: 1, stage: 4, t: 1000, goal: 6, dreamed: true, rank: 2, act: 1, freed: '', story: { metArgus: true } }));
   const clock = { x: world.plaza.tower.x, y: world.plaza.tower.y + 120 };      // something wrong in plain sight
@@ -78,6 +99,8 @@ if (process.env.MODE === 'make') {
   const people = Object.fromEntries(G.residents.filter(r => /^r\d+$/.test(r.id) && !r.bot).map(r => [r.id, state(r)]));
   const elias = who('elias'), w = wakeRow(elias), card = G.dialog.card;
   const doubt = G.doubt === 'done' ? 'done' : G.doubt ? { id: G.doubt.who.id, t: G.doubt.t, out: !!G.doubt.who.out } : null;
-  process.stdout.write(JSON.stringify({ save: JSON.parse(JSON.stringify(capture())), people, elias: { wake: w, card }, doubt }) + '\n');
+  const saved = JSON.parse(JSON.stringify(capture()));
+  const mira = who('mira') ? miraState() : null, again = stir(elias);
+  process.stdout.write(JSON.stringify({ save: saved, people, elias: { wake: w, card }, doubt, mira, stirAgain: again }) + '\n');
 }
 function escape(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }

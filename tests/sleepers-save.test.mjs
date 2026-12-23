@@ -73,9 +73,10 @@ test('a camp scene still waiting for Iris (Elias face to face, Ines told the tru
   const { G, emit } = await import('../src/state.js');
   const { initRescues, updateRescues } = await import('../src/rescues.js');
   const { SLEEPERS } = await import('../src/script/rescues.js');
-  Object.assign(G, { residents: [], freed: [], stage: 4, realm: 'sim', control: 'wren', dialog: null, fade: null, story: { inesLie: true } });
+  const elias = { authored: 'elias', name: 'Elias', id: 'r5', out: true }, ines = { authored: 'ines', name: 'Ines', id: 'r3', out: true };
+  Object.assign(G, { residents: [], freed: [elias, ines], camp: null, stage: 4, realm: 'sim', control: 'wren', dialog: null, fade: null, story: { inesLie: true } });
   initRescues();
-  emit('out', { authored: 'elias', name: 'Elias' }); emit('out', { authored: 'ines', name: 'Ines' });
+  emit('out', elias); emit('out', ines);
   assert.deepEqual(G.story.campDue, ['elias', 'ines'], 'kept with the story flags, which the checkpoint saves');
   // A Continue: a fresh load starts the street's queues empty, and the story flags come back as saved.
   const kept = JSON.parse(JSON.stringify(G.story));
@@ -86,6 +87,47 @@ test('a camp scene still waiting for Iris (Elias face to face, Ines told the tru
   G.dialog = null; for (let i = 0; i < 3 && !G.dialog; i++) updateRescues(1);
   assert.ok(G.dialog && /told her/.test(G.dialog.sub)); assert.deepEqual(G.story.campDue, []);
   G.dialog = null; G.realm = 'sim';
+});
+
+test('review repro: a camp scene is never played for someone taken back, and a save cannot name a scene that is not one', async () => {
+  const { G, emit } = await import('../src/state.js');
+  const { initRescues, updateRescues } = await import('../src/rescues.js');
+  const elias = { authored: 'elias', name: 'Elias', id: 'r5', out: true };
+  // Out, then taken back by Control before Iris visits the Hall: the scene waiting for him goes with him.
+  Object.assign(G, { residents: [], freed: [elias], camp: null, stage: 4, realm: 'sim', control: 'wren', dialog: null, fade: null, story: {} });
+  initRescues(); emit('out', elias);
+  assert.deepEqual(G.story.campDue, ['elias']);
+  G.freed = []; elias.out = false; emit('taken', elias);
+  assert.deepEqual(G.story.campDue, [], 'taken back: crossed off');
+  // A save written before that rule (his scene still due, nobody at the camp): Continue does not play it.
+  initRescues(); G.story = { campDue: ['elias'] }; G.realm = 'real';
+  for (let i = 0; i < 4; i++) updateRescues(1);
+  assert.equal(G.dialog, null, 'nobody at the camp to say it');
+  // Names that are not scenes, including the ones every object has: dropped quietly, nothing thrown.
+  G.story = { campDue: ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'mira'] };
+  assert.doesNotThrow(() => { for (let i = 0; i < 12; i++) updateRescues(1); });
+  assert.equal(G.dialog, null); assert.deepEqual(G.story.campDue, []);
+  G.realm = 'sim';
+});
+
+test('review repro: !stir is once per sleeper, across a Continue too', () => {
+  const made = go({ MODE: 'stir', SEED: '3' });
+  assert.equal(made.first, true); assert.equal(made.again, 'already stirred'); assert.equal(made.doubt, 1);
+  const back = resume(made.save, 31, 'stir');
+  assert.equal(back.people.r5.stirred, true, 'still stirred'); assert.equal(back.people.r5.doubt, 1, 'with the doubt it gave');
+  assert.equal(back.stirAgain, 'already stirred', 'and Max cannot do it twice');
+});
+
+test('review repro: a save in the middle of Max talking to Mira through a camera keeps the talk, after every page', () => {
+  const made = go({ MODE: 'mira', SEED: '3' });
+  assert.ok(made.saves.length >= 3, 'a save on each of his pages: ' + made.saves.length);
+  assert.equal(made.after.argusSpoke, true); assert.equal(made.after.doubt, 3, 'the whole talk: three marks');
+  made.saves.forEach((save, k) => {
+    const back = resume(save, 40 + k, 'mira' + k);
+    assert.equal(back.mira.doubt, made.start, `page ${k + 1}: as she was before the talk`);
+    assert.equal(back.mira.argusSpoke, false, `page ${k + 1}: the talk is not spent`);
+    assert.equal(back.mira.camera, true, `page ${k + 1}: the camera is offered again`);
+  });
 });
 
 test('the camp\'s doubter is kept: once settled it never comes up again after Continue, and one still sitting apart is still there', () => {
@@ -99,6 +141,8 @@ test('the camp\'s doubter is kept: once settled it never comes up again after Co
   assert.equal(sitting.save.story.doubter, 'r7:30');
   // Not someone who is out (taken back since), or junk: nobody is sitting apart, and the event can come in its turn.
   for (const f of ['r12:30', 'r7:abc', 7]) assert.equal(resume({ ...base, story: { ...base.story, doubter: f } }, 23, 'doubt-bad').doubt, null, String(f));
+  // Review repro: Petra (r7) died at the camp, so she stays in G.freed (her rescue counts) but cannot sit apart.
+  assert.equal(resume({ ...base, camp: { ...(base.camp || {}), m: '07d' }, story: { ...base.story, doubter: 'r7:30' } }, 25, 'doubt-dead').doubt, null, 'nobody dead sits apart');
   // An older save has no flag at all: it still loads, as before.
   const old = resume(base, 24, 'doubt-old');
   assert.equal(old.doubt, null); assert.equal('doubter' in old.save.story, false);
