@@ -783,7 +783,8 @@ function grip(r, dt) {
   const g = r.grab;
   if (!g) return;
   const u = g.u;
-  if (!live(u) || u.leaving || u.stun > 0 || !(u.grabbing === r) || !r.dazed) {
+  // (Parted from arm's length, the hands are off them: nothing should part them while the grip holds, src/combat.js pinned.)
+  if (!live(u) || u.leaving || u.stun > 0 || !(u.grabbing === r) || !r.dazed || Math.hypot(u.x - r.x, u.y - r.y) > (g.d ?? u.r + r.r) + 16) {
     r.grab = null; if (u && u.grabbing === r) u.grabbing = null;
     float(r, 'GRIP BROKEN'); sfx('pip');
     return;

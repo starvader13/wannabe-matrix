@@ -60,33 +60,50 @@ function fresh() {
   const st = solidsStamp();
   if (built && st === madeStamp) return;
   const sum = sumTiles();
-  if (built && sum === tileSum && solidList.length > madeSolids && st - madeStamp === solidList.length - madeSolids) {
+  const whole = !(built && sum === tileSum && solidList.length > madeSolids && st - madeStamp === solidList.length - madeSolids);
+  if (!whole) {
     for (let k = madeSolids; k < solidList.length; k++) stamp(solidList[k]);
   } else {
     for (let k = 0; k < N; k++) clear[k] = wallClear(cx(k), cy(k));
     for (const s of solidList) stamp(s);
     tileSum = sum;
   }
+  // The pieces of ground need sorting again, for the widths in use. A new city: as each is next needed. Solids added
+  // (they only take room away): over the next frames, a slice at a time (resort); till then the old sorting stands
+  // in, and the clearance itself is always the new one.
+  if (whole) { pieces.clear(); stale.clear(); } else for (const k of pieces.keys()) stale.add(k);
+  sorting = null;                                       // a sort under way was of the street as it was
   built = true; madeStamp = st; madeSolids = solidList.length;
-  // The pieces of ground are sorted again now, for the widths already in use (the café's table is set down on the
-  // first frame of the day: then, not in the middle of a chase).
-  const keys = [...pieces.keys()]; pieces.clear();
-  for (const k of keys) piecesFor(k / 100);
   if (job) job.restart = true;
 }
 // The tiles changed under it (a test laying out its own street): looked at when a search starts.
 function tilesMoved() { if (built && sumTiles() !== tileSum) { built = false; fresh(); } }
 export function navBuild() { tilesMoved(); fresh(); }
-// Everything made ahead, for a Watcher (r 11) and the Warden (r 14): no search ever waits on it mid-fight.
+// Every width anyone who uses the planner comes in: a Watcher (r 11), a Bulwark (12.5), the Warden (14).
+export const NAV_R = [11, 12.5, 14];
+// Everything made ahead, for every one of those widths: no search ever waits on it mid-fight. (Solids set down later,
+// like the café's table on the first frame of the day, are stamped in and sorted over the next frames: resort.)
 export function navWarm() {
   navBuild();
-  for (const r of [11, 14]) { piecesFor(r * 0.8); navPlan(T * 3.5, T * 3.5, PW - T * 3.5, PH - T * 3.5, r * 0.8); }      // (and the engine warmed up on it)
+  for (const r of NAV_R) { piecesFor(r * 0.8); navPlan(T * 3.5, T * 3.5, PW - T * 3.5, PH - T * 3.5, r * 0.8); }      // (and the engine warmed up on it)
 }
 
 /* ---------- pieces of ground, per width ---------- */
 
-const pieces = new Map();
+const pieces = new Map(), stale = new Set();
 const free = (k, r) => clear[k] > r;
+// A fight just begun (a Watcher on the street under two seconds, the Warden still arriving): no sorting then.
+const fightFresh = () => (G.ushers || []).some(u => u.alive !== false && (u.age || 0) < 2) || !!(G.registrar && G.registrar.alive !== false && G.registrar.spawnT > 0);
+// The widths whose sorting is out of date, sorted again a slice a frame (SORT cells, under a millisecond), one width
+// after another; not at all while a fight is just starting.
+const SORT = 8000;
+let sorting = null;
+function resort() {
+  if (!stale.size || fightFresh()) return;
+  if (!sorting || !stale.has(sorting.key)) sorting = sorter(stale.values().next().value);
+  if (!flood(sorting, SORT)) return;
+  pieces.set(sorting.key, { lab: sorting.lab, size: sorting.size }); stale.delete(sorting.key); sorting = null;
+}
 // Can someone r wide step from cell a to its neighbour b (dx, dy)? A diagonal step needs both cells beside it open.
 const step = (a, dx, dy, r) => !dx || !dy || (free(a + dx, r) && free(a + dy * GW, r));
 function piecesFor(r) {
@@ -94,25 +111,35 @@ function piecesFor(r) {
   const key = Math.round(r * 100);
   let p = pieces.get(key);
   if (p) return p;
-  const lab = new Int32Array(N), size = [0], q = new Int32Array(N);
-  let n = 0;
-  for (let s = 0; s < N; s++) {
-    if (lab[s] || !free(s, r)) continue;
-    n++; let h = 0, t = 0, c = 0; q[t++] = s; lab[s] = n;
-    while (h < t) {
-      const k = q[h++], i = k % GW, j = (k / GW) | 0; c++;
+  const st = sorter(key);
+  flood(st, Infinity);
+  p = { lab: st.lab, size: st.size };
+  pieces.set(key, p);
+  return p;
+}
+// Sorting the cells into pieces is a flood fill of the whole street: worked through all at once when a width is
+// first needed, or a slice a frame (resort) when solids have been added and the old sorting can stand in meanwhile.
+const sorter = key => ({ key, r: key / 100, lab: new Int32Array(N), size: [0], q: new Int32Array(N), s: 0, h: 0, t: 0, n: 0, c: 0, open: false });
+function flood(st, units) {
+  const { lab, q, r } = st;
+  while (units > 0) {
+    if (st.h < st.t) {
+      const k = q[st.h++], i = k % GW, j = (k / GW) | 0; st.c++; units--;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         if (!dx && !dy) continue;
         const ii = i + dx, jj = j + dy; if (ii < 0 || jj < 0 || ii >= GW || jj >= GH) continue;
         const m = k + dy * GW + dx;
-        if (!lab[m] && free(m, r) && step(k, dx, dy * GW, r)) { lab[m] = n; q[t++] = m; }
+        if (!lab[m] && free(m, r) && step(k, dx, dy * GW, r)) { lab[m] = st.n; q[st.t++] = m; }
       }
+      continue;
     }
-    size.push(c);
+    if (st.open) { st.size.push(st.c); st.open = false; }
+    // The next cell no piece has yet: a new piece from it.
+    while (st.s < N && (lab[st.s] || !free(st.s, r))) { st.s++; units -= 0.125; }
+    if (st.s >= N) return true;
+    st.n++; st.h = 0; st.t = 0; st.c = 0; st.open = true; q[st.t++] = st.s; lab[st.s] = st.n;
   }
-  p = { lab, size };
-  pieces.set(key, p);
-  return p;
+  return false;
 }
 // Can someone r wide stand here, on ground that joins up with most of the street (not shut in a pocket)?
 export function navOpen(x, y, r) {
@@ -312,6 +339,7 @@ export const navStats = { frames: 0, worstMs: 0, frameMs: 0 };      // planning 
 function tick() {
   if (G.t === lastT) return;
   lastT = G.t; frame++; left = BUDGET; navStats.frameMs = 0; navStats.frames++;
+  fresh(); resort();
 }
 // Who goes next: anyone with no route at all before anyone refreshing theirs; then whoever asked first. Asks from
 // someone who has stopped chasing (gone, or not seen for a few frames) are dropped.

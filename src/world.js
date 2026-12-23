@@ -391,6 +391,21 @@ export function findPath(sx, sy, gx, gy, ped = false) {
 }
 
 // Walk one step along e.path. Returns true once the path is finished.
+// Who is about on foot (src/agents.js sets it: everyone in G.ents), for a route's point someone stands on.
+let bodies = () => [];
+export function setBodies(fn) { bodies = fn; }
+// Someone standing still on a route's point (Iris waiting at the head of a zebra, a resident stopped for a word):
+// walked up to, the point counts as reached and the route goes on round them, rather than the walker pressing into
+// them for ever, out in the road as like as not.
+function standingOn(e, n, d) {
+  if (d > 40 || e.extra) return false;                 // (passers-by walk through the crowd: nobody shoves them)
+  for (const o of bodies()) {
+    if (o === e || o.moving || o.alive === false || o.away || o.roof) continue;
+    const r = (o.r || 10) + (e.r || 10);
+    if (Math.hypot(o.x - n.x, o.y - n.y) < r && Math.hypot(o.x - e.x, o.y - e.y) < r + 6) return true;
+  }
+  return false;
+}
 export function followPath(e, dt, speed) {
   const p = e.path;
   if (!p || !p.length) return true;
@@ -414,7 +429,7 @@ export function followPath(e, dt, speed) {
     if (!p.length) { e.pathSpeed = 0; return true; }
   }
   const dx = nx - e.x, dy = ny - e.y, d = Math.hypot(dx, dy);
-  if (d < 5) {
+  if (d < 5 || standingOn(e, n, d)) {
     p.shift();
     if (!p.length) { e.pathSpeed = 0; return true; }
     return followPath(e, dt, speed);

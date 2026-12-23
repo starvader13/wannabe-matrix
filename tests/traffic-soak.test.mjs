@@ -13,8 +13,10 @@ const run = promisify(execFile);
 const tool = fileURLToPath(new URL('../tools/traffic_soak.mjs', import.meta.url));
 const SEEDS = [1, 2, 3, 5, 7, 9, 11], MINUTES = 15;
 // The plain street, then the same with two Watchers after Iris wherever she goes, with Control's curfews sending one
-// part of town after another home, and with Iris standing out in the road.
-const VARIANTS = ['', 'watchers', 'curfew', 'road'];
+// part of town after another home, with Iris standing out in the road, and with Iris standing still at the head of a
+// zebra by a corner for minutes on end (a play-test's gridlock beside her). All of it with the 3D street's furniture
+// down, as in the browser (SOLIDS), and a camera's view round Iris (nobody in shot is let go).
+const VARIANTS = ['', 'watchers', 'curfew', 'road', 'corner'];
 const PAR = Math.max(2, os.cpus().length - 2);
 
 // Runs every seed and variant, a few processes at a time.
@@ -24,14 +26,14 @@ async function soakAll() {
   await Promise.all(Array.from({ length: PAR }, async () => {
     while (next < jobs.length) {
       const { v, seed } = jobs[next++];
-      const { stdout } = await run(process.execPath, [tool, String(MINUTES)], { env: { ...process.env, SEED: String(seed), VARIANT: v, V: '' }, maxBuffer: 1 << 20 });
+      const { stdout } = await run(process.execPath, [tool, String(MINUTES)], { env: { ...process.env, SEED: String(seed), VARIANT: v, SOLIDS: '1', V: '' }, maxBuffer: 1 << 20 });
       out.push(JSON.parse(stdout.trim().split('\n').pop()));
     }
   }));
   return out;
 }
 
-test(`${MINUTES} minutes of the whole street, seeds ${SEEDS.join(' ')}, plain and with Watchers, curfews and Iris in the road: the traffic flows and nobody stands in the road`, { timeout: 480000 }, async () => {
+test(`${MINUTES} minutes of the whole street, seeds ${SEEDS.join(' ')}, plain and with Watchers, curfews, Iris in the road and Iris idle on a corner: the traffic flows and nobody stands in the road`, { timeout: 600000 }, async () => {
   for (const r of await soakAll()) {
     const at = `seed ${r.seed}${r.variant ? ' ' + r.variant : ''}`;
     // In every minute, at least 70% of the cars drove somewhere (300 px or more).
@@ -54,5 +56,15 @@ test(`${MINUTES} minutes of the whole street, seeds ${SEEDS.join(' ')}, plain an
     assert.equal(r.knotPass, 0, `${at}: a knot was let through by driving cars through each other`);
     assert.equal(r.carOverlap, 0, `${at}: cars overlapped (${r.carOverlapWho})`);
     assert.ok(r.inCar <= 0.2, `${at}: ${r.inCarWho} was ${r.inCar}s inside a car`);
+    // A Watcher after someone, out of reach, never stands getting nowhere (a car stopped in its lane, a lamp post by
+    // the kerb beside it) for long.
+    assert.ok(r.watcherStill < 3, `${at}: ${r.watcherStillWho}, stood ${r.watcherStill}s getting nowhere`);
   }
+});
+
+// The whole story start to finish on the 3D street: the cars driving and everyone keeping the street's rules.
+test('seed 3: the story plays through start to finish with the cars driving and the furniture down', { timeout: 480000 }, async () => {
+  const smoke = fileURLToPath(new URL('./story.smoke.mjs', import.meta.url));
+  const { stdout } = await run(process.execPath, [smoke], { env: { ...process.env, SEED: '3', SOLIDS: '1', TRAFFIC: '1' }, maxBuffer: 1 << 24 });
+  assert.equal(stdout.trim().split('\n').pop(), 'ok');
 });

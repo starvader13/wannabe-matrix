@@ -526,7 +526,7 @@ test('#10 nobody is paid without a place of their own at work; a rival moved off
   for (const sp of office.spots) sp.who = null;
   const staff = G.residents.filter(r => st.ordinary(r) && r.work === office.b);
   const fifth = G.residents.find(r => st.ordinary(r) && !staff.includes(r));
-  const hands = G.residents.filter(r => st.ordinary(r) && r !== fifth).slice(10);
+  const hands = G.residents.filter(r => st.ordinary(r) && r !== fifth && !r.away && !r.out).slice(10);      // (on the street: one indoors holds no desk)
   office.spots.forEach((sp, i) => { const x = hands[i]; put(x, sp.x, sp.y); working(x, office, sp); });
   const was = fifth.work; fifth.work = office.b; idle(fifth); const m0 = fifth.money;
   ag.begin(fifth, 'work');

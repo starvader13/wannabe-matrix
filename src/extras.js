@@ -318,8 +318,7 @@ function step(e, dt, bad, seen) {
   // Trouble: out of it, briskly, away from where it is. A curfew: indoors.
   if (bad && act.type !== 'leave') {
     leaveSpot(e);
-    const a = Math.atan2(e.y - bad.y, e.x - bad.x);
-    e.act = { type: 'leave', t: 0, to: { x: e.x + Math.cos(a) * 600, y: e.y + Math.sin(a) * 600 }, run: Math.hypot(e.x - bad.x, e.y - bad.y) < 400 };
+    e.act = { type: 'leave', t: 0, to: awayFrom(e, bad), run: Math.hypot(e.x - bad.x, e.y - bad.y) < 400 };
     e.lookAt = { x: bad.x, y: bad.y }; e.lookUntil = G.t + .8;
     e.path = null;
   } else if (curfewAt(e.x) && act.type !== 'leave' && act.type !== 'home') {
@@ -383,6 +382,20 @@ function step(e, dt, bad, seen) {
   }
 }
 
+// Where to hurry off to, away from trouble: somewhere to walk to on this side of the map's edge (straight away from it
+// at the edge of town is off the map: no route there, and they would stand in the edge road, in shot, for ever). As
+// far off as there is, turning aside if need be (along the edge), and well back from the kerb; failing all, where they
+// stand.
+export function awayFrom(e, bad) {
+  const a = Math.atan2(e.y - bad.y, e.x - bad.x), from = Math.hypot(e.x - bad.x, e.y - bad.y);
+  for (const d of [600, 450, 320, 200]) for (const turn of [0, .5, -.5, 1, -1, 1.5, -1.5, 2, -2]) {
+    const x = e.x + Math.cos(a + turn) * d, y = e.y + Math.sin(a + turn) * d, tx = Math.floor(x / T), ty = Math.floor(y / T), t = tileAt(tx, ty);
+    if (Math.hypot(x - bad.x, y - bad.y) < from + 100) continue;                    // (always well away from it)
+    const clear = [[-12, 0], [12, 0], [0, -12], [0, 12]].every(([ox, oy]) => tileAt(Math.floor((x + ox) / T), Math.floor((y + oy) / T)) !== ROAD);
+    if (tx >= 2 && ty >= 2 && tx < W - 2 && ty < H - 2 && (t === PAVE || t === PLAZA || t === GRASS) && clear && roomAt(x, y, 9)) return { x, y };
+  }
+  return { x: e.x, y: e.y };
+}
 // Along a pedestrian route to `to`; true on arrival. Routes are shared out, two a frame across the crowd.
 function walkTo(e, dt, to, speed) {
   if (!e.path || e.pathTo !== to) {

@@ -1,8 +1,8 @@
 import { G, feed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
-import { T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
+import { setBodies, T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
 import { navFollow, navSpot } from './nav.js';
-import { lightFor, kerbWait, offRoad, kerbLog } from './traffic.js';
+import { lightFor, kerbWait, offRoad, kerbLog, slipCar } from './traffic.js';
 import { rand, pick, dist, clamp, TAU } from './util.js';
 import { knockedDown } from './reactions.js';
 import { ATK, startAttack, updateAttack, hooks, newFighter, live, targetable } from './combat.js';
@@ -454,6 +454,7 @@ const bumper = a => !a.roof && (a.kind === 'usher' || a.kind === 'registrar' || 
 // Move toward another character: straight at them when close and unobstructed, by path otherwise.
 function chase(a, o, dt, speed) {
   speed *= mod(a, 'pace');
+  const x0 = a.x, y0 = a.y;
   const d = dist(a, o), bump = bumper(a), r = bump ? girth(a) : 0;
   a.act.rp = (a.act.rp || 0) - dt;
   // Walking straight at someone and getting nowhere (a tree, a parked car): take the long way round for a moment.
@@ -483,8 +484,23 @@ function chase(a, o, dt, speed) {
       else if (a.path && a.path.length) a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x);
     }
     // A path knows nothing of cars. Slip along the side of one that is in the way.
-    const t = a.around > 0 && thingAt(a.x, a.y, a.r + 3);
+    const t = !bump && a.around > 0 && thingAt(a.x, a.y, a.r + 3);
     if (t && t.len) moveEntity(a, (t.dx ? a.side || 1 : 0) * speed * dt, (t.dx ? 0 : a.side || 1) * speed * dt);
+  }
+  // Those who give chase: round a car in the way of where they are making for (src/traffic.js): their route a
+  // little way on (its next point may be just beside them, or under the car), or their quarry. A Shade getting
+  // nowhere up against one (wedged between it and a lamp post at the kerb, say) comes over it instead, as it does a
+  // car between it and Iris.
+  if (bump) {
+    const on = a.path && a.path.find(q => Math.hypot(q.x - a.x, q.y - a.y) > 48);
+    const c = slipCar(a, on || o, speed * dt);
+    // (Getting nowhere from one frame to the next: within a frame the car pushes back what the route walked into it.)
+    a.carStill = c && dt > 0 && Math.hypot(x0 - (a.carX ?? NaN), y0 - (a.carY ?? NaN)) < speed * dt * 0.25 ? (a.carStill || 0) + dt : 0;
+    a.carX = x0; a.carY = y0;
+    if (c && a.kind === 'usher' && a.carStill > 0.5) {
+      const v = vaultFrom(a, c.dx ? 0 : Math.sign(c.x - a.x) || 1, c.dx ? Math.sign(c.y - a.y) || 1 : 0, 16);
+      if (v) { v.total *= 1.25; a.vault = v; a.path = null; a.slip = null; a.carStill = 0; stir('guardvault', a.x, a.y, { who: a }); }
+    }
   }
   return d;
 }
@@ -493,6 +509,7 @@ function chase(a, o, dt, speed) {
 
 // The time of day in their stride: brisk to work in the morning, slower over lunch, unhurried in the evening.
 // A fight, a run or a grab happens where it happens: nobody walks off to the kerb in the middle of one.
+setBodies(() => G.ents);                           // (src/world.js followPath: a route's point someone stands on)
 const ROAD_OK = new Set(['fight', 'flee', 'steal']);
 // Waiting longer than a full turn of the lights to cross, an errand given up counts as given up at the kerb (kerbLog).
 const KERB_STARVED = 12;
@@ -932,7 +949,7 @@ hooks.onHit = (f, t) => {
         t.hp = Math.max(1, t.hp);
         // Hand in hand with Iris, the first touch only knocks the hands apart (they stagger); the next one takes hold.
         if (G.player?.hand === t) { G.player.hand = null; t.stagger = HAND_STAGGER; G.floaters = G.floaters.filter(x => x.owner !== t); G.floaters.push({ x: t.x, y: t.y, up: 34, owner: t, text: 'HANDS KNOCKED APART', t: 0, life: 1.1 }); emit('handsApart', t, f); return; }
-        if (!t.grab && !f.grabbing) { t.grab = { u: f, t: 0 }; f.grabbing = t; emit('grab', t, f); }
+        if (!t.grab && !f.grabbing) { t.grab = { u: f, t: 0, d: dist(t, f) }; f.grabbing = t; emit('grab', t, f); }      // d: at arm's length
         return;
       }
       if (t.hp < t.maxHp * 0.3) { resettle(t); return; }

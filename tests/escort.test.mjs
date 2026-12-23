@@ -208,6 +208,27 @@ test(`a grab pins them: walking away does nothing, and only a blow on the ${Nm.w
   quiet();
 });
 
+test(`two ${Nm.watcher}s on one: the second one's blows do not knock them out of the first one's hands`, () => {
+  // A play-test saw Bas shown GRABBED 38 to 87 px from the Watcher holding him: the other Watcher's blows had pushed
+  // him off while the grip ran on.
+  const a = walker(), u = usherAt(a, -20), v = usherAt(a, 20);
+  hooks.onHit(u, a);
+  assert.ok(a.grab && u.grabbing === a, 'grabbed by the first');
+  const at = { x: a.x, y: a.y };
+  for (let k = 0; k < 4; k++) {
+    a.kx += -240; a.ky += 60;                          // the second one's blow lands (src/combat.js land: the knock)
+    hooks.onHit(v, a);
+    for (let i = 0; i < 12; i++) frame();
+  }
+  assert.ok(a.grab && a.grab.u === u, 'still in the first one\'s grip');
+  assert.ok(dist(a, at) < 4, `pinned where they stood: moved ${dist(a, at).toFixed(1)} px`);
+  assert.ok(dist(a, u) < a.grab.d + 1, 'within its hands');
+  // And if they are parted anyway (carried off by something else), the grip is broken, not kept at a distance.
+  a.x += 80; frame();
+  assert.ok(!a.grab && !u.grabbing, 'parted: the grip is broken');
+  quiet();
+});
+
 test(`left alone, the grab takes ${pe.ESC.grab}s of world time: they keep two marks, no sulk; Max's hold and the gap stop it`, () => {
   const a = walker(), u = usherAt(a, -20);
   hooks.onHit(u, a);

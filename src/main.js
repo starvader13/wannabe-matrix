@@ -8,7 +8,7 @@ import './quality.js';
 import { initAudio, sfx, updateAudio, restAudio } from './audio.js';
 import { makePlayer, updatePlayer } from './player.js';
 import { spawnResidents, spawnOda, updateResident, updateGuard, updateKeeper, updateTally, updateAlly } from './agents.js';
-import { physics, hooks, interrupt } from './combat.js';
+import { physics, hooks, interrupt, pinned } from './combat.js';
 import { updateShots } from './guns.js';
 import { initStory, updateStory, tickFade, switchControl } from './story.js';
 import { updateDialog } from './ui.js';
@@ -85,9 +85,12 @@ function separate() {
       const d = Math.hypot(dx, dy) || 0.01;
       if (d >= min) continue;
       bowl(a, b); bowl(b, a);
-      const push = (min - d) / 2, ux = dx / d, uy = dy / d;
-      moveEntity(a, -ux * push, -uy * push);
-      moveEntity(b, ux * push, uy * push);
+      // One held in a grip (or holding one) does not give: the other takes the whole of the push.
+      const pa = pinned(a), pb = pinned(b);
+      if (pa && pb) continue;
+      const push = (min - d) / (pa || pb ? 1 : 2), ux = dx / d, uy = dy / d;
+      if (!pa) moveEntity(a, -ux * push, -uy * push);
+      if (!pb) moveEntity(b, ux * push, uy * push);
     }
   }
 }

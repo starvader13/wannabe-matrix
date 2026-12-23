@@ -1,5 +1,6 @@
 // A headless play-through of the real game logic, start to finish: node tests/story.smoke.mjs
-// SEED=n picks another run of the dice; GOAL=3 plays the short game; SOLIDS=1 lays down the street's furniture. Any exception, NaN position or failed check ends it.
+// SEED=n picks another run of the dice; GOAL=3 plays the short game; SOLIDS=1 lays down the street's furniture;
+// TRAFFIC=1 drives the cars and keeps the 3D street's rules. Any exception, NaN position or failed check ends it.
 import assert from 'node:assert/strict';
 
 const mem = new Map();
@@ -25,7 +26,7 @@ const world = await import(S + 'world.js');
 const { pressed, hit, endFrame } = await import(S + 'input.js');
 const { makePlayer, updatePlayer } = await import(S + 'player.js');
 const ag = await import(S + 'agents.js');
-const { physics, live, hooks } = await import(S + 'combat.js');
+const { physics, live, hooks, pinned } = await import(S + 'combat.js');
 const { updateShots } = await import(S + 'guns.js');
 const { initStory, updateStory, tickFade, switchControl } = await import(S + 'story.js');
 const { updateDialog } = await import(S + 'ui.js');
@@ -62,6 +63,10 @@ function keep(name) {
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 if (process.env.SOLIDS) world.layStreetSolids();      // SOLIDS=1: the 3D street's furniture stands in the way, as in the browser
+// TRAFFIC=1: the 3D street's own rules too, as in the browser: the cars driving, people keeping to the pavement and
+// waiting at the kerb (src/traffic.js), the whole story long.
+const tr = process.env.TRAFFIC ? await import(S + 'traffic.js') : null;
+if (tr) { G.is3d = true; tr.initTraffic(); }
 const home = world.places.home[0];
 G.player = makePlayer(home.door.x, home.door.y + 6, home);
 G.ents.push(G.player); G.byId.set('player', G.player);
@@ -88,9 +93,11 @@ function separate() {
       const d = Math.hypot(dx, dy) || 0.01;
       if (d >= min) continue;
       bowl(a, b); bowl(b, a);
-      const push = (min - d) / 2, ux = dx / d, uy = dy / d;
-      world.moveEntity(a, -ux * push, -uy * push);
-      world.moveEntity(b, ux * push, uy * push);
+      const pa = pinned(a), pb = pinned(b);                // as main.js: one in a grip does not give
+      if (pa && pb) continue;
+      const push = (min - d) / (pa || pb ? 1 : 2), ux = dx / d, uy = dy / d;
+      if (!pa) world.moveEntity(a, -ux * push, -uy * push);
+      if (!pb) world.moveEntity(b, ux * push, uy * push);
     }
   }
 }
@@ -111,6 +118,7 @@ function update(dt) {
   for (const a of G.allies) { ag.updateAlly(a, wdt); physics(a, wdt); }
   G.allies = G.allies.filter(a => a.alive);
   updateShots(wdt);
+  if (tr) tr.updateTraffic(wdt);
   separate();
   ag.updateTally(wdt);
   updateStory(dt);
