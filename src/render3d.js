@@ -32,6 +32,8 @@ import { strikes, mix, smooth } from './anim/motion.js';
 import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep } from './camera.js';
 import { getSetting } from './settings.js';
 import { ruleLines } from './rules.js';
+import { EDGE } from './roofs.js';
+import { makeEdges, updateEdges } from './edges3d.js';
 import { cafeSolids } from './agents.js';
 import { propOf, busyOf, filmOf } from './street.js';
 import { makeFeel, feel, sprintBoom } from './feel.js';
@@ -64,7 +66,7 @@ const EXTRA = ['car_sedan', 'car_hatch', 'car_van', 'traffic_light', 'hydrant', 
 
 let hud, ctx, glc, renderer, camera, mini, frameNo = 0;
 let edgeMat = null;
-let city, cityB = [], sun, sunTarget, hands, cloud, seamPool = [], wireMat, towerBox = null, sky, street, carView, heightGrid;
+let edges = null, city, cityB = [], sun, sunTarget, hands, cloud, seamPool = [], wireMat, towerBox = null, sky, street, carView, heightGrid;
 let hallS, hallX = null, envMap = null;
 const M = {};                                      // loaded models by name
 const focus = new THREE.Vector3(), v3 = new THREE.Vector3(), v3b = new THREE.Vector3();
@@ -401,6 +403,7 @@ function clipWall(o) {
 function buildCity() {
   city = new THREE.Scene();
   groundPeople(city, actors);
+  edges = makeEdges(city);                           // roof edges and the leap's landing mark (src/edges3d.js)
   const haze = 0xecd3b6;
   city.background = col(haze);
   city.fog = new THREE.Fog(haze, 45, 270);
@@ -905,17 +908,12 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
     // so she rises (or falls) to it in the air instead of flying into its wall and sliding up the front.
     const u = clamp(1-dg.t/LEAP,0,1);
     if (A.leapPlan?.dg !== dg) {
-      const pace = e.speed*1.18, rest = leapDistance(1,pace)-leapDistance(u,pace);
-      const lx = e.x+dg.dx*rest, ly = e.y+dg.dy*rest;
-      const to = cityB.find(c => lx >= c.b.x && lx <= c.b.x+c.b.pw && ly >= c.b.y && ly <= c.b.y+c.b.ph);
-      const from = A.lastRoof ?? floor;
-      // When does she cross into the landing roof's edge? Rising, she must already be up there by then.
-      let edge = 1;
-      if (to) for (let k = 1; k <= 40; k++) {
-        const w = u+(1-u)*k/40, d = leapDistance(w,pace)-leapDistance(u,pace), qx = e.x+dg.dx*d, qy = e.y+dg.dy*d;
-        if (qx >= to.b.x-4 && qx <= to.b.x+to.b.pw+4 && qy >= to.b.y-4 && qy <= to.b.y+to.b.ph+4) { edge = w; break; }
-      }
-      A.leapPlan = { dg, from, to: to ? to.h+.03 : from, edge, miss: !to };
+      // The leap was aimed as she took off (src/roofs.js): the roof she lands on, and when she crosses into its edge.
+      // Rising, she must already be up there by then. A catch or a face she hits keeps her height: the climb takes over.
+      // A catch rises to the hang under that roof's coping, arriving as her hands reach it.
+      const P = dg.plan, from = A.lastRoof ?? floor;
+      const to = P && P.kind !== 'wall' && P.to ? cityB.find(c => c.b === P.to) : null, hang = P?.kind === 'catch';
+      A.leapPlan = { dg, from, to: to ? to.h+.03+(hang ? CLIMB.lip-CLIMB.reach : 0) : from, edge: to && !hang ? clamp(dg.edgeU ?? 1,.05,1) : 1, miss: !!P?.miss };
     }
     const P = A.leapPlan, up = P.to > P.from;
     floor = P.from+(P.to-P.from)*smooth(up ? Math.min(.1,P.edge*.3) : .12, up ? Math.max(.2,P.edge*.92) : .8, u);
@@ -925,11 +923,17 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
     A.leapPlan = null;
     if (e.roof) A.h = floor;
   }
+  // Stepping over the parapet on purpose (src/player.js roofEdge): up onto its coping first.
+  if (me && e.overEdge) floor += CLIMB.lip;
+  A.h0 = A.h;                                        // before easing: where a caught climb starts from
   A.h = reset ? floor : mix(A.h,floor,18,dt);
+  // How far up the coping she had got when she went over: the fall starts from there.
+  if (me && e.overEdge && A.lastRoof != null) A.lipH = clamp(A.h-A.lastRoof,0,CLIMB.lip);
+  else if (!(e.dropT > 0)) A.lipH = 0;
   s.drop = e.dropT > 0 ? 1-e.dropT/(e.dropTotal || DROP) : null;
   // Off a wall part way up: from that height, not the roof's.
   if (s.drop != null && me && e.dropFrom != null) A.h = floor+dropHeight(e.dropFrom,s.drop,0,e.dropTotal || DROP);
-  else if (s.drop != null && A.lastRoof) A.h = floor+dropHeight(A.lastRoof-floor,s.drop,e.dropSpeed || 0,e.dropTotal || DROP);
+  else if (s.drop != null && A.lastRoof) A.h = floor+dropHeight(A.lastRoof+(A.lipH || 0)-floor,s.drop,e.dropSpeed || 0,e.dropTotal || DROP);
   else if (me && e.landing?.big) A.h = floor;
   s.wall = wr ? clamp(wr.t/wr.total,0,1) : null;
   // The building face she is on (a wall run or a climb): how far ahead of her root it stands, in tiles.
@@ -941,12 +945,18 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
     if (A.climbOf !== cl) {
       const ex = cl.ax ? cl.face+cl.s*cl.inset : e.x, ey = cl.ax ? e.y : cl.face+cl.s*cl.inset;
       const b = cityB.find(c => ex >= c.b.x && ex <= c.b.x+c.b.pw && ey >= c.b.y && ey <= c.b.y+c.b.ph);
-      A.climbOf = cl; A.climbBase = A.h; A.climbTop = b ? b.h+.03-A.h : cl.h;
+      // Down off a roof the climb runs backwards, so it is measured from the street below her, not the roof she is on.
+      const ox = cl.ax ? cl.face-cl.s*(cl.d0+2) : e.x, oy = cl.ax ? e.y : cl.face-cl.s*(cl.d0+2);
+      const base = cl.down ? floorAt(ox*S,oy*S) : cl.caught ? A.h0 : A.h;
+      A.climbOf = cl; A.climbBase = base; A.climbTop = b ? b.h+.03-base : cl.h;
+      A.climbFrom = cl.caught ? A.h0 : null;         // caught mid-leap: from the height she flew in at
       if (b) A.lastRoof = b.h+.03;
     }
     const u = clamp(cl.t/cl.total,0,1);
     s.climb = u; s.climbSteps = climbSteps(A.climbTop); s.climbTop = A.climbTop; s.rise = climbHeight(u,A.climbTop);
     A.h = A.climbBase+climbHeight(u,A.climbTop);
+    // Her hands take the coping over the first of the hang: ease in from where the leap had her.
+    if (A.climbFrom != null) A.h += (A.climbFrom-A.h)*(1-smooth(CLIMB.catch,CLIMB.hang,u));
     s.lipY = A.climbBase+A.climbTop+CLIMB.lip-A.h;
   } else A.climbOf = null;
   const vt = e.vault; s.vault = vt ? clamp(vt.t/vt.total,0,1) : null;
@@ -1767,7 +1777,8 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   // A fall is followed closely but not rigidly: it trails her a little on the way down and settles after she lands,
   // instead of stopping dead in the frame she hits the ground.
   const falling = solid === solidCity && (G.player?.dropT > 0 || G.player?.landing?.big);
-  if (snap || Math.hypot(focus.x - v3.x, focus.z - v3.z) > 8) { focus.copy(v3); cam.fv = 0; }
+  // Stepping up onto a coping to go over it (src/player.js roofEdge) is held exactly, so the fall starts level with her.
+  if (snap || Math.hypot(focus.x - v3.x, focus.z - v3.z) > 8 || (solid === solidCity && G.player?.overEdge)) { focus.copy(v3); cam.fv = 0; }
   else {
     focus.x = v3.x; focus.z = v3.z;
     const y0 = focus.y, gap = y0 - v3.y;
@@ -1840,7 +1851,19 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   const high = vault?.on.len && !G.calm && !reducedMotion?.matches ?
     smooth(.15,.78,vault.t/vault.total)*vault.height : 0;
   cam.clearance = snap ? 0 : mix(cam.clearance || 0,high,high ? 17 : 6,dt);
-  const pitch = cam.pitch + .32*cam.clearance*smooth(1.1,.42,cam.pitch) - F.lower * smooth(0,.26,cam.pitch) + 0.10 * cam.cf - 0.18 * btE;
+  // Roofs (src/roofs.js). At an edge, facing out over it, the view tips down and lifts a little, so she stays above
+  // the parapet and the street below and the roof across show. In a leap the eye leads toward where she will land.
+  // Off an edge, the camera goes out over the street with her instead of sinking into the roof behind. None of it
+  // with the calm camera or reduced motion.
+  const edgeWant = town && !still && p0.roof && !p0.dodge && !p0.climb && p0.edge && p0.edge.d < EDGE+30 ? 1 : 0;
+  cam.edgeK = snap || still ? edgeWant : mix(cam.edgeK || 0, edgeWant, edgeWant ? 4 : 2.5, dt);
+  const lp = town && !still && p0.dodge?.leap && /land|catch/.test(p0.dodge.plan?.kind) ? p0.dodge.plan.land : null;
+  if (lp) cam.leapAt = lp;
+  cam.leapK = snap || still ? 0 : mix(cam.leapK || 0, lp ? smooth(0, .35, 1-p0.dodge.t/LEAP) : 0, 8, dt);
+  const fell = town && !still && p0.fell && (p0.dropT > 0 || p0.landing?.big) ? p0.fell : null;
+  if (fell) cam.fell = fell;
+  cam.fallK = snap || still ? 0 : mix(cam.fallK || 0, fell ? 1 : 0, fell ? 7 : 2, dt);
+  const pitch = cam.pitch + .32*cam.clearance*smooth(1.1,.42,cam.pitch) - F.lower * smooth(0,.26,cam.pitch) + 0.10 * cam.cf - 0.18 * btE + .2*cam.edgeK;
   // Over the right shoulder, so Iris is not a wall in the middle of the screen.
   // While she is laid out in the dive the camera drops to her level, stands back and puts her in the middle.
   cam.dive += ((dodgeBT && p0.perfectT > 0.8 && !p0.roof && !p0.vault && !G.slidLate ? 1 : 0) - cam.dive) * (1 - Math.exp(-(dodgeBT ? 7 : 4) * dt));
@@ -1863,7 +1886,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   // A landing dips the camera with her, a little behind the body, so the weight is felt.
   const L = town && p0.landing, dipWant = L ? (L.big ? 0.42 : 0.14) * Math.min(1, (L.t / L.total) / 0.35) : 0;
   cam.dip = (cam.dip || 0) + (dipWant - (cam.dip || 0)) * (1 - Math.exp(-(dipWant > (cam.dip || 0) ? 22 : 6) * dt));
-  const py = focus.y + 1.45 - F.drop - cam.dip - .26*cam.cf - .52 * cam.dive;
+  const py = focus.y + 1.45 - F.drop - cam.dip - .26*cam.cf - .52 * cam.dive + .25*cam.edgeK;
   const offX = sx + F.leadX + clamp(cam.fx-focus.x,-2.8,2.8)*lean;
   const offZ = sz + F.leadZ + clamp(cam.fz-focus.z,-2.8,2.8)*lean;
   // Check the shoulder as well as the boom. A corner can be between the
@@ -1914,8 +1937,13 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   cam.sq = snap ? sq : mix(cam.sq ?? sq, sq, 6, dt);
   const inX = (px - focus.x) * 0.6 * cam.sq, inZ = (pz - focus.z) * 0.6 * cam.sq;
   camera.position.set(px - inX + dx * boom + jx + kx, py + 0.2 * cam.sq + dy * boom + jy, pz - inZ + dz * boom + jz + kz);
-  camera.lookAt(px - inX + jx + kx, py + 0.15 - 0.55 * cam.sq + jy, pz - inZ + jz + kz);
-  if ((town || solid === solidHall) && !snap) shotBlend(dt, still, px - inX + jx + kx, py + 0.15 - 0.55 * cam.sq + jy, pz - inZ + jz + kz);
+  if (cam.fell && cam.fallK > .001) {               // out past the wall she went over, by a little over half a unit
+    const f = cam.fell, x = f.ax === 'x', c = x ? camera.position.x : camera.position.z, need = (f.face*S+f.s*.6-c)*f.s;
+    if (need > 0) { if (x) camera.position.x += f.s*need*cam.fallK; else camera.position.z += f.s*need*cam.fallK; }
+  }
+  const lx = cam.leapAt ? (cam.leapAt.x*S-focus.x)*.3*cam.leapK : 0, lz = cam.leapAt ? (cam.leapAt.y*S-focus.z)*.3*cam.leapK : 0;
+  camera.lookAt(px - inX + jx + kx + lx, py + 0.15 - 0.55 * cam.sq + jy, pz - inZ + jz + kz + lz);
+  if ((town || solid === solidHall) && !snap) shotBlend(dt, still, px - inX + jx + kx + lx, py + 0.15 - 0.55 * cam.sq + jy, pz - inZ + jz + kz + lz);
   else if (snap) cam.shotK = 0;
   if (rollJ || F.roll) camera.rotateZ(rollJ + F.roll);
   if (town) sprintAir(p0, dt); else rush(0, 0, 0, 0, null, null, true);
@@ -1933,6 +1961,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   // The lens looks for her body, wherever in the air it is.
   aimLens(camera, focus.x, (town ? cam.bodyY ?? focus.y : focus.y) + 0.75, focus.z, solid === solidCity, air);
   if (town) seeProps();
+  if (edges) updateEdges(edges, town ? p0 : null, { dt, now: performance.now()/1000, still, run: down('ShiftLeft', 'ShiftRight'), slow: G.slow || G.seeing > .3, top: b => (b.roofHeight || 0)+KERB });
   // How many pixels a tile is, measured across the screen (along the camera's right), so it does not change with heading.
   v3b.setFromMatrixColumn(camera.matrixWorld, 0); v3b.y = 0;
   const rl = v3b.length() || 1, rx = v3b.x / rl, rz = v3b.z / rl;
