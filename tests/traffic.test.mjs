@@ -525,3 +525,33 @@ test('a fist fight out in the road: the car waits a while, then creeps through, 
   assert.ok(c.x - c.len / 2 > x + 20, `then gets past (${Math.round(c.x - x0)} px)`);
   restore();
 });
+
+test('at a place of their own by the kerb (a café seat, a desk), standing still, nobody is stepped back off it', () => {
+  // The review: seed 3's café has a seat 5 px from the road; its eater was stepped back off it 73 times in 10 s and
+  // lost the place.
+  restore();
+  const x = tr.vRoads[4] + 1.5 * T + 3, seat = { x, y: 800 };          // an elbow out over the kerb, as that seat is
+  for (const act of [{ type: 'eat', phase: 'do', eatAt: seat }, { type: 'work', phase: 'do', spot: seat }]) {
+    const e = standing(x, 800, { speed: 40, act });
+    street([], [e]);
+    drive(2, () => tr.offRoad(e, 1 / 30, 40));
+    assert.ok(Math.hypot(e.x - seat.x, e.y - seat.y) < 0.5, `${act.type}: still on the place (${(e.x - seat.x).toFixed(1)} px)`);
+  }
+  restore();
+});
+
+test('a car from the other road still out in the junction is let clear before a car goes in on its green', () => {
+  // The soak's car7: stopped past its line for someone on the zebra, the lights changed, and it went on to clear the
+  // junction just as car10 came through on its green at full speed: into its side.
+  restore();
+  const vx = tr.vRoads[4], hy = tr.hRoads[3];
+  for (let far = 150; far <= 400; far += 25) {                       // however far off the other one is when it goes
+    const [a, b] = street([{ dx: 0, dy: -1, x: vx + 24, y: hy + 95, v: 0 }, { dx: -1, dy: 0, x: vx + far, y: hy - 24, v: MAX }]);
+    G.t = LIGHT.h;                                                   // green east-west: the north-south car has its red
+    let worst = 0;
+    drive(6, () => { worst = Math.max(worst, overlap(a, b)); });
+    assert.equal(worst, 0, `${far} px off: never into it`);
+    assert.ok(b.x < vx - 100, `${far} px off: and on its way once it had gone: ${Math.round(b.x)}`);
+  }
+  restore();
+});

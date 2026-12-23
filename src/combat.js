@@ -207,9 +207,10 @@ function slam(e, sp, dt) {
   return true;
 }
 
-// Held in a Watcher's grip (src/persuade.js grip), or holding someone in one: pinned where they stand. A second
-// Watcher's blow, a shove, nothing moves them apart while the grip holds.
-export const pinned = e => !!(e.grab && e.grab.u && e.grab.u.grabbing === e) || !!(e.grabbing && e.grabbing.grab && e.grabbing.grab.u === e);
+// Held in a Watcher's grip (src/persuade.js grip): pinned where they stand. A second Watcher's blow, a shove, nothing
+// moves them out of its hands while the grip holds. The one holding them is not: Iris's blow that frees them still
+// knocks it back (the grip breaks when they part, src/persuade.js).
+export const pinned = e => !!(e.grab && e.grab.u && e.grab.u.grabbing === e);
 export function physics(e, dt) {
   advanceReaction(e,dt);
   if (pinned(e)) e.kx = e.ky = 0;

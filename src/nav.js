@@ -427,8 +427,9 @@ export function navFollow(a, o, dt, speed) {
     // Held fast on the route: a step out of whatever holds them, and a fresh route from there, first in line.
     n.stuck = false; n.esc = escape(a, has ? a.path[0] : o); n.escT = 0.6; n.force = true;
     // No step anywhere moves them, and they are where no one that wide fits (knocked in between a planter and a wall):
-    // out to the nearest place they do fit, as moveEntity's own push out of a solid would have put them.
-    if (!n.esc && !openAt(a.x, a.y, r)) { const q = navSpot(a.x, a.y, r, 16); if (q) { a.x = q.x; a.y = q.y; } }
+    // out to the nearest place they do fit (within a stride: the open cell may be 20 px off), as moveEntity's own
+    // push out of a solid would have put them.
+    if (!n.esc && !openAt(a.x, a.y, r)) { const q = navSpot(a.x, a.y, r, 40); if (q) { a.x = q.x; a.y = q.y; } }
     ask(a, o.x, o.y, r, true);
   } else if (!has) {
     const there = n.goal && drift < 16 && n.t < n.refresh;       // at the end of a route to where the target still is

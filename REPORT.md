@@ -64,8 +64,11 @@ Branch `batchA` (a-story's nav merged with a-traffic's street, `e2fe242`). Commi
 ## Test changes made on purpose
 
 - `living.test #10`: the desk-holders are picked from people on the street. One who had gone indoors held no desk, which broke the test's own set-up.
-- `story.smoke`, Ines and Bas: the first time Iris comes near Ines, Control may already step a Shade out of Tobiah. That is in the design, and closer following made it happen while Iris walks up to talk to her. The smoke now accepts a Shade that has already stepped out, and deals with it before Bas's arcade run (its blow broke off the run).
-- The soak's Watcher-standstill measure no longer counts a Watcher waiting its turn a step outside Iris's reach while another Watcher is at her. That is the fight mind's turn-taking, and Iris never fights back in the soak, so the fight never ends. The 3 s bar is unchanged.
+- `story.smoke`, Bas's arcade run: Shades sent by Control may be after Iris when she gets to the arcade, and a blow breaks off the run. The smoke now deals with them first. A review traced where they come from:
+  - Seed 7: Shades from Control's act-2 beats (Amara and Seren, taken over).
+  - Only `TRAFFIC=1` seed 11: Tobiah's Shade.
+- `story.smoke`, Ines: the smoke also accepts a Shade already out of Tobiah when Iris walks up to her. That is in the design (the first time Iris comes near her), and it happened in a `SOLIDS=1` seed 2 run during this work. On the final code it never fires on seeds 1, 2, 3, 7 or 11 (the review's logs and mine), so that branch is a guard, not something the smokes exercise.
+- The soak's Watcher-standstill measure briefly had an allowance for a Watcher "waiting its turn" outside Iris's reach. The review found the one case it hid was a Watcher frozen inside a kerb planter. The allowance is gone, and the soak meets the unchanged 3 s bar without it (see the fix round below).
 
 Every new unit test was checked to fail on the code before its fix.
 

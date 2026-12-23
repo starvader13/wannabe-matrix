@@ -2,7 +2,7 @@
 // keep one between you and a bolt. Whatever breaks, Lethe quietly puts back. Nobody has ever noticed.
 // Positions are in pixels, like everything else in the simulation. Only the 3D view has these things.
 import { G, think, emit } from './state.js';
-import { T, walkPx, roomAt } from './world.js';
+import { T, walkPx, roomAt, openAt, girth, bumps, clearSpot } from './world.js';
 import { vaultDistance } from './traversal.js';
 import { cars } from './traffic.js';
 import { sfx } from './audio.js';
@@ -79,6 +79,8 @@ export function vaultAhead(e, dx, dy, reach) {
 function clearLane(e, t, dx, dy, out, r) {
   for (let d = out; d > 0; d -= 4)
     if (!roomAt(e.x + dx*d, e.y + dy*d, r)) return false;
+  // Someone who bumps into the street's furniture lands where they fit among it, not inside a kerb planter.
+  if (bumps(e) && !openAt(e.x + dx*out, e.y + dy*out, girth(e))) return false;
   for (const o of all()) {
     if (o === t || (o.x-e.x)*dx + (o.y-e.y)*dy <= 0) continue;
     const x = o.x-e.x, y = o.y-e.y, w = halfX(o)+r, h = halfY(o)+r;
@@ -142,6 +144,8 @@ export function slide(e, dt) {
   }
   if (u < 1) return false;
   e.vault = null;
+  // The landing moves with a car still rolling: down on the far side, out of anything it carried them into.
+  if (bumps(e) && !openAt(e.x, e.y, girth(e))) { const q = clearSpot(e.x, e.y, girth(e)); if (q) { e.x = q.x; e.y = q.y; } }
   return true;
 }
 

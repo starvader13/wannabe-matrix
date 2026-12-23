@@ -254,7 +254,16 @@ export function legClear(a, b, r) {
 }
 
 // People who bump into furniture: Iris and the Shades. Residents keep to paths that are already clear.
-const bumps = e => !e.roof && (e.kind === 'player' || e.kind === 'usher' || e.kind === 'registrar');
+export const bumps = e => !e.roof && (e.kind === 'player' || e.kind === 'usher' || e.kind === 'registrar');
+// The nearest place within reach where someone this wide who bumps into things fits (no wall, no furniture), or null.
+export function clearSpot(x, y, r, reach = 40) {
+  if (openAt(x, y, r)) return { x, y };
+  for (let d = 4; d <= reach; d += 4) for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
+    if (openAt(px, py, r)) return { x: px, y: py };
+  }
+  return null;
+}
 
 const checked = new Set();
 export function moveEntity(e, dx, dy) {
@@ -271,6 +280,7 @@ export function moveEntity(e, dx, dy) {
     const all = e.roof || bumps(e);                           // up on a roof, only what stands on the roof is in the way
     // Slide around anything in the way: push out along the line from its centre, keep the sideways part of the step.
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
+    let out = false;                                          // got clear out of the middle of something
     checked.clear();
     for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) for (const s of solidGrid.get((ty + oy) * W + tx + ox) || empty) {
       if (s.off || !!s.roof !== !!e.roof || !(all || s.tree) || checked.has(s)) continue; checked.add(s);
@@ -278,14 +288,22 @@ export function moveEntity(e, dx, dy) {
       const cx = Math.max(s.x - s.hx, Math.min(s.x + s.hx, nx)), cy = Math.max(s.y - s.hy, Math.min(s.y + s.hy, ny));
       const ddx = nx - cx, ddy = ny - cy, d = Math.hypot(ddx, ddy), min = s.r + r;
       if (d >= min) continue;
-      let px, py;
-      if (d > 0.01) { px = cx + ddx / d * min; py = cy + ddy / d * min; }
-      else if (s.hx + min - Math.abs(nx - s.x) < s.hy + min - Math.abs(ny - s.y)) { px = s.x + (nx < s.x ? -1 : 1) * (s.hx + min); py = ny; }
-      else { px = nx; py = s.y + (ny < s.y ? -1 : 1) * (s.hy + min); }
-      if (free(px, py)) { nx = px; ny = py; } else { nx = e.x; ny = e.y; }
+      // Out along the line from it. Right inside a box, out its nearest face, or, if a wall is there (pushed into a
+      // kerb planter from the road side, past its middle), the far face or the other two: never left in it for good.
+      const sx = nx < s.x ? -1 : 1, sy = ny < s.y ? -1 : 1;
+      const outs = d > 0.01 ? [[cx + ddx / d * min, cy + ddy / d * min]]
+        : [[s.x + sx * (s.hx + min + .5), ny], [s.x - sx * (s.hx + min + .5), ny], [nx, s.y + sy * (s.hy + min + .5)], [nx, s.y - sy * (s.hy + min + .5)]]
+          .sort((a, b) => Math.hypot(a[0] - nx, a[1] - ny) - Math.hypot(b[0] - nx, b[1] - ny));
+      // (Right inside, a face clear of everything else first: a bench's near face may be inside the planter beside it.)
+      const fits = ([px, py]) => free(px, py) && (all ? openAt(px, py, r) : roomAt(px, py, r));
+      let o = d <= 0.01 && !e.roof && outs.find(fits);
+      if (!o && d <= 0.01 && all && !e.roof) { const q = clearSpot(nx, ny, r); if (q && free(q.x, q.y)) o = [q.x, q.y]; }
+      if (o) out = true; else o = outs.find(([px, py]) => free(px, py));
+      if (o) { nx = o[0]; ny = o[1]; } else { nx = e.x; ny = e.y; }
     }
-    // Slid off one thing into another (a trunk beside a post): stay where she was instead.
-    if (sunk(nx, ny, r) > Math.max(.01, sunk(e.x, e.y, r))) { nx = e.x; ny = e.y; }
+    // Slid off one thing into another (a trunk beside a post): stay where she was instead. (Not when just got out of
+    // the middle of something: there, where she was is worse.)
+    if (!out && sunk(nx, ny, r) > Math.max(.01, sunk(e.x, e.y, r))) { nx = e.x; ny = e.y; }
   }
   e.x = nx; e.y = ny;
 }

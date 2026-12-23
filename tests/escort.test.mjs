@@ -229,6 +229,20 @@ test(`two ${Nm.watcher}s on one: the second one's blows do not knock them out of
   quiet();
 });
 
+test(`Iris's blow that frees them knocks the ${Nm.watcher} back as any blow does (only the one held is pinned)`, () => {
+  // The review: the grip pinned the one holding as well as the one held, so the freeing blow landed with no knock.
+  const a = walker(), u = usherAt(a, -20);
+  hooks.onHit(u, a);
+  assert.ok(a.grab && u.grabbing === a, 'grabbed');
+  put(p, { x: u.x - 24, y: u.y }); p.facing = 0;
+  let moved = -1;
+  for (let i = 0; i < 60 && moved < 0; i++) { if (i % 6 === 0) pressed.add('KeyJ'); const s0 = u.stun, x0 = u.x; frame(); if (u.stun > 0 && !(s0 > 0)) moved = Math.abs(u.x - x0); }
+  assert.ok(moved >= 0, 'a blow lands');
+  assert.ok(moved > 3, `and knocks it back: ${moved.toFixed(1)} px on impact`);
+  assert.ok(!a.grab, 'and frees them');
+  quiet();
+});
+
 test(`left alone, the grab takes ${pe.ESC.grab}s of world time: they keep two marks, no sulk; Max's hold and the gap stop it`, () => {
   const a = walker(), u = usherAt(a, -20);
   hooks.onHit(u, a);

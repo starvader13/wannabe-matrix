@@ -108,9 +108,16 @@ function toStopLine(c) {
   for (const m of lines) {
     const stop = m - dir * 2.5 * T - dir * 4;      // short of the zebra crossing, whichever side of the junction it is on
     const d = (stop - front) * dir;
-    if (d > -2 && d < best) best = d;
+    if (d > -2 && d < best) { best = d; c.jm = m; }
   }
   return best;
+}
+// A car from the other road still out in the junction ahead (it stopped in it for someone on the zebra, and the lights
+// changed meanwhile): it is let clear before this one goes in on its green. (A soak had one drive into the side of it.)
+function boxTaken(c) {
+  const m = c.jm, road = c.dx ? hRoads.reduce((a, b) => Math.abs(b - c.y) < Math.abs(a - c.y) ? b : a) : vRoads.reduce((a, b) => Math.abs(b - c.x) < Math.abs(a - c.x) ? b : a);
+  const jx = c.dx ? m : road, jy = c.dx ? road : m, B = 1.5 * T;
+  return cars.some(o => o !== c && !o.dx !== !c.dx && Math.abs(o.x - jx) < B + (o.dx ? o.len : o.wid) / 2 && Math.abs(o.y - jy) < B + (o.dx ? o.wid : o.len) / 2);
 }
 // Keep the box clear: from the stop line, a car goes on only if it can get all the way over, past the zebra on the far
 // side, without stopping. Not while anyone is on the zebras in its way or walking into its lane on them, a car is
@@ -161,7 +168,7 @@ export function updateTraffic(dt) {
     if (d < 2.6 * T + c.v * 0.35) {
       // A red (or an amber it can still stop for), or no way over the junction: it waits at the line.
       const stop = light === 'red' || (light === 'amber' && !goAmber(c, d));
-      if (stop || (want > 0 && d > 0 && exitBlocked(c, d))) want = Math.min(want, Math.max(0, (d - 4) * 2.2));
+      if (stop || (want > 0 && d > 0 && (exitBlocked(c, d) || boxTaken(c)))) want = Math.min(want, Math.max(0, (d - 4) * 2.2));
     }
     if (c.yieldT > 0) want = 0;
     const was = c.v;
@@ -329,6 +336,7 @@ export function kerbWait(e, n) {
 const WEAVE = 4;                                   // seconds at the kerb before going round a car stood across the way
 // Waiting at the kerb, they stand a body's width back from it, on every side: at a junction's corner, never out in
 // the lane of the road beside them.
+const atPlace = e => !!e.seated || !!(e.act && (e.act.eatAt || e.act.spot || e.act.seat) && e.act.phase !== 'travel');
 function stepBack(e) {
   const g = girth(e) + 1;
   let dx = 0, dy = 0;
@@ -349,7 +357,8 @@ export function offRoad(e, dt, speed) {
     e.roadT = 0; e.roadX = undefined; e.roadA = null; e.roadNo = false;
     // Stood still on the pavement with an elbow out over the kerb: a step back from it, or a car waits on them for
     // as long as they stand there (somewhere to stop, picked by the pavement's edge; a ring at a kerb spot).
-    if (G.is3d && Math.hypot(e.x - (e.edgeX ?? NaN), e.y - (e.edgeY ?? NaN)) < 0.5 * T * dt) stepBack(e);
+    // (Not anyone at a place of their own: a café seat or a desk the town put by the kerb is theirs to stand at.)
+    if (G.is3d && !atPlace(e) && Math.hypot(e.x - (e.edgeX ?? NaN), e.y - (e.edgeY ?? NaN)) < 0.5 * T * dt) stepBack(e);
     e.edgeX = e.x; e.edgeY = e.y;
     return false;
   }
