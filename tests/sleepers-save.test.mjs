@@ -87,3 +87,19 @@ test('a camp scene still waiting for Iris (Elias face to face, Ines told the tru
   assert.ok(G.dialog && /told her/.test(G.dialog.sub)); assert.deepEqual(G.story.campDue, []);
   G.dialog = null; G.realm = 'sim';
 });
+
+test('the camp\'s doubter is kept: once settled it never comes up again after Continue, and one still sitting apart is still there', () => {
+  const made = go({ MODE: 'make', SEED: '9' });
+  const base = { ...JSON.parse(JSON.stringify(made.save)), freed: '07-08-09-' };       // three out: the doubter is due
+  const done = resume({ ...base, story: { ...base.story, doubter: 'done' } }, 21, 'doubt-done');
+  assert.equal(done.doubt, 'done', 'talked round (or gone back) before the save: settled for good');
+  assert.equal(done.save.story.doubter, 'done', 'and the next save says so too');
+  const sitting = resume({ ...base, story: { ...base.story, doubter: 'r7:30' } }, 22, 'doubt-sitting');
+  assert.deepEqual(sitting.doubt, { id: 'r7', t: 30, out: true }, 'the same person, the same time left');
+  assert.equal(sitting.save.story.doubter, 'r7:30');
+  // Not someone who is out (taken back since), or junk: nobody is sitting apart, and the event can come in its turn.
+  for (const f of ['r12:30', 'r7:abc', 7]) assert.equal(resume({ ...base, story: { ...base.story, doubter: f } }, 23, 'doubt-bad').doubt, null, String(f));
+  // An older save has no flag at all: it still loads, as before.
+  const old = resume(base, 24, 'doubt-old');
+  assert.equal(old.doubt, null); assert.equal('doubter' in old.save.story, false);
+});

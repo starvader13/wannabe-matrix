@@ -77,6 +77,7 @@ if (process.env.MODE === 'make') {
   G.on.resume(save);
   const people = Object.fromEntries(G.residents.filter(r => /^r\d+$/.test(r.id) && !r.bot).map(r => [r.id, state(r)]));
   const elias = who('elias'), w = wakeRow(elias), card = G.dialog.card;
-  process.stdout.write(JSON.stringify({ save: JSON.parse(JSON.stringify(capture())), people, elias: { wake: w, card } }) + '\n');
+  const doubt = G.doubt === 'done' ? 'done' : G.doubt ? { id: G.doubt.who.id, t: G.doubt.t, out: !!G.doubt.who.out } : null;
+  process.stdout.write(JSON.stringify({ save: JSON.parse(JSON.stringify(capture())), people, elias: { wake: w, card }, doubt }) + '\n');
 }
 function escape(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }

@@ -355,6 +355,20 @@ function updateDoubter(dt) {
   if (d.t <= 0) goBack(d.who, false);
 }
 
+// The doubter in the checkpoint, as a story flag: 'done' once it is settled (talked round, or lay back down), or
+// 'r12:47' while r12 is still sitting apart with 47 seconds left. An older save has none, and it may come up again.
+function doubterFlag(st) {
+  if (G.doubt === 'done') st.doubter = 'done';
+  else if (G.doubt && /^r\d{1,3}$/.test(G.doubt.who?.id || '')) st.doubter = `${G.doubt.who.id}:${Math.max(1, Math.ceil(G.doubt.t))}`;
+  else delete st.doubter;
+}
+function doubterBack(f) {
+  G.doubt = null;
+  if (f === 'done') { G.doubt = 'done'; return; }
+  const m = typeof f === 'string' && /^(r\d{1,3}):(\d{1,3})$/.exec(f), who = m && G.freed.find(r => r.id === m[1] && r.out);
+  if (who) G.doubt = { who, t: Math.min(80, Math.max(1, +m[2])) };
+}
+
 function goBack(who, blessed) {
   const role = who.role;
   G.doubt = 'done';
@@ -647,7 +661,7 @@ export function initStory() {
   // three things: whether a scene is playing, how Max says something, and when to keep a checkpoint.
   initCivic();
   Object.assign(CV, { scenes: streetScenes, max: text => tickSay(text, { dur: 7, log: true }), save: () => checkpoint(), say: streetSay });
-  G.on.capture = snap => { snap.visits = hall.visits; snap.sl = sleepersWord(); const lk = lockersWord(); if (lk) snap.lk = lk; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
+  G.on.capture = snap => { snap.visits = hall.visits; snap.sl = sleepersWord(); doubterFlag(snap.story); const lk = lockersWord(); if (lk) snap.lk = lk; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
   G.on.resume = resumeStory;
   setStage(0);
 }
@@ -679,6 +693,7 @@ export function resumeStory(s) {
   resumeCivic(s.p);                                             // the three parts of town, a curfew's time left, who was paid
   lockersBack(s.lk);                                            // what is left in the Hall's lockers
   sleepersBack(s.sl);                                           // every conversation where it was (an older save: what its flags prove)
+  doubterBack(st.doubter);                                      // the camp's doubter: talked round, gone back, or still sitting apart
   const sol = G.residents.find(r => r.kin);
   if (sol && s.sol) { sol.cracked = s.sol.cracked; sol.loosened = s.sol.loosened; if (sol.cracked) sol.doubt = 3; }
   G.woken = G.freed.length; G.glitchLv = Math.min(1, G.woken / G.goal);
