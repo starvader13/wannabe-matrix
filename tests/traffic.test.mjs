@@ -346,3 +346,23 @@ test('off the edge of the map, a car comes round again only when the way in is c
   assert.ok(a.x < 0, 'and comes round once the way is clear');
   restore();
 });
+
+test('a route begun out in the road does not lead back into a car waiting for them once they have stepped off (batchA seed 5)', () => {
+  // After a run from the Watchers ended in the road, Odette's new route started at a road point that a car pulled up
+  // over. She stepped off to the kerb, walked back into it, was pushed out in front of it, stepped off again: the car
+  // waited for her, and the queue behind it, for two minutes.
+  restore();
+  const x = tr.vRoads[1], cy = 700;
+  const a = G.residents.find(r => r.kind === 'resident' && !r.bot && !r.authored && !r.kin && !r.dazed);
+  G.t = LIGHT.v;
+  const [c] = street([{ dx: 0, dy: 1, x: x - 24, y: cy }]);
+  Object.assign(a, { x: x - 43, y: cy + c.len / 2 + 11, kx: 0, ky: 0, stun: 0, lag: 0, path: null });
+  assert.ok(onRoad(a));
+  a.act = { type: 'goto', phase: 'travel', t: 3, age: 1, other: null, dest: { x: x - 2 * T, y: cy + 200 }, label: 'there' };
+  a.path = [{ x: x - 32, y: cy + 16 }, { x: x - 2 * T, y: cy + 200 }];       // the first point under the car
+  G.ents.push(a);
+  for (let i = 0; i < 10 * 30; i++) { G.t += 1 / 30; G.wt += 1 / 30; ag.updateResident(a, 1 / 30); physics(a, 1 / 30); tr.updateTraffic(1 / 30); }
+  assert.ok(c.y > cy + 300, `the car went on: ${Math.round(c.y)}`);
+  assert.ok(!onRoad(a) && a.y > cy + 120, `and she went on her way: ${Math.round(a.x)},${Math.round(a.y)}`);
+  restore();
+});

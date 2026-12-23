@@ -311,7 +311,7 @@ function stepBack(e) {
 // kerb. True while they are doing that: the caller leaves the rest of their day until they are off.
 const ROAD_IDLE = 0.6, ROAD_ALONG = 1.5;
 export function offRoad(e, dt, speed) {
-  if (!G.is3d || !onRoad(e)) { e.roadT = 0; e.kerbTo = null; e.roadX = undefined; return false; }
+  if (!G.is3d || !onRoad(e)) { if (e.kerbTo) offKerb(e); e.roadT = 0; e.roadX = undefined; return false; }
   const moved = e.roadX === undefined ? speed * dt : Math.hypot(e.x - e.roadX, e.y - e.roadY);
   e.roadX = e.x; e.roadY = e.y;
   if (!e.kerbTo) {
@@ -323,7 +323,7 @@ export function offRoad(e, dt, speed) {
     if (e.roadT < ROAD_IDLE || !(e.kerbTo = kerbNear(e))) return false;
   }
   const dx = e.kerbTo.x - e.x, dy = e.kerbTo.y - e.y, d = Math.hypot(dx, dy);
-  if (d < 2) { e.kerbTo = null; e.roadT = 0; return false; }
+  if (d < 2) { offKerb(e); return false; }
   const st = Math.min(d, speed * dt);
   moveEntity(e, dx / d * st, dy / d * st);
   e.facing = Math.atan2(dy, dx); e.moving = true; e.roadX = e.x; e.roadY = e.y;
@@ -331,6 +331,14 @@ export function offRoad(e, dt, speed) {
   if (d < (e.kerbTo.best ?? Infinity) - 0.5) { e.kerbTo.best = d; e.kerbTo.t = 0; }
   else if ((e.kerbTo.t += dt) > 0.8) e.kerbTo = kerbNear(e, e.kerbTo);
   return true;
+}
+// Stepped off: a route begun out in the road (after a run, a fight) still starts back out there. The points that only
+// lead back into it go when the next one is nearer from here, or they walk straight back into the car that is
+// waiting for them, and round again.
+function offKerb(e) {
+  e.kerbTo = null; e.roadT = 0;
+  const pa = e.path;
+  while (pa && pa.length > 1 && roadAt(pa[0].x, pa[0].y) && Math.hypot(pa[1].x - e.x, pa[1].y - e.y) <= Math.hypot(pa[1].x - pa[0].x, pa[1].y - pa[0].y)) pa.shift();
 }
 // The nearest spot just off the road, looking out in eight directions (a junction's middle is road four ways), and
 // not through a car.
