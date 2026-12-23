@@ -110,6 +110,28 @@ test('review repro: a camp scene is never played for someone taken back, and a s
   G.realm = 'sim';
 });
 
+test('verify repros: no camp scene for someone gone back under, none about a lie never told, and junk in the queue is harmless', () => {
+  const made = go({ MODE: 'make', SEED: '3' });
+  const base = JSON.parse(JSON.stringify(made.save));
+  const camp = (save, name) => { const file = join(dir, name + '.json'); writeFileSync(file, JSON.stringify(save)); return go({ MODE: 'camp', SAVE: file, SEED: '5' }); };
+  const with_ = (freed, m, story) => ({ ...base, freed, camp: { ...(base.camp || {}), ...(m ? { m } : {}) }, story: { ...base.story, ...story } });
+  // Elias out, then gone back under (camp row "05b"): he is on his cot, not at the camp to say anything.
+  let r = camp(with_('05-', '05b', { campDue: ['elias'] }), 'camp-elias-back');
+  assert.equal(r.under.elias, true, 'he is back under after the Continue'); assert.deepEqual(r.played, [], 'and his scene does not play');
+  // The same for Ines, told the lie.
+  r = camp(with_('03-', '03b', { campDue: ['ines'], inesLie: true }), 'camp-ines-back');
+  assert.deepEqual(r.played, []);
+  // Ines at the camp but never told the lie: the scene is about the lie, so it does not play.
+  r = camp(with_('03-', null, { campDue: ['ines'], inesLie: false }), 'camp-ines-nolie');
+  assert.deepEqual(r.played, [], 'no scene about a lie she was never told');
+  // Each one at the camp with their scene owed: it plays (the rule is not just "never").
+  r = camp(with_('03-05-', null, { campDue: ['ines', 'elias'], inesLie: true }), 'camp-both');
+  assert.equal(r.played.length, 2, 'both play: ' + r.played); assert.deepEqual(r.due, []);
+  // A queue that is not a list at all: read as empty, nothing thrown, and Elias walking out after it still has his.
+  r = camp(with_('', null, { campDue: true }), 'camp-junk');
+  assert.equal(r.threw, null); assert.deepEqual(r.due, []);
+});
+
 test('review repro: !stir is once per sleeper, across a Continue too', () => {
   const made = go({ MODE: 'stir', SEED: '3' });
   assert.equal(made.first, true); assert.equal(made.again, 'already stirred'); assert.equal(made.doubt, 1);

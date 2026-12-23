@@ -24,10 +24,26 @@ export const sixOut = () => G.goal < IDS.length || IDS.every(id => authored(id)?
 
 const scenes = [];                   // lines waiting for a quiet moment on the street
 // The camp scenes waiting for Iris in the Hall: the ids are kept in G.story.campDue, so a Continue still plays them.
+// Each has what it needs to be true when it plays (Ines's is about the lie she was told: only if she was told it).
 const CAMP_SCENE = {
-  ines: () => ({ lines: SLEEPERS.ines.outLie, sub: `at the camp · ${Nm.ruth} has told her` }),
-  elias: () => ({ lines: SLEEPERS.elias.camp, sub: 'at the camp · face to face' }),
+  ines: { needs: st => !!st.inesLie, make: () => ({ lines: SLEEPERS.ines.outLie, sub: `at the camp · ${Nm.ruth} has told her` }) },
+  elias: { needs: () => true, make: () => ({ lines: SLEEPERS.elias.camp, sub: 'at the camp · face to face' }) },
 };
+// The queue, always a list of scene ids (a save can hold anything there): anything else is dropped. Made only when
+// something goes in it (make), so a story that never needed one saves none.
+const NONE = Object.freeze([]);
+export function campDue(make = false) {
+  const st = story(), q = st.campDue;
+  if (q === undefined && !make) return NONE;
+  if (!Array.isArray(q) || q.some(id => typeof id !== 'string' || !Object.hasOwn(CAMP_SCENE, id))) st.campDue = Array.isArray(q) ? q.filter(id => typeof id === 'string' && Object.hasOwn(CAMP_SCENE, id)) : [];
+  return st.campDue;
+}
+// Still at the camp to say it: out, not taken back or gone back under, alive, and one of the camp now (not gone from
+// it, nor fading).
+function atCamp(a) {
+  if (!a || !a.out || a.under || !G.freed.includes(a) || goneForGood(a)) return false;
+  return !G.camp || G.camp.members.some(m => m.id === a.id && !m.gone && !m.fading);
+}
 let wired = false, tobiahT = 0, campT = 0;
 
 export function initRescues() {
@@ -40,11 +56,11 @@ export function initRescues() {
     st.rescued ??= [];
     if (!st.rescued.includes(a.authored)) st.rescued.push(a.authored);
     if (a.authored === 'ines') { const t = G.residents.find(r => r.tobiah); if (t) t.alive = false; }       // he was only ever for her
-    if ((a.authored === 'ines' && st.inesLie) || a.authored === 'elias') { st.campDue ??= []; if (!st.campDue.includes(a.authored)) st.campDue.push(a.authored); }
+    if ((a.authored === 'ines' && st.inesLie) || a.authored === 'elias') { const q = campDue(true); if (!q.includes(a.authored)) q.push(a.authored); }
     else scenes.push({ lines: S.out, after: S.after || null });
   });
   // Taken back before Iris saw them at the camp: the scene waiting for them there is gone with them.
-  listen('taken', a => { const due = G.story?.campDue; if (a?.authored && Array.isArray(due)) G.story.campDue = due.filter(id => id !== a.authored); });
+  listen('taken', a => { if (a?.authored && G.story && G.story.campDue !== undefined) G.story.campDue = campDue().filter(id => id !== a.authored); });
   // A line went quiet for good: Argus says so, and the cabinet will remember the name.
   listen('silent', t => {
     if (!t || t.bot || t.authored) return;
@@ -165,14 +181,13 @@ export function updateRescues(dt) {
     return;
   }
   // The camp scenes wait until Iris is in the Hall to see them.
-  const due = story().campDue;
-  if (G.realm === 'real' && G.control === 'wren' && Array.isArray(due) && due.length) {
+  if (G.realm === 'real' && G.control === 'wren' && campDue().length) {
     campT += dt;
     if (campT > 1.5) {
       campT = 0;
-      // Only a scene of ours, and only with its speaker at the camp now (not taken back since, nor gone for good).
-      const id = due.shift(), a = typeof id === 'string' && Object.hasOwn(CAMP_SCENE, id) ? authored(id) : null;
-      if (a && a.out && G.freed.includes(a) && !goneForGood(a)) { const s = CAMP_SCENE[id](); play(s.lines, s.sub); }
+      // Played only with its speaker still at the camp, and what it is about still true; otherwise dropped.
+      const id = campDue().shift(), sc = CAMP_SCENE[id];
+      if (atCamp(authored(id)) && sc.needs(story())) { const s = sc.make(); play(s.lines, s.sub); }
     }
   } else campT = 0;
 }

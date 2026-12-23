@@ -20,7 +20,7 @@ const { initStory } = await import(S + 'story.js');
 const { initHall } = await import(S + 'hall.js');
 const { initConsole } = await import(S + 'console.js');
 const pe = await import(S + 'persuade.js');
-const { arcadeRun } = await import(S + 'rescues.js');
+const { arcadeRun, updateRescues } = await import(S + 'rescues.js');
 const { SLEEPERS } = await import(S + 'script/rescues.js');
 const { capture, clean, peek, SAVE_KEY } = await import(S + 'checkpoint.js');
 const { makeHost } = await import(S + 'weft_host.js');
@@ -50,7 +50,22 @@ const choose = (re, d = G.dialog) => { const o = d.options.find(o => re.test(o.l
 const wakeRow = a => talk(a).options.find(o => /^Wake/.test(o.label));
 const near = (a, at) => { a.x = at.x; a.y = at.y; a.path = null; p.x = at.x + 20; p.y = at.y; };
 
-if (process.env.MODE === 'stir') {
+if (process.env.MODE === 'camp') {
+  // Continue from SAVE, then Iris in the Hall for a while: which camp scenes play, and what is left owed.
+  mem.set(SAVE_KEY, readFileSync(process.env.SAVE, 'utf8'));
+  const { save } = peek();
+  if (!save) throw new Error('no save to continue');
+  let threw = null;
+  try { G.on.resume(save); } catch (e) { threw = String(e); }
+  G.realm = 'real'; G.control = 'wren'; G.dialog = null;
+  const played = [];
+  for (let i = 0; i < 40; i++) {
+    try { updateRescues(0.25); } catch (e) { threw = String(e); break; }
+    if (G.dialog) { played.push(G.dialog.sub); G.dialog = null; }
+  }
+  const any = id => who(id) || G.freed.find(r => r.authored === id) || {}, elias = any('elias'), ines = any('ines');      // out: in G.freed, off the street
+  process.stdout.write(JSON.stringify({ played, due: G.story.campDue, threw, under: { elias: !!elias.under, ines: !!ines.under } }) + '\n');
+} else if (process.env.MODE === 'stir') {
   // !stir on Elias at doubt 0: once lifts him, a second time is refused. Then the save.
   stage4();
   const elias = who('elias'), first = stir(elias), again = stir(elias);

@@ -21,7 +21,7 @@ import { restoreFreed, goneForGood } from './agents.js';
 import { streetSnapshot, resumeStreet, servedIris, SAVE_ROOM, say as streetSay } from './street.js';
 import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
 import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
-import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes } from './rescues.js';
+import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes, campDue } from './rescues.js';
 import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './camp.js';
 import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
@@ -701,6 +701,7 @@ export function resumeStory(s) {
   G.woken = G.freed.length; G.glitchLv = Math.min(1, G.woken / G.goal);
   resumeCamp(s.camp);                                           // the camp, as it was (an older save starts a fresh one)
   doubterBack(st.doubter);                                      // the camp's doubter (after the camp: only someone still in it)
+  campDue();                                                    // the camp scenes still owed: a list of scene ids, whatever the save held
   G.rank = Math.max(s.rank, 0); G.act = s.act;
   const a = G.arc;
   Object.assign(a, { counts: s.arc.counts, runs: s.arc.runs, clean: s.arc.clean, splinters: s.arc.splinters, keeper: 0, done: new Set(s.arc.done), queue: s.arc.queue.slice(), wait: 12 });
