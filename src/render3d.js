@@ -45,6 +45,7 @@ import { CAMS } from './hacks.js';
 import { drawHackWorld } from './ui/feed.js';
 import { buildNotices, poseNotices } from './civic3d.js';
 import { areaAt } from './civic.js';
+import { extrasGone } from './extras.js';
 import { surface as strikeSurface } from './anim/contact.js';
 import { loadPeople, Body, hasModel, residentModel, peopleRoots, holdProp, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
@@ -1015,11 +1016,12 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   s.ground = town && !e.roof && !vt && !air && s.drop == null && s.climb == null ? floorAt : null;
   s.reset = reset;
   // A passer-by is set dressing: past six metres from the lens it drops the foot and arm fitting and moves on every
-  // other frame, past twelve on every third (people3d.js Body.skip), and it is thin: a shadow only within twelve metres,
+  // other frame, past twelve on every third (people3d.js Body.skip), and it is thin: a shadow only within six metres,
   // the lighter mesh sooner (people_material.js setDetail). That keeps thirty of them within the frame budget.
   const camD2 = camera.position.distanceToSquared(A.g.position);
   s.far = !me && camD2 > (e.extra ? Math.min(Q.people.far, 6) : Q.people.far)**2;
-  if (e.extra) { body.skipMin = camD2 > 144 ? 3 : 2; body.thin = true; }
+  // Standing still and past twelve metres, every fourth frame is plenty.
+  if (e.extra) { body.skipMin = camD2 > 144 ? (e.moving ? 3 : 4) : 2; body.thin = true; }
   s.gaitClock = me && G.slow && !wr && !cl && !dg?.leap ? .62 : 1;
   s.travelSpeed = me && !carried && !k ? actual : null;
   s.v = wr ? 4.8 : cl ? 0 : vt ? 3.4 : dg?.leap ? 4 : A.v;
@@ -1049,6 +1051,8 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   s.prop = !!o.prop;
   // Under a curfew, or a street Control is watching, the shoulders come up and in (src/civic.js).
   const area = town && (e.kind === 'resident' || e.extra) && G.civic ? G.civic.areas[areaAt(e.x)] : null;
+  // Control's mass look (src/grip.js): everyone turned as one, so nobody's own fidget gets in (anim/layers.js).
+  s.unison = !!(e.inStep && G.t >= e.inStep.from && G.t < e.inStep.until);
   s.hunch = !area || e.awake ? 0 : area.phase === 2 || area.phase === 3 ? 1 : area.phase === 1 ? .45 : 0;
   s.film = !!o.film && !s.sit && !k;
   s.landing = e.landing;
@@ -1682,6 +1686,7 @@ function overlayCity(list, heights) {
   }
   // What a blow did: a light numeral that jumps out and settles. Words are small and widely spaced.
   // A floater keeps its owner's spot on the map; it stands on the owner's floor and rises on screen, not across the map.
+  const plates = [];                                  // the speech plates drawn so far this frame, never one over another
   if (!paused) for (const f of G.floaters) {
     f.h ??= f.owner ? floorOf(f.owner) : 0;
     const dmg = f.tone === 'dmg';
@@ -1700,7 +1705,15 @@ function overlayCity(list, heights) {
       ctx.globalAlpha = Math.min(1, f.t / 0.15, (1 - k) * 3);
       ctx.font = `italic 500 ${Math.round(13 * u)}px ${SIGN}`;
       if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-      const w = ctx.measureText(f.text).width, y = qs.y - 6 * u * Math.min(1, f.t / 0.3), pad = 7 * u;
+      const w = ctx.measureText(f.text).width, pad = 7 * u, bw = w + 2 * pad, bh = 21 * u;
+      let y = qs.y - 6 * u * Math.min(1, f.t / 0.3);
+      // Two speakers close together on screen: the later line stands above the earlier one, not across it.
+      for (let k2 = 0; k2 < 4; k2++) {
+        const over = plates.find(b => Math.abs(b.x - qs.x) < (b.w + bw) / 2 + 4 * u && Math.abs(b.y - y) < bh + 3 * u);
+        if (!over) break;
+        y = over.y - bh - 4 * u;
+      }
+      plates.push({ x: qs.x, y, w: bw });
       ctx.fillStyle = 'rgba(16,14,13,0.62)';
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(qs.x - w / 2 - pad, y - 10.5 * u, w + 2 * pad, 21 * u, 10 * u) : ctx.rect(qs.x - w / 2 - pad, y - 10.5 * u, w + 2 * pad, 21 * u); ctx.fill();
       ctx.fillStyle = `rgb(${BONE_RGB})`; ctx.fillText(f.text, qs.x, y);
@@ -2182,7 +2195,7 @@ function drawCity(sw, sh) {
   }
   if (G.oda && !G.oda.hidden) list.push(G.oda);
   // The passers-by (src/extras.js): drawn and posed like anyone else while in shot; out of shot they cost nothing.
-  for (const e of G.extras) {
+  if (!extrasGone()) for (const e of G.extras) {          // never in a scene, the Hall, the Warden's fight (src/extras.js)
     if (Math.abs(e.x-fxm) >= Q.draw*T || Math.abs(e.y-fym) >= Q.draw*T) continue;
     if (!warmed || visibleActor(e)) list.push(e);
     else { const A = actors.get(e); if (A) A.kept = frameNo; }

@@ -29,6 +29,7 @@ import * as L from './script/climax.js';
 import { lead } from './camp.js';
 import { CABINET_CAMP, END_CAMP } from './script/camp.js';
 import { Nm } from './names.js';
+import { inStepExtras } from './extras.js';
 
 export const story = () => (G.story ??= {});
 const FOCUS_AT = L.FILING[L.FILING.length - 1][0];      // the press is taken from Charon's line on
@@ -222,6 +223,7 @@ function sit(a) {
     sfx('tick');
     const at = { x: plaza.tower.x, y: plaza.tower.y };
     for (const r of G.residents) if (live(r) && !r.dazed && r !== a && dist(r, p) < 1400) r.inStep = { from: G.t + Math.random() * 0.25, until: G.t + 4.5, at };
+    inStepExtras(at, 1400, 4.5, 0);                           // and the passers-by with them (src/extras.js)
     G.voice = { who: L.STEP6.at, text: L.STEP6.tick, until: G.t + 2.3, t0: G.t, cine: true }; feed(L.STEP6.tick, 'good');
     scene = { t: 0, step: 0, a };
   } };

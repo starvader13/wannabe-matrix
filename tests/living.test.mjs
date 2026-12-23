@@ -502,9 +502,10 @@ test('#6 an order is charged only at the counter: a customer who walks off pays 
 });
 
 test('#9 a full eating area never double-books a place: the next customer eats standing; a place out of reach is let go', () => {
-  const w = counter(), eaters = G.residents.filter(st.ordinary).slice(0, cafe.eat.length);
+  // Eaters still standing: an earlier test's fight may have floored someone (this file shares one town).
+  const w = counter(), eaters = G.residents.filter(r => st.ordinary(r) && !r.dying && r !== w).slice(0, cafe.eat.length);
   cafe.eat.forEach((e, i) => { const x = eaters[i]; idle(x); x.act = { type: 'eat', phase: 'do', t: 60, dur: 60, cafe, eatAt: e }; e.by = x; put(x, e.x, e.y); });
-  const c = G.residents.filter(st.ordinary).find(r => !eaters.includes(r) && r !== w); queue(c);
+  const c = G.residents.filter(st.ordinary).find(r => !eaters.includes(r) && r !== w && !r.dying); queue(c);
   tick(4);
   assert.equal(c.act.phase, 'do', 'served'); assert.equal(c.act.eatAt, null, 'eating standing');
   cafe.eat.forEach((e, i) => assert.equal(e.by, eaters[i], 'every place still its eater\'s'));

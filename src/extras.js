@@ -12,7 +12,7 @@
 //
 // Their dice are their own (a small seeded generator), so the game's dice, and every test that rolls them, are untouched.
 import { G } from './state.js';
-import { T, W, H, places, parkSpots, tileAt, findPath, followPath, roomAt, crossingAt, PAVE, PLAZA, GRASS, BUILD, ROAD } from './world.js';
+import { T, W, H, places, parkSpots, tileAt, findPath, followPath, roomAt, moveEntity, crossingAt, PAVE, PLAZA, GRASS, BUILD, ROAD } from './world.js';
 import { things } from './things.js';
 import { activeQuality, saverOn } from './quality.js';
 import { MIND, events } from './mind/senses.js';
@@ -27,7 +27,10 @@ let NEAR = 760, FAR = 980;
 const SPAWN_MIN = 400;
 const rnd = mulberry(0x5eed1);
 const r = (a = 1, b) => (b === undefined ? rnd() * a : a + rnd() * (b - a));
-export const EX = { pool: [], cap: 0, calmT: 0, gone: false, fill: true, last: null, spots: null, groups: new Map(), barkT: -99, crowd: 0, crowdT: 0 };
+// fill: making several a frame (a new street); open: and they may be made in plain sight (the title, a real jump).
+export const EX = { pool: [], cap: 0, calmT: 0, fill: true, open: true, last: null, spots: null, groups: new Map(), barkT: -99, crowd: 0, crowdT: 0, faded: null };
+// The crowd's dice, for anything said or done about them elsewhere (src/crowd.js), so the game's own are untouched.
+export const exRoll = () => rnd();
 
 // How many may be out now.
 export function extrasCap() {
@@ -67,9 +70,35 @@ function makeSpots() {
   // Shop windows: a pavement tile with a building to its north, now and then.
   for (let ty = 1; ty < H - 1; ty++) for (let tx = 1; tx < W - 1; tx++) {
     if (tileAt(tx, ty) !== PAVE || tileAt(tx, ty - 1) !== BUILD || (tx * 7 + ty * 3) % 5) continue;
-    add((tx + .5) * T, (ty + .25) * T, 'window', 1, -Math.PI / 2, .7);
+    add((tx + .5) * T, (ty + .4) * T, 'window', 1, -Math.PI / 2, .7);         // .4: far enough off the wall to have room
   }
+  for (const sp of out) slots(sp);
   return out;
+}
+// Where each of a ring of n stands, worked out once per spot: every place on a pavement, a plaza or the grass with room
+// for a body (never on the road, never in a wall or a trunk). At a kerb two wait side by side along it, facing the road.
+// Elsewhere the ring turns until it fits, and draws in a little if it must; a ring that cannot fit is a smaller ring.
+const SLOT_R = 9.5;
+const standable = (x, y) => roomAt(x, y, SLOT_R) && tileAt(Math.floor(x / T), Math.floor(y / T)) !== ROAD;
+function slots(sp) {
+  sp.slots = [];
+  if (sp.seat) return;
+  if (sp.kind === 'kerb') {
+    const px = -Math.sin(sp.f) * 10, py = Math.cos(sp.f) * 10, pair = [{ x: sp.x + px, y: sp.y + py }, { x: sp.x - px, y: sp.y - py }];
+    if (pair.every(q => standable(q.x, q.y))) sp.slots[2] = pair; else sp.ring = 1;
+    return;
+  }
+  const base = rnd() * TAU;
+  for (let n = 2; n <= sp.ring; n++) {
+    let got = null;
+    for (const rad of [15 + 3 * n, 12 + 2 * n]) for (let k = 0; k < 16 && !got; k++) {
+      const set = [];
+      for (let i = 0; i < n; i++) { const a = base + k * TAU / 16 + i * TAU / n; set.push({ x: sp.x + Math.cos(a) * rad, y: sp.y + Math.sin(a) * rad, a }); }
+      if (set.every(q => standable(q.x, q.y))) got = set;
+    }
+    if (!got) { sp.ring = n - 1; break; }
+    sp.slots[n] = got;
+  }
 }
 
 /* ---------- the crowd's own body ---------- */
@@ -88,25 +117,38 @@ function dress(e) {
   e.habit = rnd() < .3 ? 'phone' : 'wait';
   e.chatty = rnd();
   e.lookT = 0; e.lookAt = null; e.lookUntil = 0; e.inStep = null; e.talking = false; e.listening = false;
-  e.reaction = null; e.stun = 0; e.kx = e.ky = 0; e.bumpCd = 0; e.held = null;
+  e.reaction = null; e.stun = 0; e.kx = e.ky = 0; e.bumpAt = -99; e.held = null;
 }
 
 /* ---------- when there must be nobody ---------- */
 
-// Gone at once: the Hall, a scene, the Warden, the gap between ticks, Max at the controls.
-function hideAll() {
+// Gone: the Hall, a scene, the Warden, the gap between ticks, Max at the controls. (src/render3d.js does not draw
+// them either while this holds, whatever the loop is running: a scene runs the dialog, not the street.)
+export function extrasGone() {
   const p = G.player;
-  if (!p || G.realm !== 'sim' || G.control !== 'wren' || p.away || G.registrar || G.over) return true;
-  if ((G.dialog && G.dialog.locked) || G.fade || G.gapStop > 0 || (G.voice && G.voice.cine && G.voice.until > G.t)) return true;
-  return false;
+  return !p || G.realm !== 'sim' || G.control !== 'wren' || !!p.away || !!G.registrar || !!G.over || !!(G.dialog && G.dialog.locked) || G.gapStop > 0;
 }
-// Trouble near Iris: a fight, a Watcher, bullet time, an incident. Returns where it is, or null.
+// Held where they are: one of Control's lines set large (4:11 among them: the street looks up), or the first half of a
+// fade. They are cleared only at the fade's peak, when the picture is dark.
+const held = () => !!(G.voice && G.voice.cine && G.voice.until > G.t) || !!(G.fade && G.fade.t < G.fade.dur / 2);
+// Everyone let go at once, and every spot and ring emptied with them.
+export function clearExtras() {
+  for (const e of G.extras) { unsay(e); EX.pool.push(e); }
+  G.extras.length = 0;
+  if (EX.spots) for (const s of EX.spots) s.who.length = 0;
+  EX.groups.clear();
+}
+// Their words go with them: a body let go is soon someone else.
+function unsay(e) { const f = G.floaters; for (let i = f.length - 1; i >= 0; i--) if (f[i].owner === e) f.splice(i, 1); }
+// Trouble near Iris: a fight, a Watcher, an incident. Returns where it is, or null. Bullet time alone is not trouble:
+// a wall run or Focus with nobody to fight leaves the street as it was.
 function trouble() {
   const p = G.player;
-  if (G.slow || (p.atk && p.atk.phase !== 'idle') || p.ko > 0) return p;
+  if ((p.atk && p.atk.phase !== 'idle') || p.ko > 0) return p;
   for (const u of G.ushers) if (u.alive && !u.leaving && !u.away && Math.hypot(u.x - p.x, u.y - p.y) < 900) return u;
-  for (const i of ST.inc) if (i.until > MIND.now && Math.hypot(i.x - p.x, i.y - p.y) < 900) return i;
-  for (const a of G.residents) if (a.act && (a.act.type === 'fight' || (a.act.type === 'flee' && a.alarm)) && Math.hypot(a.x - p.x, a.y - p.y) < 500) return a;
+  // A shot, a crash or a Watcher's blow clears the street round it; a row between two residents only the few metres round them.
+  for (const i of ST.inc) if (i.until > MIND.now && Math.hypot(i.x - p.x, i.y - p.y) < (i.panic ? 600 : 260)) return i;
+  for (const a of G.residents) if (a.act && (a.act.type === 'fight' || (a.act.type === 'flee' && a.alarm)) && Math.hypot(a.x - p.x, a.y - p.y) < 260) return a;
   return null;
 }
 // A curfew in this part of town (src/civic.js): Warn, Quiet, or a reopening after a shut.
@@ -123,11 +165,16 @@ export function updateExtras(dt, inView = G.inView) {
   const cap = extrasCap();
   EX.cap = cap;
   NEAR = 420 + 340 * Math.min(1, cap / 30); FAR = NEAR + 220;
-  if (hideAll() || !cap) { if (list.length) { list.length = 0; EX.groups.clear(); } EX.fill = true; count(dt); return; }
+  if (extrasGone() || !cap) { if (list.length) clearExtras(); EX.fill = true; count(dt); return; }
+  if (held()) { count(dt); return; }
   if (!EX.spots) EX.spots = makeSpots();
+  // A fade's peak: cleared once, in the dark, and the street made again as the picture comes back.
+  if (G.fade && EX.faded !== G.fade) { EX.faded = G.fade; clearExtras(); EX.fill = true; }
   const seen = (x, y) => !!inView && inView(x, y);
-  // A jump of the camera (a teleport, a resume): start the street afresh, and fill it in plain sight.
-  if (EX.last && Math.hypot(p.x - EX.last.x, p.y - EX.last.y) > 300) { list.length = 0; EX.groups.clear(); EX.fill = true; }
+  if (!G.started) EX.open = true;
+  // A jump of the camera (a teleport, a resume): start the street afresh, and fill it in plain sight. Anything else
+  // (back from a scene, the Hall, a fade where she stood) fills it from out of shot, as people walk in.
+  if (EX.last && Math.hypot(p.x - EX.last.x, p.y - EX.last.y) > 300) { clearExtras(); EX.fill = true; EX.open = true; }
   EX.last = { x: p.x, y: p.y };
   pathBudget = 2;
   const bad = trouble();
@@ -136,15 +183,15 @@ export function updateExtras(dt, inView = G.inView) {
   // Make people: a few at once when the street is new (behind the title, after a jump), then one at a time, out of shot.
   if (!bad && EX.calmT <= 0 && list.length < cap) {
     const n = EX.fill ? Math.min(cap - list.length, 4) : 1;
-    for (let k = 0; k < n; k++) spawn(seen, EX.fill);
-    if (EX.fill && list.length >= cap) EX.fill = false;
-  } else if (EX.fill && bad) EX.fill = false;
+    for (let k = 0; k < n; k++) spawn(seen, EX.fill, EX.open);
+    if (EX.fill && list.length >= cap) EX.fill = EX.open = false;
+  } else if (EX.fill && bad) EX.fill = EX.open = false;
   for (let i = list.length - 1; i >= 0; i--) {
     const e = list[i];
     step(e, dt, bad, seen);
     const d = Math.hypot(e.x - p.x, e.y - p.y);
-    // Let go out of shot: too far, or gone indoors, or hurried out of a fight.
-    if (e.out || ((d > FAR || (e.act.type === 'leave' && d > 300) || list.length > cap) && !seen(e.x, e.y)) || (e.act.type === 'leave' && e.act.t > 7)) drop(e, i);
+    // Let go out of shot only: too far, or gone indoors, or hurried out of a fight.
+    if (e.out || ((d > FAR || (e.act.type === 'leave' && (d > 300 || e.act.t > 7)) || list.length > cap) && !seen(e.x, e.y))) drop(e, i);
   }
   count(dt);
 }
@@ -160,7 +207,7 @@ function count(dt) {
 }
 
 function drop(e, i) {
-  leaveSpot(e);
+  leaveSpot(e); unsay(e);
   G.extras.splice(i, 1);
   EX.pool.push(e);
 }
@@ -183,7 +230,7 @@ function pickSpot(from, near = NEAR) {
   for (const [s, w] of list) if ((x -= w) <= 0) return s;
   return null;
 }
-function spawn(seen, fill) {
+function spawn(seen, fill, open) {
   const p = G.player;
   for (let tries = 0; tries < 14; tries++) {
     // At a fill, half of them are already where they were going; otherwise they come in from out of shot.
@@ -197,7 +244,7 @@ function spawn(seen, fill) {
     }
     const t = tileAt(Math.floor(x / T), Math.floor(y / T));
     if ((t !== PAVE && t !== PLAZA && t !== GRASS) || !roomAt(x, y, 9) || curfewAt(x)) continue;
-    if (!fill && seen(x, y)) continue;
+    if (!(fill && open) && seen(x, y)) continue;
     if (G.extras.some(o => Math.hypot(o.x - x, o.y - y) < 22) || G.residents.some(o => Math.hypot(o.x - x, o.y - y) < 22)) continue;
     const e = EX.pool.pop() || make(made++);
     dress(e);
@@ -240,21 +287,22 @@ function ring(s) {
   const n = here.length;
   here.forEach((o, i) => {
     if (n < 2) { o.act.at = { x: s.x, y: s.y }; o.act.face = s.f ?? o.facing; o.held = o.habit === 'phone' && s.kind !== 'kerb' ? 'phone' : null; return; }
-    const a = (s.base ??= r(TAU)) + i * TAU / n, rad = 15 + 3 * n;
-    o.act.at = { x: s.x + Math.cos(a) * rad, y: s.y + Math.sin(a) * rad };
-    o.act.face = Math.atan2(-Math.sin(a), -Math.cos(a));
+    const q = s.slots[n] ? s.slots[n][i] : { x: s.x, y: s.y };
+    o.act.at = { x: q.x, y: q.y };
+    // In a ring, facing its middle; side by side at a kerb, both facing the road.
+    o.act.face = q.a != null ? Math.atan2(-Math.sin(q.a), -Math.cos(q.a)) : s.f ?? o.facing;
     o.held = null;
   });
   // A ring of two or more talks: one speaks at a time, the others listen (see talkStep).
-  if (n >= 2) { if (!EX.groups.has(s)) EX.groups.set(s, { who: null, t: 0 }); } else EX.groups.delete(s);
+  // (Two strangers waiting at a kerb do not.)
+  if (n >= 2 && s.kind !== 'kerb') { if (!EX.groups.has(s)) EX.groups.set(s, { who: null, t: 0 }); } else EX.groups.delete(s);
 }
 
 function step(e, dt, bad, seen) {
   const p = G.player, act = e.act;
-  if (e.bumpCd > 0) e.bumpCd -= dt;
   if (e.reaction) { e.reaction.age += dt; if (e.reaction.age >= e.reaction.total) e.reaction = null; }
   if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }
-  if (Math.abs(e.kx) + Math.abs(e.ky) > 4) { e.x += e.kx * dt; e.y += e.ky * dt; const k = Math.exp(-9 * dt); e.kx *= k; e.ky *= k; }
+  if (Math.abs(e.kx) + Math.abs(e.ky) > 4) { moveEntity(e, e.kx * dt, e.ky * dt); const k = Math.exp(-9 * dt); e.kx *= k; e.ky *= k; }
   e.moving = false;
   // Control's mass look: stand still, turned with everyone else, then carry on (src/grip.js).
   if (e.inStep) {
@@ -293,14 +341,14 @@ function step(e, dt, bad, seen) {
       const a = e.act;
       a.age += dt;
       // Settle into place in the ring.
-      if (a.at) { const dx = a.at.x - e.x, dy = a.at.y - e.y, d = Math.hypot(dx, dy); if (d > 2) { const k = Math.min(1, 30 * dt / d); e.x += dx * k; e.y += dy * k; e.moving = d > 6; } }
+      if (a.at) { const dx = a.at.x - e.x, dy = a.at.y - e.y, d = Math.hypot(dx, dy); if (d > 2) { const k = Math.min(1, 30 * dt / d); moveEntity(e, dx * k, dy * k); e.moving = d > 6; } }
       if (a.face != null) e.facing += angDiff(a.face, e.facing) * Math.min(1, 5 * dt);
       // A resident wants the bench: up, and on.
       if (a.seat && a.spot.thing.by && a.spot.thing.by.alive && a.spot.thing.by.act?.thing === a.spot.thing) { go(e); return; }
       talkStep(e, a.spot, dt);
       if ((a.t -= dt) > 0) return;
       // At a kerb: over the road on the zebra, to the other side.
-      if (a.spot.kind === 'kerb') { leaveSpot(e); e.act = { type: 'stroll', t: 0, to: { x: e.x + Math.cos(a.face) * 4.2 * T, y: e.y + Math.sin(a.face) * 4.2 * T } }; return; }
+      if (a.spot.kind === 'kerb') { const f = a.spot.f; leaveSpot(e); e.act = { type: 'stroll', t: 0, to: { x: e.x + Math.cos(f) * 4.2 * T, y: e.y + Math.sin(f) * 4.2 * T } }; return; }
       go(e);
       return;
     }
