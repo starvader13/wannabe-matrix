@@ -179,11 +179,14 @@ test('Elias: twice the impatience, no trust, and only Iris\'s word gives the thi
   elias.rel.set('player', 90); pick(/^Give 2 coins/); assert(!elias.trusted, 'trust does nothing');
   pick(/^Make your case/);
   const right = new Set(pe.ARGS.pride.map(x => x[0]));
-  const someone = G.dialog.options.find(o => pe.ARGS.someone.some(x => x[0] === o.label));
-  someone.fn(); assert.equal(elias.patience, 2, 'a miss costs two');
+  // The wrong lines come from the other holds, fresh after each miss: comfort or fear cost him three, the rest two.
+  const worse = o => [...pe.ARGS.comfort, ...pe.ARGS.fear].some(x => x[0] === o.label);
+  const wrongs = () => G.dialog.options.slice(0, -1).filter(o => !o.disabled && !right.has(o.label));
+  const first = wrongs().find(o => !worse(o)) || wrongs()[0];
+  first.fn(); assert.equal(elias.patience, worse(first) ? 1 : 2, 'a miss costs two (comfort or fear, three)');
   assert.equal(G.dialog.pages[0], SLEEPERS.elias.miss[0]);
-  const fear = G.dialog.options.find(o => pe.ARGS.fear.some(x => x[0] === o.label));
-  fear.fn(); assert(elias.shutT > 0, 'fear only makes it worse');
+  if (!(elias.shutT > 0)) { (wrongs().find(worse) || wrongs()[0]).fn(); }
+  assert(elias.shutT > 0, 'two misses and he is done');
   fresh('elias'); open(elias); pick(/^Make your case/);
   G.dialog.options.find(o => right.has(o.label)).fn();
   assert.equal(elias.doubt, 1); assert(G.dialog.pages.includes(SLEEPERS.elias.marks[1]));

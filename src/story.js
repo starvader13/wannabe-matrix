@@ -5,7 +5,7 @@ import { live } from './combat.js';
 import { spawnGuard, spawnKeeper, describe, resettleDazed, takeBackOne, updateStandIns, spawnAlly, addHeat, sawShoot } from './agents.js';
 import { say, scene } from './ui.js';
 import * as SP from './script/spine.js';
-import { initPersuade, residentMenu, updateStand, tryExtract, flow, pips, freedCount } from './persuade.js';
+import { initPersuade, residentMenu, updateStand, tryExtract, flow, pips, freedCount, ESC } from './persuade.js';
 import { initOperator, startLoom, updateOperator } from './weft_host.js';
 import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
@@ -535,6 +535,7 @@ function findHint() {
     if (prev && (h.ref || h.kind) === prev) score *= 0.55;
     cands.push([score, h]);
   };
+  const fw = G.stage === 4 ? flow().who : null;
   for (const r of G.residents) {
     if (!live(r)) continue;
     const d = dist(p, r);
@@ -543,7 +544,9 @@ function findHint() {
     const hold = G.stage < 2 || r.bot || r.awake || r.dazed ? '' : slipping(r) ? `slipping ${poss(Nm.control)} hold · ` : `held by ${Nm.control} · `;
     let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${describe(r)}${civicTag(r)}`;
     if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
-    add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, r.moving ? 1.5 : 1);
+    // The sleeper Iris is working on wins over a shop door or a passer-by beside them.
+    const focus = G.stage === 4 && !r.bot && !r.awake && (r === fw || r.doubt >= 1) ? 0.6 : 1;
+    add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, (r.moving ? 1.5 : 1) * focus);
   }
   if (G.stage === 0) add({ kind: 'clock', ref: 'clock', x: plaza.tower.x, y: plaza.tower.y + 70, text: 'E  Look at the clock' }, Math.max(0, dist(p, plaza.tower) - 66), 50);
   for (const b of buildings) {
@@ -580,6 +583,10 @@ export function initStory() {
     if (G.fade && !G.fade.done && G.fade.to === 'real') G.fade = null;
     resetAction(p);
     p.ko = 2.4; p.hp = 0; p.focusOn = false; p.perfectT = 0; p.channel = null; p.auto = false; sfx('ko'); G.shake = 10;
+    // Down in the middle of a defence: no trip home. She gets up where she fell after the grace (src/persuade.js); a
+    // grab that runs its course meanwhile is the only thing that puts them back.
+    p.koStand = !!(G.stand && G.stage === 4 && G.realm === 'sim');
+    if (p.koStand) { p.ko = ESC.koGrace; feed(`You are down. Get up in ${ESC.koGrace}s, and keep the ${Nm.watchers} off ${G.stand.who.name}.`, 'bad'); }
   };
   G.on.cabinet = cabinet;
   G.on.meetArgus = meetArgus;
@@ -593,6 +600,11 @@ export function initStory() {
   G.on.watch = sitDown;
   G.on.canWatch = anyUnlocked;
   G.on.respawn = () => {
+    if (p.koStand) {                                   // up again where she fell, hurt
+      p.koStand = false; p.ko = 0; p.stun = 0; p.kx = p.ky = 0; p.hp = Math.max(1, Math.round(p.maxHp * 0.4));
+      feed('You get back up.', 'good');
+      return;
+    }
     if (G.stage >= 3) { takenBack('You were knocked down, so I tidied you away. Rest now.', true); return; }
     resetAction(p, true);
     p.x = p.home.door.x; p.y = p.home.door.y; p.hp = p.maxHp; p.kx = p.ky = 0; p.stun = 0; p.ko = 0;
@@ -827,7 +839,7 @@ export function updateStory(dt) {
     if (autoMark < marks.length && p.autoT > marks[autoMark][0]) { tally(marks[autoMark][1], 9); autoMark++; }
   }
 
-  if (G.stage >= 4) tryExtract();     // anyone steady who reaches an exit walks out
+  if (G.stage >= 4) tryExtract(dt);     // anyone steady who reaches an exit walks out
   updateTips(dt);
   if (G.stage === 3) {
     // Let the finishing blow land and settle before Charon starts talking.
@@ -837,8 +849,10 @@ export function updateStory(dt) {
       if (retryGuard > 3) { retryGuard = 0; spawnGuard(p); }
     }
   } else if (G.stage === 4) {
-    // After the first rescue, Argus wants her at the console before anyone else is woken (unless someone is already up).
-    const text = beatText() || (argusDue() && flow().step < 3 ? SP.ARGUS_DUE + (G.op.down > 0 ? ` · he is down for ${Math.ceil(G.op.down)}s` : '') : '') || flow().text || 'Convince someone, wake them, defend them, and walk them to the clock tower';
+    // After the first rescue Max would like to meet her at the console: said after the step she is on, never instead
+    // of it (nothing waits for the meeting; it gives him his escort hacks).
+    const fl = flow(), meet = argusDue() && fl.step >= 1 && fl.step <= 2 ? ' · ' + SP.ARGUS_DUE + (G.op.down > 0 ? ` (he is down for ${Math.ceil(G.op.down)}s)` : '') : '';
+    const text = beatText() || (fl.text ? fl.text + meet : '') || 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.objective = /\d\s*\/\s*\d/.test(text) ? text : `${text}  (freed ${freedCount()}/${G.goal})`;
     // All six out: Lethe is losing the district. Charon has one thing to say before the Warden walks in.
     // She waits for the last one's words on the way out (src/rescues.js), and the Warden comes once her own dialog is

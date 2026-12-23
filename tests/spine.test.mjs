@@ -20,6 +20,7 @@ const { initConsole } = await import(S + 'console.js');
 const { capture, clean } = await import(S + 'checkpoint.js');
 const pe = await import(S + 'persuade.js');
 const SP = await import(S + 'script/spine.js');
+const H = await import(S + 'hacks.js');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -170,7 +171,7 @@ test('the Hall: the cot stays dark until Ruth has spoken; she hands over a tin; 
   assert.deepEqual(G.dialog.pages, [SP.HALL_AGAIN], 'the second time, only the last line'); G.dialog = null;
 });
 
-test('after the first rescue, Max first: the next wake is locked until she has met him', () => {
+test('after the first rescue, Max calls by radio; nothing waits for him, and meeting him gives his escort hacks', () => {
   G.stage = 4; G.realm = 'sim'; G.control = 'wren'; G.op.unlocked = true;
   const a = G.residents.find(r => !r.kin && !r.friend && r.alive);
   pe.addDoubt(a, 3 - a.doubt, 'test');
@@ -178,8 +179,9 @@ test('after the first rescue, Max first: the next wake is locked until she has m
   G.freed.push(fake);
   put(p, { x: a.x + 20, y: a.y }); pe.residentMenu(a);
   const wake = G.dialog.options.find(o => /^Wake them/.test(o.label));
-  assert.ok(wake.disabled); assert.equal(wake.note, SP.ARGUS_BLOCK); G.dialog = null;
-  run(0.2); assert.match(G.objective, /Someone at the console wants to meet you/);
+  assert.ok(!wake.disabled, 'the wake is open before the meeting: ' + wake.note); G.dialog = null;
+  assert.ok(!H.unlocked('mask') && !H.unlocked('exit'), 'no escort hacks before the meeting');
+  run(0.2); assert.match(G.objective, /Someone at the console wants to meet you/, 'the meeting is said after the step, not instead of it');
   // At the console in the Hall.
   G.realm = 'real'; hall.grace = 99; put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 30 }); run(0.1);
   assert.equal(G.hint.kind, 'argus'); press('KeyE');
@@ -188,9 +190,8 @@ test('after the first rescue, Max first: the next wake is locked until she has m
   for (let i = 0; i < 10 && G.dialog; i++) press('KeyE');
   assert.ok(G.story.metArgus);
   run(0.1); assert.equal(G.hint.kind, 'console'); assert.equal(G.thought.text, SP.TIP_SWITCH, 'the switch tip, the first time the console is near');
+  assert.ok(H.unlocked('mask') && H.unlocked('exit'), 'and now he has his escort hacks');
   G.realm = 'sim';
-  pe.residentMenu(a);
-  assert.ok(!G.dialog.options.find(o => /^Wake them/.test(o.label)).disabled, 'and now the wake is open'); G.dialog = null;
   G.freed.pop();
 });
 

@@ -82,7 +82,7 @@ export function traitName(a) {
 
 export function describe(a) {
   if (a.inStep && G.t >= a.inStep.from) return 'stopped, in step with the others';
-  if (a.dazed) return a.steady ? (a.stay ? 'steady, waiting here' : 'steady, following you') : 'awake, lost and frightened';
+  if (a.dazed) return a.steady ? (G.player?.hand === a ? 'steady, holding your hand' : a.hidden > 0 ? `steady, hidden in a doorway ${Math.ceil(a.hidden)}s` : a.stay ? 'steady, waiting here' : 'steady, following you') + (a.masked > 0 ? ` · masked ${Math.ceil(a.masked)}s` : '') : 'awake, lost and frightened';
   const o = a.act.other, doing = a.act.phase === 'do', part = dayPart(a);
   const them = o === G.player ? 'you' : o && o.name;
   const own = streetSays(a);                       // the street's own words: a queue, a job, a wait, a phone held out
@@ -704,17 +704,35 @@ export function wake(a) {
   emit('wake', a);
 }
 
+// How a woken person keeps up with Iris (their own walk is 40 to 48): near, a brisk walk; further back, a run (still
+// slower than hers). Past `slow` the line between them warns her (src/ui/field.js); past `lost` for `grace` seconds they
+// stop, and come again inside `regain`. Holding her hand they keep her pace, which she keeps to `hand`.
+export const HAND_STAGGER = 0.8;          // seconds a follower reels when a Watcher knocks their hand out of Iris's
+export const FOLLOW = { near: 1.8, far: 2.6, farAt: 160, slow: 350, lost: 600, grace: 5, regain: 350, hand: 120 };
 function dazed(a, dt) {
   const p = G.player;
   if (a.act.type !== 'dazed') a.act = { type: 'dazed', t: 0.5 };
   a.path = null;
-  // Until the Shades are dealt with they stay put. Once steady, they keep up without being asked.
-  if (!a.steady || a.stay || !live(p)) { if (live(p) && dist(a, p) < 120) a.facing = Math.atan2(p.y - a.y, p.x - a.x); return; }
+  // In a Watcher's hands, or knocked off their feet a moment: they go nowhere, whatever Iris does.
+  if (a.grab || a.stagger > 0) { if (a.stagger > 0) a.stagger = Math.max(0, a.stagger - dt); a.moving = false; return; }
+  // Hand in hand: at her side, at her pace.
+  if (p && p.hand === a && live(p)) {
+    const f = p.facing || 0, sx = p.x - Math.sin(f) * 15 - Math.cos(f) * 5, sy = p.y + Math.cos(f) * 15 - Math.sin(f) * 5;
+    const dx = sx - a.x, dy = sy - a.y, d = Math.hypot(dx, dy), step = Math.min(d, 260 * dt);
+    if (d > 0.5) { const bx = a.x, by = a.y; moveEntity(a, dx / d * step, dy / d * step); a.moving = Math.hypot(a.x - bx, a.y - by) > 0.01; }
+    a.facing = f; a.lostT = 0;
+    return;
+  }
+  // Hidden in a doorway, or before the Watchers are dealt with, they stay put. Once steady, they keep up unasked.
+  if (!a.steady || a.stay || a.hidden > 0 || !live(p)) { if (live(p) && dist(a, p) < 120 && !(a.hidden > 0)) a.facing = Math.atan2(p.y - a.y, p.x - a.x); return; }
   const d = dist(a, p);
-  if (a.follow && d > 520) { a.follow = false; feed(`${a.name} lost sight of you and stopped. Go back for them.`, 'warn'); }
-  else if (!a.follow && d < 300) { a.follow = true; feed(`${a.name} sees you again and is coming.`, 'good'); }
+  if (a.follow && d > FOLLOW.lost) {
+    a.lostT = (a.lostT || 0) + dt;
+    if (a.lostT >= FOLLOW.grace) { a.follow = false; a.lostT = 0; feed(`${a.name} lost sight of you and stopped. Go back for them.`, 'warn'); }
+  } else a.lostT = 0;
+  if (!a.follow && d < FOLLOW.regain) { a.follow = true; feed(`${a.name} sees you again and is coming.`, 'good'); }
   if (!a.follow) return;
-  if (d > 46) chase(a, p, dt, a.speed * (d > 160 ? 2 : 1.5));
+  if (d > 46) chase(a, p, dt, a.speed * (d > FOLLOW.farAt ? FOLLOW.far : FOLLOW.near));
   else a.facing = Math.atan2(p.y - a.y, p.x - a.x);
 }
 
@@ -789,6 +807,8 @@ export function resettle(t) {
   const woken = t.awake;          // Shades also resettle sleepers who brawl; only someone who was awake is a loss
   feed(`${t.name} was resettled. They will not remember.`, 'bad');
   t.reaction = null; t.balanceT = 0;
+  if (t.grab?.u?.grabbing === t) t.grab.u.grabbing = null;
+  t.grab = null; t.hidden = t.masked = 0; t.lostT = 0; t.stagger = 0;
   t.awake = false; t.dazed = false; t.follow = false; t.steady = false; t.stay = false; t.hp = t.maxHp; t.stun = 0; t.kx = t.ky = 0;
   t.x = t.home.door.x; t.y = t.home.door.y;
   for (const [id, v] of t.rel) if (v < 0) t.rel.set(id, 0);
@@ -869,6 +889,15 @@ hooks.onHit = (f, t) => {
     addRel(t, f, -50);
     if (f.kind === 'usher') {
       t.touched = true;
+      // Someone awake is not knocked back to sleep by a blow: the Watcher takes hold of them, and the grip takes time
+      // (src/persuade.js grip). Hit it, and it lets go.
+      if (t.dazed) {
+        t.hp = Math.max(1, t.hp);
+        // Hand in hand with Iris, the first touch only knocks the hands apart (they stagger); the next one takes hold.
+        if (G.player?.hand === t) { G.player.hand = null; t.stagger = HAND_STAGGER; G.floaters = G.floaters.filter(x => x.owner !== t); G.floaters.push({ x: t.x, y: t.y, up: 34, owner: t, text: 'HANDS KNOCKED APART', t: 0, life: 1.1 }); emit('handsApart', t, f); return; }
+        if (!t.grab && !f.grabbing) { t.grab = { u: f, t: 0 }; f.grabbing = t; emit('grab', t, f); }
+        return;
+      }
       if (t.hp < t.maxHp * 0.3) { resettle(t); return; }
       if (!t.dazed && t.act.type !== 'fight' && t.act.type !== 'flee') begin(t, t.traits.temper > 0.55 ? 'fight' : 'flee', f);
       return;
@@ -1092,6 +1121,17 @@ export function updateGuard(u, dt) {
     if (u.callT > 0) { u.callT = 0; u.aimT = 0; u.callCd = 8; G.floaters.push({ x: u.x, y: u.y, up: 30, owner: u, text: 'CALL BROKEN', t: 0, life: 0.9 }); }
     return;
   }
+  // Holding someone awake: it stands still with its hands on them (src/persuade.js counts the grip down).
+  if (u.grabbing) {
+    const t = u.grabbing;
+    if (!live(t) || t.grab?.u !== u) u.grabbing = null;
+    else { u.facing = Math.atan2(t.y - u.y, t.x - u.x); u.moving = false; u.atk.phase = 'idle'; return; }
+  }
+  // Sent for someone awake who is hidden in a doorway, or masked by Max and out of its sight: it has lost them.
+  { const o = u.target;
+    // Hidden in a doorway: a Watcher already on its way walks to the door and searches it (it finds them at the door).
+    if (o && o.kind === 'resident' && o.hidden > 0 && dist(u, o) > 90) { u.atk.phase = 'idle'; chase(u, o, dt, u.speed * 0.6); return; }
+    if (o && o.kind === 'resident' && o.masked > 0 && (dist(u, o) > 150 || !lineClear(u, o))) { u.leaving = true; return; } }
   updateAttack(u, dt);
   const o = u.target;
   // Iris hidden in a doorway while Max is played is still wanted: they do not give up on her for it (src/switching.js).

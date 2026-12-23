@@ -40,6 +40,13 @@ export const Nm = {
   // How a part of town feels about Control, from glad of its help to looking after each other (src/civic.js mood).
   grateful: 'grateful', obliging: 'obliging', uneasy: 'uneasy', wary: 'wary', stubborn: 'stubborn',
   changeNotice: 'change notice',                   // Max's fourth hack: he rewrites one of Control's notices
+  // What keeps a sleeper asleep (code: a.hold comfort / fear / someone / pride), as Iris reads it: "held by fear".
+  holdComfort: 'comfort', holdFear: 'fear', holdSomeone: 'love', holdPride: 'pride',
+  // The three ways a sleeper's doubt is won, on the conversation's card.
+  words: 'words', proof: 'proof', trust: 'trust',
+  // Max's escort hacks, after Iris has met him: he takes a woken person off Control's cameras, turns a door near
+  // them into a way out, or opens a seam beside them and pulls them both through.
+  mask: 'mask', exitDoor: 'door out', seamPull: 'seam pull',
 };
 
 export const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;

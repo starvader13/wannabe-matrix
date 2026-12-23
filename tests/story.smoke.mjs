@@ -240,6 +240,7 @@ listen('act', n => seen.acts.push(n));
 listen('out', () => seen.out++);
 listen('steady', () => seen.steady++);
 listen('resettle', () => seen.lost++);
+listen('grab', () => seen.grabs = (seen.grabs || 0) + 1);
 listen('stand', (a, n) => { seen.stands++; assert(a && n >= 1 && n <= 3, 'stand carries the resident and the count'); });
 listen('call', n => seen.calls.push(n));
 
@@ -408,35 +409,50 @@ if (!G.bodyOff) {
 const sleepers = () => G.residents.filter(r => !r.bot && !r.awake && !r.kin && !r.chose && !r.authored && live(r) && !(r.shutT > 0));
 let misses = 0, landed = 0;
 
+// Blind guesses, on purpose, to walk the miss path: a wrong hold costs patience, the right hold's gentler line before
+// trust costs nothing ("nearly"), and out of patience they stop listening, though the menu stays open for small talk.
 function argue(a) {
   const d0 = a.doubt;
   for (let round = 0; round < 3 && !a.argued && a.doubt < 3; round++) {
     if (a.shutT > 0) {
       const text = walkUp(a, true); assert.match(String(text), /not listening \d+s/);
-      press('KeyE'); frame(); assert(G.dialog && !G.dialog.options, 'shut out: one line and no menu'); adv(); G.dialog = null;
-      assert(until(() => !(a.shutT > 0) || gone(a), 50, calm));
+      press('KeyE'); frame(); adv();
+      assert(G.dialog && G.dialog.options, 'shut out: the menu still opens');
+      assert(option(/Make your case/).disabled && /not listening/.test(option(/Make your case/).note), 'but the case waits');
+      assert(!option(/^Chat/).disabled, 'small talk still reaches them'); G.dialog = null;
+      assert(until(() => !(a.shutT > 0) || gone(a), 30, calm));
       if (gone(a)) throw new Gone(a.name);
       assert(a.patience >= 2, 'patience comes back');
     }
     converse(a);
+    assert.match(G.dialog.sub, new RegExp('held by ' + pe.holdName(a.hold)), 'Iris read what holds them: ' + G.dialog.sub);
+    assert(G.dialog.card && G.dialog.card.slots.length === 3, 'the conversation carries its card');
     choose(/Make your case/);
-    for (let k = 0; k < 4 && !a.argued && !(a.shutT > 0); k++) {
-      const before = a.patience, i = G.dialog.options.findIndex((o, j) => j < 4 && !o.disabled);
+    const skip = new Set();
+    for (let k = 0; k < 6 && !a.argued && !(a.shutT > 0); k++) {
+      const before = a.patience, i = G.dialog.options.findIndex((o, j) => j < 4 && !o.disabled && !skip.has(j));
+      if (i < 0) break;
+      const label = G.dialog.options[i].label;
       press('Digit' + (i + 1)); frame();
-      if (!a.argued) { misses++; assert.equal(a.patience, a.shutT > 0 ? 0 : before - 1, 'a miss costs patience'); }
+      if (a.argued) break;
+      const now = G.dialog?.options?.find(o => o.label === label);
+      if (now && /^nearly/.test(now.note)) { skip.add(i); assert.equal(a.patience, before, 'nearly: no patience lost'); continue; }
+      misses++; assert.equal(a.patience, a.shutT > 0 ? 0 : before - 1, 'a miss costs patience');
+      assert(a.tried.size > 0, 'a miss is remembered on them');
     }
-    if (a.shutT > 0) { assert.equal(Math.round(a.shutT), 45); adv(); }
+    if (a.shutT > 0) { assert.equal(Math.round(a.shutT), pe.ESC.shut); adv(); }
+    G.dialog = null;
   }
   if (a.argued) { landed++; assert(a.doubt > d0, 'the right argument adds a pip'); }
-  else if (a.shutT > 0) { G.dialog = null; assert(until(() => !(a.shutT > 0) || gone(a), 50, calm)); }
+  else if (a.shutT > 0) { G.dialog = null; assert(until(() => !(a.shutT > 0) || gone(a), 30, calm)); }
 }
 
 function convince(a) {
   converse(a);
   const hint = G.hint.text;
-  assert.match(hint, /doubt [●○]{3}$/, 'the hint shows pips: ' + hint);
+  assert.match(hint, /doubt [0-3]\/3$/, 'the hint shows the doubt: ' + hint);
   assert(G.dialog.options.every(o => typeof o.note === 'string' || o.label === 'Walk away'), 'every option has its note');
-  if (a.doubt < 3) { const w = option(/^Wake them/); assert(w.disabled); assert.equal(w.note, 'needs ●●●'); }
+  if (a.doubt < 3) { const w = option(/^Wake them/); assert(w.disabled); assert.equal(w.note, 'needs doubt 3/3'); }
   const d0 = a.doubt;
   if (a.doubt < 3) argue(a);
   if (a.doubt < 3) {
@@ -518,16 +534,20 @@ function freeOne(a, k) {
   if (!lie) defend(a);
   if (k === 0) {
     // lose them, find them again
-    put(p, { x: home.door.x, y: home.door.y + 6 });
-    assert(dist(p, a) > 520); run(0.5); assert(!a.follow, 'past 520 they stop');     // 0.5: a finishing blow may still be holding the frame
-    goTo(a, 60); run(0.2); assert(a.follow, 'within 300 they come again');
+    // Past FOLLOW.lost they call for her for FOLLOW.grace seconds, then stop; inside FOLLOW.regain they come again.
+    const far = world.places.home.map(h => h.door).sort((x, y) => dist(y, a) - dist(x, a))[0];
+    put(p, { x: far.x, y: far.y + 6 });
+    assert(dist(p, a) > ag.FOLLOW.lost);
+    run(1); assert(a.follow && a.lostT > 0, 'calling for her, still following');
+    run(ag.FOLLOW.grace); assert(!a.follow, `past ${ag.FOLLOW.lost} for ${ag.FOLLOW.grace}s they stop`);
+    goTo(a, 60); run(0.2); assert(a.follow, `within ${ag.FOLLOW.regain} they come again`);
     // dawdle, and Lethe sends another. They can be told to wait where they are meanwhile
     converse(a, false); assert.match(G.dialog.sub, /steady · following you/); choose(/Stay here/); assert(a.stay && !G.dialog);
-    const mark = fed.length;
+    const waitAt = { x: a.x, y: a.y }, mark = fed.length;
     assert(until(() => said(/Every 35s they stay inside/, mark), 40, calm), `a Watcher is sent for someone who lingers (${JSON.stringify({ steady: a.steady, dazed: a.dazed, awake: a.awake, alive: a.alive, dying: a.dying, away: a.away, insideT: a.insideT, out: a.out, x: a.x | 0, y: a.y | 0 })})`);
     assert(foes().concat(G.ushers.filter(u => u.spawnT > 0)).some(u => u.target === a), 'and it is after them');
     assert(until(() => !G.ushers.some(u => !u.leaving), 40, i => { calm(); a.insideT = 0; const u = nearest(foes().filter(g => dist(g, a) < 110 || dist(g, p) < 150), p); if (u) strike(u, i); }), 'it is beaten where they stand');
-    assert(a.steady && !a.out && dist(a, corner) < 60, 'and they are still steady, where they were told to wait');
+    assert(a.steady && !a.out && dist(a, waitAt) < 60, 'and they are still steady, where they were told to wait');
     converse(a, false); assert.match(G.dialog.sub, /steady · waiting here/); choose(/Come with me/); assert(!a.stay);
   }
   const role = ag.traitName(a);
@@ -563,7 +583,12 @@ function named(a) {
   const S = S_(a), id = a.authored, heard = [];
   const hear = () => { if (G.dialog) heard.push(...G.dialog.pages); };
   const pick1 = (re, d) => { const d0 = a.doubt; choose(re); hear(); if (d) assert.equal(a.doubt, Math.min(3, d0 + d), `${re} adds ${d}`); };
-  const arg = texts => { choose(/^Make your case/); const o = G.dialog.options.find(o => texts.has(o.label)); pick1(new RegExp('^' + o.label.replace(/[.?*+()[\]]/g, '\\$&')), 1); };
+  // Their hold's lines: the strong one lands; the gentle one may only say 'nearly' (no trust yet), so try the other.
+  const arg = texts => {
+    choose(/^Make your case/); const d0 = a.doubt;
+    for (const o of G.dialog.options.filter(o => texts.has(o.label))) { const i = G.dialog.options.findIndex(x => x.label === o.label); press('Digit' + (i + 1)); frame(); hear(); if (a.doubt > d0) break; }
+    assert.equal(a.doubt, Math.min(3, d0 + 1), 'their hold\'s line adds 1');
+  };
   const due = (a.marksDue || []).length > 0 || a.doubt >= 3;      // then the marks (or a ready line) speak first
   talkAt(a); hear();
   assert.match(G.dialog.sub, new RegExp(S.full), 'the sub names them in full');
@@ -706,9 +731,12 @@ function free(d, k) {
 miraBeforeArgus();
 freeOne(nextNamed(), 0);
 keep('4b');
-// After the first rescue, nobody else is woken until Iris has met Argus at his console.
+// After the first rescue Max calls by radio. Nothing waits for the meeting: it gives him his escort hacks.
 {
+  assert(said(/First one out/), 'Max on the radio after the first one out');
   assert(/Someone at the console wants to meet you/.test(G.objective), G.objective);
+  const next = sleepers().find(r => r.doubt >= 1);
+  if (next) { const d0 = next.doubt; pe.addDoubt(next, 3 - next.doubt, 'test'); converse(next); assert(!option(/^Wake them/).disabled, 'a wake is open before the meeting'); G.dialog = null; next.doubt = d0; }
   quiet(); put(p, exit); shoo(p); G.oda.hidden = true; frame();
   assert.equal(G.hint.kind, 'exit'); press('KeyE'); frame(); assert(until(() => G.realm === 'real' && !G.fade, 5, calm), 'logged out to meet him');
   hall.grace = 99; put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 30 }); frame();
@@ -730,13 +758,14 @@ assert(seen.out === 1 && seen.steady === 1);
   shoo(corner, a); put(a, corner); a.act = { type: 'idle', t: 9 };
   wakeUp(a);
   put(p, { x: home.door.x, y: home.door.y + 6 });
-  const lost = seen.lost;
+  const lost = seen.lost, grabs0 = seen.grabs || 0;
   assert(until(() => !G.stand, 120, calm), 'the wave reaches them');
-  assert(!a.awake && !a.dazed && !a.steady, 'resettled'); assert.equal(a.doubt, 1); assert.equal(seen.lost, lost + 1);
-  assert(a.shutT > 15 && !a.argued && !a.shown); assert(a.touched);
+  // A Watcher's grip, not a blow, puts them back; they keep two marks and are not sulking.
+  assert(!a.awake && !a.dazed && !a.steady, 'resettled'); assert.equal(a.doubt, pe.ESC.backTo); assert.equal(seen.lost, lost + 1);
+  assert(!(a.shutT > 0) && !a.argued && !a.shown); assert(a.touched); assert(seen.grabs > grabs0, 'a grab first');
   assert.match(G.banner.title, /WAS PUT BACK TO SLEEP$/);
-  assert.match(String(walkUp(a, false)), /not listening \d+s$/);
-  say('C. lost stand:', a.name, 'resettled, doubt', a.doubt, '· not listening', Math.ceil(a.shutT) + 's');
+  assert.match(String(walkUp(a, false)), /doubt 2\/3$/);
+  say('C. lost stand:', a.name, 'grabbed and put back, doubt', a.doubt);
   quiet(); run(1, calm);
 }
 
