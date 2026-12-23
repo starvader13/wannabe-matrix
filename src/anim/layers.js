@@ -11,6 +11,40 @@ function hipsYaw(hips, angle) {
   hips.quaternion.premultiply(spin.set(0,0,-Math.sin(angle*.5),Math.cos(angle*.5)));
 }
 
+// Standing about, someone of the street has a way of standing of their own (p.arms: hands together, arms loose at the
+// sides, weight on one hip, or loose with a phone in the pocket), and every few seconds a fidget: a look round, a shift
+// of the feet, the phone out for a moment, a roll of the neck. Only standing still and at ease:
+// walking, talking, sitting, a guard or a raised hand ends it at once. The dice are the body's own.
+const FIDGETS = ['look', 'look', 'shift', 'shift', 'phone', 'neck'];
+const LONG = { look: 2.6, shift: 1.5, phone: 5.5, neck: 1.9 };
+function idleLife(b, dt, s, move, sit, guard, m) {
+  const p = m.p, stack = b.stack;
+  const calm = (1-move)*(1-sit)*(1-guard)*(1-m.talk)*(1-(b.raise || 0))*(1-(b.aim || 0))*(1-(b.film || 0))*(s.busy && b.fidget !== 'phone' ? 0 : 1);
+  b.fyaw = b.fpitch = 0;
+  if (b.fnext == null) { b.fnext = 2+7*((p.offset*7.3)%1); b.fseed = Math.floor(p.offset*1e6) | 1; }
+  const roll = () => ((b.fseed = Math.imul(b.fseed ^ (b.fseed >>> 15), 2246822519) ^ 0x9e3779b9) >>> 0) / 4294967296;
+  if (calm < .3) { if (b.fidget) { b.fidget = null; b.fnext = Math.max(b.fnext, 1.5); } }
+  else if (!b.fidget && (b.fnext -= dt) <= 0) {
+    let f = FIDGETS[Math.floor(roll()*FIDGETS.length)];
+    if (f === 'phone' && (s.prop || p.arms === 0 && roll() < .5)) f = 'look';
+    b.fidget = f; b.ft = 0; b.fdur = LONG[f]*(.8+.5*roll()); b.fside = roll() < .5 ? -1 : 1;
+  }
+  // A way of standing: the arms from the walk's passing pose (loose at the sides) over the captured idle.
+  const loose = p.arms === 0 ? 0 : p.arms === 2 ? .5 : .8;
+  if (calm > .01 && loose) stack.add('walk',.26*stack.bank.walk.duration,true,0,loose*calm,0);
+  b.lean = p.arms === 2 ? calm*(p.side) : 0;
+  if (!b.fidget) return calm;
+  b.ft += dt;
+  const u = b.ft/b.fdur, env = smooth(0,.22,u)*(1-smooth(.75,1,u))*calm;
+  if (u >= 1) { b.fidget = null; b.fnext = 4+7*roll(); return calm; }
+  switch (b.fidget) {
+    case 'look': b.fyaw = .85*b.fside*Math.sin(TAU*u)*env; break;
+    case 'shift': stack.add('walk',(b.fside > 0 ? .08 : .58)*stack.bank.walk.duration,true,.38*env,0,.2*env); break;
+    case 'neck': b.fpitch = -.22*Math.sin(Math.PI*u)*env; b.fyaw = .25*b.fside*Math.sin(TAU*u)*env; break;
+  }
+  return calm;
+}
+
 // A phase mix owns each part of the body. On a combo the base stays in guard.
 export function animate(b, dt, s) {
   const m = b.motion, p = m.p, stack = b.stack;
@@ -44,6 +78,7 @@ export function animate(b, dt, s) {
   stack.add('fight_idle',pace*(p.keeper ? .62 : 1),true,0,guard*(1-.65*lowGuard)*(p.guard ? .46 : .82));
   stack.add('sit',pace,true,sit);
   stack.add('talk',pace*1.07,true,0,m.talk*(1-.32*sit)*(1-guard));
+  if (p.idler) idleLife(b,dt,s,move,sit,guard,m);
   if (s.newHit) {
     const n = s.newHit;
     b.hit = n; b.hitTime = 0;
@@ -207,6 +242,9 @@ export function animate(b, dt, s) {
   y -= (p.keeper ? .035 : 0)*free + .019*b.unrest*b.rest + .042*charge;
   let pitch = (m.pitch.x + .14*m.daze + .13*sit + .33*Math.sin(m.sit*Math.PI)) * free;
   let roll = (m.bank + .057*shift*m.daze - weight*1.42)*free;
+  // Weight on one hip, for those who stand that way; and the street's unease in the shoulders (s.hunch: a curfew).
+  if (b.lean) { x += .03*b.lean*free; roll -= .07*b.lean*free; }
+  if (s.hunch) { pitch += .1*s.hunch*free; y -= .012*s.hunch*free; }
   const running = p.runner ? move*m.run*(1-m.shuffle)*free : 0;
   x -= m.bank*.35*running;
   y -= (.024*m.launch+.041*m.brake+(p.runner ? .048*m.sprint*m.shuffle : 0))*free;
@@ -355,6 +393,8 @@ export function animate(b, dt, s) {
   bones.Head.rotateX(down*.59 + bow*.42 - pitch*.28);
   bones.Head.rotateY(focus*.65);
   bones.Head.rotateZ(-roll*.37 + .051*shift*b.rest);
+  if (b.fyaw) { bones.Neck.rotateY(.35*b.fyaw); bones.Head.rotateY(.65*b.fyaw); }
+  if (b.fpitch) bones.Head.rotateX(b.fpitch);
   if (eyes) {
     const yaw = clamp(m.eyes-.81*m.glance,-.31,.31)*gaze;
     bones.LeftEye.rotateY(yaw); bones.RightEye.rotateY(yaw);

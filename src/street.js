@@ -23,10 +23,11 @@ import { MIND, near, sees } from './mind/senses.js';
 import { DAY, CLOCK, dayPart } from './mind/schedule.js';
 import { dist, clamp } from './util.js';
 import { closedAt, offWork } from './civic.js';
+import { Nm } from './names.js';
 
 // agents.js hands over what the street needs to act with, so the two do not import each other.
 export const SB = { decide: null, begin: null, planDone: null };
-export const ST = { sites: [], cafes: [], ties: [], byId: new Map(), inc: [], alarmUntil: -1, on: true, paths: 2, lineT: -99, orderT: -99, seen: 0 };
+export const ST = { sites: [], cafes: [], ties: [], byId: new Map(), inc: [], alarmUntil: -1, on: true, paths: 2, lineT: -99, orderT: -99, seen: 0, bubbleT: -99 };
 
 /* ---------- who does what ---------- */
 
@@ -548,6 +549,20 @@ export const LINES = {
   office: "That's the last one. Could you just bring me the first one again?",
   waitedGone: o => `${o.name} usually comes out about now.`,
   video: "I got all of it. Look. No, wait. It's just the pavement.",
+  // Small talk on the pavement, overheard in passing (passers-by in a ring, src/extras.js; residents chatting).
+  overheard: ['Same as yesterday, really.', 'I had the soup again. It was lovely again.', 'Is it Tuesday? It feels like a Tuesday.',
+    'She said she would be here at four.', 'Mine came on time. It always does.', 'No, I like it. I like it a lot.',
+    "I can't remember what I came out for.", 'Look at that sky. Not a single cloud.', 'We should do this more often.',
+    'Did you hear about the bus? No, nor did I.', 'It all just works, doesn\'t it?', 'I was going to say something. It was nice.'],
+  // Iris runs into someone, or past them close enough to make them start.
+  bumped: ['Oh! Sorry.', 'Careful!', 'Watch it.', 'Excuse me!', 'Steady on.', 'Hey!', 'Mind yourself.'],
+  // Iris walks by, close and unhurried: the City's manners.
+  greet: ['Afternoon.', 'Lovely day.', 'Hello there.', `Afternoon, ${Nm.iris}.`, 'Mind how you go.'],
+  // The second voice in a row, and someone robbed in plain sight.
+  row: ['Unbelievable.', "Don't talk to me like that.", 'Fine. Have it your way.'],
+  robbed: ['Hey! My coins!', 'Stop! Thief!', 'Did you just...?'],
+  // Something no ordinary person does, right in front of them.
+  odd: ['Did you see that?', 'How did she...?', 'What on earth?'],
   // Said about the stand-in of someone they knew: o is the one who walked out.
   standIn: {
     couple: o => [`${he(o)} asked me what I take in it.`, 'We bought the cups together.'],
@@ -564,12 +579,28 @@ export function quiet() {
   if ((G.tickLine && G.tickLine.until > G.t) || (G.tallyLine && G.tallyLine.until > G.t) || (G.voice && G.voice.until > G.t)) return false;
   return !G.ushers.some(u => u.alive && !u.leaving) && !G.residents.some(r => r.dazed);
 }
-// One incidental line near Iris, at most every fifteen seconds. Returns whether it was said.
+// One incidental line near Iris, at most every fifteen seconds. Returns whether it was said. It goes to the feed, and
+// over the speaker's head too when they are in shot, so the line belongs to a face.
 export function say(a, text, range = 150) {
   const p = G.player;
   if (!a || !live(a) || !quiet() || G.t - ST.lineT < 15 || dist(a, p) > range) return false;
   ST.lineT = G.t;
   feed(`${a.name}: "${text}"`);
+  bubble(a, text, true);
+  return true;
+}
+// A short spoken line over someone's head, in shot: a passer-by's small talk, a start when Iris runs into them, a row
+// seen across the street. Only when the street is quiet (no fight, scene, warning or Max), never stacked: one at a
+// time within a few metres, at most one every three seconds anywhere and one every eight from the same mouth.
+// Returns whether it showed.
+export function bubble(a, text, force = false) {
+  if (!a || !text || !quiet()) return false;
+  const p = G.player, now = G.t;
+  if (Math.hypot(a.x - p.x, a.y - p.y) > 420 || (G.inView && !G.inView(a.x, a.y))) return false;
+  if (!force && (now - ST.bubbleT < 3 || now - (a.bubbleT ?? -99) < 8)) return false;
+  if (G.floaters.some(f => f.tone === 'say' && f.t < f.life && Math.hypot(f.x - a.x, f.y - a.y) < 90)) return false;
+  ST.bubbleT = now; a.bubbleT = now;
+  G.floaters.push({ x: a.x, y: a.y, up: 0, owner: a, text, t: 0, life: 2.2 + text.length * 0.045, tone: 'say' });
   return true;
 }
 

@@ -23,6 +23,8 @@ export function character(name, kind) {
     swing: guard ? .85 : oda ? .61 : .69 + .51 * r(), sway: guard ? .32 : .55 + .65 * r(),
     pitch: keeper ? .08 : guard ? -.025 : oda ? .065 : r() * .1 - .04,
     side: r() < .5 ? 1 : -1, stance: r(), arms: Math.floor(r() * 4), breath: 1.32 + .57 * r(),
+    // Someone of the street (a resident or a passer-by): stands in a way of their own and fidgets (anim/layers.js).
+    idler: !guard && !oda && kind !== 'player' && kind !== 'wren' && kind !== 'hall',
   };
 }
 
@@ -179,11 +181,12 @@ export class Motion {
     const scan = this.time * p.tempo + p.offset;
     const wandering = (.32 * Math.sin(scan * .71) + .14 * Math.sin(scan * 1.7)) * (p.guard ? .08 : 1);
     const gaze = s.look == null ? wandering : angDiff(s.look, this.yaw);
-    const look = clamp(gaze + .28 * this.turn, -1.16, 1.16);
+    // A person of the street turns their head less far before the shoulders follow; the chest takes more of the look.
+    const reach = p.idler ? .95 : 1.16, look = clamp(gaze + .28 * this.turn, -reach, reach);
     this.eyes = mix(this.eyes, look, 32, dt);
     this.glance = mix(this.glance, this.eyes, p.keeper ? 5 : 10, dt);
     this.nod = mix(this.nod, clamp(s.nod || 0, -.47, .49), 9, dt);
-    this.chest = mix(this.chest, this.glance * .24, 5, dt);
+    this.chest = mix(this.chest, this.glance * (p.idler ? .4 : .24), 5, dt);
     const push = p.runner ? .10*this.push+.14*this.launch-.105*this.brake : .18*this.push;
     this.pitch.follow(push + p.pitch + .045 * this.run, this.launch > 0 ? 49 : 26, dt*clock);
     this.neck.follow(-.52 * this.pitch.x - .04 * this.stop, 17, dt*clock);

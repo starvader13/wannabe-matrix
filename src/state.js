@@ -5,6 +5,7 @@ export const G = {
   started: false,
   idle: 0,                     // a still screen's frame rate (src/main.js idleRate), 0 in play: the speed watcher ignores those frames
   ents: [], residents: [], ushers: [], byId: new Map(),
+  extras: [],                  // passers-by near Iris (src/extras.js): not people of the story, never saved
   player: null, oda: null, registrar: null,
   feed: [], fx: [], floaters: [], heat: new Map(),
   shake: 0, hitstop: 0, slow: false,

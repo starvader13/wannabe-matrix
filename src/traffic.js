@@ -56,6 +56,7 @@ function blockedAhead(c, look) {
     if (!e.alive || e.away || e.roof) continue;
     if (inBox(e.x, e.y, e.r || 10)) return 'someone';
   }
+  for (const e of G.extras) if (inBox(e.x, e.y, e.r)) return 'someone';        // a passer-by on the zebra (src/extras.js)
   if (c.ignore <= 0) for (const o of cars) {
     if (o === c) continue;
     if (inBox(o.x, o.y, Math.max(o.len, o.wid) * 0.45)) return o;
@@ -108,6 +109,7 @@ export function updateTraffic(dt) {
     if (!e.alive || e.away || e.roof || e.vault) continue;
     clearCars(e);
   }
+  for (const e of G.extras) clearCars(e);
 }
 
 // Argus jams a junction: every car within r of it stops dead for secs, and he writes up to three more into the

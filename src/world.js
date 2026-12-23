@@ -232,21 +232,32 @@ export function findPath(sx, sy, gx, gy, ped = false) {
 export function followPath(e, dt, speed) {
   const p = e.path;
   if (!p || !p.length) return true;
-  const n = p[0], dx = n.x - e.x, dy = n.y - e.y, d = Math.hypot(dx, dy);
+  const n = p[0], next = p[1];
+  // Each person keeps a line of their own a few pixels off the middle of the pavement (e.lane), so a street of them
+  // does not walk single file; the last point of a route is exact.
+  let nx = n.x, ny = n.y;
+  if (e.lane && next && !(e.laneOff > 0)) {
+    const sx = next.x - n.x, sy = next.y - n.y, sl = Math.hypot(sx, sy) || 1, lx = n.x - sy / sl * e.lane, ly = n.y + sx / sl * e.lane;
+    if (roomAt(lx, ly, girth(e))) { nx = lx; ny = ly; }
+  }
+  if (e.laneOff > 0) e.laneOff -= dt;
+  const dx = nx - e.x, dy = ny - e.y, d = Math.hypot(dx, dy);
   if (d < 5) {
     p.shift();
     if (!p.length) { e.pathSpeed = 0; return true; }
     return followPath(e, dt, speed);
   }
   // Look into the bend, but keep the path itself on the safe side of corners.
-  const next = p[1], lead = next ? Math.max(0, 1-d/21) : 0;
+  const lead = next ? Math.max(0, 1-d/21) : 0;
   const yaw = Math.atan2(dy,dx);
   const turn = next ? Math.atan2(next.y-n.y, next.x-n.x)-yaw : 0;
   e.facing = yaw + Math.atan2(Math.sin(turn),Math.cos(turn))*lead*.72;
   const pace = next ? speed*(1-.15*lead*(1-Math.cos(turn))) : Math.min(speed, 12+6*(d-5));
   e.pathSpeed = pace + ((e.pathSpeed ?? speed*.44)-pace)*Math.exp(-13*dt);
-  const st = Math.min(d, e.pathSpeed*dt);
+  const st = Math.min(d, e.pathSpeed*dt), x0 = e.x, y0 = e.y;
   moveEntity(e,dx/d*st,dy/d*st);
+  // Held up short of an offset point (a trunk, a wall's corner): back to the middle of the route for a while.
+  if (nx !== n.x && st > .5 && Math.hypot(e.x-x0, e.y-y0) < st*.3) e.laneOff = 1.5;
   e.moving = true;
   return false;
 }

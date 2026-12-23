@@ -42,6 +42,7 @@ import { cars } from './traffic.js';
 import { CAMS } from './hacks.js';
 import { drawHackWorld } from './ui/feed.js';
 import { buildNotices, poseNotices } from './civic3d.js';
+import { areaAt } from './civic.js';
 import { surface as strikeSurface } from './anim/contact.js';
 import { loadPeople, Body, hasModel, residentModel, peopleRoots, holdProp, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
@@ -209,6 +210,8 @@ export async function initRender(hudCanvas) {
   G.is3d = true;
   G.toScreen = (x, y, h = 0) => project(x, y, h);
   G.floorOf = e => floorOf(e);                  // the floor someone is drawn on (a roof, a kerb), for HUD tags
+  // Is this spot of street in the picture (with a body's margin)? Passers-by are only made and let go out of shot.
+  G.inView = (x, y) => { bounds.center.set(x*S,.8,y*S); bounds.radius = 1.6; return camera.position.distanceToSquared(bounds.center) < 7*7 || windowPlanes.intersectsSphere(bounds); };
   G.toWorld = unproject;
   const p = G.player; if (p) focus.set(p.x * S, 0, p.y * S);
 }
@@ -821,6 +824,8 @@ function attention(A,e,guard,dt) {
   // Something odd just happened, and this head turned to it (src/mind/brain.js). Staring, or telling Lethe, holds it.
   if ((e.act?.type === 'watch' || e.act?.type === 'report') && e.act.other) return e.act.other;
   if (e.lookAt && e.lookUntil > G.t && !!e.lookAt.roof === !!e.roof) return e.lookAt;
+  // In a ring of passers-by: the listeners at whoever is talking, the talker round at them (src/extras.js).
+  if (e.attend && (e.talking || e.listening)) return e.attend;
   if (e.dazed || e.name && e.name === G.dialog?.speaker) return G.player;
   if (A.scene !== city) {
     const name = G.dialog?.speaker || hall.talk.lines[hall.talk.i]?.split(':')[0];
@@ -834,14 +839,28 @@ function attention(A,e,guard,dt) {
     A.scan = .34 + .24*A.body.motion.p.phase;
     let best = 110*110;
     A.watching = null;
+    const p = G.player;
     for (const t of G.ents) {
       if (t === e || !t.alive || t.away || !!t.roof !== !!e.roof) continue;
+      if (t === A.bored && G.t < A.boredUntil) continue;
       const fighting = t.atk?.phase === 'windup' || t.hitFlash > 0;
       const speaking = t.name === G.dialog?.speaker || t.act?.type === 'chat' && t.act.phase === 'do';
-      const d = dist2(e,t)*(fighting ? .21 : speaking ? .44 : t.moving ? 1 : 2.8);
+      // Iris draws the eye: close by, or running, or coming straight at them, more than anyone else in the street.
+      let k = fighting ? .21 : speaking ? .44 : t.moving ? 1 : 2.8;
+      if (t === p) {
+        const v = Math.hypot(p.vx || 0, p.vy || 0), d = Math.sqrt(dist2(e,p)) || 1;
+        const toward = v > 10 ? -((e.x-p.x)*(p.vx || 0)+(e.y-p.y)*(p.vy || 0))/(d*v) : 0;
+        k = Math.min(k, d < 70 ? .1 : v > 90 ? .22 : toward < -.6 ? .35 : t.moving ? .6 : 1.6);
+      }
+      const d = dist2(e,t)*k;
       if (d < best && Math.cos(Math.atan2(t.y-e.y,t.x-e.x)-e.facing) > -.32) {
         best = d; A.watching = t;
       }
+    }
+    // A look is held for a couple of seconds, then let go for a while: people glance, they do not stare.
+    if (A.watching !== A.prevWatch) { A.watchSince = G.t; A.prevWatch = A.watching; }
+    else if (A.watching && G.t - A.watchSince > 1.6 + A.seed*.2) {
+      A.bored = A.watching; A.boredUntil = G.t + 2.5 + A.seed*.3; A.watching = A.prevWatch = null;
     }
   }
   return A.watching;
@@ -997,8 +1016,10 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   }
   s.guard = guard;
   s.sit = !!o.sit;
+  // Who is talking: the one speaking in a conversation of the street's (e.talking: residents and passers-by take turns,
+  // src/agents.js and src/extras.js), or the story's speaker.
   s.talk = !!(A.identity && (G.dialog?.speaker === A.identity ||
-    !town && hall.talk.lines[hall.talk.i]?.startsWith(A.identity+':'))) || e.act?.type === 'chat' && e.act.phase === 'do';
+    !town && hall.talk.lines[hall.talk.i]?.startsWith(A.identity+':'))) || (e.talking ?? (e.act?.type === 'chat' && e.act.phase === 'do'));
   s.doubt = e.awake ? 0 : e.cracked || e.lag > 0 ? 1 : (e.doubt || 0)/3;
   s.dazed = e.dazed || !town && e === hall.me && G.control !== 'tick' && hall.daze > 1;
   s.reaction = e.dying ? null : e.reaction;
@@ -1010,6 +1031,10 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   s.raise = e.raiseT > 0 || e.callT > 0;
   s.aim = !s.raise && o.aim;
   s.busy = o.busy && !s.sit;
+  s.prop = !!o.prop;
+  // Under a curfew, or a street Control is watching, the shoulders come up and in (src/civic.js).
+  const area = town && (e.kind === 'resident' || e.extra) && G.civic ? G.civic.areas[areaAt(e.x)] : null;
+  s.hunch = !area || e.awake ? 0 : area.phase === 2 || area.phase === 3 ? 1 : area.phase === 1 ? .45 : 0;
   s.film = !!o.film && !s.sit && !k;
   s.landing = e.landing;
   s.yaw = dg?.leap ? Math.atan2(dg.dx,dg.dy) : Math.PI/2-e.facing;
@@ -1018,6 +1043,17 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   s.look = t ? Math.atan2(t.x-e.x,t.y-e.y) : (me || e.moving) ? s.yaw : null;
   const heightDiff = (A.g.scale.y-(actors.get(t)?.g.scale.y || 1))*.97;
   s.nod = t ? Math.atan2(heightDiff, Math.max(.35,Math.sqrt(dist2(e,t))*S)) : 0;
+  // A listener nods now and then; someone with a phone out looks down at it.
+  if (e.listening && !me) s.nod += .16*Math.max(0,Math.sin(G.t*2.3+A.seed))**6;
+  if (o.phone) { s.nod += .42; s.look = null; }
+  // Looked at long enough, and far enough round, a standing person turns to face it (the eyes, the head, then the feet).
+  if (!me && town && t && !e.moving && !guard && (e.kind === 'resident' || e.extra) && !o.busy && !o.sit && !e.act?.spot?.f && !(e.act?.type === 'work' && e.act.phase === 'do')) {
+    const off = Math.abs(angDiff(s.look, s.yaw));
+    A.turnFor = off > .85 && A.turnTo === t ? (A.turnFor || 0)+dt : off > .85 ? 0 : A.turnFor || 0;
+    A.turnTo = t;
+    if (A.turnFor > 1.1) A.faceYaw = s.look;
+  } else { A.turnFor = 0; A.faceYaw = null; }
+  if (A.faceYaw != null && !e.moving) s.yaw = A.faceYaw;
   if (passing && t && t === cam.foe) {
     s.look = s.yaw + .35*clamp(angDiff(s.look,s.yaw),-1,1);
   }
@@ -1641,6 +1677,20 @@ function overlayCity(list, heights) {
     }
     const q = project(f.x, f.y, f.h + 1.0), k = f.t / f.life, pop = 1 + 0.7 * Math.max(0, 1 - f.t / 0.1);
     if (q.behind || !seen(f.x, f.y, f.h + 1.0)) continue;
+    if (f.tone === 'say') {
+      // Something said in the street: over the speaker's head, sentence case on a soft dark plate, drifting a little.
+      const o = f.owner, h = (o && heightsSay.get(o)) ?? f.h, x0 = o ? o.x : f.x, y0 = o ? o.y : f.y;
+      const qs = project(x0, y0, h + 1.42);
+      if (qs.behind) continue;
+      ctx.globalAlpha = Math.min(1, f.t / 0.15, (1 - k) * 3);
+      ctx.font = `italic 500 ${Math.round(13 * u)}px ${SIGN}`;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+      const w = ctx.measureText(f.text).width, y = qs.y - 6 * u * Math.min(1, f.t / 0.3), pad = 7 * u;
+      ctx.fillStyle = 'rgba(16,14,13,0.62)';
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(qs.x - w / 2 - pad, y - 10.5 * u, w + 2 * pad, 21 * u, 10 * u) : ctx.rect(qs.x - w / 2 - pad, y - 10.5 * u, w + 2 * pad, 21 * u); ctx.fill();
+      ctx.fillStyle = `rgb(${BONE_RGB})`; ctx.fillText(f.text, qs.x, y);
+      continue;
+    }
     ctx.globalAlpha = Math.min(1, (1 - k) * 2);
     ctx.font = dmg ? `300 ${Math.round((Number(f.text) >= 14 ? 30 : 21) * u * pop)}px ${SIGN}` : `700 ${Math.round(11 * u)}px ${SIGN}`;
     if ('letterSpacing' in ctx) ctx.letterSpacing = dmg ? '-0.5px' : `${(2.6 * u).toFixed(1)}px`;
@@ -2019,7 +2069,9 @@ function visibleActor(e) {
 }
 
 let warmed = false;
+const heightsSay = new Map();                  // where each body was drawn this frame, for the words over their heads
 function drawCity(sw, sh) {
+  heightsSay.clear();
   const p = G.player;
   const A0 = actorFor(actors,city,p);
   let foe = null, fd = 260 * 260;
@@ -2073,6 +2125,12 @@ function drawCity(sw, sh) {
     }
   }
   if (G.oda && !G.oda.hidden) list.push(G.oda);
+  // The passers-by (src/extras.js): drawn and posed like anyone else while in shot; out of shot they cost nothing.
+  for (const e of G.extras) {
+    if (Math.abs(e.x-fxm) >= Q.draw*T || Math.abs(e.y-fym) >= Q.draw*T) continue;
+    if (!warmed || visibleActor(e)) list.push(e);
+    else { const A = actors.get(e); if (A) A.kept = frameNo; }
+  }
   const heights = new Map(), koHide = p.ko > 0 && p.ko < 1.2;
   for (const e of list) {
     const A = actorFor(actors, city, e);
@@ -2083,10 +2141,12 @@ function drawCity(sw, sh) {
     A.n.Gun.visible = e.dying > 0 ? false : e.kind === 'usher' ? !!e.gun && !e.leaving : e.kind === 'player' ? e.shotCd > 0 : e.kind === 'ally' ? !!e.target : false;
     const aiming = (e.kind === 'usher' && e.aimT > 0) || (e.kind === 'player' && e.shotCd > 0) || (e.kind === 'ally' && A.n.Gun.visible);
     // A cup, a form, a box or a phone in hand (src/street.js), and the hands held out for it.
-    const held = e.kind === 'resident' && !wire && !e.dying ? propOf(e) : null;
+    // A passer-by's phone is their own (e.held); anyone standing about may take a phone out for a moment (anim/layers.js).
+    const held = wire || e.dying ? null : e.kind === 'resident' ? propOf(e) || (A.body?.fidget === 'phone' ? 'phone' : null) : e.extra ? e.held || (A.body?.fidget === 'phone' ? 'phone' : null) : null;
     if (A.n.Prop) holdProp(A.n.Prop, held);
-    const hh = e === p ? playerHeight : pose(A,e,{aim:aiming, sit: !!e.act?.seat && e.act.phase === 'do' && !e.moving, busy: e.kind === 'resident' && busyOf(e), film: e.kind === 'resident' && filmOf(e)});
-    heights.set(e, hh);
+    const phone = held === 'phone' && !(e.kind === 'resident' && filmOf(e));
+    const hh = e === p ? playerHeight : pose(A,e,{aim:aiming, sit: !!e.act?.seat && e.act.phase === 'do' && !e.moving, busy: (e.kind === 'resident' && busyOf(e)) || (phone && !e.moving), phone: phone && !e.moving, prop: held, film: e.kind === 'resident' && filmOf(e)});
+    heights.set(e, hh); heightsSay.set(e, hh);
     if (e === p && koHide) A.g.visible = false;
     // Nobody is drawn when they are right up against the lens.
     if (camera.position.distanceTo(v3b.set(e.x * S, hh + 0.8, e.y * S)) < 0.85) A.g.visible = false;
