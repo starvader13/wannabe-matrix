@@ -20,7 +20,8 @@ import { sfx, lateWord } from './audio.js';
 import { hit } from './input.js';
 import { say } from './ui.js';
 import { tickSay } from './tick.js';
-import { plaza, walkPx } from './world.js';
+import { plaza, roomAt, girth } from './world.js';
+import { raised } from './roofs.js';
 import { order, wake, wardenApart, restoreFreed, cafeSeat, seatAdrian, sitDown } from './agents.js';
 import { resetAction, sitIn, standUp } from './player.js';
 import { checkpoint } from './checkpoint.js';
@@ -70,7 +71,8 @@ const armable = () => G.rank < 6 && !story().filed && G.stage === 5;
 function filing(dt, f, K, p) {
   f.t += dt;
   if (f.phase === 'reach') {
-    if (p.away || p.ko > 0 || G.realm !== 'sim' || p.roof || K.stun > 0) return;
+    // Up out of reach (a roof, a leap, high on a wall or a catch, early in a fall: src/roofs.js raised), it waits.
+    if (p.away || p.ko > 0 || G.realm !== 'sim' || raised(p) || K.stun > 0) return;
     const d = dist(K, p), swing = K.atk.phase === 'windup' && K.atk.t < 0.16;
     // The next grab: it does not miss. (It also reaches for her if she keeps just out of a swing for long enough.)
     if (d < 150 && (swing || f.now || (f.t > 6 && d < 110))) grab(f, K, p);
@@ -84,7 +86,8 @@ function filing(dt, f, K, p) {
     // In its hand: drawn towards it, lifted, and her hands drifting on their own (the "hands" clue, called back).
     const reach = K.r + p.r + 6, d = dist(K, p) || 1, k = Math.min(1, dt * 3);
     const tx = K.x + (p.x - K.x) / d * reach, ty = K.y + (p.y - K.y) / d * reach;
-    if (walkPx(tx, ty)) { p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; }
+    const nx = p.x + (tx - p.x) * k, ny = p.y + (ty - p.y) * k;
+    if (roomAt(nx, ny, girth(p))) { p.x = nx; p.y = ny; }          // never into a wall or a trunk
     p.raised = Math.min(1, (p.raised || 0) + dt * 1.6);
     p.facing = Math.atan2(K.y - p.y, K.x - p.x) + Math.sin(G.t * 0.9) * 0.25;
     p.iframes = Math.max(p.iframes || 0, 0.3); p.hp = Math.max(p.hp, 1);

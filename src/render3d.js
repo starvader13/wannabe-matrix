@@ -1937,13 +1937,11 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   cam.sq = snap ? sq : mix(cam.sq ?? sq, sq, 6, dt);
   const inX = (px - focus.x) * 0.6 * cam.sq, inZ = (pz - focus.z) * 0.6 * cam.sq;
   camera.position.set(px - inX + dx * boom + jx + kx, py + 0.2 * cam.sq + dy * boom + jy, pz - inZ + dz * boom + jz + kz);
-  if (cam.fell && cam.fallK > .001) {               // out past the wall she went over, by a little over half a unit
-    const f = cam.fell, x = f.ax === 'x', c = x ? camera.position.x : camera.position.z, need = (f.face*S+f.s*.6-c)*f.s;
-    if (need > 0) { if (x) camera.position.x += f.s*need*cam.fallK; else camera.position.z += f.s*need*cam.fallK; }
-  }
   const lx = cam.leapAt ? (cam.leapAt.x*S-focus.x)*.3*cam.leapK : 0, lz = cam.leapAt ? (cam.leapAt.y*S-focus.z)*.3*cam.leapK : 0;
-  camera.lookAt(px - inX + jx + kx + lx, py + 0.15 - 0.55 * cam.sq + jy, pz - inZ + jz + kz + lz);
-  if ((town || solid === solidHall) && !snap) shotBlend(dt, still, px - inX + jx + kx + lx, py + 0.15 - 0.55 * cam.sq + jy, pz - inZ + jz + kz + lz);
+  let ax = px - inX + jx + kx + lx, ay = py + 0.15 - 0.55 * cam.sq + jy, az = pz - inZ + jz + kz + lz;
+  if (cam.fell && cam.fallK > .001) { fallShot(camera.position, p0, cam.fell, cam.fallK, v3c.set(ax, ay, az)); ax = v3c.x; ay = v3c.y; az = v3c.z; }
+  camera.lookAt(ax, ay, az);
+  if ((town || solid === solidHall) && !snap) shotBlend(dt, still, ax, ay, az);
   else if (snap) cam.shotK = 0;
   if (rollJ || F.roll) camera.rotateZ(rollJ + F.roll);
   if (town) sprintAir(p0, dt); else rush(0, 0, 0, 0, null, null, true);
@@ -1961,12 +1959,36 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   // The lens looks for her body, wherever in the air it is.
   aimLens(camera, focus.x, (town ? cam.bodyY ?? focus.y : focus.y) + 0.75, focus.z, solid === solidCity, air);
   if (town) seeProps();
-  if (edges) updateEdges(edges, town ? p0 : null, { dt, now: performance.now()/1000, still, run: down('ShiftLeft', 'ShiftRight'), slow: G.slow || G.seeing > .3, top: b => (b.roofHeight || 0)+KERB });
+  if (edges) {
+    const I = edgeInfo; I.dt = dt; I.now = performance.now()/1000; I.still = still; I.run = down('ShiftLeft', 'ShiftRight'); I.slow = G.slow || G.seeing > .3;
+    updateEdges(edges, town ? p0 : null, I);
+  }
   // How many pixels a tile is, measured across the screen (along the camera's right), so it does not change with heading.
   v3b.setFromMatrixColumn(camera.matrixWorld, 0); v3b.y = 0;
   const rl = v3b.length() || 1, rx = v3b.x / rl, rz = v3b.z / rl;
   const a = project(focus.x / S, focus.z / S, focus.y + 1), b = project(focus.x / S + rx * T, focus.z / S + rz * T, focus.y + 1);
   pxPerUnit = clamp(Math.hypot(b.x - a.x, b.y - a.y) || 48, 20, 160);
+}
+
+// Off a roof's edge (src/player.js p.fell: over the coping, climbing down, the fall): the camera goes out past the wall
+// she went over, by a little over half a unit, instead of sinking into the roof behind her, and stays at least FALL_NEAR
+// from her, moving along the face to keep it; what it looks at swings onto her body as it does. Position and aim are
+// worked out together, so she is in the frame at every pitch and heading. k: how far into the shot (0 to 1).
+const FALL_NEAR = 2.2, v3c = new THREE.Vector3();
+// What the roof marks are told each frame (src/edges3d.js), kept in one object.
+const edgeInfo = { dt: 0, now: 0, still: false, run: false, slow: false, top: b => (b.roofHeight || 0)+KERB };
+export function fallShot(pos, p, f, k, look) {
+  const x = f.ax === 'x', bx = p.x*S, bz = p.y*S, by = (cam.bodyY ?? pos.y-1.4)+.75;
+  const c = x ? pos.x : pos.z, need = (f.face*S+f.s*.6-c)*f.s;
+  if (need > 0) { if (x) pos.x += f.s*need*k; else pos.z += f.s*need*k; }
+  const n = x ? pos.x-bx : pos.z-bz, t = x ? pos.z-bz : pos.x-bx, d = Math.hypot(n, t);
+  if (d < FALL_NEAR) {                               // too close to her, or past her: back off along the face
+    const want = Math.sqrt(FALL_NEAR*FALL_NEAR-n*n), side = Math.sign(t) || 1, nt = t+(side*want-t)*k;
+    if (x) pos.z = bz+nt; else pos.x = bx+nt;
+  }
+  pos.y = Math.max(pos.y, by+.35*k, .28);
+  look.set(look.x+(bx-look.x)*k, look.y+(by-look.y)*k, look.z+(bz-look.z)*k);
+  return look;
 }
 
 // The air around a sprint: wind that rises with her speed, louder on a side where a wall or a car is close,

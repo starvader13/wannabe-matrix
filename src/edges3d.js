@@ -58,19 +58,26 @@ export function makeEdges(scene) {
 }
 
 const ease = (a, b, k) => a+(b-a)*k;
+// One strip of the glow along edge e: w wide (units), from a0 to a1 along it, at height y, `out` in from its wall.
+function strip(o, e, w, y, out, mid, len) {
+  o.position.set(e.ax === 'x' ? out : mid, y, e.ax === 'x' ? mid : out);
+  o.scale.set(e.ax === 'x' ? w : len, 1, e.ax === 'x' ? len : w);
+}
 // info: dt, now (seconds), still (calm camera or reduced motion: no pulse), slow (bullet time or the seam view),
 // top(b): the height of building b's roof in units, KERB included.
 export function updateEdges(E, p, info) {
   const k = Math.min(1, info.dt*12);
   // The glow. On a roof, with an edge ahead and nothing else going on.
   const e = p && p.roof && !p.dodge && !p.climb && p.edge?.b ? p.edge : null;
+  const P = p && (p.dodge?.leap ? p.dodge.plan : p.roof && !p.dodge ? p.aim : null);
+  // Nothing to show and nothing still fading out: nothing to do (most frames, off the roofs).
+  if (!e && !P && E.ga < .01 && E.ma < .01 && E.ba < .01) { E.glow.visible = E.mark.visible = E.box.visible = false; E.ga = E.ma = E.ba = 0; return; }
   const near = e ? Math.max(0, Math.min(1, 1-(e.d-EDGE)/40)) : 0;
   if (e) {
     E.kind = p.aim ? 'aim' : info.run && !p.overEdge ? 'none' : 'edge';
     const along = (e.ax === 'x' ? p.y : p.x), L = 2.4/S, a0 = Math.max(e.from, along-L/2), a1 = Math.min(e.to, along+L/2);
     const y = info.top(e.b)+CLIMB.lip+.006, out = (e.face-e.s*2.6)*S, mid = (a0+a1)/2*S, len = Math.max(.01, (a1-a0)*S);
-    const set = (o, w) => { o.position.set(e.ax === 'x' ? out : mid, y, e.ax === 'x' ? mid : out); o.scale.set(e.ax === 'x' ? w : len, 1, e.ax === 'x' ? len : w); };
-    set(E.under, .24); set(E.core, .1); set(E.halo, .32);
+    strip(E.under, e, .24, y, out, mid, len); strip(E.core, e, .1, y, out, mid, len); strip(E.halo, e, .32, y, out, mid, len);
     E.halo.position.y += .002; E.core.position.y += .004;
     const c = glowFor[E.kind]; E.core.material.color.set(c); E.halo.material.color.set(E.kind === 'none' ? RED : HALO);
   }
@@ -79,7 +86,6 @@ export function updateEdges(E, p, info) {
   E.glow.visible = E.ga > .01;
 
   // The mark, and the roof it is on: lining up at the edge with the run held, then all through the leap.
-  const P = p && (p.dodge?.leap ? p.dodge.plan : p.roof && !p.dodge ? p.aim : null);
   const show = !!P && (P.kind === 'land' || P.kind === 'catch');
   if (show) {
     E.last = P;
@@ -94,7 +100,7 @@ export function updateEdges(E, p, info) {
   E.ma = ease(E.ma, show ? 1 : 0, Math.min(1, info.dt*(show ? 14 : 9)));
   const pulse = info.still ? 1 : 1+.07*Math.sin(info.now*7);
   E.mark.scale.setScalar(pulse*(P?.kind === 'catch' ? .7 : 1));
-  E.marks.forEach((o, i) => { o.material.opacity = (i === 0 ? .32 : i === 1 ? .35 : 1)*E.ma; });
+  for (let i = 0; i < E.marks.length; i++) E.marks[i].material.opacity = (i === 0 ? .32 : i === 1 ? .35 : 1)*E.ma;
   E.mark.visible = E.ma > .01 && !!E.last;
   E.ba = ease(E.ba, show && info.slow ? 1 : 0, k);
   E.box.material.opacity = .9*E.ba; E.box.visible = E.ba > .01 && !!E.lastB;

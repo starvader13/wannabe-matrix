@@ -74,21 +74,62 @@ export function gen() {
 
 // Up on the roofs (or mid-leap) buildings are floor and trees pass underneath. Only the tower and the edge of the map stop you.
 const airPx = (px, py) => { const x = Math.floor(px / T), y = Math.floor(py / T); if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false; return tiles[y * W + x] !== TOWER; };
-export const onRoofTile = e => tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) === BUILD;
+export const onRoofTile = e => inMap(e.x, e.y) && tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) === BUILD;
 // A roof's parapet stands this many pixels in from its walls (src/city3d.js draws it 0.16 of a unit thick). Walking on a
 // roof she stops against it, like any wall (src/roofs.js): only a leap, or stepping over it on purpose, takes her past.
 export const PARAPET = 5;
-const roofTile = (px, py) => tileAt(Math.floor(px / T), Math.floor(py / T)) === BUILD;
-const onTop = (x, y, m) => roofTile(x - m, y - m) && roofTile(x + m, y - m) && roofTile(x - m, y + m) && roofTile(x + m, y + m);
+export const inMap = (px, py) => px >= 0 && py >= 0 && px < PW && py < PH;    // (tileAt calls the world past the map a wall)
+// The building whose footprint (x, y) is in (pixels), or null. Roofs are these rectangles. (A block of building tiles
+// with no building listed for it, as some tests lay out, is read off the tiles, with no height.)
+export function roofAt(x, y) {
+  for (const b of buildings) if (x >= b.x && x < b.x + b.pw && y >= b.y && y < b.y + b.ph) return b;
+  const tx = Math.floor(x / T), ty = Math.floor(y / T), is = (i, j) => i >= 0 && j >= 0 && i < W && j < H && tiles[j * W + i] === BUILD;
+  if (!is(tx, ty)) return null;
+  let x0 = tx, x1 = tx, y0 = ty, y1 = ty;
+  while (is(x0 - 1, ty)) x0--; while (is(x1 + 1, ty)) x1++; while (is(tx, y0 - 1)) y0--; while (is(tx, y1 + 1)) y1++;
+  return { x: x0 * T, y: y0 * T, pw: (x1 - x0 + 1) * T, ph: (y1 - y0 + 1) * T, tiles: true };
+}
+// How far (x, y) is inside building b's walls, at the nearest of them (negative outside it).
+export const margin = (b, x, y) => Math.min(x - b.x, b.x + b.pw - x, y - b.y, b.y + b.ph - y);
 
 // After dropping off a roof, make sure the whole body is on walkable ground.
 export function settle(e) {
-  const r = girth(e), ok = (x, y) => roomAt(x, y, r);
-  if (ok(e.x, e.y)) return;
-  for (let d = 2; d <= 40; d += 2) for (let a = 0; a < 16; a++) {
-    const x = e.x + Math.cos(a * Math.PI / 8) * d, y = e.y + Math.sin(a * Math.PI / 8) * d;
-    if (ok(x, y)) { e.x = x; e.y = y; return; }
+  const q = streetSpot(e.x, e.y, girth(e));
+  if (q) { e.x = q.x; e.y = q.y; }
+}
+// The nearest place to (x, y) with room for someone r wide to stand on the ground: (x, y) itself if it has room.
+// From deep inside a building (dropped off the middle of a roof, say) that is out past its nearest wall.
+export function streetSpot(x, y, r) {
+  if (roomAt(x, y, r)) return { x, y };
+  let best = null, bd = Infinity;
+  const look = (cx, cy, reach) => {
+    for (let d = 0; d <= reach; d += 2) {
+      if (d > bd + 1) return;                                // nothing nearer can come of this ring or the next
+      for (let a = 0, n = d ? 24 : 1; a < n; a++) {
+        const px = cx + Math.cos(a * Math.PI * 2 / n) * d, py = cy + Math.sin(a * Math.PI * 2 / n) * d, dd = Math.hypot(px - x, py - y);
+        if (dd < bd && roomAt(px, py, r)) { best = { x: px, y: py }; bd = dd; }
+      }
+      if (best) return;
+    }
+  };
+  look(x, y, 48);
+  // Inside a building: straight out through each of its walls, and look about there.
+  const b = roofAt(x, y);
+  if (b) for (const [px, py] of [[b.x - r - 1, y], [b.x + b.pw + r + 1, y], [x, b.y - r - 1], [x, b.y + b.ph + r + 1]]) {
+    if (Math.hypot(px - x, py - y) < bd) look(px, py, 40);
   }
+  if (!best) look(x, y, 320);
+  return best;
+}
+// Nothing standing on a roof (an air unit, a tank, a skylight: src/city3d.js) within r of (x, y).
+export function propClear(x, y, r) {
+  const tx = Math.floor(x / T), ty = Math.floor(y / T);
+  for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) for (const s of solidGrid.get((ty + oy) * W + tx + ox) || empty) {
+    if (!s.roof || s.off) continue;
+    const cx = Math.max(s.x - s.hx, Math.min(s.x + s.hx, x)), cy = Math.max(s.y - s.hy, Math.min(s.y + s.hy, y));
+    if (Math.hypot(x - cx, y - cy) < s.r + r) return false;
+  }
+  return true;
 }
 
 // Trunks, posts and bins as circles, benches and shelter panels as boxes, filed by tile. The 3D city registers them as it places them.
@@ -119,14 +160,16 @@ const bumps = e => !e.roof && (e.kind === 'player' || e.kind === 'usher' || e.ki
 
 const checked = new Set();
 export function moveEntity(e, dx, dy) {
-  const r = girth(e), at = e.roof ? airPx : walkPx;
-  // Walking on a roof the parapet is a wall too (unless she is already over it, say put there by hand: then let her out).
-  const kept = e.roof && !e.overEdge && !(e.dodge && e.dodge.leap) && onTop(e.x, e.y, r + PARAPET);
-  const free = (x, y) => at(x - r, y - r) && at(x + r, y - r) && at(x - r, y + r) && at(x + r, y + r) && (!kept || onTop(x, y, r + PARAPET));
+  const r = girth(e), at = e.roof ? airPx : walkPx, leap = !!(e.dodge && e.dodge.leap);
+  // Walking on a roof the parapet is a wall too: she may not end a step any nearer the walls than it lets her (r +
+  // PARAPET in), and where something has left her nearer than that, no nearer than she already is. Going over it on
+  // purpose (overEdge) and the leap are the only ways past.
+  const b = e.roof && !e.overEdge && !leap ? roofAt(e.x, e.y) : null, keep = b ? Math.min(r + PARAPET, margin(b, e.x, e.y)) : 0;
+  const free = (x, y) => at(x - r, y - r) && at(x + r, y - r) && at(x - r, y + r) && at(x + r, y + r) && (!b || margin(b, x, y) >= keep);
   let nx = e.x + dx, ny = e.y + dy;
   if (!free(nx, e.y)) nx = e.x;
   if (!free(nx, ny)) ny = e.y;
-  if (solidGrid.size) {                                       // everyone goes round a trunk
+  if (solidGrid.size && !leap) {                              // everyone goes round a trunk (a leap passes over it all)
     const all = e.roof || bumps(e);                           // up on a roof, only what stands on the roof is in the way
     // Slide around anything in the way: push out along the line from its centre, keep the sideways part of the step.
     const tx = Math.floor(nx / T), ty = Math.floor(ny / T);
@@ -143,8 +186,19 @@ export function moveEntity(e, dx, dy) {
       else { px = nx; py = s.y + (ny < s.y ? -1 : 1) * (s.hy + min); }
       if (free(px, py)) { nx = px; ny = py; } else { nx = e.x; ny = e.y; }
     }
+    // Slid off one thing into another (a trunk beside a post): stay where she was instead.
+    if (sunk(nx, ny, r) > Math.max(.01, sunk(e.x, e.y, r))) { nx = e.x; ny = e.y; }
   }
   e.x = nx; e.y = ny;
+}
+// How far someone r wide at (x, y) is into the nearest of the things just checked (moveEntity).
+function sunk(x, y, r) {
+  let most = 0;
+  for (const s of checked) {
+    const cx = Math.max(s.x - s.hx, Math.min(s.x + s.hx, x)), cy = Math.max(s.y - s.hy, Math.min(s.y + s.hy, y));
+    most = Math.max(most, s.r + r - Math.hypot(x - cx, y - cy));
+  }
+  return most;
 }
 
 function nearWalk(tx, ty) {

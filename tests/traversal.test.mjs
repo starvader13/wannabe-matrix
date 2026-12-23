@@ -128,7 +128,8 @@ test('a roof edge, fall, deep landing and car interior cannot start a second jum
   const p=scene();
   p.roof=true;
   tiles.fill(BUILD,0,20*W);
-  p.y=wall-1;
+  // Over the coping, on purpose (src/roofs.js: the parapet holds her otherwise, even this near the wall).
+  p.y=wall-1; p.overEdge={ax:'y',s:1,face:wall};
   frame();
   assert.ok(!p.roof && p.dropT>0);
   for(let i=0;i<40;i++) {
@@ -257,11 +258,12 @@ test('dodge off a wall, impact reset, focus, pauses, knockback and other actions
 // With nothing ahead it is still the full range, and the miss is unchanged.
 test('roof range, momentum and the missed-roof drop are frame-rate independent', () => {
   for (const fps of hz) for (const miss of [true,false]) {
-    const p=scene(), start=p.y;
+    // From just inside the parapet (src/roofs.js: nearer the wall than that is no place to stand on a roof).
+    const p=scene(); p.y=wall-12; const start=p.y;
     p.roof=true; tiles.fill(BUILD,0,W*20);
     if (!miss) tiles.fill(BUILD,W*28);
     pressed.add('Space'); frame(1/fps);
-    const plan=p.dodge.plan, range=miss ? 540*LEAP : 8*T+7+AIM.land;
+    const plan=p.dodge.plan, range=miss ? 540*LEAP : 8*T+12+AIM.land;
     assert.equal(plan.kind,miss ? 'free' : 'land');
     assert.ok(Math.abs(plan.range-range)<2.5,plan.range+' against '+range);
     for (let i=1;i<Math.ceil(leapTime(plan.range)*fps);i++) frame(1/fps);

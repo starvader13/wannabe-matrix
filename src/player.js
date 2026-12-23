@@ -2,7 +2,7 @@ import { G } from './state.js';
 import { wallImpact, knockedDown } from './reactions.js';
 import { clearCars } from './traffic.js';
 import { DODGE, LEAP, dodgeDistance, leapDistance, leapAt, descent, dropTime, CLIMB, climbTime, climbHeight, climbOut, KICK_AIR, WALL, wallRise } from './traversal.js';
-import { leapPlan, leapTime, edgeAhead, edgesAhead, EDGE, AIM, OVER } from './roofs.js';
+import { leapPlan, leapTime, edgesAhead, firstOf, EDGE, AIM, OVER, holds, sound, roofSpot } from './roofs.js';
 import { response } from './anim/velocity.js';
 import { down, hit, anyPressed, mouse, moveAxes, device } from './input.js';
 import { girth, moveEntity, findPath, followPath, places, parkSpots, roomAt } from './world.js';
@@ -12,7 +12,7 @@ import { sfx } from './audio.js';
 import { fire, boltNear } from './guns.js';
 import { mod } from './deep.js';
 import { vaultFrom, vaultAhead, thingAt, slide, covered, kickable } from './things.js';
-import { lineClear, tileAt, T, BUILD, TOWER, PW, PH, onRoofTile, settle, buildings } from './world.js';
+import { lineClear, tileAt, T, BUILD, TOWER, PW, PH, onRoofTile, settle, roofAt, streetSpot, PARAPET } from './world.js';
 import { think, tally, emit, feed } from './state.js';
 
 // A flurry: four quick hands, then the kick, held at full reach for a beat.
@@ -74,7 +74,7 @@ function land(p, big, slip = false) {
 // Off a roof's edge: a short, fast drop (no hanging about on the way down), then she lands hard.
 function dropOff(p, missed = false) {
   p.fell = null;
-  p.roof = false; p.overEdge = false; p.edge = p.aim = null; clearOfWall(p);
+  p.roof = false; p.overEdge = null; p.edge = p.aim = null; clearOfWall(p);
   p.dropSpeed = missed ? descent : 0;
   p.dropT = p.dropTotal = p.roofHeight ? dropTime(p.roofHeight,p.dropSpeed) : DROP;
   p.vaultQ = null; p.dropFrom = null;
@@ -116,18 +116,34 @@ function startClimb(p, dx, dy, fast) {
   const f = faceAhead(p, dx, dy);
   if (!f) return false;
   const inset = p.r + 4, ex = f.ax ? f.face + f.s*inset : p.x, ey = f.ax ? p.y : f.face + f.s*inset;
-  const roof = buildings.find(b => ex >= b.x && ex < b.x+b.pw && ey >= b.y && ey < b.y+b.ph);
+  const roof = roofAt(ex, ey);
   const h = roof?.roofHeight || CLIMB.flat;
-  p.climb = { t: 0, total: climbTime(h, fast), ax: f.ax, s: f.s, face: f.face, d0: Math.min(f.d, p.r), inset, h,
+  // Where along the face she comes over: where she is, unless that is too near a corner of the roof (or on something
+  // standing on it) to stand, then the nearest sound place along the coping. She drifts to it on the way up.
+  const a0 = f.ax ? p.y : p.x, a1 = roof ? overAt(roof, f.ax, f.face+f.s*inset, a0) : a0;
+  if (a1 == null) return false;
+  p.climb = { t: 0, total: climbTime(h, fast), ax: f.ax, s: f.s, face: f.face, d0: Math.min(f.d, p.r), inset, h, a0, a1,
     facing: f.ax ? (f.s > 0 ? 0 : Math.PI) : (f.s > 0 ? Math.PI/2 : -Math.PI/2) };
   p.facing = p.climb.facing; p.vx = p.vy = p.kx = p.ky = 0; p.climbT = 0; p.channel = null; p.landing = null;
   if (p.reaction?.wall) p.reaction = null;
   return true;
 }
-// Where the climb has her at u: d0 off the face on the way up, then over it.
+// Where the climb has her at u: d0 off the face on the way up, then over it; along the face, from where she started
+// to where she comes over (a0 to a1), by the time her hands are on the coping.
 function placeClimb(p, u) {
-  const c = p.climb, at = c.face - c.s*climbOut(u, c.d0, c.inset);
-  if (c.ax) p.x = at; else p.y = at;
+  const c = p.climb, at = c.face - c.s*climbOut(u, c.d0, c.inset), along = c.a0 == null ? null : c.a0+(c.a1-c.a0)*ease(Math.min(1, u/CLIMB.catch));
+  if (c.ax) { p.x = at; if (along != null) p.y = along; } else { p.y = at; if (along != null) p.x = along; }
+}
+// The nearest place along a face (at `along`) to come over onto roof b, `depth` in on the given axis, that is sound to
+// stand on; null if there is none within a body's width or so.
+function overAt(b, ax, depth, along) {
+  const r = girth({ r: 10, kind: 'player' }), m = r+PARAPET+.5, lo = (ax ? b.y : b.x)+m, hi = (ax ? b.y+b.ph : b.x+b.pw)-m;
+  const a = Math.min(hi, Math.max(lo, along));
+  for (let k = 0; k <= 24; k++) for (const sg of k ? [1, -1] : [1]) {
+    const t = a+sg*k*2;
+    if (t >= lo && t <= hi && sound(b, ax ? depth : t, ax ? t : depth, r)) return t;
+  }
+  return null;
 }
 export const climbU = p => p.climb ? Math.min(1, p.climb.t / p.climb.total) : null;
 // Off the wall before her hands are on the coping (she let go, turned away, dodged or was hit): a push back off the
@@ -136,10 +152,10 @@ function letGo(p) {
   const c = p.climb;
   if (!c) return;
   const h = climbHeight(climbU(p), c.h);
-  p.climb = null;
+  p.climb = null; p.roof = false;
   moveEntity(p, (c.ax ? -c.s : 0) * 6, (c.ax ? 0 : -c.s) * 6);
-  if (h < .3) { land(p, false); return; }
-  dropFrom(p, h);
+  if (h < .3) land(p, false); else dropFrom(p, h);
+  secure(p);
 }
 // Falling from h tiles over the street, from rest.
 function dropFrom(p, h) {
@@ -151,7 +167,7 @@ function dropFrom(p, h) {
 // hands, a few steps down the face, and she lets go from the hang. The climb up, played backwards (src/render3d.js).
 function climbDown(p, e) {
   const h = p.roofHeight || CLIMB.flat, total = climbTime(h, false), s = -e.s, ax = e.ax === 'x';
-  p.climb = { t: total, total, ax, s, face: e.face, d0: Math.min(p.r, 8), inset: e.d, h, down: true,
+  p.climb = { t: total, total, ax, s, face: e.face, d0: Math.min(p.r, 8), inset: e.d, h, down: true, a0: ax ? p.y : p.x, a1: ax ? p.y : p.x,
     facing: ax ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI/2 : -Math.PI/2) };
   p.facing = p.climb.facing; p.vx = p.vy = p.kx = p.ky = 0; p.edgePush = 0; p.landing = null;
   p.fell = { ax: e.ax, s: e.s, face: e.face };      // the camera goes out over the street to watch (src/render3d.js)
@@ -161,38 +177,104 @@ function climbDown(p, e) {
 function catchLedge(p, P) {
   const f = P.face, h = P.toH ?? CLIMB.flat, total = climbTime(h, true), ax = f.ax === 'x';
   p.roof = false; p.vx = p.vy = 0; p.landing = null;
-  p.climb = { t: CLIMB.catch*total, total, ax, s: f.s, face: f.face, d0: AIM.hands, inset: p.r+4, h, caught: true,
+  p.climb = { t: CLIMB.catch*total, total, ax, s: f.s, face: f.face, d0: AIM.hands, inset: p.r+4, h, caught: true, a0: f.at, a1: f.at,
     facing: ax ? (f.s > 0 ? 0 : Math.PI) : (f.s > 0 ? Math.PI/2 : -Math.PI/2) };
   p.facing = p.climb.facing; p.iframes = Math.max(p.iframes, .2);
+  placeClimb(p, CLIMB.catch);                      // hands where the ring promised them (src/roofs.js checked it)
   sfx('land');
 }
 // A leap into a face too high to reach: it stops her, and she comes down it from the height she leapt at.
 function hitFace(p) {
   const h = p.roofHeight || CLIMB.flat;
-  p.roof = false; p.vx = p.vy = 0; clearOfWall(p);
+  p.vx = p.vy = 0; G.shake = Math.max(G.shake, 4); sfx('bump');
+  if (onRoofTile(p)) { secure(p); land(p, false); return; }      // still over a roof (the face was right there): back onto it
+  p.roof = false; clearOfWall(p);
   dropFrom(p, h);
-  G.shake = Math.max(G.shake, 4); sfx('bump');
 }
 // Up on a roof, each frame she is moving: the edge she is heading for (p.edge), where a leap would take her (p.aim,
 // only while she holds the run, which is what leaps at the edge), and a push held into the parapet. Held for a beat
-// (OVER: long enough that running into an edge is never a fall by itself) it takes her over: stepping up onto the coping and off, or, with the walk
-// held, climbing down the face.
-function roofEdge(p, dt, moving, dx, dy) {
-  if (p.overEdge && (!moving || !(p.edge = edgeAhead(p.x, p.y, dx, dy, 24)))) p.overEdge = false;
+// (OVER: long enough that running into an edge is never a fall by itself) it takes her over: up onto the coping and
+// off (p.overEdge, and from there there is no turning back), or, pushed gently (the walk key held, or the stick only
+// part way: a walk on every device), climbing down the face. The push is a real one (amt: a stick barely off centre
+// is not), and it belongs to one face: turning onto another starts it again.
+function roofEdge(p, dt, moving, dx, dy, amt) {
   if (p.overEdge) return;
   const all = moving ? edgesAhead(p.x, p.y, dx, dy, 64) : [], run = down('ShiftLeft', 'ShiftRight');
-  // Up against a wall and still pushing into it (sliding along it counts, if she is a good way into it).
-  const at = all.find(w => w.d <= EDGE+2.5 && w.into > .5 && Math.abs(w.ax === 'x' ? p.vx : p.vy) < 8);
-  const e = p.edge = at || edgeAhead(p.x, p.y, dx, dy, 64), into = !!at;
-  p.aim = e && run ? leapPlan(p.x, p.y, dx, dy, p.roofHeight || null, true) : null;
+  // Up against a wall and still pushing into it (sliding along it counts, if she is a good way into it). At a corner,
+  // the face she is squarer to.
+  let at = null;
+  for (const w of all) if (w.d <= EDGE+2.5 && w.into > .5 && Math.abs(w.ax === 'x' ? p.vx : p.vy) < 8 && (!at || w.into > at.into)) at = w;
+  const e = p.edge = at || firstOf(all);
+  p.aim = e && run ? leapPlan(p.x, p.y, dx, dy, p.roofHeight || null, true, girth(p)) : null;
+  const firm = amt >= (p.edgePush > 0 ? .2 : .3), into = !!at && firm;
+  const key = into ? at.face*4+(at.ax === 'x' ? 0 : 2)+(at.s > 0 ? 1 : 0) : null;
+  if (key !== p.pushKey) { p.pushKey = key; p.edgePush = 0; }
   p.edgePush = into && !p.aim ? (p.edgePush || 0)+dt : 0;
   if (into && run && !p.aim && !p.noRoofT) { p.noRoofT = 1; say(p, 'NO ROOF', .7, 'roof'); }
-  if (!into) p.noRoofT = 0;
+  if (!at) p.noRoofT = 0;
   if (p.edgePush >= OVER) {
-    p.edgePush = 0;
-    if (down('KeyC')) climbDown(p, e);
-    else { p.overEdge = true; p.vx = (e.ax === 'x' ? e.s : 0)*70; p.vy = (e.ax === 'y' ? e.s : 0)*70; }
+    p.edgePush = 0; p.pushKey = null;
+    if (down('KeyC') || amt < .6) climbDown(p, at);
+    else { p.overEdge = { ax: at.ax, s: at.s, face: at.face }; p.edge = at; }
   }
+}
+// Over the coping: committed. She steps up onto it and off, straight out, whatever is pressed now.
+function overTheEdge(p, dt) {
+  const o = p.overEdge, nx = o.ax === 'x' ? o.s : 0, ny = o.ax === 'y' ? o.s : 0;
+  p.vx = nx*70; p.vy = ny*70; p.moving = true; p.facing = Math.atan2(ny, nx);
+  moveEntity(p, p.vx*dt, p.vy*dt);
+  if (!onRoofTile(p)) dropOff(p);
+}
+
+// The one check every roof action ends with (src/roofs.js holds): she is on a sound stretch of roof, plainly in the
+// air, or on open ground. When something has left her anywhere else, this puts her right: onto the nearest sound
+// place on the roof she is over if there is one close by, else down onto the nearest open ground, falling from the
+// height she was at. Returns what she is now.
+export const roofNet = { fixes: 0 };
+export function secure(p) {
+  const was = holds(p);
+  if (was) return was;
+  const r = girth(p);
+  if (p.roof) {
+    const b = roofAt(p.x, p.y), q = b && roofSpot(b, p.x, p.y, r, 32);
+    if (q) { p.x = q.x; p.y = q.y; p.roofHeight = b.roofHeight; p.overEdge = null; return 'roof'; }
+  }
+  const h = p.roof ? p.roofHeight || 0 : 0;
+  if (p.roof) { p.roof = false; p.overEdge = null; p.edge = p.aim = null; }
+  p.clear = null;
+  const q = streetSpot(p.x, p.y, r);
+  if (q) { p.x = q.x; p.y = q.y; }
+  if (h > .3 && !(p.dropT > 0)) dropFrom(p, h);
+  return holds(p);
+}
+// Whatever she is half way through, settled at once, for a cut (src/story.js: to Max and back, waking, the reins):
+// what she was committed to she has done (a climb with her hands on the coping is over the top, an aimed leap has
+// landed), and the rest comes off (a climb lower down, a leap at nothing, the step over a coping, a fall).
+function settleAction(p) {
+  const c = p.climb, dg = p.dodge?.leap ? p.dodge : null, h = c ? climbHeight(climbU(p), c.h) : p.roof ? p.roofHeight || 0 : 0;
+  if (c) {
+    const u = climbU(p);
+    if (!c.down && (c.caught || u >= CLIMB.catch)) { placeClimb(p, 1); p.roof = true; p.roofHeight = c.h; }
+    else { placeClimb(p, Math.min(u, CLIMB.plant)); p.roof = false; const s = c.s, out = c.d0+8; if (c.ax) p.x = c.face-s*out; else p.y = c.face-s*out; }
+  } else if (dg) {
+    const P = dg.plan;
+    if (P.kind === 'land') { p.x = P.land.x; p.y = P.land.y; p.roof = true; p.roofHeight = P.toH ?? p.roofHeight; }
+    else if (P.kind === 'catch') {
+      const f = P.face, ax = f.ax === 'x', top = f.face+f.s*(p.r+4);
+      p.x = ax ? top : f.at; p.y = ax ? f.at : top; p.roof = true; p.roofHeight = P.toH ?? p.roofHeight;
+    } else {
+      p.x = P.land.x; p.y = P.land.y;
+      const b = roofAt(p.x, p.y);
+      if (b && roofSpot(b, p.x, p.y, girth(p), 16)) p.roofHeight = b.roofHeight; else p.roof = false;
+    }
+  } else if (p.overEdge) {
+    const o = p.overEdge, out = o.face+o.s*(girth(p)+1);
+    if (o.ax === 'x') p.x = out; else p.y = out;
+    p.roof = false;
+  }
+  if (p.clear) { p.x += p.clear.x; p.y += p.clear.y; p.clear = null; }
+  if (p.dropT > 0) p.roof = false;
+  else if (!p.roof && h > .3) dropFrom(p, h);                 // off it, from up there (a cut clears the fall again)
 }
 
 // Words over Iris's head. With a key, a new one replaces the last of its kind instead of printing on top of it.
@@ -206,15 +288,17 @@ function say(p, text, life, key) {
 // ground: off the roof as well, onto the nearest open pavement.
 export function resetAction(p, ground = false) {
   if (p.vault) { const v = p.vault; p.x = v.on.x + v.bx; p.y = v.on.y + v.by; }      // over to the clear side
+  settleAction(p);
   p.vaultQ = p.dodge = p.vault = p.wallRun = p.landing = p.kickAt = p.climb = p.wallOff = p.dropFrom = null;
   p.dropT = p.dropTotal = p.dropSpeed = p.roofHeight = 0; p.climbT = 0; p.bumpCd = 0;
-  p.overEdge = false; p.edge = p.aim = p.clear = p.fell = null; p.edgePush = 0;
+  p.overEdge = null; p.edge = p.aim = p.clear = p.fell = null; p.edgePush = 0; p.pushKey = null;
   if (p.reaction?.wall) {
     if (p.reaction.fall) p.stun = 0;
     p.reaction = null;
     p.kx = p.ky = 0;
   }
-  if (ground && p.roof) { p.roof = false; settle(p); }
+  if (ground && p.roof) p.roof = false;
+  const h = p.roofHeight; secure(p); p.dropT = p.dropTotal = 0; p.dropFrom = null; p.roofHeight = p.roof ? h : 0;      // a cut: no fall to finish
   p.atk.phase = 'idle'; p.atk.t = 0; p.atk.kind = null; p.atk.hold = 0;
   p.charging = false; p.holdT = 0; p.aimT = null; p.shotCd = 0; p.raiseT = 0;
   p.buffer = { kind: null, t: 0 }; p.counterT = 0; p.perfectT = 0; p.focusOn = false;
@@ -469,8 +553,11 @@ export function updatePlayer(dt) {
   if (p.roof && !p.dodge) {
     if (!onRoofTile(p)) dropOff(p);
     else {
-      const roof = buildings.find(b => p.x >= b.x && p.x < b.x+b.pw && p.y >= b.y && p.y < b.y+b.ph);
+      const roof = roofAt(p.x, p.y);
       p.roofHeight = roof?.roofHeight || 0;
+      // The net under all of it: walking about up here she is always somewhere sound (src/roofs.js holds). Every roof
+      // action ends with secure itself, so this only catches her being put somewhere by hand; roofNet counts it.
+      if (!holds(p)) { roofNet.fixes++; secure(p); }
     }
   }
   if (p.landing) { p.landing.t -= actionDt; if (p.landing.t <= 0) p.landing = null; }
@@ -484,7 +571,11 @@ export function updatePlayer(dt) {
   // Off a wall at a Shade: down out of the kick's arc, onto her feet.
   if (p.wallOff) { p.wallOff.t += dt; if (p.wallOff.t >= p.wallOff.total) { p.wallOff = null; land(p, false); } }
   tire(p, dt);
-  if (p.ko > 0) { p.roof = false; p.vault = p.kickAt = p.climb = null; p.ko -= dt; if (p.ko <= 0) G.on.respawn(); return; }
+  if (p.ko > 0) {
+    // Down and out: whatever she was doing is settled where she is (a leap, a climb), on the roof or the street.
+    if (p.climb || p.dodge || p.overEdge || p.vault) { settleAction(p); p.climb = p.dodge = p.vault = null; p.overEdge = null; }
+    p.kickAt = null; secure(p); p.ko -= dt; if (p.ko <= 0) G.on.respawn(); return;
+  }
   p.dodgeCd -= dt; p.comboT -= dt; p.buffer.t -= dt;
   // A dodge pressed a moment too early (still landing a vault, still cooling down) is kept for a fifth of a second
   // and fires as soon as it can, so a press is never silently swallowed.
@@ -552,7 +643,11 @@ export function updatePlayer(dt) {
   }
   if (p.stun > 0) {
     p.holdT = 0; p.charging = false;
-    if (p.climb) letGo(p);
+    // Hit on a wall: low on it she comes off; with her hands on the coping she holds on, and goes over after. Hit as
+    // she starts down a roof's face, before she is over its coping, she is still on the roof.
+    const c = p.climb;
+    if (c && c.down && p.roof) { p.climb = p.fell = null; secure(p); }
+    else if (c && (c.down || (!c.caught && climbU(p) < CLIMB.catch))) letGo(p);
     p.vaultQ = null; p.wallRun = null; p.kickAt = null; return;
   }
 
@@ -576,6 +671,7 @@ export function updatePlayer(dt) {
     if (u <= CLIMB.catch) letGo(p);
     return;
   }
+  if (p.overEdge) { overTheEdge(p, actionDt); return; }
   if (p.climb) {
     const c = p.climb, u0 = climbU(p);
     // Until her hands are on the coping she can still come off: let go of the push, turn away or dodge.
@@ -590,7 +686,7 @@ export function updatePlayer(dt) {
     if (climbHeight(u, c.h) > .9) p.iframes = Math.max(p.iframes, .1);
     if (!p.roof && climbOut(u, c.d0, c.inset) < 0) { p.roof = true; p.roofHeight = c.h; }
     if (u >= 1) {
-      p.climb = null; p.roof = true; p.gear = 1;
+      p.climb = null; p.roof = true; p.gear = 1; secure(p);
       p.landing = { t: .16, total: .16, big: false, slip: true };      // her weight settles onto the roof
       if (!p.climbed) { p.climbed = true; think('The wall let you. Of course it did. It is not a wall.', 7); tally('Please come down, Iris. That is not what roofs are for.', 7); }
     }
@@ -669,7 +765,7 @@ export function updatePlayer(dt) {
   // planter (a car at rank 2) as she reaches it, and off a roof's edge when there is a roof to land on.
   // Space still does both on demand. With no landing roof she just steps off, as she does without Shift.
   let auto = false;
-  if (p.roof && planted) roofEdge(p, dt, moving, dx, dy);
+  if (p.roof && planted) roofEdge(p, dt, moving, dx, dy, amt);
   else { p.edge = p.aim = null; p.edgePush = 0; }
   if (moving && down('ShiftLeft','ShiftRight') && !q && !(p.dodgeBuf > 0) && planted && p.dodgeCd <= 0 &&
       p.atk.phase === 'idle' && !p.charging && !p.reaction && !p.channel) {
@@ -709,8 +805,9 @@ export function updatePlayer(dt) {
         p.dodge = { t: p.roof ? LEAP : DODGE, dx, dy, leap: p.roof, sp: moving ? sp : 0 }; p.wallOff = null;
         if (p.roof) {
           // Aimed (src/roofs.js): to a roof in a cone about her heading, landing well inside it. Its clock still runs
-          // from LEAP down, at the rate that makes the leap last leapTime.
-          const plan = (auto && leapPlan(p.x, p.y, dx, dy, p.roofHeight || null, true)) || leapPlan(p.x, p.y, dx, dy, p.roofHeight || null);
+          // from LEAP down, at the rate that makes the leap last leapTime. Shift at the edge takes the leap the gold
+          // ring is showing (p.aim, planned this frame).
+          const plan = (auto && p.aim) || leapPlan(p.x, p.y, dx, dy, p.roofHeight || null, false, girth(p));
           const time = leapTime(plan.range), pace = p.speed*1.18;
           Object.assign(p.dodge, { dx: plan.dx, dy: plan.dy, plan, time, edgeU: leapAt(plan.entry, pace, plan.range, time) });
           p.facing = Math.atan2(plan.dy, plan.dx); p.aim = null; p.edgePush = 0;
@@ -786,11 +883,17 @@ export function updatePlayer(dt) {
         if (kind === 'catch') catchLedge(p, dg.plan);
         else if (kind === 'wall') hitFace(p);
         else {
-          // An aimed landing comes in at a little over half pace, so she gathers herself on the roof she meant to reach.
-          const k = kind === 'land' ? .6 : 1;
-          p.vx = dg.dx*roofPace*k; p.vy = dg.dy*roofPace*k;
-          if (onRoofTile(p)) land(p, false); else dropOff(p,true);
+          // Down on a roof: at a sound place on it (an aimed landing is at one; a leap at nothing that comes down on a
+          // roof is put onto the nearest, if it is close, and is a miss if not), at a little over half pace, so she
+          // gathers herself there. Anywhere else she drops.
+          const b = onRoofTile(p) ? roofAt(p.x, p.y) : null, q = b && roofSpot(b, p.x, p.y, girth(p), kind === 'land' ? 32 : 16);
+          if (q) {
+            p.x = q.x; p.y = q.y; p.roofHeight = b.roofHeight;
+            p.vx = dg.dx*roofPace*.6; p.vy = dg.dy*roofPace*.6;
+            land(p, false);
+          } else { p.vx = dg.dx*roofPace; p.vy = dg.dy*roofPace; dropOff(p,true); }
         }
+        secure(p);
       } else if (!dg.blocked && !p.perfectT) land(p,false,true);
     }
     return;
