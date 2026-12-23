@@ -7,16 +7,33 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 
 const run = promisify(execFile);
 const tool = fileURLToPath(new URL('../tools/traffic_soak.mjs', import.meta.url));
-const SEEDS = [1, 2, 3, 7, 11], MINUTES = 15;
-const KERB_MAX = 10;                               // src/extras.js: a passer-by gives up on crossing after this long
+const SEEDS = [1, 2, 3, 5, 7, 9, 11], MINUTES = 15;
+// The plain street, then the same with two Watchers after Iris wherever she goes, with Control's curfews sending one
+// part of town after another home, and with Iris standing out in the road.
+const VARIANTS = ['', 'watchers', 'curfew', 'road'];
+const PAR = Math.max(2, os.cpus().length - 2);
 
-test(`${MINUTES} minutes of the whole street, seeds ${SEEDS.join(' ')}: the traffic flows and nobody stands in the road`, { timeout: 240000 }, async () => {
-  const out = await Promise.all(SEEDS.map(seed => run(process.execPath, [tool, String(MINUTES)], { env: { ...process.env, SEED: String(seed), V: '' }, maxBuffer: 1 << 20 })));
-  for (const { stdout } of out) {
-    const r = JSON.parse(stdout.trim().split('\n').pop()), at = `seed ${r.seed}`;
+// Runs every seed and variant, a few processes at a time.
+async function soakAll() {
+  const jobs = VARIANTS.flatMap(v => SEEDS.map(seed => ({ v, seed }))), out = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: PAR }, async () => {
+    while (next < jobs.length) {
+      const { v, seed } = jobs[next++];
+      const { stdout } = await run(process.execPath, [tool, String(MINUTES)], { env: { ...process.env, SEED: String(seed), VARIANT: v, V: '' }, maxBuffer: 1 << 20 });
+      out.push(JSON.parse(stdout.trim().split('\n').pop()));
+    }
+  }));
+  return out;
+}
+
+test(`${MINUTES} minutes of the whole street, seeds ${SEEDS.join(' ')}, plain and with Watchers, curfews and Iris in the road: the traffic flows and nobody stands in the road`, { timeout: 480000 }, async () => {
+  for (const r of await soakAll()) {
+    const at = `seed ${r.seed}${r.variant ? ' ' + r.variant : ''}`;
     // In every minute, at least 70% of the cars drove somewhere (300 px or more).
     assert.ok(r.flowMin >= 0.7, `${at}: only ${Math.round(r.flowMin * 100)}% of the cars moved in the worst minute`);
     // Nobody stands still in the road for more than a few seconds (a fight, a run or a grab aside), nor is out in it
@@ -25,9 +42,17 @@ test(`${MINUTES} minutes of the whole street, seeds ${SEEDS.join(' ')}: the traf
     assert.ok(r.onRoad <= 10, `${at}: ${r.onRoadWho} was ${r.onRoad}s out in the road`);
     // No passer-by on the way somewhere is stuck (not waiting to cross) for more than a few seconds.
     assert.ok(r.stuck <= 3, `${at}: ${r.stuckWho} stuck for ${r.stuck}s`);
-    // Waiting to cross: a passer-by gives up after KERB_MAX; a resident never waits more than a turn of the lights and
-    // a gap in the cars.
-    assert.ok(r.kerbExtra <= KERB_MAX + 0.5, `${at}: ${r.kerbExtraWho} waited ${r.kerbExtra}s at a kerb`);
+    // Waiting to cross: a resident never waits more than a turn of the lights and a gap in the cars, and in fifteen
+    // minutes nobody gives up on crossing at all (passers-by give up after KERB_MAX in src/extras.js; a resident's
+    // errand that runs out after a long wait at a kerb counts too). One a run is let by: a passer-by can arrive at a
+    // kerb just as the queue for the next green forms.
     assert.ok(r.kerbResident <= 20, `${at}: ${r.kerbResidentWho} waited ${r.kerbResident}s at a kerb`);
+    assert.ok(r.gaveUp.residents === 0, `${at}: ${r.gaveUp.residents} residents gave up an errand at a kerb`);
+    assert.ok(r.gaveUp.extras <= 1, `${at}: ${r.gaveUp.extras} passers-by gave up crossing`);
+    // The deadlock breaker (one car of a ring backs off) works without ever letting a car drive through another;
+    // nobody is ever inside a car, and no two cars on the map ever overlap.
+    assert.equal(r.knotPass, 0, `${at}: a knot was let through by driving cars through each other`);
+    assert.equal(r.carOverlap, 0, `${at}: cars overlapped (${r.carOverlapWho})`);
+    assert.ok(r.inCar <= 0.2, `${at}: ${r.inCarWho} was ${r.inCar}s inside a car`);
   }
 });
