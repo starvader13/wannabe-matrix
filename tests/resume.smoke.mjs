@@ -52,6 +52,7 @@ const { initConsole } = await import(S + 'console.js');
 const { dist } = await import(S + 'util.js');
 const { clean, capture, SAVE_KEY, peek } = await import(S + 'checkpoint.js');
 const { seatOf } = await import(S + 'climax.js');
+const { readSleeper } = await import(S + 'persuade.js');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -110,6 +111,13 @@ if (G.realm === 'sim') assert(world.walkPx(p.x, p.y), 'she stands somewhere she 
 // The checkpoint written now is the same story.
 const again = clean(JSON.parse(JSON.stringify(capture())));
 for (const k of ['stage', 'freed', 'rank', 'act', 'clues', 'dreamed', 'goal']) assert.deepEqual(again[k], snap[k], k + ' is written back unchanged');
+// Every sleeper's convince state (doubt, marks, holds tried, patience, trust, what holds them) as it was saved.
+assert.equal(typeof snap.sl, 'string', 'the checkpoint keeps the sleepers');
+assert.equal(again.sl, snap.sl, 'every sleeper comes back where they were: ' + again.sl + ' vs ' + snap.sl);
+for (const w of snap.sl ? snap.sl.split(' ') : []) {
+  const s = readSleeper(w), a = G.byId.get('r' + s.slot);
+  assert(a && a.doubt === s.doubt && !!a.argued === s.flags.argued && !!a.shown === s.flags.shown && a.patience === s.patience && a.hold === s.hold, 'r' + s.slot + ' as saved');
+}
 
 /* ---------- and it plays on ---------- */
 

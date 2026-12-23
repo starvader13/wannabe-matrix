@@ -22,11 +22,16 @@ export const streetScenes = () => scenes.length;
 // The district is Lethe's to lose only once all six are out. A short test game (G.goal under six) keeps the count.
 export const sixOut = () => G.goal < IDS.length || IDS.every(id => authored(id)?.out);
 
-const scenes = [], camp = [];         // lines waiting for a quiet moment: on the street, and at the camp
+const scenes = [];                   // lines waiting for a quiet moment on the street
+// The camp scenes waiting for Iris in the Hall: the ids are kept in G.story.campDue, so a Continue still plays them.
+const CAMP_SCENE = {
+  ines: () => ({ lines: SLEEPERS.ines.outLie, sub: `at the camp · ${Nm.ruth} has told her` }),
+  elias: () => ({ lines: SLEEPERS.elias.camp, sub: 'at the camp · face to face' }),
+};
 let wired = false, tobiahT = 0, campT = 0;
 
 export function initRescues() {
-  scenes.length = camp.length = 0; tobiahT = 0; campT = 0;
+  scenes.length = 0; tobiahT = 0; campT = 0;
   if (wired) return;
   wired = true;
   listen('out', a => {
@@ -35,8 +40,7 @@ export function initRescues() {
     st.rescued ??= [];
     if (!st.rescued.includes(a.authored)) st.rescued.push(a.authored);
     if (a.authored === 'ines') { const t = G.residents.find(r => r.tobiah); if (t) t.alive = false; }       // he was only ever for her
-    if (a.authored === 'ines' && st.inesLie) camp.push({ lines: S.outLie, sub: `at the camp · ${Nm.ruth} has told her` });
-    else if (a.authored === 'elias') camp.push({ lines: S.camp, sub: 'at the camp · face to face' });
+    if ((a.authored === 'ines' && st.inesLie) || a.authored === 'elias') { st.campDue ??= []; if (!st.campDue.includes(a.authored)) st.campDue.push(a.authored); }
     else scenes.push({ lines: S.out, after: S.after || null });
   });
   // A line went quiet for good: Argus says so, and the cabinet will remember the name.
@@ -159,8 +163,9 @@ export function updateRescues(dt) {
     return;
   }
   // The camp scenes wait until Iris is in the Hall to see them.
-  if (G.realm === 'real' && G.control === 'wren' && camp.length) {
+  const due = story().campDue;
+  if (G.realm === 'real' && G.control === 'wren' && Array.isArray(due) && due.length) {
     campT += dt;
-    if (campT > 1.5) { campT = 0; const s = camp.shift(); play(s.lines, s.sub); }
+    if (campT > 1.5) { campT = 0; const s = CAMP_SCENE[due.shift()]?.(); if (s) play(s.lines, s.sub); }
   } else campT = 0;
 }

@@ -110,9 +110,17 @@ export function clean(d) {
       camp: (c => c ? campSnapshot(c) : null)(cleanCamp(d.camp)),      // the camp (src/camp.js); none in an older save
       street: cleanStreet(d.street),                                   // the street's people (src/street.js); none: a fresh street
       ...(cleanCivic(d.p) ? { p: cleanCivic(d.p) } : {}),              // Control's politics (src/civic.js); none: a calm City
+      ...(typeof d.sl === 'string' ? { sl: cleanSleepers(d.sl) } : {}),       // where each sleeper stands (src/persuade.js); none: an older save
       ...(typeof d.lk === 'string' && /^[0-9]{7}$/.test(d.lk) ? { lk: d.lk } : {}),      // the Hall's lockers (src/hall.js); none: full
     };
   } catch (e) { return d && d.salvaged ? null : salvage(d); }
+}
+// Where each sleeper stands (src/persuade.js sleepersWord): words that fit the pattern, one per slot, kept as written.
+// Written here rather than imported, so that reading a save never needs the game's people loaded.
+const SLEEPER = /^[0-9a-z][0-3][0-9a-z]{3}[0-9a-f][0-7][0-9][0-9a-k][0-9a-z]{2}[0-3]$/;
+export function cleanSleepers(s) {
+  const seen = new Set();
+  return s.slice(0, 600).split(' ').filter(w => SLEEPER.test(w) && !seen.has(w[0]) && seen.add(w[0])).slice(0, 36).join(' ');
 }
 // The start of the step it was on, and nothing else: better than starting the whole story again. Built only from
 // values already checked, and read once: a salvage that cannot be read is no save at all.

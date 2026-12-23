@@ -175,7 +175,71 @@ function ensure(a, i = 0) {
   a.tried = new Set(); a.escort = 0; a.hidden = a.masked = 0; a.grab = null;
   a.trusted = !!G.player && relOf(a, G.player) >= 30 && a.authored !== 'elias';
   a.patience = S?.patience || (a.trusted ? 3 : 2);
+  a.fresh = wordOf(a).slice(1);              // how the first afternoon made them (the save leaves them out while they are)
   return a;
+}
+
+/* ---------- the save: where each sleeper stands ---------- */
+
+// One short word per person still in the City whose convince state is not what a fresh street gives them, so a
+// Continue picks every conversation up exactly where it was (src/checkpoint.js keeps it as `sl`):
+//   slot (0-35, base 36) · doubt (0-3) · flags (three base-36 characters, FLAGS below) · holds already tried (a
+//   hex digit, one bit per HOLDS) · marks still to be spoken (0-7, one bit per mark 1-3) · patience (0-9) ·
+//   seconds of not listening (0-20, base 36) · how they feel about Iris (two base-36 characters, rel + 100) ·
+//   what holds them (an index into HOLDS: everyone else's traits are rolled afresh on each load).
+// Nothing in the middle of happening is kept (a walk with her, a challenge, a defend): those start over, as fights do.
+const FLAGS = ['argued', 'shown', 'read', 'trusted', 'nudged', 'argusSpoke', 'greeted', 'heardArgus', 'tobiahWorn', 'wiped', 'chose', 'cracked', 'drifted'];
+export const SLEEPER_WORD = /^([0-9a-z])([0-3])([0-9a-z]{3})([0-9a-f])([0-7])([0-9])([0-9a-k])([0-9a-z]{2})([0-3])$/;
+const slotOf = id => (/^r\d{1,2}$/.test(id) ? +id.slice(1) : -1);
+const relWord = a => Math.max(0, Math.min(200, Math.floor(relOf(a, { id: 'player' })) + 100)).toString(36).padStart(2, '0');     // floored: never over a line it had not reached
+function wordOf(a) {
+  const i = slotOf(a.id);
+  if (i < 0 || i > 35 || a.bot || a.out || a.doubt === undefined) return '';
+  let bits = 0; FLAGS.forEach((f, k) => { if (a[f]) bits |= 1 << k; });
+  let tried = 0; HOLDS.forEach((h, k) => { if (a.tried?.has(h)) tried |= 1 << k; });
+  let due = 0; for (const k of a.marksDue || []) if (k >= 1 && k <= 3) due |= 1 << (k - 1);
+  const w = i.toString(36) + Math.max(0, Math.min(3, a.doubt | 0)) + bits.toString(36).padStart(3, '0') + tried.toString(16) + due
+    + Math.max(0, Math.min(9, a.patience | 0)) + Math.max(0, Math.min(20, Math.ceil(a.shutT || 0))).toString(36) + relWord(a) + Math.max(0, HOLDS.indexOf(a.hold));
+  return w;
+}
+const sleeperWord = a => { const w = wordOf(a); return w && w.slice(1) !== a.fresh ? w : ''; };     // as the first afternoon made them: nothing to say
+export function sleepersWord() { return G.residents.map(sleeperWord).filter(Boolean).join(' '); }
+// Read a word back (null if it does not fit the pattern).
+export function readSleeper(w) {
+  const m = SLEEPER_WORD.exec(w);
+  if (!m) return null;
+  const bits = parseInt(m[3], 36), tried = parseInt(m[4], 16), due = +m[5];
+  const flags = Object.fromEntries(FLAGS.map((f, k) => [f, !!(bits & (1 << k))]));
+  return { slot: parseInt(m[1], 36), doubt: +m[2], flags, tried: HOLDS.filter((h, k) => tried & (1 << k)), marksDue: [1, 2, 3].filter(k => due & (1 << (k - 1))),
+    patience: +m[6], shutT: parseInt(m[7], 36), rel: Math.max(-100, Math.min(100, parseInt(m[8], 36) - 100)), hold: HOLDS[+m[9]] };
+}
+// On a fresh city, after the freed are out again: everyone still in the City as they were. `word` undefined means a
+// save from before this was kept: what its story flags prove is given back instead (oneShots).
+export function sleepersBack(word) {
+  for (const w of typeof word === 'string' ? word.split(' ') : []) {
+    const s = readSleeper(w), a = s && G.byId.get('r' + s.slot);
+    if (!a || a.kind !== 'resident' || a.bot || a.out) continue;
+    ensure(a);
+    Object.assign(a, s.flags);
+    a.doubt = s.doubt; a.tried = new Set(s.tried); a.marksDue = s.marksDue; a.patience = s.patience; a.shutT = s.shutT;
+    a.rel.set('player', s.rel);
+    if (!a.authored && !a.kin && s.hold !== a.hold) {
+      // Everyone else's traits were rolled again on this load: the one that shows what holds them leads again.
+      a.hold = s.hold;
+      const t = a.traits, k = { comfort: 'greedy', fear: 'timid', someone: 'kind', pride: 'temper' }[s.hold];
+      t[k] = Math.max(t.kind, t.greedy, t.temper, t.timid) + 0.01;
+    }
+  }
+  oneShots(word === undefined);
+}
+// A one-shot offer is never lost: where a story flag says it was taken, its mark is there. An older save kept the
+// flags and not the sleepers, so the six come back as the flags prove they were: Elias with Iris's word (offered only
+// at doubt 2, it made 3), Ines with her question answered (asked only at 3). With the sleepers saved, it is the
+// same check, and only lifts someone the flags say cannot be lower.
+function oneShots(old) {
+  const S = story(), elias = G.residents.find(r => r.authored === 'elias' && !r.bot), ines = G.residents.find(r => r.authored === 'ines' && !r.bot);
+  if (elias && sleeper(ensure(elias)) && S.eliasPromise === true && elias.doubt < 3 && (old || (elias.argued && elias.shown))) elias.doubt = 3;
+  if (ines && sleeper(ensure(ines)) && S.inesLie != null && old && ines.doubt < 3) ines.doubt = 3;
 }
 
 export function pips(a) { return dots(Math.min(3, Math.max(0, (a && a.doubt) || 0)), 3); }     // 'doubt 2/3'

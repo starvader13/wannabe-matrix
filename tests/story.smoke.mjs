@@ -50,7 +50,7 @@ function keep(name) {
   const s = capture(), text = JSON.stringify(s), back = clean(JSON.parse(text));
   assert(back, 'a checkpoint reads back at ' + name);
   assert(text.length < 3000, `a checkpoint is small (${text.length} bytes at ${name})`);
-  for (const k of ['stage', 'goal', 'dreamed', 'rank', 'act', 'strikes', 'kills', 't', 'clues', 'wren', 'arc', 'tips', 'visits', 'sol', 'story'])
+  for (const k of ['stage', 'goal', 'dreamed', 'rank', 'act', 'strikes', 'kills', 't', 'clues', 'wren', 'arc', 'tips', 'visits', 'sol', 'story', 'sl'])
     assert.deepEqual(back[k], s[k], `${k} survives the round trip at ${name}`);
   // Who walked out is a compact string on disk (src/checkpoint.js), the same people at the same work once read back.
   assert.deepEqual(back.freed.map(f => f.id + ':' + f.role), G.freed.filter(r => /^r\d+$/.test(r.id)).map(r => r.id + ':' + (SKILLS.includes(r.role) ? r.role : '')), `freed survives the round trip at ${name}`);

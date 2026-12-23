@@ -1,0 +1,82 @@
+// One side of tests/sleepers-save.test.mjs, in a process of its own (each load is a fresh city, as in the browser).
+//   MODE=make    boot, carry on into step 4, win marks the real way (the menus, the arcade), save, and print the save
+//                and every sleeper's convince state.
+//   MODE=resume  boot on another roll of the dice, Continue from SAVE (a JSON file), and print the same.
+// Both print one JSON line: { save, people, elias: { wake } }.
+import { readFileSync } from 'node:fs';
+
+const mem = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
+let seed = Number(process.env.SEED || 7) | 0;
+Math.random = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+console.error = () => {};
+
+const S = new URL('../../src/', import.meta.url).href;
+const { G } = await import(S + 'state.js');
+const world = await import(S + 'world.js');
+const { makePlayer } = await import(S + 'player.js');
+const ag = await import(S + 'agents.js');
+const { initStory } = await import(S + 'story.js');
+const { initHall } = await import(S + 'hall.js');
+const { initConsole } = await import(S + 'console.js');
+const pe = await import(S + 'persuade.js');
+const { arcadeRun } = await import(S + 'rescues.js');
+const { SLEEPERS } = await import(S + 'script/rescues.js');
+const { capture, clean, peek, SAVE_KEY } = await import(S + 'checkpoint.js');
+
+world.gen(); G.view.w = 1000; G.view.h = 600;
+const home = world.places.home[0];
+G.player = makePlayer(home.door.x, home.door.y + 6, home);
+G.ents.push(G.player); G.byId.set('player', G.player);
+ag.spawnResidents(30); ag.spawnOda(); initHall(); initStory(); initConsole();
+G.started = true;
+const p = G.player, who = id => G.residents.find(r => r.authored === id && !r.bot);
+
+// Every field the card, the Wake check and the six's own stories read.
+const FIELDS = ['doubt', 'argued', 'shown', 'read', 'trusted', 'nudged', 'argusSpoke', 'greeted', 'heardArgus', 'tobiahWorn', 'wiped', 'chose', 'cracked', 'patience', 'hold'];
+const state = a => ({ ...Object.fromEntries(FIELDS.map(f => [f, f === 'doubt' || f === 'patience' ? a[f] : f === 'hold' ? a.hold : !!a[f]])),
+  shut: Math.ceil(a.shutT || 0), tried: [...(a.tried || [])].sort(), marksDue: [...(a.marksDue || [])], rel: Math.floor(a.rel.get('player') || 0) });
+// The menu as Iris sees it: open the conversation, pick a row by its words.
+const talk = a => { G.dialog = null; pe.residentMenu(a); return G.dialog; };
+const choose = (re, d = G.dialog) => { const o = d.options.find(o => re.test(o.label)); if (!o) throw new Error('no row ' + re + ' in ' + d.options.map(o => o.label).join(' / ')); if (o.disabled) throw new Error('row disabled: ' + o.label + ' · ' + o.note); o.fn(); return G.dialog; };
+const wakeRow = a => talk(a).options.find(o => /^Wake/.test(o.label));
+const near = (a, at) => { a.x = at.x; a.y = at.y; a.path = null; p.x = at.x + 20; p.y = at.y; };
+
+if (process.env.MODE === 'make') {
+  // Into step 4 the way a Continue does it, from the plainest checkpoint of that step.
+  G.on.resume(clean({ v: 1, stage: 4, t: 1000, goal: 6, dreamed: true, rank: 2, act: 1, freed: '', story: { metArgus: true } }));
+  const clock = { x: world.plaza.tower.x, y: world.plaza.tower.y + 120 };      // something wrong in plain sight
+  // Elias: the words, the proof at the clock, then her word (the one-shot offer).
+  const elias = who('elias'); near(elias, clock); p.coins = 20;
+  talk(elias); choose(/Make your case/); choose(new RegExp(escape(pe.ARGS.pride[3][0])));      // his: the pride line no one else is given
+  talk(elias); choose(/Point at it/);
+  talk(elias); choose(/Promise him/);
+  // Bas: challenged, and Iris beats the arcade while he watches.
+  const bas = who('bas'); talk(bas); choose(/Lantern Run/);
+  const arc = bas.arcade; bas.x = arc.door.x; bas.y = arc.door.y + 10; G.dialog = null;
+  if (!arcadeRun(arc)) throw new Error('the arcade run did not count');
+  // Ines: her own argument and the clock make three, and she asks her question; Iris tells her the truth.
+  const ines = who('ines'); near(ines, clock);
+  talk(ines); choose(/Make your case/); choose(new RegExp(escape(SLEEPERS.ines.arg[0])));
+  talk(ines); choose(/Point at it/);
+  talk(ines); choose(new RegExp(escape(SLEEPERS.ines.truth.label)));
+  // Cass: a coffee's worth of coins, and a chat.
+  const cass = who('cass'); talk(cass); choose(/coins|coffee/); talk(cass); choose(/^Chat/);
+  // Someone with no story of their own: one wrong argument (a hold crossed off, patience spent), coins, and read.
+  const anon = G.residents.find(r => !r.authored && !r.kin && !r.friend && !r.bot && !r.out && r.doubt < 3);
+  near(anon, { x: p.home.door.x + 60, y: p.home.door.y + 20 });
+  talk(anon); choose(/Make your case/);
+  G.dialog.options.find(o => Object.keys(pe.ARGS).some(h => h !== anon.hold && pe.ARGS[h].some(x => x[0] === o.label))).fn();
+  talk(anon); choose(/Give 2 coins/);
+  const save = JSON.parse(JSON.stringify(capture()));
+  process.stdout.write(JSON.stringify({ save, people: Object.fromEntries(G.residents.filter(r => /^r\d+$/.test(r.id) && !r.bot).map(r => [r.id, state(r)])), anon: anon.id, elias: { wake: wakeRow(elias) } }) + '\n');
+} else {
+  mem.set(SAVE_KEY, readFileSync(process.env.SAVE, 'utf8'));
+  const { save } = peek();
+  if (!save) throw new Error('no save to continue');
+  G.on.resume(save);
+  const people = Object.fromEntries(G.residents.filter(r => /^r\d+$/.test(r.id) && !r.bot).map(r => [r.id, state(r)]));
+  const elias = who('elias'), w = wakeRow(elias), card = G.dialog.card;
+  process.stdout.write(JSON.stringify({ save: JSON.parse(JSON.stringify(capture())), people, elias: { wake: w, card } }) + '\n');
+}
+function escape(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
