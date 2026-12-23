@@ -380,6 +380,7 @@ if (!G.bodyOff) {
 }
 // Argus's seat, and the console
 {
+  quiet();                                       // no Watcher left on her from the minutes above: this is about the seat
   press('Tab'); frame(); assert.equal(G.control, 'tick'); assert.equal(G.realm, 'real');
   // Tab sits him down at his console and puts him straight on the street feed (src/switching.js). Before he and Iris
   // have met he stays on the line; after, F stands him up in the Hall.

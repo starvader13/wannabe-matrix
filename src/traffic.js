@@ -1,7 +1,7 @@
 // Traffic on Elysium's streets. Cars keep to their lane, stop at red lights, and stop for anyone in the road.
 // Nobody is ever run over: Lethe would not allow it. Only the 3D view has cars; the flat view has none.
 import { G } from './state.js';
-import { T, W, H, PW, PH, girth } from './world.js';
+import { T, W, H, PW, PH, girth, tileAt, ROAD, crossingAt, roomAt, moveEntity } from './world.js';
 import { mulberry } from './util.js';
 import { sfx } from './audio.js';
 
@@ -31,7 +31,7 @@ export function initTraffic(n = 18) {
   for (let i = 0; i < n; i++) {
     const horiz = i % 2 === 0, sign = rng() < 0.5 ? 1 : -1;
     const kind = KINDS[Math.floor(rng() * KINDS.length)];
-    const c = { id: 'car' + i, kind, color: COLORS[Math.floor(rng() * COLORS.length)], len: LEN[kind] * T, wid: WID * T, v: 0, stopT: 0, ignore: 0, roll: 0 };
+    const c = { id: 'car' + i, kind, color: COLORS[Math.floor(rng() * COLORS.length)], len: LEN[kind] * T, wid: WID * T, v: 0, stopT: 0, roll: 0, hurt: 0, hurtT: -99 };
     if (horiz) {
       const y = hRoads[Math.floor(rng() * hRoads.length)];
       c.dx = sign; c.dy = 0; c.x = rng() * PW; c.y = y + sign * LANE;          // keep right: eastbound drives on the south side
@@ -45,23 +45,56 @@ export function initTraffic(n = 18) {
   for (const c of cars) for (const o of cars) if (o !== c && Math.abs(o.x - c.x) < c.len && Math.abs(o.y - c.y) < c.len) { if (c.dx) c.x = (c.x + 3 * c.len) % PW; else c.y = (c.y + 3 * c.len) % PH; }
 }
 
-// Is something standing in the box just ahead of this car?
-function blockedAhead(c, look) {
-  const fx = c.x + c.dx * c.len / 2, fy = c.y + c.dy * c.len / 2;
-  const inBox = (x, y, r) => {
-    const along = (x - fx) * c.dx + (y - fy) * c.dy, side = Math.abs((x - c.x) * c.dy - (y - c.y) * c.dx);
-    return along > -c.len * 0.4 && along < look + r && side < c.wid / 2 + r + 4;
+// Where a point is from a car: how far ahead of its front bumper (along), and how far off its centre line (side,
+// signed: which side of it).
+const along = (c, x, y) => (x - c.x) * c.dx + (y - c.y) * c.dy - c.len / 2;
+const side = (c, x, y) => (x - c.x) * c.dy - (y - c.y) * c.dx;
+// Half of another car's footprint, measured along this car's way and across it.
+const halfAlong = (c, o) => (!o.dx === !c.dx ? o.len : o.wid) / 2, halfSide = (c, o) => (!o.dx === !c.dx ? o.wid : o.len) / 2;
+// Oncoming traffic: the same road the other way. It keeps to its own lane (every car does), so it is never in the way.
+const oncoming = (c, o) => o.dx === -c.dx && o.dy === -c.dy;
+// Someone on foot in this car's lane, or on the road and walking into it.
+// (Someone on the pavement with only an elbow over the kerb counts only if they would really be touched.)
+function inLane(c, e, r, reach) {
+  const s = side(c, e.x, e.y), lane = c.wid / 2 + (e.kerbside ? girth(e) : r + 4);
+  if (Math.abs(s) < lane) return true;
+  if (Math.abs(s) > lane + reach || !e.moving) return false;
+  return s * (Math.cos(e.facing) * c.dy - Math.sin(e.facing) * c.dx) < -0.4 * Math.abs(s);       // out on the road, heading across into it
+}
+// Everyone on foot who is out in the road, or on the pavement with some of them over the kerb. (Further back on the
+// pavement they are no car's business.)
+const roadAt = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD;
+const onRoad = e => roadAt(e.x, e.y);
+// Gathered once a frame: the few out in the road or at its edge are all any car has to look at.
+const foot = [];
+function gatherFoot() {
+  foot.length = 0;
+  const near = e => {
+    if (onRoad(e)) { e.kerbside = false; foot.push(e); return; }
+    const g = girth(e);
+    if (roadAt(e.x - g, e.y) || roadAt(e.x + g, e.y) || roadAt(e.x, e.y - g) || roadAt(e.x, e.y + g)) { e.kerbside = true; foot.push(e); }
   };
-  for (const e of G.ents) {
-    if (!e.alive || e.away || e.roof) continue;
-    if (inBox(e.x, e.y, e.r || 10)) return 'someone';
+  for (const e of G.ents) if (e.alive && !e.away && !e.roof) near(e);
+  for (const e of G.extras) near(e);
+}
+
+// What is in the box just ahead of this car: someone on foot ('someone'), the car in its way, or null. Only what is
+// really in its lane counts: a car in the other lane, or one beside it, is not ahead.
+// A Watcher who has stood in a car's way a while is nudged through (src/traffic.js updateTraffic): not waited for.
+const pushy = e => e.kind === 'usher' || e.kind === 'registrar';
+function blockedAhead(c, look) {
+  for (const e of foot) {
+    if (c.nudge && pushy(e)) continue;
+    const a = along(c, e.x, e.y), r = e.r || 10;
+    if (a > -c.len * 0.4 && a < look + r && inLane(c, e, r, 0)) { c.blockWho = e; return 'someone'; }
   }
-  for (const e of G.extras) if (inBox(e.x, e.y, e.r)) return 'someone';        // a passer-by on the zebra (src/extras.js)
-  if (c.ignore <= 0) for (const o of cars) {
-    if (o === c) continue;
-    if (inBox(o.x, o.y, Math.max(o.len, o.wid) * 0.45)) return o;
+  let best = null, bd = Infinity;
+  for (const o of cars) {
+    if (o === c || oncoming(c, o) || (c.passT > 0 && c.pass === o)) continue;
+    const a = along(c, o.x, o.y), ha = halfAlong(c, o);
+    if (a - ha < look && a + ha > -c.len * 0.4 && Math.abs(side(c, o.x, o.y)) < c.wid / 2 + halfSide(c, o) + 2 && a - ha < bd) { bd = a - ha; best = o; }
   }
-  return null;
+  return best;
 }
 
 // The next junction this car will cross, and how far its front bumper is from the stop line.
@@ -76,40 +109,255 @@ function toStopLine(c) {
   }
   return best;
 }
+// Keep the box clear: from the stop line, a car goes on only if it can get all the way over, past the zebra on the far
+// side, without stopping. Not while anyone is on the zebras in its way or walking into its lane on them, a car is
+// still crossing the junction in its lane, or the queue on the far side has no room for it. So a car never waits on a
+// zebra or inside a junction, and nobody on foot is ever penned in by one.
+const BOX = 5 * T + 12;                            // the stop line to the far edge of the far zebra, near enough
+function exitBlocked(c, d) {
+  const end = d + BOX + c.len;
+  for (const e of foot) {
+    if (c.nudge && pushy(e)) continue;
+    const a = along(c, e.x, e.y), r = e.r || 10;
+    if (a > d - r && a < d + BOX + r && inLane(c, e, r, 2.2 * T)) { c.blockWho = e; return 'someone'; }
+  }
+  for (const o of cars) {
+    if (o === c || oncoming(c, o)) continue;
+    const a = along(c, o.x, o.y), ha = halfAlong(c, o);
+    if (a + ha < d || a - ha > end || Math.abs(side(c, o.x, o.y)) >= c.wid / 2 + halfSide(c, o) + 2) continue;
+    if (!o.dx !== !c.dx) { if (a - ha < d + BOX) return o; }                    // still crossing the junction
+    else if (o.v < 0.4 * MAX) return o;                                        // a slow queue on the far side
+  }
+  return null;
+}
 
 export function updateTraffic(dt) {
   if (!G.is3d || !cars.length) return;
+  gatherFoot();
   for (const c of cars) {
-    c.ignore -= dt; c.hornT = (c.hornT || 0) - dt;
+    c.hornT = (c.hornT || 0) - dt; c.passT = (c.passT || 0) - dt; c.yieldT = (c.yieldT || 0) - dt; if (c.yieldT <= 0) c.knot = null;
     const axis = c.dx ? 'h' : 'v', light = lightFor(axis);
-    const block = blockedAhead(c, 1.6 * T + c.v * 0.55);
-    let want = MAX;
-    if (block) want = 0;
+    c.blockWho = null;
+    const block = c.block = blockedAhead(c, 1.6 * T + c.v * 0.55);
+    // A Watcher standing in the road (they stand where they like) is not waited for forever: after a few seconds the
+    // car leans on the horn and creeps on through, easing them aside (clearCars), until it is past.
+    const watcher = c.nudge || (block === 'someone' && pushy(c.blockWho)) || (c.waitW > 0 && c.v < 0.5 * T) ? nudging(c) : null;
+    c.waitW = watcher ? (c.waitW || 0) + dt : 0;
+    if (c.waitW > NUDGE && !c.nudge) { c.nudge = true; if (G.realm === 'sim' && Math.hypot(c.x - G.player.x, c.y - G.player.y) < 330) sfx('horn', c); }
+    if (c.nudge && !watcher) c.nudge = false;
+    if (c.nudge) c.block = blockedAhead(c, 1.6 * T + c.v * 0.55);         // anything else in its way still stops it
+    let want = c.nudge ? 1.5 * T : MAX;
+    if (c.block) want = 0;
     if (c.alarm > 0 || c.hurt > 0.5 && G.wt - c.hurtT < 8) want = 0;          // just been hit: it stays put and complains
     if (c.held > 0) { c.held -= dt; want = 0; if (c.v > 0) c.v = Math.max(0, c.v - 3 * BRAKE * dt); }     // jammed by Argus: stopped dead
     if (block === 'someone' && c.v > 2.4 * T && c.hornT <= 0) { c.hornT = 4; if (G.realm === 'sim' && Math.hypot(c.x - G.player.x, c.y - G.player.y) < 330) sfx('horn', c); }
     const d = toStopLine(c);
-    if (light !== 'green' && d < 2.6 * T + c.v * 0.35 && !(light === 'amber' && d < 0.6 * T)) want = Math.min(want, Math.max(0, (d - 4) * 2.2));
-    // Two cars nosed into each other at a crossing: one of them gives way after a moment.
-    const crossing = block && block !== 'someone' && !block.dx !== !c.dx;
-    if (crossing && c.v < 4) { c.stopT += dt; if (c.stopT > 2.5 && axis === 'v') { c.ignore = 1.4; c.stopT = 0; } }
-    else c.stopT = 0;
+    if (d < 2.6 * T + c.v * 0.35) {
+      // A red (or an amber it can still stop for), or no way over the junction: it waits at the line.
+      const stop = light === 'red' || (light === 'amber' && !goAmber(c, d));
+      if (stop || (want > 0 && d > 0 && exitBlocked(c, d))) want = Math.min(want, Math.max(0, (d - 4) * 2.2));
+    }
+    if (c.yieldT > 0) want = 0;
     const was = c.v;
-    c.v = want > c.v ? Math.min(want, c.v + ACC * dt) : Math.max(want, c.v - BRAKE * dt);
+    // Giving way in a knot (unknot below): it backs out of the others' way, if the road behind it is clear. With
+    // nowhere to back into, the others are let past it (the last resort: for a moment they drive through it).
+    if (c.yieldT > 0 && c.knot.some(m => m !== c && m.block === c) && c.backed < 2 * T) {
+      if (clearBehind(c)) { c.v = -1.2 * T; c.backed += 1.2 * T * dt; }
+      else { if (!(c.knot.some(m => m.passT > 0))) knots.pass++; for (const m of c.knot) if (m !== c) { m.pass = c; m.passT = 2; } c.v = 0; }
+    }
+    else c.v = want > Math.max(0, c.v) ? Math.min(want, Math.max(0, c.v) + ACC * dt) : Math.max(want, Math.max(0, c.v) - BRAKE * dt);
     if (dt > 0) c.acc = (c.v - was) / dt / T;                                // tiles/s², for the nose to dip by
     c.x += c.dx * c.v * dt; c.y += c.dy * c.v * dt;
     c.roll += c.v * dt / (0.3 * T);
     if (c.hurt && (c.x > PW + OUT || c.x < -OUT || c.y > PH + OUT || c.y < -OUT)) { c.hurt = 0; c.dents = []; }
-    if (c.x > PW + OUT) c.x = -OUT; if (c.x < -OUT) c.x = PW + OUT;
-    if (c.y > PH + OUT) c.y = -OUT; if (c.y < -OUT) c.y = PH + OUT;
+    wrap(c);
     c.braking = want < c.v - 1 || c.v < 2;
+    c.stopT = Math.abs(c.v) < 2 && !(c.held > 0) ? c.stopT + dt : 0;
+    c.slowT = Math.abs(c.v) < 0.5 * T ? (c.slowT || 0) + dt : 0;            // stood or creeping in a queue
   }
+  unknot();
   // Nobody stands inside a car: anyone overlapping one is eased out to the side.
   for (const e of G.ents) {
     if (!e.alive || e.away || e.roof || e.vault) continue;
-    clearCars(e);
+    clearCars(e, dt);
   }
-  for (const e of G.extras) clearCars(e);
+  for (const e of G.extras) clearCars(e, dt);
+}
+
+// Out past the edge of the map, a car comes round again at the other edge, in its own lane: only once the way in is
+// clear (never on top of a car there); till then it waits out of sight at the far edge.
+function wrap(c) {
+  const lim = c.dx ? PW + OUT : PH + OUT, pos = c.dx ? c.x : c.y, dir = c.dx || c.dy;
+  if (dir > 0 ? pos <= lim : pos >= -OUT) return;
+  const entry = dir > 0 ? -OUT : lim;
+  const busy = cars.some(o => o !== c && o.dx === c.dx && o.dy === c.dy && (c.dx ? Math.abs(o.y - c.y) < 4 && Math.abs(o.x - entry) < c.len + o.len : Math.abs(o.x - c.x) < 4 && Math.abs(o.y - entry) < c.len + o.len));
+  if (busy) { if (c.dx) c.x = dir > 0 ? lim : -OUT; else c.y = dir > 0 ? lim : -OUT; c.v = 0; return; }
+  if (c.dx) c.x = entry; else c.y = entry;
+}
+export const NUDGE = 3;                            // seconds a car waits on a Watcher in its way before creeping through
+// A Watcher in a car's way, or (nudging through) not yet left behind beside it.
+function nudging(c) {
+  for (const e of foot) if (pushy(e)) { const a = along(c, e.x, e.y); if (a > -c.len - e.r && a < 1.6 * T + e.r && Math.abs(side(c, e.x, e.y)) < c.wid / 2 + e.r + 6) return e; }
+  return null;
+}
+
+// Room behind a car to back off into: no car and nobody within a car's length of its rear.
+function clearBehind(c) {
+  const back = { x: c.x - c.dx * c.len, y: c.y - c.dy * c.len, dx: -c.dx, dy: -c.dy, len: c.len, wid: c.wid };
+  for (const e of foot) { const a = along(back, e.x, e.y); if (a > -c.len && a < 0.8 * T && Math.abs(side(back, e.x, e.y)) < c.wid / 2 + 14) return false; }
+  for (const o of cars) { if (o === c || oncoming(c, o)) continue; const a = along(back, o.x, o.y), ha = halfAlong(back, o); if (a - ha < 0.8 * T && a + ha > -c.len && Math.abs(side(back, o.x, o.y)) < c.wid / 2 + halfSide(back, o) + 2) return false; }
+  return true;
+}
+// The safety net: cars that have all been stopped a while, each waiting on the next, round in a ring (two nosed into
+// a junction across each other, say). Nothing would ever move, so one of them gives way, chosen the same way every
+// time: the one that has its nose in the way of the car it waits for (it pulled in last), or failing that the first
+// of the ring in the list of cars. It backs out of the way and waits while the others go.
+export const KNOT = 3;                             // seconds stopped before a ring is looked for
+export const knots = { n: 0, pass: 0 };            // how many undone, and how many by letting cars through (for the soak)
+// Errands given up at a kerb, kept waiting too long: passers-by (src/extras.js) and residents (src/agents.js). For the soak.
+export const kerbLog = { extras: 0, residents: 0 };
+function unknot() {
+  for (const c of cars) {
+    if (c.stopT < KNOT || !c.block || c.block === 'someone' || c.yieldT > 0) continue;
+    const ring = [c];
+    for (let o = c.block; o && o !== 'someone' && o.stopT >= 1 && ring.length <= cars.length; o = o.block) {
+      if (o === c) {
+        const nosed = ring.filter(m => noseIn(m, m.block));
+        const giver = (nosed.length ? nosed : ring).reduce((a, b) => (cars.indexOf(b) < cars.indexOf(a) ? b : a));
+        Object.assign(giver, { yieldT: 4, backed: 0, stopT: 0, knot: ring }); knots.n++;
+        for (const m of ring) m.stopT = 0;
+        break;
+      }
+      if (ring.includes(o)) break;                 // a ring that does not come back to this car: its own cars will find it
+      ring.push(o);
+    }
+  }
+}
+// Is this car's front bumper in the lane of the other, alongside or just ahead of it?
+function noseIn(c, o) {
+  const fx = c.x + c.dx * c.len / 2, fy = c.y + c.dy * c.len / 2, a = along(o, fx, fy);
+  return a > -o.len && a < 1.6 * T && Math.abs(side(o, fx, fy)) < o.wid / 2 + 2;
+}
+
+// Will this car stop at a stop line within `upTo` of its front? A red, or an amber it is not yet committed to.
+function mustStop(c, upTo) {
+  const d = toStopLine(c), light = lightFor(c.dx ? 'h' : 'v');
+  return d >= 0 && d < upTo && (light === 'red' || (light === 'amber' && !goAmber(c, d)));
+}
+// An amber: a car too close to stop goes on over; any other stops. Decided once, as the light changes, and kept to,
+// so a car that has begun to brake never changes its mind halfway and ends up on the zebra.
+function goAmber(c, d) {
+  const turn = Math.floor(G.t / (CYCLE / 2));
+  if (c.amberAt !== turn) { c.amberAt = turn; c.amberGo = d < 0.6 * T; }
+  return c.amberGo;
+}
+
+// May someone on foot at the kerb step out into the road, heading (hx, hy)? Not in front of a car that is close and
+// moving, and never into one standing in the way. A car stopped short of their path waits for them (it stops for
+// anyone in its lane), so they go in front of it. Lights are for the caller to weigh: this is only the cars.
+// weave: they have waited a while, and a car stood still in a queue across their way no longer stops them: they go
+// round it, between the cars, as people do in a jam (clearCars slips them round its end).
+export function crossSafe(e, hx, hy, weave = false) {
+  if (!G.is3d || !cars.length) return true;
+  const l = Math.hypot(hx, hy) || 1, qx = e.x + hx / l * 3.4 * T, qy = e.y + hy / l * 3.4 * T, r = girth(e) + 4;
+  for (const c of cars) {
+    if (Math.abs(hx * c.dx + hy * c.dy) > 0.7 * l) continue;                   // walking alongside its road, not across it
+    const sp = side(c, e.x, e.y), sq = side(c, qx, qy), lane = c.wid / 2 + r;
+    if (Math.sign(sp) === Math.sign(sq) && Math.min(Math.abs(sp), Math.abs(sq)) > lane) continue;    // their way never meets its lane
+    const k = Math.sign(sp) !== Math.sign(sq) ? sp / (sp - sq) : Math.abs(sp) < Math.abs(sq) ? 0 : 1;
+    const a = along(c, e.x + (qx - e.x) * k, e.y + (qy - e.y) * k);
+    if (a > 1.2 * T + Math.max(0, c.v) * 1.8) continue;                          // far ahead
+    if (c.v < 0.5 * T ? a < -c.len - girth(e) : a < -c.len - r) continue;          // behind it (a car standing there only if it is over their way)
+    if (c.v < 0.5 * T && a > girth(e) + 1) continue;                             // stopped short of their way: it waits
+    if (weave && c.slowT > 2) continue;                                          // stood (or crept) there a while: round it
+    if (a > r && mustStop(c, a - r)) continue;                                   // a red it will stop at, short of their way
+    return false;
+  }
+  return true;
+}
+
+// Should someone on foot, about to step off the kerb towards n (the next point of their way), wait where they are?
+// At a zebra, for the lights (that road's traffic on red); anywhere, for a car too close (crossSafe). Never once they
+// are out in the road: then they keep going, and the cars wait for them.
+export function kerbWait(e, n) {
+  if (!G.is3d || !n || onRoad(e)) return false;
+  const d = Math.hypot(n.x - e.x, n.y - e.y) || 1, k = Math.min(d, 18) / d;
+  const tx = Math.floor((e.x + (n.x - e.x) * k) / T), ty = Math.floor((e.y + (n.y - e.y) * k) / T);
+  if (tileAt(tx, ty) !== ROAD) return false;
+  const ax = crossingAt(tx, ty);
+  // The road as it will be walked: square across it at that tile (at a zebra, down its middle), whatever slant the
+  // first step of their way takes to get onto it.
+  const across = ax ? ax === 'h' : tx % 15 >= 3 || (ty % 13 < 3 && Math.abs(n.y - e.y) > Math.abs(n.x - e.x));
+  const from = { x: across && ax ? (tx + .5) * T : e.x, y: !across && ax ? (ty + .5) * T : e.y, r: e.r, kind: e.kind };
+  const wait = (ax && lightFor(ax) !== 'red') || !crossSafe(from, across ? 0 : Math.sign((tx + .5) * T - e.x), across ? Math.sign((ty + .5) * T - e.y) : 0, (e.kerbT || 0) > WEAVE);
+  if (wait) stepBack(e);
+  return wait;
+}
+const WEAVE = 4;                                   // seconds at the kerb before going round a car stood across the way
+// Waiting at the kerb, they stand a body's width back from it, on every side: at a junction's corner, never out in
+// the lane of the road beside them.
+function stepBack(e) {
+  const g = girth(e) + 1;
+  let dx = 0, dy = 0;
+  if (roadAt(e.x - g, e.y)) dx += (Math.floor((e.x - g) / T) + 1) * T - (e.x - g);
+  if (roadAt(e.x + g, e.y)) dx -= e.x + g - Math.floor((e.x + g) / T) * T;
+  if (roadAt(e.x, e.y - g)) dy += (Math.floor((e.y - g) / T) + 1) * T - (e.y - g);
+  if (roadAt(e.x, e.y + g)) dy -= e.y + g - Math.floor((e.y + g) / T) * T;
+  if (dx || dy) moveEntity(e, Math.max(-2, Math.min(2, dx)), Math.max(-2, Math.min(2, dy)));
+}
+
+// Nobody of the street stands about in the road. Anyone who has been out on it a moment without getting anywhere (a
+// chat begun mid-crossing, a look round, a shove off the kerb, a hold-up behind a car) walks off it to the nearest
+// kerb. True while they are doing that: the caller leaves the rest of their day until they are off.
+const ROAD_IDLE = 0.6, ROAD_ALONG = 1.5;
+export function offRoad(e, dt, speed) {
+  if (!G.is3d || !onRoad(e)) { e.roadT = 0; e.kerbTo = null; e.roadX = undefined; return false; }
+  const moved = e.roadX === undefined ? speed * dt : Math.hypot(e.x - e.roadX, e.y - e.roadY);
+  e.roadX = e.x; e.roadY = e.y;
+  if (!e.kerbTo) {
+    // Still, or walking down the road lengthwise (pushed off the kerb mid-walk, a route begun out in it) rather than
+    // across it: both count, the walk a little more slowly.
+    const tx = Math.floor(e.x / T), ty = Math.floor(e.y / T), inH = ty % 13 < 3, inV = tx % 15 < 3;
+    const still = moved < speed * dt * 0.3, lengthwise = !still && inH !== inV && Math.abs(inH ? Math.cos(e.facing) : Math.sin(e.facing)) > 0.8;
+    e.roadT = still ? (e.roadT || 0) + dt : lengthwise ? (e.roadT || 0) + dt * ROAD_IDLE / ROAD_ALONG : Math.max(0, (e.roadT || 0) - dt);
+    if (e.roadT < ROAD_IDLE || !(e.kerbTo = kerbNear(e))) return false;
+  }
+  const dx = e.kerbTo.x - e.x, dy = e.kerbTo.y - e.y, d = Math.hypot(dx, dy);
+  if (d < 2) { e.kerbTo = null; e.roadT = 0; return false; }
+  const st = Math.min(d, speed * dt);
+  moveEntity(e, dx / d * st, dy / d * st);
+  e.facing = Math.atan2(dy, dx); e.moving = true; e.roadX = e.x; e.roadY = e.y;
+  // Getting no nearer (a wall, a car that has pulled up in the way): another kerb.
+  if (d < (e.kerbTo.best ?? Infinity) - 0.5) { e.kerbTo.best = d; e.kerbTo.t = 0; }
+  else if ((e.kerbTo.t += dt) > 0.8) e.kerbTo = kerbNear(e, e.kerbTo);
+  return true;
+}
+// The nearest spot just off the road, looking out in eight directions (a junction's middle is road four ways), and
+// not through a car.
+const DIR8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function kerbNear(e, not = null) {
+  const tx0 = Math.floor(e.x / T), ty0 = Math.floor(e.y / T), g = girth(e), r = g + 3;
+  let best = null, bd = Infinity;
+  for (const [dx, dy] of DIR8) for (let k = 1; k <= 6; k++) {
+    const tx = tx0 + dx * k, ty = ty0 + dy * k, t = tileAt(tx, ty);
+    if (t === ROAD) continue;
+    // Just over the kerb, in line with where they stand.
+    const x = dx ? (dx > 0 ? tx * T + r : (tx + 1) * T - r) : e.x, y = dy ? (dy > 0 ? ty * T + r : (ty + 1) * T - r) : e.y;
+    // With someone (a chat begun in the road), to the kerb they have made for, not the far side from them.
+    const o = e.act && e.act.other, mate = o && (o.kerbTo || (Number.isFinite(o.x) && !roadAt(o.x, o.y) && Math.hypot(o.x - e.x, o.y - e.y) < 150 ? o : null));
+    const dd = Math.hypot(x - e.x, y - e.y) + (mate ? 3 * Math.hypot(x - mate.x, y - mate.y) : 0) + (carOnWay(e, x, y, g) ? 1e4 : 0);
+    if (dd < bd && roomAt(x, y, g) && !(not && Math.hypot(x - not.x, y - not.y) < 4)) { bd = dd; best = { x, y, t: 0 }; }
+    break;
+  }
+  return best;
+}
+// Is a car standing across the straight way from someone to (x, y)?
+function carOnWay(e, x, y, g) {
+  for (const c of cars) {
+    const hx = (c.dx ? c.len : c.wid) / 2 + g, hy = (c.dx ? c.wid : c.len) / 2 + g;
+    for (let i = 1; i <= 4; i++) { const px = e.x + (x - e.x) * i / 4, py = e.y + (y - e.y) * i / 4; if (Math.abs(px - c.x) < hx && Math.abs(py - c.y) < hy) return true; }
+  }
+  return false;
 }
 
 // Argus jams a junction: every car within r of it stops dead for secs, and he writes up to three more into the
@@ -133,7 +381,7 @@ export function jamJunction(jx, jy, r, secs) {
     const pool = cars.filter(c => !(c.held > 0) && Math.hypot(c.x - jx, c.y - jy) > 600).sort((a, b) => Math.hypot(b.x - jx, b.y - jy) - Math.hypot(a.x - jx, a.y - jy));
     const c = pool[0];
     if (!c || !free(s, c.len, c.wid)) continue;
-    Object.assign(c, { x: s.x, y: s.y, dx: s.dx, dy: s.dy, v: 0, held: secs, stopT: 0, ignore: 0 });
+    Object.assign(c, { x: s.x, y: s.y, dx: s.dx, dy: s.dy, v: 0, held: secs, stopT: 0 });
     G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 8, t: 0, life: 0.6, color: '#7dffb0' });
     held.push(c);
   }
@@ -142,13 +390,21 @@ export function jamJunction(jx, jy, r, secs) {
 
 // Resolve Iris's own step before the traffic moves too, so a car driving
 // into a stationary player never counts as a running impact.
-export function clearCars(e) {
+export function clearCars(e, dt = 0) {
   if (!G.is3d || e.roof || e.vault) return;
+  const g = girth(e);
   for (const c of cars) {
-    const hx = (c.dx ? c.len : c.wid) / 2 + girth(e), hy = (c.dx ? c.wid : c.len) / 2 + girth(e);
     const ox = e.x - c.x, oy = e.y - c.y;
+    if (Math.abs(ox) > 60 + g || Math.abs(oy) > 60 + g) continue;               // nowhere near it (no car is 120 long)
+    const hx = (c.dx ? c.len : c.wid) / 2 + g, hy = (c.dx ? c.wid : c.len) / 2 + g;
     if (Math.abs(ox) >= hx || Math.abs(oy) >= hy) continue;
     const px = hx - Math.abs(ox), py = hy - Math.abs(oy);
-    if (px < py) e.x += Math.sign(ox || 1) * px; else e.y += Math.sign(oy || 1) * py;
+    // A car nudging through a Watcher eases them aside, out of its lane, never along in front of it.
+    const aside = c.nudge && pushy(e);
+    if (aside ? !c.dx : px < py) e.x += Math.sign(ox || 1) * px; else e.y += Math.sign(oy || 1) * py;
+    // Someone of the street walking into its side slips along it, round the nearer end, instead of pressing against it.
+    if ((e.kind === 'resident' || e.extra) && e.moving && dt > 0 && (c.dx ? px >= py : py >= px)) {
+      const k = 40 * dt; if (c.dx) e.x += Math.sign(ox || 1) * k; else e.y += Math.sign(oy || 1) * k;
+    }
   }
 }

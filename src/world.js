@@ -364,6 +364,8 @@ export function findPath(sx, sy, gx, gy, ped = false) {
       if (!walkable(nx, ny)) continue;
       if (dx && dy && (!walkable(cx + dx, cy) || !walkable(cx, cy + dy))) continue;
       const ni = ny * W + nx;
+      // On foot, a road is crossed square on, and from a zebra to the next by way of the kerb between: never on the slant.
+      if (ped && dx && dy && (tiles[ni] === ROAD || tiles[cur] === ROAD)) continue;
       if (shut[ni] === run) continue;
       const ng = gScore[cur] + (ped && tiles[ni] === ROAD && !crossingAt(nx, ny) ? cost * 14 : cost);
       if (seen[ni] !== run || ng < gScore[ni]) {
@@ -426,8 +428,13 @@ export function followPath(e, dt, speed) {
   e.pathSpeed = pace + ((e.pathSpeed ?? speed*.44)-pace)*Math.exp(-13*dt);
   const st = Math.min(d, e.pathSpeed*dt), x0 = e.x, y0 = e.y;
   moveEntity(e,dx/d*st,dy/d*st);
-  // Held up short of an offset point (a trunk, a wall's corner): back to the middle of the route for a while.
-  if (nx !== n.x && st > .5 && Math.hypot(e.x-x0, e.y-y0) < st*.3) e.laneOff = 1.5;
+  // Held up short of an offset point (a trunk, a wall's corner): back to the middle of the route for a while. Someone
+  // of the street caught on a corner like that steps square back towards the middle of the way first, or a long
+  // straight leg would leave them pressed against the corner, the step along it all but nothing.
+  if (st > .5 && Math.hypot(e.x-x0, e.y-y0) < st*.3) {
+    if (nx !== n.x || ny !== n.y) e.laneOff = 1.5;
+    if (e.lane !== undefined) { if (Math.abs(dx) < Math.abs(dy)) moveEntity(e, Math.sign(n.x-e.x)*Math.min(st, Math.abs(n.x-e.x)), 0); else moveEntity(e, 0, Math.sign(n.y-e.y)*Math.min(st, Math.abs(n.y-e.y))); }
+  }
   e.moving = true;
   return false;
 }

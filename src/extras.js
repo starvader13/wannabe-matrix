@@ -19,6 +19,7 @@ import { MIND, events } from './mind/senses.js';
 import { ST, LINES, quiet, bubble } from './street.js';
 import { mulberry, TAU, angDiff } from './util.js';
 import { areaAt, WARN, QUIET, REOPEN } from './civic.js';
+import { kerbWait, offRoad, kerbLog } from './traffic.js';
 
 export const CAP = { high: 30, medium: 15, low: 0 };
 // px from Iris: where they live (fewer people keep closer, so the street round her looks as full), when they are let
@@ -61,11 +62,13 @@ function makeSpots() {
       break;
     }
   }
-  // The kerb at each end of a zebra: wait there, then cross.
+  // The kerb at each end of a zebra: wait there, then cross. Only where there is pavement at both ends (a zebra at
+  // the edge of the map leads nowhere: whoever crossed it would be left standing in the road).
+  const pair = (ax, ay, fa, bx, by, fb) => { if (ok(ax, ay) && ok(bx, by)) { add(ax, ay, 'kerb', 2, fa, .35); add(bx, by, 'kerb', 2, fb, .35); } };
   for (let ty = 0; ty < H; ty++) for (let tx = 0; tx < W; tx++) {
     const c = crossingAt(tx, ty);
-    if (c === 'h' && ty % 13 === 0) { add((tx + .5) * T, (ty - .4) * T, 'kerb', 2, Math.PI / 2, .35); add((tx + .5) * T, (ty + 3.4) * T, 'kerb', 2, -Math.PI / 2, .35); }
-    if (c === 'v' && tx % 15 === 0) { add((tx - .4) * T, (ty + .5) * T, 'kerb', 2, 0, .35); add((tx + 3.4) * T, (ty + .5) * T, 'kerb', 2, Math.PI, .35); }
+    if (c === 'h' && ty % 13 === 0) pair((tx + .5) * T, (ty - .4) * T, Math.PI / 2, (tx + .5) * T, (ty + 3.4) * T, -Math.PI / 2);
+    if (c === 'v' && tx % 15 === 0) pair((tx - .4) * T, (ty + .5) * T, 0, (tx + 3.4) * T, (ty + .5) * T, Math.PI);
   }
   // Shop windows: a pavement tile with a building to its north, now and then.
   for (let ty = 1; ty < H - 1; ty++) for (let tx = 1; tx < W - 1; tx++) {
@@ -159,6 +162,7 @@ const paceAt = x => { const A = G.civic?.areas[areaAt(x)]; return !A ? 1 : A.pha
 /* ---------- once a frame ---------- */
 
 let pathBudget = 0;
+export const KERB_MAX = 14;                       // seconds at a kerb before giving up on the way over (a turn of the lights and a gap)
 export function updateExtras(dt, inView = G.inView) {
   const list = G.extras, p = G.player;
   if (!p) return;
@@ -309,6 +313,8 @@ function step(e, dt, bad, seen) {
     if (G.t >= e.inStep.until) e.inStep = null;
     else { if (G.t >= e.inStep.from) e.facing = Math.atan2(e.inStep.at.y - e.y, e.inStep.at.x - e.x); return; }
   }
+  // Stood still out in the road: off it to the kerb first (src/traffic.js offRoad).
+  if (offRoad(e, dt, e.speed)) return;
   // Trouble: out of it, briskly, away from where it is. A curfew: indoors.
   if (bad && act.type !== 'leave') {
     leaveSpot(e);
@@ -347,8 +353,15 @@ function step(e, dt, bad, seen) {
       if (a.seat && a.spot.thing.by && a.spot.thing.by.alive && a.spot.thing.by.act?.thing === a.spot.thing) { go(e); return; }
       talkStep(e, a.spot, dt);
       if ((a.t -= dt) > 0) return;
-      // At a kerb: over the road on the zebra, to the other side.
-      if (a.spot.kind === 'kerb') { const f = a.spot.f; leaveSpot(e); e.act = { type: 'stroll', t: 0, to: { x: e.x + Math.cos(f) * 4.2 * T, y: e.y + Math.sin(f) * 4.2 * T } }; return; }
+      // At a kerb: over the road on the zebra, to the other side, when the lights and the cars let them (until then
+      // they wait where they stand, side by side, as people at a crossing do).
+      if (a.spot.kind === 'kerb') {
+        const f = a.spot.f, to = { x: e.x + Math.cos(f) * 4.2 * T, y: e.y + Math.sin(f) * 4.2 * T };
+        e.kerbT = Math.max(0, -a.t);                                     // (how long they have stood waiting to cross)
+        if (a.t > -KERB_MAX && kerbWait(e, to)) { e.kerbAt = G.wt; return; }
+        if (a.t <= -KERB_MAX) kerbLog.extras++;
+        leaveSpot(e); e.act = { type: 'stroll', t: 0, to }; return;
+      }
       go(e);
       return;
     }
@@ -379,6 +392,15 @@ function walkTo(e, dt, to, speed) {
     e.pathTo = to;
     if (!e.path) { e.path = [{ x: to.x, y: to.y }]; }
   }
+  // At the kerb: wait for the lights at a zebra, and for a gap in the cars anywhere (src/traffic.js kerbWait). Kept
+  // waiting too long (a car parked over the way), they think better of it and go somewhere else.
+  if (e.path.length && kerbWait(e, e.path[0])) {
+    e.kerbT = (e.kerbT || 0) + dt; e.kerbAt = G.wt;
+    e.facing += angDiff(Math.atan2(e.path[0].y - e.y, e.path[0].x - e.x), e.facing) * Math.min(1, 5 * dt);
+    if (e.kerbT > KERB_MAX && (e.act.type === 'go' || e.act.type === 'stroll')) { e.kerbT = 0; kerbLog.extras++; go(e); }
+    return false;
+  }
+  e.kerbT = 0;
   return followPath(e, dt, speed);
 }
 
