@@ -1,5 +1,5 @@
 // A headless play-through of the real game logic, start to finish: node tests/story.smoke.mjs
-// SEED=n picks another run of the dice; GOAL=3 plays the short game. Any exception, NaN position or failed check ends it.
+// SEED=n picks another run of the dice; GOAL=3 plays the short game; SOLIDS=1 lays down the street's furniture. Any exception, NaN position or failed check ends it.
 import assert from 'node:assert/strict';
 
 const mem = new Map();
@@ -61,6 +61,7 @@ function keep(name) {
 /* ---------- boot, as main.js does it ---------- */
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
+if (process.env.SOLIDS) world.layStreetSolids();      // SOLIDS=1: the 3D street's furniture stands in the way, as in the browser
 const home = world.places.home[0];
 G.player = makePlayer(home.door.x, home.door.y + 6, home);
 G.ents.push(G.player); G.byId.set('player', G.player);

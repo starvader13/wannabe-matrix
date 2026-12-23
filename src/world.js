@@ -148,6 +148,72 @@ function file(s) {
   return s;
 }
 export const clearSolids = () => { solidGrid.clear(); solidList.length = 0; };
+
+// The street's furniture, laid out the same way on every load (a fixed seed): where each piece stands, in tiles.
+// src/city3d.js draws them and makes them solid with propSolids; the tests lay the same solids down without a picture.
+export function streetProps() {
+  const rng = mulberry(61), props = { hydrant: [], bin: [], bench: [], planter: [], parking_meter: [], street_sign: [], bus_stop: [] };
+  const busy = new Set();
+  const free = (x, z) => { const k = Math.round(x * 2) + ',' + Math.round(z * 2); if (busy.has(k)) return false; busy.add(k); return true; };
+  for (let by = 0; by < BH; by++) for (let bx = 0; bx < BW; bx++) {
+    const ix = bx * 15 + 3, iy = by * 13 + 3;
+    if (ix === plaza.ix && iy === plaza.iy) continue;
+    // along the north kerb, facing the road
+    for (let k = 0; k < 3; k++) {
+      const x = ix + 1.5 + rng() * 9, z = iy + 0.3, kind = ['hydrant', 'bin', 'parking_meter', 'planter', 'parking_meter'][Math.floor(rng() * 5)];
+      if (free(x, z)) props[kind].push({ x, z, rot: Math.PI });
+    }
+    // west and east kerbs
+    for (const [x, rot] of [[ix + 0.3, -Math.PI / 2], [ix + 11.7, Math.PI / 2]]) {
+      const z = iy + 2 + rng() * 6, kind = ['hydrant', 'bin', 'street_sign', 'planter'][Math.floor(rng() * 4)];
+      if (free(x, z)) props[kind].push({ x, z, rot });
+    }
+  }
+  // benches by the park paths, a bus shelter on the plaza
+  for (let i = 0; i < parkSpots.length; i += 5) {
+    const s = parkSpots[i], x = s.x / T, z = s.y / T, alongX = tiles[Math.floor(z) * W + Math.floor(x + 1)] !== GRASS;
+    props.bench.push(alongX ? { x, z: z + 0.78, rot: Math.PI } : { x: x + 0.78, z, rot: -Math.PI / 2 });
+  }
+  props.bus_stop.push({ x: plaza.ix + 3.2, z: plaza.iy + 0.75, rot: Math.PI }, { x: plaza.ix + 9, z: plaza.iy + 0.75, rot: Math.PI });
+  return props;
+}
+// Solid in the shape they are drawn. Tiles: [radius], or [half length, half depth].
+export const PROP_SIZE = { hydrant: [0.16], bin: [0.18], parking_meter: [0.08], street_sign: [0.06], planter: [0.41, 0.18], bench: [0.55, 0.21], bus_stop: [1, 0.46] };
+// A shelter is open at the front: only its back, its two sides, the seat and the front posts are in the way. [x, z, half x, half z]
+const SHELTER = [[0, -0.4, 0.96, 0.04], [-0.94, -0.15, 0.04, 0.26], [0.94, -0.15, 0.06, 0.26], [-0.94, 0.4, 0.04, 0.04], [0.94, 0.4, 0.04, 0.04], [0, -0.245, 0.65, 0.12]];
+export function propSolids(k, o) {
+  const [a, b = a] = PROP_SIZE[k], cs = Math.round(Math.cos(o.rot)), sn = Math.round(Math.sin(o.rot)), side = cs === 0;      // these only ever stand square to the street
+  const box = (x, z, hx, hz) => addBox((o.x + x * cs + z * sn) * T, (o.z - x * sn + z * cs) * T, (side ? hz : hx) * T, (side ? hx : hz) * T);
+  return { solids: k === 'bus_stop' ? SHELTER.map(q => box(...q)) : PROP_SIZE[k].length > 1 ? [box(0, 0, a, b)] : [addSolid(o.x * T, o.z * T, a * T)], hx: (side ? b : a) * T, hy: (side ? a : b) * T };
+}
+// The traffic lights' poles, two per junction on opposite corners (so the crossings stay open to look through), and
+// the street lamps at the four corners of every block: where they stand, in tiles.
+export function lightPoles() {
+  const groups = { h: [], v: [] };
+  for (let jy = 0; jy < H; jy += 13) for (let jx = 0; jx < W; jx += 15) {
+    groups.h.push({ x: jx - 0.95, z: jy - 0.25, rot: -Math.PI / 2 });
+    groups.v.push({ x: jx + 3.25, z: jy + 3.95, rot: 0 });
+  }
+  return groups;
+}
+export const POLE_R = 0.12, LAMP_R = 0.09;
+export function lampPosts() {
+  const out = [];
+  for (let by = 0; by < BH; by++) for (let bx = 0; bx < BW; bx++) {
+    const ix = bx * 15 + 3, iy = by * 13 + 3;
+    for (const [x, y, a] of [[ix + 0.22, iy + 0.22, -1], [ix + 11.78, iy + 0.22, 1], [ix + 0.22, iy + 9.78, -1], [ix + 11.78, iy + 9.78, 1]]) out.push({ x, y, a });
+  }
+  return out;
+}
+// Every solid the 3D street stands up, without drawing anything (for the tests, which have no 3D view).
+export function layStreetSolids() {
+  const props = streetProps();
+  for (const k in props) for (const o of props[k]) propSolids(k, o);
+  const g = lightPoles();
+  for (const ax of ['h', 'v']) for (const o of g[ax]) addSolid(o.x * T, o.z * T, POLE_R * T);
+  for (const l of lampPosts()) addSolid(l.x * T, l.y * T, LAMP_R * T);
+  return props;
+}
 // Room for someone this wide to stand: no wall, and no trunk.
 export function roomAt(x, y, r) {
   if (!(walkPx(x - r, y - r) && walkPx(x + r, y - r) && walkPx(x - r, y + r) && walkPx(x + r, y + r))) return false;
@@ -155,6 +221,110 @@ export function roomAt(x, y, r) {
   for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) for (const s of solidGrid.get((ty + oy) * W + tx + ox) || empty) if (s.tree && Math.hypot(x - s.x, y - s.y) < s.r + r) return false;
   return true;
 }
+// Room for someone this wide who bumps into everything (Iris, the Watchers, the Warden): no wall, and no furniture.
+// The same test moveEntity makes: a square body against the walls, a circle against each solid.
+export function openAt(x, y, r) {
+  if (!(walkPx(x - r, y - r) && walkPx(x + r, y - r) && walkPx(x - r, y + r) && walkPx(x + r, y + r))) return false;
+  const tx = Math.floor(x / T), ty = Math.floor(y / T);
+  for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) for (const s of solidGrid.get((ty + oy) * W + tx + ox) || empty) {
+    if (s.off || s.roof) continue;
+    const cx = Math.max(s.x - s.hx, Math.min(s.x + s.hx, x)), cy = Math.max(s.y - s.hy, Math.min(s.y + s.hy, y));
+    if (Math.hypot(x - cx, y - cy) < s.r + r) return false;
+  }
+  return true;
+}
+// The nearest point to (x, y), within a tile, where someone r wide has room: (x, y) itself if it has. A route's
+// corners are tile centres, and a planter or a bench can stand on one; nobody can reach a point inside it.
+export function clearNode(x, y, r) {
+  if (openAt(x, y, r)) return { x, y };
+  for (let d = 2; d <= T; d += 2) for (let a = 0; a < 16; a++) {
+    const px = x + Math.cos(a * Math.PI / 8) * d, py = y + Math.sin(a * Math.PI / 8) * d;
+    if (openAt(px, py, r)) return { x: px, y: py };
+  }
+  return { x, y };
+}
+const LOOK = 360;
+// Room all along the straight line from a to b (the first few pixels are where they already stand)? If not, the
+// stretch that is in the way: { a: the last point before it with room (or a itself), b: the first one past it with
+// room, a little further on (or b itself) }.
+export function blockedSpan(a, b, r) {
+  const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 4), at = k => ({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n });
+  const room = k => k * d / n <= 3 || openAt(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, r - 0.05);
+  let k = 1;
+  while (k <= n && room(k)) k++;
+  if (k > n) return null;
+  const before = k - 3 >= 1 ? at(k - 3) : a;                 // a step back from it, to turn in
+  while (k <= n && !room(k)) k++;
+  k += 3;                                                    // and a step past it
+  return { a: before, b: k < n ? at(k) : b };
+}
+export const legClear = (a, b, r) => !blockedSpan(a, b, r);
+// A way round whatever is in the way between (sx, sy) and (gx, gy) for someone r wide: A* over a fine grid (STEP
+// pixels) of the ground near the two, every cell tested with openAt. The tile grid cannot see a planter wedged against
+// a wall, or the inside of a bus shelter; this can. Points after the start, or null when there is no way within reach.
+const STEP = 6;
+// A binary heap of [priority, value], smallest first.
+function minHeap() {
+  const h = [];
+  return {
+    size: () => h.length,
+    push(f, i) { h.push([f, i]); let c = h.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (h[p][0] <= h[c][0]) break; [h[p], h[c]] = [h[c], h[p]]; c = p; } },
+    pop() {
+      const top = h[0], last = h.pop();
+      if (h.length) {
+        h[0] = last;
+        for (let p = 0; ;) { const l = p * 2 + 1, r = l + 1; let m = p; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === p) break; [h[p], h[m]] = [h[m], h[p]]; p = m; }
+      }
+      return top;
+    },
+  };
+}
+export function detour(sx, sy, gx, gy, r) {
+  const g0 = clearNode(gx, gy, r);
+  gx = g0.x; gy = g0.y;
+  // The grid is laid so that the start is the middle of a cell: someone wedged against a prop has room to step exactly
+  // where they stand, and the cells round them are their real first steps.
+  const pad = 96, x0 = sx - (Math.ceil((sx - Math.min(sx, gx) + pad) / STEP) + 0.5) * STEP, y0 = sy - (Math.ceil((sy - Math.min(sy, gy) + pad) / STEP) + 0.5) * STEP;
+  const cw = Math.ceil((Math.max(sx, gx) + pad - x0) / STEP), ch = Math.ceil((Math.max(sy, gy) + pad - y0) / STEP);
+  if (cw * ch > 16000) return null;                            // far apart: the tile route is the way, not this
+  const cx = i => x0 + (i % cw + 0.5) * STEP, cy = i => y0 + (((i / cw) | 0) + 0.5) * STEP;
+  const cell = (x, y) => Math.floor((y - y0) / STEP) * cw + Math.floor((x - x0) / STEP);
+  const si = cell(sx, sy), gi = cell(gx, gy), open = new Int8Array(cw * ch), g = new Float32Array(cw * ch).fill(Infinity), from = new Int32Array(cw * ch).fill(-1);
+  // The first steps may cut a corner, and are measured a hair narrower (rounding): someone pressed flat against a prop
+  // and a wall is touching both, exactly, and sliding off them is how they get out.
+  const first = i => Math.abs(i % cw - si % cw) <= 1 && Math.abs(((i / cw) | 0) - ((si / cw) | 0)) <= 1;
+  const ok = i => { if (i === si || i === gi) return true; if (!open[i]) open[i] = openAt(cx(i), cy(i), first(i) ? r - 0.05 : r) ? 1 : -1; return open[i] > 0; };
+  const heap = minHeap(); heap.push(0, si); g[si] = 0;
+  let found = false;
+  for (let n = 0; heap.size() && n < 8000; n++) {
+    const [f, cur] = heap.pop();
+    if (cur === gi) { found = true; break; }
+    if (f - Math.hypot(cx(cur) - gx, cy(cur) - gy) > g[cur] + 1e-3) continue;
+    const ix = cur % cw, iy = (cur / cw) | 0;
+    for (const [dx, dy, c] of DIRS) {
+      const nx = ix + dx, ny = iy + dy;
+      if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
+      const ni = ny * cw + nx;
+      if (!ok(ni) || (dx && dy && cur !== si && (!ok(iy * cw + nx) || !ok(ny * cw + ix)))) continue;
+      const ng = g[cur] + c;
+      if (ng < g[ni]) { g[ni] = ng; from[ni] = cur; heap.push(ng + Math.hypot(cx(ni) - gx, cy(ni) - gy) / STEP, ni); }
+    }
+  }
+  if (!found) return null;
+  const pts = [];
+  for (let c = gi; c !== -1 && c !== si; c = from[c]) pts.push({ x: cx(c), y: cy(c) });
+  pts.reverse();
+  if (pts.length) pts[pts.length - 1] = { x: gx, y: gy };
+  // Only the turns: a point that sits on the line between its neighbours is dropped.
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = out[out.length - 1] || { x: sx, y: sy }, b = pts[i], c = pts[i + 1];
+    if (c && Math.abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) < 1) continue;
+    out.push(b);
+  }
+  return out;
+}
+
 // People who bump into furniture: Iris and the Shades. Residents keep to paths that are already clear.
 const bumps = e => !e.roof && (e.kind === 'player' || e.kind === 'usher' || e.kind === 'registrar');
 
@@ -224,7 +394,8 @@ export function crossingAt(tx, ty) {
 }
 
 // ped: walk like a pedestrian, on pavements, crossing the road only at a zebra.
-export function findPath(sx, sy, gx, gy, ped = false) {
+// r: the walker bumps into furniture and is this wide; no corner of the route is left where they have no room.
+export function findPath(sx, sy, gx, gy, ped = false, r = 0) {
   const s = nearWalk(Math.floor(sx / T), Math.floor(sy / T)), g = nearWalk(Math.floor(gx / T), Math.floor(gy / T));
   if (!s || !g) return null;
   const si = s[1] * W + s[0], gi = g[1] * W + g[0];
@@ -285,7 +456,26 @@ export function findPath(sx, sy, gx, gy, ped = false) {
     if (c && Math.abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) < 1 && out.length) continue;
     out.push(b);
   }
+  if (r > 0) for (let i = 0; i < out.length; i++) out[i] = clearNode(out[i].x, out[i].y, r);
   if (walkPx(gx, gy)) { if (out.length) out[out.length - 1] = { x: gx, y: gy }; else out.push({ x: gx, y: gy }); }
+  // A straight leg between two corners can still clip a prop (a planter wedged against a wall leaves no way past on
+  // the pavement, a lamp and a traffic light leave a gap too narrow at a corner): the first legs that do are walked
+  // round on the fine grid instead. Only the stretch just ahead (LOOK pixels) is looked at: a chase asks for a fresh
+  // route every 0.7 s, so the rest is looked at as it comes nearer.
+  if (r > 0) {
+    let from = { x: sx, y: sy }, gone = 0;
+    for (let i = 0, fixes = 0; i < out.length && fixes < 3 && gone < LOOK; i++) {
+      gone += Math.hypot(out[i].x - from.x, out[i].y - from.y);
+      const span = blockedSpan(from, out[i], r);
+      if (span) {
+        // Only round the part that is in the way: straight on to just short of it, round it, and on again.
+        const way = detour(span.a.x, span.a.y, span.b.x, span.b.y, r);
+        fixes++;
+        if (way && way.length) { const add = span.a === from ? way : [span.a, ...way]; if (span.b === out[i]) out.splice(i, 1, ...add); else out.splice(i, 0, ...add); i += add.length - 1; }
+      }
+      from = out[i];
+    }
+  }
   return out;
 }
 
@@ -293,6 +483,7 @@ export function findPath(sx, sy, gx, gy, ped = false) {
 export function followPath(e, dt, speed) {
   const p = e.path;
   if (!p || !p.length) return true;
+  if (e.pathSkip && (e.pathSkip.t -= dt) > 0 && p.length > 1 && Math.hypot(p[0].x - e.pathSkip.x, p[0].y - e.pathSkip.y) < 6) p.shift();     // given up on a moment ago
   const n = p[0], next = p[1];
   // Each person keeps a line of their own a few pixels off the middle of the pavement (e.lane), so a street of them
   // does not walk single file; the last point of a route is exact.
@@ -304,9 +495,12 @@ export function followPath(e, dt, speed) {
     if (roomAt(lx, ly, girth(e)) && !road(lx, ly) && !road(n.x, n.y) && !road(next.x, next.y)) { nx = lx; ny = ly; }
   }
   if (e.laneOff > 0) e.laneOff -= dt;
+  if (e.detourT > 0) e.detourT -= dt;
+  if (e.unstuckT > 0) e.unstuckT -= dt;
+  if (bumps(e) && stalled(e, n, dt)) return unstick(e, dt, speed);
   const dx = nx - e.x, dy = ny - e.y, d = Math.hypot(dx, dy);
   if (d < 5) {
-    p.shift();
+    p.shift(); e.unstuck = 0;
     if (!p.length) { e.pathSpeed = 0; return true; }
     return followPath(e, dt, speed);
   }
@@ -323,6 +517,30 @@ export function followPath(e, dt, speed) {
   if (nx !== n.x && st > .5 && Math.hypot(e.x-x0, e.y-y0) < st*.3) e.laneOff = 1.5;
   e.moving = true;
   return false;
+}
+
+// Getting no nearer the next point of a route for STALL seconds. The point is told apart by where it is, not by the
+// object, because a chase asks for a fresh route every 0.7 s and the same corner comes back each time.
+export const STALL = 0.75;
+function stalled(e, n, dt) {
+  const d = Math.hypot(n.x - e.x, n.y - e.y), s = e.stall;
+  if (!s || Math.abs(s.x - n.x) > 6 || Math.abs(s.y - n.y) > 6) { e.stall = { x: n.x, y: n.y, best: d, t: 0 }; return false; }
+  if (d < s.best - 2) { s.best = d; s.t = 0; return false; }
+  return (s.t += dt) > STALL;
+}
+// Stuck short of a point: find the way round on a fine grid and walk that instead (to the point itself, or to the
+// nearest spot with room by it). detourT holds off a chase's fresh route meanwhile. Stuck again and again without
+// reaching anything, or no way round, and the point is skipped; the last point of a route is given up.
+function unstick(e, dt, speed) {
+  const p = e.path, n = p[0];
+  e.unstuck = (e.unstuckT > 0 ? e.unstuck || 0 : 0) + 1; e.unstuckT = 4;
+  const way = e.unstuck <= 2 ? detour(e.x, e.y, n.x, n.y, girth(e)) : null;
+  e.stall = null;
+  p.shift();
+  if (way && way.length) { p.unshift(...way); e.detourT = 3; }
+  else e.pathSkip = { x: n.x, y: n.y, t: 3 };                     // a chase's next route would bring it straight back
+  if (!p.length) { e.pathSpeed = 0; return true; }
+  return followPath(e, dt, speed);
 }
 
 export function randomWalkPoint(nx, ny, radius) {

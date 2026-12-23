@@ -1,7 +1,7 @@
 // Elysium at street level: proper buildings, kerbs, a skyline past the edge of the district, sky, street furniture and cars.
 // Everything here is built once; render3d.js owns the camera and the people.
 import * as THREE from 'three';
-import { T, W, H, BW, BH, PW, PH, tiles, GRASS, buildings, parkSpots, plaza, addSolid, addBox } from './world.js';
+import { T, W, H, BW, BH, PW, PH, tiles, GRASS, buildings, parkSpots, plaza, addSolid, addBox, streetProps, propSolids, lightPoles, POLE_R } from './world.js';
 import { mulberry, TAU } from './util.js';
 import { cars, lightFor } from './traffic.js';
 import { paintWall, surface, worldUV, limits, shrink } from './pbr.js';
@@ -276,55 +276,22 @@ function ownMats(src) {
 }
 
 export function buildStreet(scene, M) {
-  const rng = mulberry(61), props = { hydrant: [], bin: [], bench: [], planter: [], parking_meter: [], street_sign: [], bus_stop: [] };
-  const busy = new Set();
-  const free = (x, z) => { const k = Math.round(x * 2) + ',' + Math.round(z * 2); if (busy.has(k)) return false; busy.add(k); return true; };
-  for (let by = 0; by < BH; by++) for (let bx = 0; bx < BW; bx++) {
-    const ix = bx * 15 + 3, iy = by * 13 + 3;
-    if (ix === plaza.ix && iy === plaza.iy) continue;
-    // along the north kerb, facing the road
-    for (let k = 0; k < 3; k++) {
-      const x = ix + 1.5 + rng() * 9, z = iy + 0.3, kind = ['hydrant', 'bin', 'parking_meter', 'planter', 'parking_meter'][Math.floor(rng() * 5)];
-      if (free(x, z)) props[kind].push({ x, z, rot: Math.PI });
-    }
-    // west and east kerbs
-    for (const [x, rot] of [[ix + 0.3, -Math.PI / 2], [ix + 11.7, Math.PI / 2]]) {
-      const z = iy + 2 + rng() * 6, kind = ['hydrant', 'bin', 'street_sign', 'planter'][Math.floor(rng() * 4)];
-      if (free(x, z)) props[kind].push({ x, z, rot });
-    }
-  }
-  // benches by the park paths, a bus shelter on the plaza
-  for (let i = 0; i < parkSpots.length; i += 5) {
-    const s = parkSpots[i], x = s.x * S, z = s.y * S, alongX = tiles[Math.floor(z) * W + Math.floor(x + 1)] !== GRASS;
-    props.bench.push(alongX ? { x, z: z + 0.78, rot: Math.PI } : { x: x + 0.78, z, rot: -Math.PI / 2 });
-  }
-  props.bus_stop.push({ x: plaza.ix + 3.2, z: plaza.iy + 0.75, rot: Math.PI }, { x: plaza.ix + 9, z: plaza.iy + 0.75, rot: Math.PI });
+  const props = streetProps();                   // where each piece stands (src/world.js)
   if (M.planter) {                               // the stone box is the model's; what grows in it is ours
     M.planter.traverse(o => { if (o.isMesh && /Leaf|Flower/.test(o.material.name)) o.visible = false; });
     plantBoxes(scene, props.planter.map(o => new THREE.Matrix4().compose(new THREE.Vector3(o.x, KERB, o.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.rot), new THREE.Vector3(1, 1, 1))));
   }
   const parts = {}, note = (k, meshes) => { (parts[k] ||= []).push(...meshes.map(mesh => ({ mesh, at: mesh.userData.at }))); };
   for (const k in props) note(k, instanceAll(M[k], props[k], scene));
-  // Make them solid, in the shape they are drawn. Tiles: [radius], or [half length, half depth].
-  const SIZE = { hydrant: [0.16], bin: [0.18], parking_meter: [0.08], street_sign: [0.06], planter: [0.41, 0.18], bench: [0.55, 0.21], bus_stop: [1, 0.46] };
-  // A shelter is open at the front: only its back, its two sides, the seat and the front posts are in the way. [x, z, half x, half z]
-  const SHELTER = [[0, -0.4, 0.96, 0.04], [-0.94, -0.15, 0.04, 0.26], [0.94, -0.15, 0.06, 0.26], [-0.94, 0.4, 0.04, 0.04], [0.94, 0.4, 0.04, 0.04], [0, -0.245, 0.65, 0.12]];
   for (const k in props) props[k].forEach((o, at) => {
-    const [a, b = a] = SIZE[k], cs = Math.round(Math.cos(o.rot)), sn = Math.round(Math.sin(o.rot)), side = cs === 0;      // these only ever stand square to the street
-    const box = (x, z, hx, hz) => addBox((o.x + x * cs + z * sn) * T, (o.z - x * sn + z * cs) * T, (side ? hz : hx) * T, (side ? hx : hz) * T);
-    const solids = k === 'bus_stop' ? SHELTER.map(q => box(...q)) : SIZE[k].length > 1 ? [box(0, 0, a, b)] : [addSolid(o.x * T, o.z * T, a * T)];
-    const th = addThing(k, o.x * T, o.z * T, (side ? b : a) * T, (side ? a : b) * T, o.rot, solids);
+    const { solids, hx, hy } = propSolids(k, o);                       // solid in the shape they are drawn (src/world.js)
+    const th = addThing(k, o.x * T, o.z * T, hx, hy, o.rot, solids);
     th.i = at;
   });
 
   // traffic lights at every junction, one for each way in
-  const groups = { h: [], v: [] };
-  for (let jy = 0; jy < H; jy += 13) for (let jx = 0; jx < W; jx += 15) {
-    // two per junction, on opposite corners, so the crossings stay open to look through
-    groups.h.push({ x: jx - 0.95, z: jy - 0.25, rot: -Math.PI / 2 });
-    groups.v.push({ x: jx + 3.25, z: jy + 3.95, rot: 0 });
-  }
-  for (const ax of ['h', 'v']) for (const o of groups[ax]) addSolid(o.x * T, o.z * T, 0.12 * T);
+  const groups = lightPoles();                   // two per junction, on opposite corners (src/world.js)
+  for (const ax of ['h', 'v']) for (const o of groups[ax]) addSolid(o.x * T, o.z * T, POLE_R * T);
   const lights = {};
   if (M.traffic_light) for (const ax of ['h', 'v']) {
     const o = ownMats(M.traffic_light);

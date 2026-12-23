@@ -442,6 +442,7 @@ function atKerb(a) {
   return !!ax && lightFor(ax) !== 'red';
 }
 
+const bumper = a => !a.roof && (a.kind === 'usher' || a.kind === 'registrar' || a.kind === 'player');
 // Move toward another character: straight at them when close and unobstructed, by path otherwise.
 function chase(a, o, dt, speed) {
   speed *= mod(a, 'pace');
@@ -449,7 +450,7 @@ function chase(a, o, dt, speed) {
   a.act.rp = (a.act.rp || 0) - dt;
   // Walking straight at someone and getting nowhere (a tree, a parked car): take the long way round for a moment.
   if (a.around > 0) a.around -= dt;
-  if (d < 150 && !(a.around > 0) && lineClear(a, o)) {
+  if (d < 150 && !(a.around > 0) && !(a.detourT > 0) && lineClear(a, o)) {
     const gone = Math.hypot(a.x - (a.wasX ?? a.x), a.y - (a.wasY ?? a.y)); a.wasX = a.x; a.wasY = a.y;
     a.stuckT = dt > 0 && d > 34 && gone < speed * dt * 0.35 ? (a.stuckT || 0) + dt : 0;
     if (a.stuckT > 0.35) { a.stuckT = 0; a.around = 1.3; a.act.rp = 0; a.side = -(a.side || 1); }
@@ -458,7 +459,9 @@ function chase(a, o, dt, speed) {
     moveEntity(a, dx * step, dy * step);
     a.facing = Math.atan2(dy, dx); a.moving = true; a.path = null;
   } else {
-    if (a.act.rp <= 0 || !a.path || !a.path.length) { a.path = findPath(a.x, a.y, o.x, o.y); a.act.rp = 0.7; }
+    // A fresh route now and then (the one walking round something keeps to its way round), clear of the furniture
+    // for those who bump into it (src/world.js: no corner inside a planter, and a stall finds its way round).
+    if ((a.act.rp <= 0 && !(a.detourT > 0)) || !a.path || !a.path.length) { a.path = findPath(a.x, a.y, o.x, o.y, false, bumper(a) ? girth(a) : 0); a.act.rp = 0.7; }
     if (a.path) followPath(a, dt, speed);
     // A path knows nothing of cars. Slip along the side of one that is in the way.
     const t = a.around > 0 && thingAt(a.x, a.y, a.r + 3);

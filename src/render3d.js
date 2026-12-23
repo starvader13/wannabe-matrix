@@ -9,7 +9,7 @@ import { mergeGeometries } from '../vendor/three/utils/BufferGeometryUtils.js';
 import { G } from './state.js';
 import { view, onView } from './view.js';
 import { writeNow } from './checkpoint.js';
-import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid, solidList } from './world.js';
+import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid, solidList, lampPosts, LAMP_R } from './world.js';
 import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, leapDistance, CLIMB, climbHeight, climbSteps, wallRise, WALL, kickHeight } from './traversal.js';
 import { DROP, canSprint } from './player.js';
@@ -496,12 +496,9 @@ function buildCity() {
   const m4 = () => new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), rng = mulberry(5);
   plantTrees(city, trees.map(t => m4().compose(new THREE.Vector3(t.x * S, KERB, t.y * S), q.setFromAxisAngle(up, rng() * TAU).clone(), new THREE.Vector3(1, 1, 1).multiplyScalar(t.s * 1.25))));
   const posts = [];
-  for (let by = 0; by < 4; by++) for (let bx = 0; bx < 5; bx++) {
-    const ix = bx * 15 + 3, iy = by * 13 + 3;
-    for (const [x, y, a] of [[ix + 0.22, iy + 0.22, -1], [ix + 11.78, iy + 0.22, 1], [ix + 0.22, iy + 9.78, -1], [ix + 11.78, iy + 9.78, 1]]) {
-      addSolid(x * T, y * T, 0.09 * T);
-      posts.push(m4().compose(new THREE.Vector3(x, KERB, y), q.setFromAxisAngle(up, a * Math.PI / 2).clone(), new THREE.Vector3(1, 1, 1)));
-    }
+  for (const { x, y, a } of lampPosts()) {        // the four corners of every block (src/world.js)
+    addSolid(x * T, y * T, LAMP_R * T);
+    posts.push(m4().compose(new THREE.Vector3(x, KERB, y), q.setFromAxisAngle(up, a * Math.PI / 2).clone(), new THREE.Vector3(1, 1, 1)));
   }
   instanced(M.lamp, posts, city);
   watchProps(city);                               // every prop the lens can open: trees, posts, the things along the kerb
