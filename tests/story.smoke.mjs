@@ -227,6 +227,11 @@ function converse(a, bring = true) {
     press('KeyE'); frame();
   }
   assert(G.dialog && G.dialog.speaker === a.name, `talking to ${a.name} (hint: ${G.hint && G.hint.text})`);
+  // Control's paper may be about them (named on a notice, or the one who named someone: src/civic.js civicMenu).
+  // That comes first; "Talk about something else" opens the ordinary conversation.
+  if (G.dialog.options && G.dialog.options.some(o => o.label === 'Talk about something else') || (G.dialog.pages || []).some(t => /name is on the notice/.test(t))) {
+    if (option(/^Talk about something else$/)) { seen.civicMenus = (seen.civicMenus || 0) + 1; choose(/^Talk about something else$/); }
+  }
 }
 
 const seen = { variants: new Set(), acts: [], out: 0, steady: 0, lost: 0, stands: 0, calls: [] };

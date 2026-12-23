@@ -81,7 +81,9 @@ export function whyNotBack() {
   return null;
 }
 // For src/story.js: whether a menu or panel was closed this moment (the key that closed it is not also a way back).
-export const justClosed = () => G.t - (G.codeT ?? -9) <= 0.25 || G.t - (G.menuT ?? -9) <= 0.25;
+// (A menu's own frame is skipped by src/main.js as well; this only covers the next few frames, so a deliberate
+// second Esc right after resuming still works.)
+export const justClosed = () => G.t - (G.codeT ?? -9) <= 0.25 || G.t - (G.menuT ?? -9) <= 0.1;
 
 /* ---------- the transitions ---------- */
 
