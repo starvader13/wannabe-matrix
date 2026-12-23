@@ -210,7 +210,9 @@ export class Body {
     this.far = !!s.far && !s.blow && !s.down && !s.newHit;
     // Far-off bodies may move on every second or third frame only (Body.skip, set by the quality level). Each waits
     // its own turn so the work is spread out, and the time it sat out is paid back in one step: nobody runs slow.
-    if (this.far && Body.skip > 1 && !s.reset) { this.owed += dt; if ((Body.tick + this.turn) % Body.skip) return; }
+    // skipMin: a body that may always skip when far, whatever the level (the passers-by, render3d.js).
+    const skip = Math.max(Body.skip, this.skipMin || 1);
+    if (this.far && skip > 1 && !s.reset) { this.owed += dt; if ((Body.tick + this.turn) % skip) return; }
     if (this.owed) { dt = Math.max(dt, this.owed); this.owed = 0; }
     this.motion.advance(dt, s, this.g.scale.y);
     this.g.rotation.y = this.motion.yaw;

@@ -1004,7 +1004,12 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   A.g.position.set(x,(o.y || 0)+A.height,z);
   s.ground = town && !e.roof && !vt && !air && s.drop == null && s.climb == null ? floorAt : null;
   s.reset = reset;
-  s.far = !me && camera.position.distanceToSquared(A.g.position) > Q.people.far**2;
+  // A passer-by is set dressing: past six metres from the lens it drops the foot and arm fitting and moves on every
+  // other frame, past twelve on every third (people3d.js Body.skip), and it is thin: a shadow only within twelve metres,
+  // the lighter mesh sooner (people_material.js setDetail). That keeps thirty of them within the frame budget.
+  const camD2 = camera.position.distanceToSquared(A.g.position);
+  s.far = !me && camD2 > (e.extra ? Math.min(Q.people.far, 6) : Q.people.far)**2;
+  if (e.extra) { body.skipMin = camD2 > 144 ? 3 : 2; body.thin = true; }
   s.gaitClock = me && G.slow && !wr && !cl && !dg?.leap ? .62 : 1;
   s.travelSpeed = me && !carried && !k ? actual : null;
   s.v = wr ? 4.8 : cl ? 0 : vt ? 3.4 : dg?.leap ? 4 : A.v;
