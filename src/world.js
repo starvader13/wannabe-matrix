@@ -140,14 +140,14 @@ export function addSolid(x, y, r) {          // pixels
 }
 export const addBox = (x, y, hx, hy) => file({ x, y, r: 0, hx, hy });
 function file(s) {
-  solidList.push(s);
+  solidList.push(s); solidsVer++;
   const { x, y } = s, ex = s.hx + s.r, ey = s.hy + s.r;
   for (let ty = Math.floor((y - ey) / T); ty <= Math.floor((y + ey) / T); ty++) for (let tx = Math.floor((x - ex) / T); tx <= Math.floor((x + ex) / T); tx++) {
     const k = ty * W + tx; if (!solidGrid.has(k)) solidGrid.set(k, []); solidGrid.get(k).push(s);
   }
   return s;
 }
-export const clearSolids = () => { solidGrid.clear(); solidList.length = 0; };
+export const clearSolids = () => { solidGrid.clear(); solidList.length = 0; solidsVer++; };
 
 // The street's furniture, laid out the same way on every load (a fixed seed): where each piece stands, in tiles.
 // src/city3d.js draws them and makes them solid with propSolids; the tests lay the same solids down without a picture.
@@ -223,18 +223,18 @@ export function roomAt(x, y, r) {
 }
 // Room for someone this wide who bumps into everything (Iris, the Watchers, the Warden): no wall, and no furniture.
 // The same test moveEntity makes: a square body against the walls, a circle against each solid.
-export function openAt(x, y, r) {
+// all: count things knocked aside for now too (a bin rolling about, a chair she sits in): the fine grid's view.
+export function openAt(x, y, r, all = false) {
   if (!(walkPx(x - r, y - r) && walkPx(x + r, y - r) && walkPx(x - r, y + r) && walkPx(x + r, y + r))) return false;
   const tx = Math.floor(x / T), ty = Math.floor(y / T);
   for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) for (const s of solidGrid.get((ty + oy) * W + tx + ox) || empty) {
-    if (s.off || s.roof) continue;
+    if ((s.off && !all) || s.roof) continue;
     const cx = Math.max(s.x - s.hx, Math.min(s.x + s.hx, x)), cy = Math.max(s.y - s.hy, Math.min(s.y + s.hy, y));
     if (Math.hypot(x - cx, y - cy) < s.r + r) return false;
   }
   return true;
 }
-// The nearest point to (x, y), within a tile, where someone r wide has room: (x, y) itself if it has. A route's
-// corners are tile centres, and a planter or a bench can stand on one; nobody can reach a point inside it.
+// The nearest point to (x, y), within a tile, where someone r wide has room: (x, y) itself if it has.
 export function clearNode(x, y, r) {
   if (openAt(x, y, r)) return { x, y };
   for (let d = 2; d <= T; d += 2) for (let a = 0; a < 16; a++) {
@@ -243,86 +243,159 @@ export function clearNode(x, y, r) {
   }
   return { x, y };
 }
-const LOOK = 360;
-// Room all along the straight line from a to b (the first few pixels are where they already stand)? If not, the
-// stretch that is in the way: { a: the last point before it with room (or a itself), b: the first one past it with
-// room, a little further on (or b itself) }.
-export function blockedSpan(a, b, r) {
-  const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 4), at = k => ({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n });
-  const room = k => k * d / n <= 3 || openAt(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, r - 0.05);
-  let k = 1;
-  while (k <= n && room(k)) k++;
-  if (k > n) return null;
-  const before = k - 3 >= 1 ? at(k - 3) : a;                 // a step back from it, to turn in
-  while (k <= n && !room(k)) k++;
-  k += 3;                                                    // and a step past it
-  return { a: before, b: k < n ? at(k) : b };
+// Room all along the straight line from a to b, for someone r wide. Within the first few pixels a hair less is asked
+// (someone pressed against a prop is touching it, exactly), but no more: a pocket they cannot step out of is a stop.
+export function legClear(a, b, r) {
+  const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(d / 3));
+  for (let k = 1; k <= n; k++) if (!openAt(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n, k * d / n > 3 ? r : r - 0.3)) return false;
+  return true;
 }
-export const legClear = (a, b, r) => !blockedSpan(a, b, r);
-// A way round whatever is in the way between (sx, sy) and (gx, gy) for someone r wide: A* over a fine grid (STEP
-// pixels) of the ground near the two, every cell tested with openAt. The tile grid cannot see a planter wedged against
-// a wall, or the inside of a bus shelter; this can. Points after the start, or null when there is no way within reach.
-const STEP = 6;
-// A binary heap of [priority, value], smallest first.
+
+/* ---------- the fine grid: ways for those who bump into things ---------- */
+
+// The tile grid knows walls, not furniture: it sends a Watcher down a pavement a planter has closed, or between a lamp
+// and a traffic light a hand too close for its shoulders. For Iris, the Watchers and the Warden, routes are found on a
+// grid of CELL-pixel squares instead, each one open if someone that wide can stand in its middle (openAt, with every
+// solid counted, knocked aside or not: a route never counts on a bin staying where it rolled). Cells are tested only
+// when a search reaches them, and kept per width until the furniture changes.
+export const CELL = 8, NEAR = 36;
+const GW = Math.ceil(PW / CELL), GH = Math.ceil(PH / CELL);
+let solidsVer = 0;
+const clearance = new Map();
+function cellsFor(r) {
+  const k = Math.round(r * 20);
+  let c = clearance.get(k);
+  if (!c || c.ver !== solidsVer) { c = { ver: solidsVer, a: new Int8Array(GW * GH) }; clearance.set(k, c); }
+  return c.a;
+}
+const ccx = i => (i % GW + 0.5) * CELL, ccy = i => (((i / GW) | 0) + 0.5) * CELL;
+const cellAt = (x, y) => Math.min(GH - 1, Math.max(0, Math.floor(y / CELL))) * GW + Math.min(GW - 1, Math.max(0, Math.floor(x / CELL)));
+// A binary heap of (priority, cell), smallest first.
 function minHeap() {
-  const h = [];
+  const f = [], v = [];
   return {
-    size: () => h.length,
-    push(f, i) { h.push([f, i]); let c = h.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (h[p][0] <= h[c][0]) break; [h[p], h[c]] = [h[c], h[p]]; c = p; } },
+    size: () => v.length,
+    push(p, i) {
+      f.push(p); v.push(i);
+      for (let c = v.length - 1; c > 0;) { const q = (c - 1) >> 1; if (f[q] <= f[c]) break; [f[q], f[c]] = [f[c], f[q]]; [v[q], v[c]] = [v[c], v[q]]; c = q; }
+    },
     pop() {
-      const top = h[0], last = h.pop();
-      if (h.length) {
-        h[0] = last;
-        for (let p = 0; ;) { const l = p * 2 + 1, r = l + 1; let m = p; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === p) break; [h[p], h[m]] = [h[m], h[p]]; p = m; }
+      const top = v[0], lf = f.pop(), lv = v.pop();
+      if (v.length) {
+        f[0] = lf; v[0] = lv;
+        for (let q = 0; ;) { const l = q * 2 + 1, r = l + 1; let m = q; if (l < v.length && f[l] < f[m]) m = l; if (r < v.length && f[r] < f[m]) m = r; if (m === q) break; [f[q], f[m]] = [f[m], f[q]]; [v[q], v[m]] = [v[m], v[q]]; q = m; }
       }
       return top;
     },
   };
 }
-export function detour(sx, sy, gx, gy, r) {
-  const g0 = clearNode(gx, gy, r);
-  gx = g0.x; gy = g0.y;
-  // The grid is laid so that the start is the middle of a cell: someone wedged against a prop has room to step exactly
-  // where they stand, and the cells round them are their real first steps.
-  const pad = 96, x0 = sx - (Math.ceil((sx - Math.min(sx, gx) + pad) / STEP) + 0.5) * STEP, y0 = sy - (Math.ceil((sy - Math.min(sy, gy) + pad) / STEP) + 0.5) * STEP;
-  const cw = Math.ceil((Math.max(sx, gx) + pad - x0) / STEP), ch = Math.ceil((Math.max(sy, gy) + pad - y0) / STEP);
-  if (cw * ch > 16000) return null;                            // far apart: the tile route is the way, not this
-  const cx = i => x0 + (i % cw + 0.5) * STEP, cy = i => y0 + (((i / cw) | 0) + 0.5) * STEP;
-  const cell = (x, y) => Math.floor((y - y0) / STEP) * cw + Math.floor((x - x0) / STEP);
-  const si = cell(sx, sy), gi = cell(gx, gy), open = new Int8Array(cw * ch), g = new Float32Array(cw * ch).fill(Infinity), from = new Int32Array(cw * ch).fill(-1);
-  // The first steps may cut a corner, and are measured a hair narrower (rounding): someone pressed flat against a prop
-  // and a wall is touching both, exactly, and sliding off them is how they get out.
-  const first = i => Math.abs(i % cw - si % cw) <= 1 && Math.abs(((i / cw) | 0) - ((si / cw) | 0)) <= 1;
-  const ok = i => { if (i === si || i === gi) return true; if (!open[i]) open[i] = openAt(cx(i), cy(i), first(i) ? r - 0.05 : r) ? 1 : -1; return open[i] > 0; };
-  const heap = minHeap(); heap.push(0, si); g[si] = 0;
-  let found = false;
-  for (let n = 0; heap.size() && n < 8000; n++) {
-    const [f, cur] = heap.pop();
-    if (cur === gi) { found = true; break; }
-    if (f - Math.hypot(cx(cur) - gx, cy(cur) - gy) > g[cur] + 1e-3) continue;
-    const ix = cur % cw, iy = (cur / cw) | 0;
+// Does a body r wide really get from (sx, sy) toward `to`, `upto` pixels of it, walking? Tried on a stand-in with
+// moveEntity itself: a body pressed into the angle of a wall and a prop can have room ahead on paper and no way to
+// slide there, so the first step of every route is tried like this.
+export function walks(sx, sy, to, r, upto = 12) {
+  const d = Math.hypot(to.x - sx, to.y - sy), go = Math.min(upto, d);
+  if (go < 0.5) return true;
+  const ux = (to.x - sx) / d, uy = (to.y - sy) / d, c = { x: sx, y: sy, r: r / 0.8, kind: 'usher' };
+  for (let k = 0; k < Math.ceil(go / 2); k++) moveEntity(c, ux * Math.min(2, go - 2 * k), uy * Math.min(2, go - 2 * k));
+  return (c.x - sx) * ux + (c.y - sy) * uy >= go * 0.8;
+}
+const fg = new Float64Array(GW * GH), ffrom = new Int32Array(GW * GH), fseen = new Uint32Array(GW * GH), fshut = new Uint32Array(GW * GH);
+let frun = 0;
+// A* over the fine grid from (sx, sy) to (gx, gy), through cells allow(i) lets it use. Eight ways, no corner cut. The
+// start's cell may be shut (someone pressed against a prop is touching it): they step off it to any open cell round
+// them they can reach in a straight line. A goal with no room is swapped for the nearest cell that has some.
+// Cell centres after the start, ending exactly at the goal where it has room; null if there is no way.
+function gridSearch(sx, sy, gx, gy, r, allow, budget) {
+  const C = cellsFor(r), open = i => { let v = C[i]; if (!v) { v = openAt(ccx(i), ccy(i), r, true) ? 1 : -1; C[i] = v; } return v > 0; };
+  const ok = i => allow(i) && open(i);
+  const si = cellAt(sx, sy);
+  let gi = cellAt(gx, gy);
+  const exact = openAt(gx, gy, r, true);
+  if (!ok(gi)) {
+    let best = -1, bd = Infinity;
+    const x0 = gi % GW, y0 = (gi / GW) | 0;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const x = x0 + dx, y = y0 + dy, i = y * GW + x;
+      if (x >= 0 && y >= 0 && x < GW && y < GH && ok(i) && dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = i; }
+    }
+    if (best < 0) return null;
+    gi = best;
+  }
+  const hx = gi % GW, hy = (gi / GW) | 0;
+  const h = i => { const dx = Math.abs(i % GW - hx), dy = Math.abs(((i / GW) | 0) - hy); return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy); };      // octile, in cells
+  frun++;
+  const heap = minHeap();
+  const reach = (i, g, from) => { if (fseen[i] !== frun || g < fg[i]) { fg[i] = g; fseen[i] = frun; ffrom[i] = from; heap.push(g + h(i), i); } };
+  fg[si] = 0; fseen[si] = frun; ffrom[si] = -1; fshut[si] = frun;
+  // Off the start: the open cells around it, out to four rings (the nearest ring that has any), a straight step reaches.
+  const sx0 = si % GW, sy0 = (si / GW) | 0, here = { x: sx, y: sy };
+  for (let ring = 1; ring <= 4 && !heap.size(); ring++) for (let dy = -ring; dy <= ring; dy++) for (let dx = -ring; dx <= ring; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+    const x = sx0 + dx, y = sy0 + dy, i = y * GW + x;
+    if (x < 0 || y < 0 || x >= GW || y >= GH || !ok(i)) continue;
+    const to = { x: ccx(i), y: ccy(i) };
+    if (i !== gi && !(legClear(here, to, r) && walks(sx, sy, to, r))) continue;
+    reach(i, Math.hypot(dx, dy), si);
+  }
+  // And onto the goal the same way: from any cell within four rings of it that a straight step joins to it (a pocket
+  // between a bin and a post can have room for the body, along a channel narrower than the grid's spacing).
+  const goal = exact ? { x: gx, y: gy } : { x: ccx(gi), y: ccy(gi) }, gx0 = gi % GW, gy0 = (gi / GW) | 0;
+  const joins = i => i === gi || (Math.max(Math.abs(i % GW - gx0), Math.abs(((i / GW) | 0) - gy0)) <= 4 && legClear({ x: ccx(i), y: ccy(i) }, goal, r));
+  let found = si === gi || legClear(here, goal, r) && Math.hypot(goal.x - sx, goal.y - sy) < 5 * CELL, last = si, best = -1, bestD = Infinity;
+  for (let n = 0; heap.size() && n < budget && !found; n++) {
+    const cur = heap.pop();
+    if (fshut[cur] === frun) continue;                       // a stale entry: this cell was already settled
+    fshut[cur] = frun;
+    if (joins(cur)) { found = true; last = cur; break; }
+    const hd = Math.hypot(ccx(cur) - goal.x, ccy(cur) - goal.y);
+    if (hd < bestD) { bestD = hd; best = cur; }
+    const ix = cur % GW, iy = (cur / GW) | 0;
     for (const [dx, dy, c] of DIRS) {
       const nx = ix + dx, ny = iy + dy;
-      if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
-      const ni = ny * cw + nx;
-      if (!ok(ni) || (dx && dy && cur !== si && (!ok(iy * cw + nx) || !ok(ny * cw + ix)))) continue;
-      const ng = g[cur] + c;
-      if (ng < g[ni]) { g[ni] = ng; from[ni] = cur; heap.push(ng + Math.hypot(cx(ni) - gx, cy(ni) - gy) / STEP, ni); }
+      if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
+      const ni = ny * GW + nx;
+      if (fshut[ni] === frun || !ok(ni) || (dx && dy && (!ok(iy * GW + nx) || !ok(ny * GW + ix)))) continue;
+      reach(ni, fg[cur] + c, cur);
     }
   }
-  if (!found) return null;
+  // No way onto the goal itself (someone in a sliver between two meters and a wall, where the grid has no point):
+  // as near as the grid gets, if that is within NEAR of it. Near enough to reach out and take hold.
+  if (!found && !(best >= 0 && bestD <= NEAR)) return null;
   const pts = [];
-  for (let c = gi; c !== -1 && c !== si; c = from[c]) pts.push({ x: cx(c), y: cy(c) });
+  for (let c = found ? last : best; c !== -1 && c !== si; c = ffrom[c]) pts.push({ x: ccx(c), y: ccy(c) });
   pts.reverse();
-  if (pts.length) pts[pts.length - 1] = { x: gx, y: gy };
-  // Only the turns: a point that sits on the line between its neighbours is dropped.
+  if (found) { if (last === gi && pts.length) pts.pop(); pts.push(goal); }
+  return pts.length ? pts : null;
+}
+// Fewer, longer legs: from each corner, straight on to the furthest point a little way ahead that has room all the
+// way at the body's full width (a wall is not slid along: a leg a hair too near one is a stop). Neighbouring cells
+// always join, whatever the check says (a post can bulge a pixel into the line between two cells: that is a slide).
+function pull(pts, sx, sy, r) {
   const out = [];
-  for (let i = 0; i < pts.length; i++) {
-    const a = out[out.length - 1] || { x: sx, y: sy }, b = pts[i], c = pts[i + 1];
-    if (c && Math.abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) < 1) continue;
-    out.push(b);
+  let at = { x: sx, y: sy };
+  for (let i = 0; i < pts.length;) {
+    let j = Math.min(pts.length - 1, i + 24);
+    while (j > i && !(legClear(at, pts[j], r) && (i || walks(sx, sy, pts[j], r)))) j--;
+    out.push(pts[j]); at = pts[j]; i = j + 1;
   }
   return out;
+}
+// A route for someone r wide who bumps into things. The tile route says which way to go; the fine grid finds the way
+// along it (that corridor of tiles first, a wider one, then the ground all round), so it never leads into a gap
+// too narrow or a pavement a prop has closed. null if there is no way at all.
+function navPath(sx, sy, gx, gy, r, tiles0) {
+  const near = (pad) => { const set = new Set(); for (const t of tiles0) { const x = t % W, y = (t / W) | 0; for (let dy = -pad; dy <= pad; dy++) for (let dx = -pad; dx <= pad; dx++) set.add((y + dy) * W + x + dx); } return set; };
+  const inTiles = set => i => set.has(Math.floor(ccy(i) / T) * W + Math.floor(ccx(i) / T));
+  const box = (pad) => { const x0 = Math.min(sx, gx) - pad, x1 = Math.max(sx, gx) + pad, y0 = Math.min(sy, gy) - pad, y1 = Math.max(sy, gy) + pad; return i => { const x = ccx(i), y = ccy(i); return x >= x0 && x <= x1 && y >= y0 && y <= y1; }; };
+  const pts = gridSearch(sx, sy, gx, gy, r, inTiles(near(1)), 8000) || gridSearch(sx, sy, gx, gy, r, inTiles(near(3)), 16000) || gridSearch(sx, sy, gx, gy, r, box(12 * T), 40000);
+  return pts && pull(pts, sx, sy, r);
+}
+// A way round whatever is in the way from (sx, sy) to (gx, gy), on the fine grid near the two. Points after the start,
+// or null.
+export function detour(sx, sy, gx, gy, r, pad = 4 * T) {
+  const x0 = Math.min(sx, gx) - pad, x1 = Math.max(sx, gx) + pad, y0 = Math.min(sy, gy) - pad, y1 = Math.max(sy, gy) + pad;
+  const pts = gridSearch(sx, sy, gx, gy, r, i => { const x = ccx(i), y = ccy(i); return x >= x0 && x <= x1 && y >= y0 && y <= y1; }, 12000);
+  return pts && pull(pts, sx, sy, r);
 }
 
 // People who bump into furniture: Iris and the Shades. Residents keep to paths that are already clear.
@@ -448,6 +521,7 @@ export function findPath(sx, sy, gx, gy, ped = false, r = 0) {
   const idx = [];
   for (let c = gi; c !== -1 && c !== si; c = came[c]) idx.push(c);
   idx.reverse();
+  if (r > 0) { const way = navPath(sx, sy, gx, gy, r, [si, ...idx]); if (way) return way; }       // furniture too: the fine grid, along this way
   const pts = idx.map(i => ({ x: (i % W + 0.5) * T, y: (((i / W) | 0) + 0.5) * T }));
   // Drop points that sit on a straight line between their neighbours.
   const out = [];
@@ -456,26 +530,7 @@ export function findPath(sx, sy, gx, gy, ped = false, r = 0) {
     if (c && Math.abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) < 1 && out.length) continue;
     out.push(b);
   }
-  if (r > 0) for (let i = 0; i < out.length; i++) out[i] = clearNode(out[i].x, out[i].y, r);
   if (walkPx(gx, gy)) { if (out.length) out[out.length - 1] = { x: gx, y: gy }; else out.push({ x: gx, y: gy }); }
-  // A straight leg between two corners can still clip a prop (a planter wedged against a wall leaves no way past on
-  // the pavement, a lamp and a traffic light leave a gap too narrow at a corner): the first legs that do are walked
-  // round on the fine grid instead. Only the stretch just ahead (LOOK pixels) is looked at: a chase asks for a fresh
-  // route every 0.7 s, so the rest is looked at as it comes nearer.
-  if (r > 0) {
-    let from = { x: sx, y: sy }, gone = 0;
-    for (let i = 0, fixes = 0; i < out.length && fixes < 3 && gone < LOOK; i++) {
-      gone += Math.hypot(out[i].x - from.x, out[i].y - from.y);
-      const span = blockedSpan(from, out[i], r);
-      if (span) {
-        // Only round the part that is in the way: straight on to just short of it, round it, and on again.
-        const way = detour(span.a.x, span.a.y, span.b.x, span.b.y, r);
-        fixes++;
-        if (way && way.length) { const add = span.a === from ? way : [span.a, ...way]; if (span.b === out[i]) out.splice(i, 1, ...add); else out.splice(i, 0, ...add); i += add.length - 1; }
-      }
-      from = out[i];
-    }
-  }
   return out;
 }
 
@@ -496,11 +551,10 @@ export function followPath(e, dt, speed) {
   }
   if (e.laneOff > 0) e.laneOff -= dt;
   if (e.detourT > 0) e.detourT -= dt;
-  if (e.unstuckT > 0) e.unstuckT -= dt;
-  if (bumps(e) && stalled(e, n, dt)) return unstick(e, dt, speed);
+  if (bumps(e) && stalled(e, dt)) return unstick(e, dt, speed);
   const dx = nx - e.x, dy = ny - e.y, d = Math.hypot(dx, dy);
   if (d < 5) {
-    p.shift(); e.unstuck = 0;
+    p.shift();
     if (!p.length) { e.pathSpeed = 0; return true; }
     return followPath(e, dt, speed);
   }
@@ -519,26 +573,50 @@ export function followPath(e, dt, speed) {
   return false;
 }
 
-// Getting no nearer the next point of a route for STALL seconds. The point is told apart by where it is, not by the
-// object, because a chase asks for a fresh route every 0.7 s and the same corner comes back each time.
+// Getting nowhere along a route for STALL seconds: still within a few pixels of where they were, whatever point of
+// the route they are making for. (Told by where they are, not by the point: a chase asks for a fresh route every 0.7 s,
+// and a fresh route may begin at another corner that is just as stuck.)
 export const STALL = 0.75;
-function stalled(e, n, dt) {
-  const d = Math.hypot(n.x - e.x, n.y - e.y), s = e.stall;
-  if (!s || Math.abs(s.x - n.x) > 6 || Math.abs(s.y - n.y) > 6) { e.stall = { x: n.x, y: n.y, best: d, t: 0 }; return false; }
-  if (d < s.best - 2) { s.best = d; s.t = 0; return false; }
+function stalled(e, dt) {
+  const s = e.stall;
+  if (!s || Math.hypot(e.x - s.x, e.y - s.y) > 4) { e.stall = { x: e.x, y: e.y, t: 0 }; return false; }
   return (s.t += dt) > STALL;
 }
-// Stuck short of a point: find the way round on a fine grid and walk that instead (to the point itself, or to the
-// nearest spot with room by it). detourT holds off a chase's fresh route meanwhile. Stuck again and again without
-// reaching anything, or no way round, and the point is skipped; the last point of a route is given up.
+// Stuck: find a way round the whole of whatever is in the way, on the fine grid, to a point some way on along the
+// route (not just the next corner, which may be the stuck one); then, if that fails, to the end of the route over all
+// the ground round about. detourT holds off a chase's fresh route meanwhile. No way at all: the next point is skipped.
+// Would a few small steps from where e stands toward `to` actually take them anywhere? (Tried on a copy: a body
+// pressed into the angle of a wall and a prop can have room ahead of it on paper and no way to slide there.)
+function steps(e, to, n = 4) {
+  const c = { x: e.x, y: e.y, r: e.r, kind: e.kind, roof: e.roof }, d = Math.hypot(to.x - e.x, to.y - e.y) || 1;
+  for (let i = 0; i < n; i++) moveEntity(c, (to.x - e.x) / d * 2, (to.y - e.y) / d * 2);
+  return Math.hypot(c.x - e.x, c.y - e.y);
+}
+// The way out of such a pocket: of sixteen directions, the one that really moves them, nearest the way they want to go.
+function escape(e, toward) {
+  let best = null, bs = -Infinity;
+  const want = Math.atan2(toward.y - e.y, toward.x - e.x);
+  for (let k = 0; k < 16; k++) {
+    const a = k * Math.PI / 8, to = { x: e.x + Math.cos(a) * 10, y: e.y + Math.sin(a) * 10 }, moved = steps(e, to);
+    if (moved < 4) continue;
+    const score = Math.cos(a - want) + moved / 8;
+    if (score > bs) { bs = score; best = to; }
+  }
+  return best && clearNode(best.x, best.y, girth(e));
+}
 function unstick(e, dt, speed) {
-  const p = e.path, n = p[0];
-  e.unstuck = (e.unstuckT > 0 ? e.unstuck || 0 : 0) + 1; e.unstuckT = 4;
-  const way = e.unstuck <= 2 ? detour(e.x, e.y, n.x, n.y, girth(e)) : null;
+  const p = e.path, r = girth(e);
+  let k = 0, gone = Math.hypot(p[0].x - e.x, p[0].y - e.y);
+  while (k + 1 < p.length && gone + Math.hypot(p[k + 1].x - p[k].x, p[k + 1].y - p[k].y) < 200) { gone += Math.hypot(p[k + 1].x - p[k].x, p[k + 1].y - p[k].y); k++; }
+  let way = detour(e.x, e.y, p[k].x, p[k].y, r), to = k;
+  if (!way || !way.length) { to = p.length - 1; way = detour(e.x, e.y, p[to].x, p[to].y, r, 12 * T); }
   e.stall = null;
-  p.shift();
-  if (way && way.length) { p.unshift(...way); e.detourT = 3; }
-  else e.pathSkip = { x: n.x, y: n.y, t: 3 };                     // a chase's next route would bring it straight back
+  // A way that cannot even be begun from here, or stuck on this same spot again: step out of the pocket first.
+  const u = e.unstuckAt, again = !!u && Math.hypot(u.x - e.x, u.y - e.y) < 6;
+  e.unstuckAt = { x: e.x, y: e.y };
+  if (way && way.length && (again || steps(e, way[0], 6) < Math.min(7, Math.hypot(way[0].x - e.x, way[0].y - e.y) * 0.6))) { const out = escape(e, way[0]); if (out) way.unshift(out); }
+  if (way && way.length) { p.splice(0, to + 1, ...way); e.detourT = 4; }
+  else { const n = p.shift(); e.pathSkip = { x: n.x, y: n.y, t: 3 }; }     // a chase's next route would bring it straight back
   if (!p.length) { e.pathSpeed = 0; return true; }
   return followPath(e, dt, speed);
 }
