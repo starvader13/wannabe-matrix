@@ -1,8 +1,8 @@
-// Nobody who bumps into the street's furniture stalls on the way to someone (src/world.js findPath r / navPath on the
-// fine grid, stalled, unstick, detour; src/agents.js chase, progressCheck). A live play-test found a Watcher sent for
-// Naoko standing still for a minute at (868.8, 119.2), "moving", its route's first corner inside a planter; a review
-// then found the Warden frozen by a re-plan every 0.7 s that kept resetting the stall timer, a Watcher turning back and
-// forth until its minute was up, and arrivals counted 1.5 px short of where a Watcher can actually strike.
+// Nobody who bumps into the street's furniture stalls on the way to someone (src/nav.js: the clearance map, the
+// planner, navFollow; src/agents.js chase). A live play-test found a Watcher standing still for a minute at
+// (868.8, 119.2), its route's first corner inside a planter; reviews then found the Warden frozen by re-plans, a Watcher
+// turning back and forth, arrivals counted short of striking distance, the Warden and a Watcher stuck from where the
+// game spawned them (seeds 24285 and 21113), and a held-up Watcher walking on to where its target used to be.
 // Here the street's real solids are laid down (src/world.js layStreetSolids, the same the 3D city makes). Arrival means
 // what the game means: a Watcher's hands on the person (a grab begins), the Warden's blow winding up at Iris. Every run
 // is made at 30 and at 60 frames a second.
@@ -16,6 +16,7 @@ const { G } = await import('../src/state.js');
 const world = await import('../src/world.js');
 const { makePlayer } = await import('../src/player.js');
 const ag = await import('../src/agents.js');
+const nav = await import('../src/nav.js');
 const { physics, newFighter } = await import('../src/combat.js');
 
 world.gen(); const props = world.layStreetSolids(); G.view.w = 1000; G.view.h = 600;
@@ -42,7 +43,7 @@ const fmt = p => `(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`;
 // One Watcher from `from` at someone awake standing at `to`: seconds until its hands are on them (the grab that
 // starts putting them back), or Infinity if it never gets there or leaves (its minute is up).
 function sendWatcher(from, to, hz = 30, secs = 30) {
-  G.ushers.length = 0; G.ents = G.ents.filter(e => e.kind !== 'usher' && e.id !== 'tg');
+  G.ushers.length = 0; G.ents = G.ents.filter(e => e.kind !== 'usher' && e.id !== 'tg'); nav.navReset();
   const t = someone(to.x, to.y); G.ents.push(t);
   const u = ag.spawnGuard(t, { quiet: true }); u.spawnT = 0; u.gun = false; u.x = from.x; u.y = from.y; u.path = null;
   const dt = 1 / hz;
@@ -57,7 +58,7 @@ function sendWatcher(from, to, hz = 30, secs = 30) {
 function sendWarden(from, to, hz = 30, secs = 40) {
   Object.assign(G, { stage: 5, glitchLv: 1 });
   const p = G.player; p.x = to.x; p.y = to.y; p.ko = 0; p.hp = p.maxHp = 1e6; p.away = false;
-  const r = ag.spawnKeeper(); r.spawnT = 0; r.x = from.x; r.y = from.y; r.path = null;
+  nav.navReset(); const r = ag.spawnKeeper(); r.spawnT = 0; r.x = from.x; r.y = from.y; r.path = null;
   const dt = 1 / hz;
   let at = Infinity;
   for (let i = 0; i < secs * hz && at === Infinity; i++) { G.t += dt; ag.updateKeeper(r, dt); physics(r, dt); if (r.atk.phase === 'windup') at = i * dt; }
@@ -94,7 +95,7 @@ test('review repros: the Warden frozen by re-plans, a Watcher turning back and f
 test('review repro: the fine grid finds the way from (80, 80) to (285, 395), well inside its budget', () => {
   // The search used to spend its 8000 steps on stale entries (scores compared in two different units, kept as 32-bit
   // floats) and give up having seen 892 cells.
-  const way = world.detour(80, 80, 285, 395, 8.8);
+  const way = nav.navPlan(80, 80, 285, 395, 8.8);
   assert.ok(way && way.length, 'a way');
   let at = { x: 80, y: 80 };
   for (const q of way) { assert.ok(world.legClear(at, q, 8.8 - 1), `leg ${fmt(at)} to ${fmt(q)}`); at = q; }
@@ -108,7 +109,7 @@ test('every route for someone who bumps into things has room all the way', () =>
     for (const r of [8.8, 11.2]) {
       const a = spotNear(pr.x, pr.y, r, 120, 500), b = spotNear(pr.x, pr.y, r, 14, 40);
       if (!a || !b) continue;
-      const path = world.findPath(a.x, a.y, b.x, b.y, false, r);
+      const path = nav.navPlan(a.x, a.y, b.x, b.y, r);
       let at = a;
       for (const q of path) { n++; assert.ok(world.legClear(at, q, r - 1), `${r} wide, leg ${fmt(at)} to ${fmt(q)} by a ${pr.k}`); at = q; }
     }
@@ -156,6 +157,92 @@ for (const seed of [5, 9, 12, 14, 15, 16]) {
     assert.deepEqual(misses, []);
   });
 }
+
+// The Shades as the game sends them: spawned where spawnGuard and spawnKeeper put them (seeded just before), not placed.
+function naturalWatcher(seed, to, hz, secs = 60) {
+  G.ushers.length = 0; G.ents = G.ents.filter(e => e.kind !== 'usher' && e.id !== 'tg'); nav.navReset();
+  Object.assign(G, { stage: 4, glitchLv: 0 });
+  const t = someone(to.x, to.y); G.ents.push(t);
+  seeded(seed);
+  const u = ag.spawnGuard(t, { quiet: true }); u.gun = false;
+  const from = { x: u.x, y: u.y }, dt = 1 / hz;
+  for (let i = 0; i < secs * hz; i++) {
+    G.t += dt; ag.updateGuard(u, dt); physics(u, dt);
+    if (t.grab) return { s: i * dt, from };
+    if (u.leaving) return { s: Infinity, from, at: { x: u.x, y: u.y } };
+  }
+  return { s: Infinity, from, at: { x: u.x, y: u.y } };
+}
+function naturalWarden(seed, to, hz, secs = 40) {
+  Object.assign(G, { stage: 5, glitchLv: 1 });
+  const p = G.player; p.x = to.x; p.y = to.y; p.ko = 0; p.hp = p.maxHp = 1e6; p.away = false;
+  nav.navReset(); seeded(seed);
+  const r = ag.spawnKeeper(), from = { x: r.x, y: r.y }, dt = 1 / hz;
+  let at = Infinity;
+  for (let i = 0; i < secs * hz && at === Infinity; i++) { G.t += dt; ag.updateKeeper(r, dt); physics(r, dt); if (r.atk.phase === 'windup') at = i * dt; }
+  const end = { x: r.x, y: r.y };
+  G.registrar = null; G.ents = G.ents.filter(e => e !== r); G.stage = 4; G.glitchLv = 0;
+  return { s: at, from, at: end };
+}
+
+test('verify repros: the Warden from its own spawn at seed 24285, a Watcher from its own spawn at seed 21113', () => {
+  for (const hz of [30, 60]) {
+    // Iris at (590, 166); the Warden spawned at (596.49, 564.17) and stood at (596.8, 550.3) for 90 s.
+    const w = naturalWarden(24285, { x: 590, y: 166 }, hz);
+    assert.ok(w.s < 20, `${hz} Hz: the Warden from ${fmt(w.from)} swings at Iris: ${w.s}, at ${w.at && fmt(w.at)}`);
+    assert.ok(sendWarden({ x: 596.49, y: 564.17 }, { x: 590, y: 166 }, hz) < 20, `${hz} Hz: from the spawn the review saw`);
+    // Someone awake at (1776, 1330); the Watcher spawned at (1658.24, 951.19), shut in by a meter and a planter.
+    const u = naturalWatcher(21113, { x: 1776, y: 1330 }, hz);
+    assert.ok(u.s < 20, `${hz} Hz: the Watcher from ${fmt(u.from)} takes hold: ${u.s}, at ${u.at && fmt(u.at)}`);
+    assert.ok(sendWatcher({ x: 1658.24, y: 951.19 }, { x: 1776, y: 1330 }, hz) < 20, `${hz} Hz: from the spawn the review saw`);
+  }
+});
+
+// A broad sweep: fifty seeds, each a Watcher spawned by spawnGuard at someone standing beside a prop, and every fifth
+// the Warden spawned by spawnKeeper at Iris. Every one must arrive and strike, at both frame rates.
+test('fifty seeds of Shades spawned the game\'s own way all arrive and strike, at 30 and 60 Hz', () => {
+  const misses = [];
+  for (let seed = 1000; seed < 1050; seed++) {
+    seeded(seed * 7919);
+    const pr = allProps[Math.floor(Math.random() * allProps.length)], to = spotNear(pr.x, pr.y, 7.6, 12, 36);
+    if (!to) continue;
+    for (const hz of [30, 60]) {
+      const u = naturalWatcher(seed, to, hz);
+      if (!(u.s < 25)) misses.push(`seed ${seed} ${hz} Hz: Watcher from ${fmt(u.from)} to ${fmt(to)} by a ${pr.k}: ${u.s}, at ${u.at && fmt(u.at)}`);
+      if (seed % 5 === 0) {
+        const w = naturalWarden(seed, to, hz);
+        if (!(w.s < 25)) misses.push(`seed ${seed} ${hz} Hz: Warden from ${fmt(w.from)} to ${fmt(to)}: ${w.s}, at ${w.at && fmt(w.at)}`);
+      }
+    }
+  }
+  assert.deepEqual(misses, []);
+});
+
+test('verify repro: a Watcher held up, then its target walking off, follows the target, not where it used to be', () => {
+  for (const hz of [60, 30]) {
+    G.ushers.length = 0; G.ents = G.ents.filter(e => e.kind !== 'usher' && e.id !== 'tg'); nav.navReset();
+    const t = someone(528, 460); G.ents.push(t);
+    seeded(4);
+    const u = ag.spawnGuard(t, { quiet: true }); u.spawnT = 0; u.gun = false; u.x = 400; u.y = 50; u.path = null;
+    const dt = 1 / hz, F = hz / 60;
+    let worst = 0, took = null;
+    for (let i = 0; i < 900 * F && !took; i++) {
+      G.t += dt;
+      const hold = i < 50 * F, x0 = u.x, y0 = u.y;
+      ag.updateGuard(u, dt); physics(u, dt);
+      if (hold) { u.x = x0; u.y = y0; }                    // something holds it where it is (a recovery is set off)
+      else if (t.x > 68) t.x = Math.max(68, t.x - 120 * dt);     // then the target walks off west
+      // Once it has had a moment to hear of it, whatever it is walking to is never far from where the target is.
+      if (!hold && i > 120 * F && u.path && u.path.length) {
+        const end = u.path[u.path.length - 1];
+        worst = Math.max(worst, Math.hypot(end.x - t.x, end.y - t.y));
+      }
+      if (t.grab) took = { i, x: t.x };
+    }
+    assert.ok(worst < 130, `${hz} Hz: the route's end was ${worst.toFixed(0)} px from the target`);
+    assert.ok(took && took.i > 50 * F, `${hz} Hz: and it catches the target where it has gone (${fmt(u)} vs ${fmt(t)})`);
+  }
+});
 
 // The whole story, fights, defends and the Warden included, with the furniture standing in the way.
 for (const seed of [7, 11]) {

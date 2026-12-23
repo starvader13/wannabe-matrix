@@ -1,6 +1,7 @@
 import { G, feed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
-import { T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear, detour } from './world.js';
+import { T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
+import { navFollow, navSpot } from './nav.js';
 import { lightFor } from './traffic.js';
 import { rand, pick, dist, clamp, TAU } from './util.js';
 import { knockedDown } from './reactions.js';
@@ -443,8 +444,6 @@ function atKerb(a) {
 }
 
 const bumper = a => !a.roof && (a.kind === 'usher' || a.kind === 'registrar' || a.kind === 'player');
-// How far along a route still to walk, from where they stand.
-const routeLeft = (a, path) => { let at = a, n = 0; for (const q of path) { n += Math.hypot(q.x - at.x, q.y - at.y); at = q; } return n; };
 // Move toward another character: straight at them when close and unobstructed, by path otherwise.
 function chase(a, o, dt, speed) {
   speed *= mod(a, 'pace');
@@ -454,7 +453,7 @@ function chase(a, o, dt, speed) {
   if (a.around > 0) a.around -= dt;
   // Straight at them only when nothing stands in the way of their shoulders (for those who bump into furniture), up
   // to striking distance: a planter between them is walked round, not pushed against.
-  const straight = d < 150 && !(a.around > 0) && !(a.detourT > 0) && lineClear(a, o)
+  const straight = d < 150 && !(a.around > 0) && lineClear(a, o)
     && (!bump || d < 34 || legClear(a, { x: a.x + (o.x - a.x) * (d - 30) / d, y: a.y + (o.y - a.y) * (d - 30) / d }, r));
   if (straight) {
     const gone = Math.hypot(a.x - (a.wasX ?? a.x), a.y - (a.wasY ?? a.y)); a.wasX = a.x; a.wasY = a.y;
@@ -464,37 +463,19 @@ function chase(a, o, dt, speed) {
     const step = Math.min(1, speed * dt / (d || 1));
     moveEntity(a, dx * step, dy * step);
     a.facing = Math.atan2(dy, dx); a.moving = true; a.path = null;
+    if (a.nav) a.nav.goal = null;
   } else {
-    // A fresh route now and then, for those who bump into things one their shoulders fit along (src/world.js). The
-    // route in hand is kept unless the new one is clearly shorter, or theirs no longer ends where the target is: two
-    // ways round something that are nearly as long would otherwise take turns, and they would turn back and forth.
-    if ((a.act.rp <= 0 && !(a.detourT > 0)) || !a.path || !a.path.length) {
-      const fresh = findPath(a.x, a.y, o.x, o.y, false, r);
-      const old = a.path, end = old && old[old.length - 1];
-      const keep = bump && fresh && old && old.length && end && Math.hypot(end.x - o.x, end.y - o.y) < 40 && routeLeft(a, old) <= routeLeft(a, fresh) + 24;
-      if (!keep) a.path = fresh;
-      a.act.rp = d > 500 ? 1.4 : 0.7;                        // far off, the way there changes slowly
+    // Those who bump into furniture ask the planner for their way round it (src/nav.js), and walk it.
+    if (bump) navFollow(a, o, dt, speed);
+    else {
+      if (a.act.rp <= 0 || !a.path || !a.path.length) { a.path = findPath(a.x, a.y, o.x, o.y, false); a.act.rp = 0.7; }
+      if (a.path) followPath(a, dt, speed);
     }
-    if (a.path) followPath(a, dt, speed);
     // A path knows nothing of cars. Slip along the side of one that is in the way.
     const t = a.around > 0 && thingAt(a.x, a.y, a.r + 3);
     if (t && t.len) moveEntity(a, (t.dx ? a.side || 1 : 0) * speed * dt, (t.dx ? 0 : a.side || 1) * speed * dt);
   }
-  if (bump) progressCheck(a, o, d, dt);
   return d;
-}
-// Whatever the route, a chase must get somewhere: no nearer the target, and still within a small patch of ground (a
-// stall, or back and forth round one spot) for PROGRESS seconds, and the way round is found afresh over all the ground
-// about, on the fine grid, and walked to the end before any other route is asked for.
-const PROGRESS = 2.5;
-function progressCheck(a, o, d, dt) {
-  const w = a.prog;
-  if (!w || Math.hypot(a.x - w.x, a.y - w.y) > 48 || d < w.d - 24 || d < 40) { a.prog = { x: a.x, y: a.y, d, t: 0 }; return; }
-  if ((w.t += dt) < PROGRESS) return;
-  a.prog = { x: a.x, y: a.y, d, t: 0 };
-  const way = detour(a.x, a.y, o.x, o.y, girth(a), 12 * T);
-  if (way && way.length) { a.path = way; a.detourT = Math.min(8, routeLeft(a, way) / Math.max(20, a.speed) + 1); a.around = 0; }
-  else { a.around = 1.3; a.side = -(a.side || 1); }
 }
 
 /* ---------- residents ---------- */
@@ -1028,8 +1009,8 @@ function spawnPoint(t) {
   }
   return randomWalkPoint(t.x, t.y, 400);
 }
-// A body that arrives half inside a wall can never move again.
-const arrive = e => { settle(e); return e; };
+// A body that arrives half inside a wall can never move again; a Shade, half inside a planter, neither.
+const arrive = e => { settle(e); if (bumper(e)) { const q = navSpot(e.x, e.y, girth(e)); if (q) { e.x = q.x; e.y = q.y; } } return e; };
 
 // The two Shade variants. A Caller hangs back and brings more; a Bulwark is slow and hard to stagger.
 const VARIANT = {

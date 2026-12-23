@@ -27,6 +27,7 @@ import { initCheckpoint, updateCheckpoint, readTitle, title, titleRows, chooseRo
 import { Nm, Cap, poss } from './names.js';
 import { updateExtras, extrasGone, clearExtras } from './extras.js';
 import { crowd } from './crowd.js';
+import { navWarm } from './nav.js';
 
 const cv = document.getElementById('c');
 gen();
@@ -38,6 +39,7 @@ if (!location.search.includes('2d')) {
 }
 if (!view) { view = await import('./render.js'); view.initRender(cv); }
 const render = view.render;
+navWarm();                                      // the street's clearance map, while the loading screen is still up
 loading.done();                                 // whichever view started, the wait is over
 initInput(cv, initAudio);
 initPad(initAudio);
