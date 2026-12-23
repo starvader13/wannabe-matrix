@@ -154,6 +154,7 @@ function climbDown(p, e) {
   p.climb = { t: total, total, ax, s, face: e.face, d0: Math.min(p.r, 8), inset: e.d, h, down: true,
     facing: ax ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI/2 : -Math.PI/2) };
   p.facing = p.climb.facing; p.vx = p.vy = p.kx = p.ky = 0; p.edgePush = 0; p.landing = null;
+  p.fell = { ax: e.ax, s: e.s, face: e.face };      // the camera goes out over the street to watch (src/render3d.js)
 }
 // A leap at a roof too high to land on (src/roofs.js 'catch'): her hands find its coping and she pulls herself up,
 // from the hang on: the rest of a climb.
@@ -876,7 +877,7 @@ export function updatePlayer(dt) {
     const e = p.roof && !p.overEdge && !p.aim ? p.edge : null;
     if (e) {
       const nx = e.ax === 'x' ? e.s : 0, ny = e.ax === 'y' ? e.s : 0, out = tvx*nx+tvy*ny;
-      if (out > 0) { const k = 1-Math.max(.18, clamp((e.d-EDGE)/22, 0, 1)); tvx -= nx*out*k; tvy -= ny*out*k; }      // a last creep onto it
+      if (out > 0) { const cut = out-Math.min(out, Math.max(40, out*clamp((e.d-EDGE)/22, 0, 1))); tvx -= nx*cut; tvy -= ny*cut; }      // down to a walk onto it
     }
   }
   const oldX = p.vx || 0, oldY = p.vy || 0;
