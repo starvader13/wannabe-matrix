@@ -17,9 +17,10 @@ function hipsYaw(hips, angle) {
 // walking, talking, sitting, a guard or a raised hand ends it at once. The dice are the body's own.
 const FIDGETS = ['look', 'look', 'shift', 'shift', 'phone', 'neck'];
 const LONG = { look: 2.6, shift: 1.5, phone: 5.5, neck: 1.9 };
-function idleLife(b, dt, s, move, sit, guard, m) {
+export function idleLife(b, dt, s, move, sit, guard, m) {
   const p = m.p, stack = b.stack;
-  const calm = (1-move)*(1-sit)*(1-guard)*(1-m.talk)*(1-(b.raise || 0))*(1-(b.aim || 0))*(1-(b.film || 0))*(s.busy && b.fidget !== 'phone' ? 0 : 1);
+  // In Control's mass look (s.unison) nobody fidgets: a fidget running is dropped, and none starts.
+  const calm = s.unison ? 0 : (1-move)*(1-sit)*(1-guard)*(1-m.talk)*(1-(b.raise || 0))*(1-(b.aim || 0))*(1-(b.film || 0))*(s.busy && b.fidget !== 'phone' ? 0 : 1);
   b.fyaw = b.fpitch = 0;
   if (b.fnext == null) { b.fnext = 2+7*((p.offset*7.3)%1); b.fseed = Math.floor(p.offset*1e6) | 1; }
   const roll = () => ((b.fseed = Math.imul(b.fseed ^ (b.fseed >>> 15), 2246822519) ^ 0x9e3779b9) >>> 0) / 4294967296;
