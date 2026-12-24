@@ -18,6 +18,8 @@ import { G, feed, listen } from './state.js';
 import { LS, DEFS, ORDER, replayBegin, endReplay, lessonGuard, quietYard, lessonLine } from './lessons.js';
 import { REPLAYS, TRIALS, trialOf, towerFoot } from './trials.js';
 import { spawnGuard } from './agents.js';
+import { CAMS } from './hacks.js';
+import { deep } from './deep.js';
 import { live } from './combat.js';
 import { walkPx } from './world.js';
 import { resetAction } from './player.js';
@@ -58,6 +60,7 @@ export function safeWhyNot() {
   if (!q || !G.started || G.over) return WHY.scene;
   if (G.stage < 4) return WHY.stage;                       // (step 3 is Ruth's fight itself: after it)
   if (MS.run) return WHY.busy;
+  if (MS.bet) return WHY.betOn;                            // (practice would count toward it)
   if (LS.active) return WHY.lesson;
   if (G.realm !== 'sim') return WHY.realm;
   if (G.control !== 'wren') return WHY.max;
@@ -65,6 +68,7 @@ export function safeWhyNot() {
   if (G.stand) return WHY.stand;
   if (G.beat) return WHY.beat;
   if (G.dialog || G.fade || q.ko > 0 || q.channel || q.away || q.auto) return WHY.scene;
+  if (q.climb || q.leapPlan || q.vault || q.landing || q.dropFrom || q.dodge || q.overEdge || q.wallRun) return WHY.moving;
   if (G.residents.some(r => r.follow && !r.out && r.alive !== false)) return WHY.follow;
   if (hunted()) return WHY.hunted;
   return '';
@@ -173,7 +177,11 @@ function snap() {
   return {
     kills: G.usherKills, strikes: G.strikes, slack: G.op?.slack, tips: { ...(G.tips || {}) }, ev: { ...LS.ev },
     coins: q.coins, ammo: q.ammo, hadGun: q.hadGun, hp: q.hp, focus: q.focus, x: q.x, y: q.y, facing: q.facing,
+    roof: !!q.roof, roofHeight: q.roofHeight,
     cool: G.hacks?.cool ? { ...G.hacks.cool } : null, oda: o ? { x: o.x, y: o.y, hidden: o.hidden } : null,
+    // Max's side of it: the cameras he could loop, TRACE and a cut line, Wanted, an upload already on its way.
+    cams: CAMS.map(c => [c.frozen, c.spot]), trace: deep.trace, shut: deep.shut, heat: G.heat?.get('player'), up: G.hacks?.up || null,
+    ushers: new Set(G.ushers.map(u => u.id)),
   };
 }
 function restoreStory(s) {
@@ -183,6 +191,10 @@ function restoreStory(s) {
   LS.ev = { ...s.ev };
   q.coins = s.coins; q.ammo = s.ammo; q.hadGun = s.hadGun;
   if (s.cool && G.hacks?.cool) Object.assign(G.hacks.cool, s.cool);
+  CAMS.forEach((c, i) => { if (s.cams[i]) [c.frozen, c.spot] = s.cams[i]; });
+  deep.trace = s.trace; deep.shut = s.shut;
+  if (G.heat) { if (s.heat == null) G.heat.delete('player'); else G.heat.set('player', s.heat); }
+  if (G.hacks && G.hacks.up && G.hacks.up !== s.up) G.hacks.up = null;      // (an upload the run started never lands)
 }
 // Hack time keeps refilling as ever while a run is on; what the run spent comes back, and what a lesson gave
 // (Max's free first ask, his free freeze) goes again. (A jump of more than a refill's worth in a frame is a gift.)
@@ -199,7 +211,7 @@ function settleSlack(r) {
 }
 function restoreBody(s) {
   const q = p();
-  q.hp = Math.max(q.hp, s.hp); q.focus = s.focus;
+  q.hp = s.hp; q.focus = s.focus;
   const o = G.oda;
   if (o && s.oda) { o.x = s.oda.x; o.y = s.oda.y; o.hidden = s.oda.hidden; o.path = null; o.moving = false; }
 }
@@ -354,12 +366,14 @@ function leave(r, how) {
   if (MS.run !== r || r.phase === 'out') return;
   if (LS.active && LS.active === r.L) endReplay('off');
   for (const u of G.ushers) if (u.trial || u.lesson) u.leaving = true;
+  // Anything real that came in during the run (a story Watcher in someone's hands) is sent off, its host let go.
+  for (const u of G.ushers) if (!r.snap.ushers.has(u.id) && !u.trial && !u.lesson && u.alive) { u.leaving = true; if (u.host) u.dying = u.dying || 0.01; }
   if (r.mark && G.goHere === r.mark) G.goHere = null;
   restoreStory(r.snap); settleSlack(r);
   if (G.control === 'tick') G.on.toIris?.();
   if (r.place === 'yard' || r.place === 'tower') {
     r.phase = 'out';
-    fadeThen(() => { putAt(r.snap.x, r.snap.y, r.snap.facing); restoreBody(r.snap); restoreStory(r.snap); });
+    fadeThen(() => { putAt(r.snap.x, r.snap.y, r.snap.facing); p().roof = r.snap.roof; p().roofHeight = r.snap.roofHeight; restoreBody(r.snap); restoreStory(r.snap); });
     return;
   }
   restoreBody(r.snap);
@@ -469,7 +483,8 @@ export function trialWord() {
 /* ---------- Settings › Assist: the slower world ---------- */
 
 // The City's speed: four-fifths with Settings › Slower world on (src/main.js scales the game's step by it).
-export const worldRate = () => (getSetting('assistSlow') && G.started && !G.over && G.realm === 'sim' ? SLOW_WORLD : 1);
+// (The City runs while she is in it or Max watches it on his feed: only walking the Hall is at full speed.)
+export const worldRate = () => (getSetting('assistSlow') && G.started && !G.over && (G.realm === 'sim' || !!G.watch) ? SLOW_WORLD : 1);
 
 /* ---------- saving ---------- */
 

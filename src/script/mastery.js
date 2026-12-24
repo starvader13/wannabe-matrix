@@ -37,6 +37,8 @@ export const WHY = {
   scene: 'not now',
   maxLine: `after ${Nm.max} is on the line`,
   armed: 'already on',
+  betOn: `not while ${poss(Nm.max)} bet is on`,
+  moving: 'once both feet are down',
 };
 
 // Ruth's Trials and Max's Bets. title, intro (said as it starts), goal (the card), pass, fail.

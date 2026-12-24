@@ -26,6 +26,7 @@ const MA = await import(S + 'mastery.js');
 const TR = await import(S + 'trials.js');
 const TXM = await import(S + 'script/mastery.js');
 const { tickFade } = await import(S + 'story.js');
+const DP = await import(S + 'deep.js');
 const { lessonWind, LESSON } = await import(S + 'mind/fight.js');
 const { drawLessonsPage, rowHeight } = await import(S + 'ui/lessons-page.js');
 const { lessonCard } = await import(S + 'ui/lesson.js');
@@ -413,4 +414,89 @@ test('old saves: no lt reads as untried, a bad one is dropped; a save from befor
   assert.ok(rows.some(r => r.id === 'focus' && r.state === 'skipped'), 'rank 1 without the lesson: skipped, replay any time');
   // An old save keeps loading whole (the field is optional).
   assert.ok(CP.clean(JSON.parse(JSON.stringify({ ...base, ls: 'T00003333' }))));
+});
+
+/* ---------- review fixes (Grok review of batchD3b) ---------- */
+
+test('review H1: a replay started on a roof brings her back on that roof; none starts mid-climb or mid-air', () => {
+  fresh({ gap: 2 });
+  p.roof = true; p.roofHeight = 2; const at = { x: p.x, y: p.y };
+  MA.startReplay('gap'); throughFade();
+  assert.equal(p.roof, false, 'in the yard, on the ground');
+  MA.leaveRun(); throughFade(); tick(0.2);
+  assert.equal(MS.run, null);
+  assert.ok(Math.hypot(p.x - at.x, p.y - at.y) < 2);
+  assert.equal(p.roof, true, 'back on the roof'); assert.equal(p.roofHeight, 2);
+  p.roof = false;
+  for (const k of ['climb', 'leapPlan', 'vault', 'landing', 'dropFrom', 'dodge']) {
+    fresh({ gap: 2 }); p[k] = { t: 0 };
+    assert.equal(MA.replayWhyNot('gap'), TXM.WHY.moving, k); assert.equal(MA.trialWhyNot('focus'), TXM.WHY.notMet);
+    p[k] = null;
+  }
+});
+
+test('review H2: a run puts back cameras, TRACE and the line, Wanted, exact health, and drops an upload it started', () => {
+  fresh({ gap: 2, voice: 3 });
+  const cam = HK.CAMS[0];
+  cam.frozen = 0; cam.spot = 0.2; DP.deep.trace = 12; DP.deep.shut = 0; G.heat.set('player', 5); p.hp = 70;
+  const up0 = G.hacks.up = null;
+  MA.startReplay('gap'); throughFade();
+  // What a practice run could leave behind: a looped camera, a hot line, more Wanted, a patch-up, an upload in flight.
+  cam.frozen = 18; cam.spot = 0; DP.deep.trace = 80; DP.deep.shut = 10; G.heat.set('player', 25); p.hp = 100;
+  G.hacks.up = { id: 'cam', tg: cam, t: 0, dur: 0.6 };
+  MA.leaveRun(); throughFade(); tick(0.2);
+  assert.equal(cam.frozen, 0); assert.equal(cam.spot, 0.2); assert.equal(DP.deep.trace, 12); assert.equal(DP.deep.shut, 0);
+  assert.equal(G.heat.get('player'), 5); assert.equal(p.hp, 70, 'exactly as she was (a free patch-up does not stay)');
+  assert.equal(G.hacks.up, up0, 'the upload it started is dropped (land() cannot fire after)');
+  // An upload already in flight before the run is the story's own: left alone.
+  fresh({ gap: 2 }); const mine = G.hacks.up = { id: 'cam', tg: cam, t: 0, dur: 0.6 };
+  MA.startReplay('gap'); throughFade(); MA.leaveRun(); throughFade(); tick(0.2);
+  assert.equal(G.hacks.up, mine); G.hacks.up = null;
+  // A voice replay (where she stands): the same.
+  fresh({ voice: 3 }); p.hp = 60; G.heat.set('player', 3);
+  MA.startReplay('voice'); tick(0.2); p.hp = 100; cam.frozen = 18; MA.leaveRun(); tick(0.2);
+  assert.equal(p.hp, 60); assert.equal(cam.frozen, 0);
+});
+
+test('review H3: a Trial\'s Watchers are practice: no reinforcements, no friends join, anything real that slipped in is sent off and its host let go', () => {
+  const agents = readFileSync(new URL('../src/agents.js', import.meta.url), 'utf8');
+  assert.match(agents, /if \(f\.lesson \|\| f\.trial \|\| !live\(w\)/, 'woken friends do not join a Trial');
+  assert.match(agents, /e\.leaving \|\| e\.lesson \|\| e\.trial\) return;/, 'camp fighters leave Trial Watchers alone');
+  assert.match(agents, /!u\.lesson && !u\.trial && u\.target === p && Math\.hypot/, 'reinforce() is not put on by a Trial');
+  fresh({ answer: 2 });
+  MA.startTrial('answer'); throughFade();
+  const host = G.residents.find(r => !r.bot && !r.awake && !r.kin);
+  const real = ag.possess(host, p); real.spawnT = 0; real.target = null;      // (slipped in, not on her yet)
+  MA.leaveRun(); throughFade(); tick(0.2);
+  assert.ok(real.leaving && real.dying > 0, 'sent off');
+  for (let i = 0; i < 40 && real.alive; i++) ag.updateGuard(real, 0.1);
+  assert.equal(host.away, false, 'its host let go');
+});
+
+test('review H4: no Replay or Trial while a Bet is on (practice would count toward it)', () => {
+  fresh({ voice: 3, gap: 2, answer: 2 });
+  MA.startTrial('voice'); assert.ok(MS.bet);
+  assert.equal(MA.replayWhyNot('gap'), TXM.WHY.betOn); assert.equal(MA.trialWhyNot('answer'), TXM.WHY.betOn);
+  assert.equal(MA.startReplay('gap'), null);
+  MA.leaveRun(); assert.equal(MS.bet, null); assert.equal(MA.replayWhyNot('gap'), '');
+});
+
+test('review M1: the slower world holds on Max\'s street feed too (the City is still running); only the Hall is full speed', () => {
+  fresh(); setSetting('assistSlow', true);
+  G.realm = 'real'; G.control = 'tick'; G.watch = { x: p.x, y: p.y };
+  assert.equal(MA.worldRate(), MA.SLOW_WORLD, 'on his feed');
+  G.watch = null; assert.equal(MA.worldRate(), 1, 'walking the Hall');
+  G.realm = 'sim'; G.control = 'wren'; setSetting('assistSlow', false);
+});
+
+test('review: the whole saveable state (sleepers, politics, Wanted, TRACE, cameras) is the same before and after a replay and a Trial', () => {
+  fresh({ gap: 2, answer: 2 });
+  const full = () => { const s = CP.capture(); for (const k of ['at', 't', 'ls', 'lt', 'street', 'camp']) delete s[k]; return JSON.stringify({ s, heat: G.heat.get('player') || 0, trace: DP.deep.trace, shut: DP.deep.shut, cams: HK.CAMS.map(c => [c.frozen, c.spot]), hosts: G.residents.filter(r => r.away).length, hp: p.hp, roof: p.roof }); };
+  const before = full();
+  MA.startReplay('gap'); throughFade(); tick(3); emit('perfect'); emit('perfect'); tick(0.2); throughFade(); tick(0.2);
+  assert.equal(full(), before, 'after a replay');
+  MA.startTrial('answer'); throughFade(); tick(3);
+  for (const u of G.ushers.filter(u => u.trial && !u.leaving)) emit('guardDown', u, p);
+  tick(0.2); throughFade(); tick(0.2);
+  assert.equal(full(), before, 'after a Trial');
 });
