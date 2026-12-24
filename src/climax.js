@@ -340,6 +340,9 @@ export function cabinetSub() {
   const ad = adrianStand(), m = hall.me;
   return ad && m && Math.hypot(ad.x - m.x, ad.y - m.y) < 200 ? L.CABINET_SUB : L.CABINET_SUB_ALONE;
 }
+// Everyone the breaker wakes: the Hall's sleepers less those who walked out with her (the end screen's footer counts
+// the same two numbers: "9 of 30 walked out with you", src/ui/screens.js).
+export const stillUnder = () => Math.max(0, (G.pop | 0) - (G.woken | 0));
 export function cabinet() {
   if (G.stage === 6 && !isOut()) { think(story().met411 ? L.STEP6.notOut : L.STEP6.notYet, 6); return; }
   const S = story(), promised = S.eliasPromise === true;
@@ -354,7 +357,7 @@ export function cabinet() {
       silent: Array.isArray(S.silent) ? S.silent.filter(x => typeof x === 'string' && x).slice(0, 3) : [],
     }), lean),
     options: [
-      { label: L.CHOICES.breaker, fn: last(L.LAST_WORD.breaker, withCamp(L.ENDING_1(promised), 'breaker')) },
+      { label: L.CHOICES.breaker, fn: last(L.LAST_WORD.breaker, withCamp(L.ENDING_1(promised, stillUnder()), 'breaker')) },
       { label: L.CHOICES.door, fn: last(L.LAST_WORD.door, withCamp(L.ENDING_2(promised), 'door')) },
       { label: L.CHOICES.back, fn() { G.dialog = null; } },
     ],

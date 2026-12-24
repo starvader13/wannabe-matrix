@@ -209,3 +209,43 @@ test('E5: after the dream the lead is the stranger; in the Hall the lamp, then t
   assert.equal(G.guide.rung, 0);
   G.realm = 'sim'; G.stage = 4;
 });
+
+/* ---------- the small story fixes ---------- */
+
+const LC = await import(S + 'script/climax.js');
+const climax = await import(S + 'climax.js');
+
+test('stand-ins are named as stand-ins when Control puts one on', () => {
+  reset(); put(p, plaza);
+  const fake = { ...plain()[8] };
+  const b = plain()[9]; const was = { bot: b.bot, name: b.name };
+  b.bot = true; b.name = 'Anouk'; put(b, { x: plaza.x + 120, y: plaza.y });
+  G.feed.length = 0;
+  const u = ag.possess(b, p);
+  assert.ok(G.feed.some(f => /stand-in/.test(f.text)), G.feed.map(f => f.text).join(' / '));
+  assert.ok(!G.feed.some(f => /took Anouk's hands/.test(f.text)));
+  assert.match(u.name, /Anouk's stand-in/);
+  assert.equal(ag.bodyName(fake), fake.name, 'a person is still their own name');
+  u.alive = false; b.away = false; Object.assign(b, was);
+});
+
+test('the breaker ending counts the people it wakes as the footer does', () => {
+  const e = LC.ENDING_1(false, 21);
+  assert.match(e.lines[0], /twenty-one people sat up/);
+  assert.doesNotMatch(e.lines.join(' '), /thirty/);
+  G.pop = 30; G.woken = 9;
+  assert.equal(climax.stillUnder(), 21);
+  assert.match(LC.footer(9, 30, 0, 12), /^9 of 30 walked out/);
+  assert.equal(LC.inWords(30), 'thirty'); assert.equal(LC.inWords(1), 'one');
+});
+
+test('E at the tower: just through a door, the other one does not answer a double tap', () => {
+  reset();
+  G.realm = 'real'; G.fade = null; G.swapAt = G.t;
+  G.on.login();
+  assert.equal(G.fade, null, 'a second E straight after logging out does not lie her down');
+  G.t += story.SWAP_LOCK + 0.01;
+  G.on.login();
+  assert.ok(G.fade && G.fade.to === 'sim', 'a moment later, it does');
+  G.fade = null; G.realm = 'sim';
+});

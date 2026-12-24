@@ -106,7 +106,7 @@ export const LESSON = [
   `${Nm.control} is sending a ${Nm.watcher} to tidy you away. It will come out of someone. Do not hurt the someone.`,
 ];
 export const LESSON_LETHE = 'I am sending someone to help you settle back in.';
-export const TIP_WINDUP = 'Its shoulder drew back. Dodge now: {dodge}, just before it lands.';
+export const TIP_WINDUP = 'Its shoulder drew back. Wait for the lunge, then {dodge} as it lands.';
 export const TIP_LATE = `Time opened. That was the gap between two of ${poss(Nm.control)} ticks. Nothing is watching in there. Strike: {strike}.`;
 export const LESSON_DONE = 'Good. It will remember that. So will you.';
 

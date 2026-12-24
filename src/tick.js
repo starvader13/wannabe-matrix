@@ -16,7 +16,7 @@ import { operator, VERBS } from './weft_host.js';
 import { MIND, stir } from './mind/senses.js';
 import { tell } from './mind/tally.js';
 import { hunts, ground } from './mind/hunt.js';
-import { Nm, Up } from './names.js';
+import { Nm, Up, poss } from './names.js';
 import { unlocked, walkers, maskOn, exitNear, doorNear, HACKS, askHack, hackAt } from './hacks.js';
 import { seamPull, exitPoint, ESC } from './persuade.js';
 
@@ -184,7 +184,7 @@ function wire() {
     const p = G.player;
     if (!p || u.target !== p || G.realm !== 'sim') return;
     const d = compass(p, u);
-    if (u.host) tickSay(`It just put on ${u.host.name}. ${d[0].toUpperCase() + d.slice(1)} of you, and walking.`, { key: 'worn', gap: 3 });
+    if (u.host) tickSay(`It just put on ${u.host.bot ? `${poss(u.host.name)} stand-in` : u.host.name}. ${d[0].toUpperCase() + d.slice(1)} of you, and walking.`, { key: 'worn', gap: 3 });
     else if (u.variant === 'caller') tickSay(`Caller, ${d}. Drop it before it finishes the sentence.`, { key: 'caller', gap: 6 });
     else if (u.variant === 'bulwark') tickSay(`Big one, ${d}. Do not punch it. Kick it, or leave it to me.`, { key: 'bulwark', gap: 6 });
   });

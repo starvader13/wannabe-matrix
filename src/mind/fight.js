@@ -336,7 +336,7 @@ function done(u, hold) {
 // The first Watcher, in Ruth's lesson: a breather after each blow, no follow-up burst, and a longer wind-up to read and
 // dodge (the play-test: 100 to 13 health in seven seconds, dodging, backed against a wall by bursts and a learned playbook).
 // Its blows hurt about half as much (src/story.js lessonWatcher sets dmgMul).
-export const LESSON = { hold: [0.7, 1.1], cool: [0.9, 1.3], wind: 0.15, dmg: 0.55 };
+export const LESSON = { hold: [0.7, 1.1], cool: [0.9, 1.3], wind: 0.15, dmg: 0.55, follow: 120 };
 
 /* ---------- carrying it out ---------- */
 
@@ -543,7 +543,10 @@ export function duringBlow(u, o, dt) {
     else if (a.t < TELL + 0.04) fm.released = true;
   }
   // A tracking blow follows her: towards the side it read until she moves, then wherever she went.
-  const sp = fm.dodged ? Math.max(fm.track, fm.track ? (fm.tac === "read" || fm.tac === "delay" ? 330 : 260) : 0) : fm.track;
+  let sp = fm.dodged ? Math.max(fm.track, fm.track ? (fm.tac === "read" || fm.tac === "delay" ? 330 : 260) : 0) : fm.track;
+  // A lesson's Watcher that Ruth has slowed (help rung 2 and up, src/lessons.js) follows a dodge more slowly too, so the
+  // slow widens the clean dodge rather than giving an early dodge longer to be caught (Batch E: L4's early dodgers).
+  if (fm.dodged && u.lesson && u.lessonSlow > 0) sp = Math.min(sp, LESSON.follow);
   if (sp > 0) {
     const at = fm.spot && !fm.dodged ? fm.spot : o;
     toward(u, at.x, at.y, sp, dt, at === o ? REACH() - 14 : 0);

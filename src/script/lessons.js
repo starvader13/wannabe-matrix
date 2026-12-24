@@ -13,9 +13,9 @@ export const LINES = {
   'shoulder.walk': `Follow ${Nm.ruth} round behind the clock tower`,
   'shoulder.lead': 'Not out front. Round the back, where it looks a tick late.',
   'shoulder.here': 'It will come out of someone. Watch the shoulder.',
-  'shoulder.goal': 'When its shoulder draws back, dodge: {dodge}',
-  'shoulder.h1': 'Not when it moves. When the shoulder goes back.',
-  'shoulder.h2': 'I have slowed it for you. Shoulder back, then {dodge}.',
+  'shoulder.goal': 'Wait for the lunge. Dodge as it comes: {dodge}',
+  'shoulder.h1': 'Too soon, and it follows you. Wait for the lunge.',
+  'shoulder.h2': 'I have slowed it for you. Wait for it, then {dodge}.',
   'shoulder.h3': 'Stay with it. I can make the gap wider.',
   'shoulder.pass': 'Good. You saw it coming. Now later.',
   // L5 · The gap

@@ -782,7 +782,9 @@ keep('4b');
 // After the first rescue Max calls by radio. Nothing waits for the meeting: it gives him his escort hacks.
 {
   assert(said(/First one out/), 'Max on the radio after the first one out');
-  assert(/Someone at the console wants to meet you/.test(G.objective), G.objective);
+  // (Batch E: the objective is one clause and the most urgent goal wins: with someone convinced and waiting to be woken,
+  // the wake is the line; otherwise the meeting.)
+  assert(pe.flow().step >= 2 ? /^Wake |^Answer /.test(G.objective) && !/console/.test(G.objective) : /Someone at the console wants to meet you/.test(G.objective), G.objective);
   const next = sleepers().find(r => r.doubt >= 1);
   if (next) { const d0 = next.doubt; pe.addDoubt(next, 3 - next.doubt, 'test'); converse(next); assert(!option(/^Wake them/).disabled, 'a wake is open before the meeting'); G.dialog = null; next.doubt = d0; }
   quiet(); put(p, exit); shoo(p); G.oda.hidden = true; frame();

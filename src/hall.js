@@ -209,6 +209,7 @@ function stash(l) {
 function interact() {
   const h = G.hint, p = G.player, op = G.op, tick = isTick();
   if (!h) return;
+  if (h.kind !== 'cot') G.swapAt = -99;           // something else done on purpose: the cot's double-tap guard is over (src/story.js swapLocked)
   if (h.kind === 'douse') { G.on.douse(); return; }
   if (h.kind === 'council') { camp.startCouncil(); return; }
   if (h.kind === 'campev') { camp.talkEvent(); return; }

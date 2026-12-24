@@ -1088,7 +1088,7 @@ hooks.onHit = (f, t) => {
     if (t.hp <= 0) {
       t.leaving = true; t.dying = 0.01; t.beaten = true;
       t.atk.phase = 'idle'; t.aimT = 0; t.callT = 0;          // a beaten Shade threatens nobody
-      feed(t.host ? `${Nm.control} lost its grip on ${t.host.name}.` : `A ${Nm.watcher} came apart.`, 'good');
+      feed(t.host ? `${Nm.control} lost its grip on ${bodyName(t.host)}.` : `A ${Nm.watcher} came apart.`, 'good');
       if (f === p) G.usherKills++;
       if (t.gun && (f === p || f.kind === 'ally')) {
         const first = !p.hadGun; p.hadGun = true; p.ammo = Math.min(8, p.ammo + 4);
@@ -1190,14 +1190,17 @@ export function spawnGuard(target, opts = {}) {
 // Lethe does not always send someone. It already plays every sleeper, so it can simply take the
 // hands of one standing nearby and turn them on you. Beat the Shade and the person is left
 // shaken loose: convinced, whatever they believed a minute ago.
+// What to call a body Control has put on: a person by their name, a stand-in as what it is (Batch E QA: the feed said
+// "Control took Anouk's hands" of the stand-in walking Anouk's street, after Anouk herself had walked out).
+export const bodyName = c => (c && c.bot ? `${poss(c.name)} stand-in` : c ? c.name : '');
 export function possess(c, target, opts = {}) {
   const u = spawnGuard(target, { ...opts, quiet: true });
-  u.x = c.x; u.y = c.y; u.spawnT = 0.9; u.host = c; u.name = `${c.name}, taken over`;
+  u.x = c.x; u.y = c.y; u.spawnT = 0.9; u.host = c; u.name = `${bodyName(c)}, taken over`;
   takeOver(c, 'tally', 3);
   c.away = true; c.path = null; c.target = null; c.act = { type: 'idle', t: 2 };
   G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 6, t: 0, life: 0.5, color: '#ffffff', owner: c });
   G.stutter = Math.max(G.stutter, 0.25); sfx('glitch');
-  feed(`${Nm.control} took ${c.name}'s hands.`, 'bad');
+  feed(c.bot ? `${Nm.control} stepped into ${bodyName(c)}.` : `${Nm.control} took ${c.name}'s hands.`, 'bad');
   emit('guard', u);
   return u;
 }
@@ -1369,9 +1372,21 @@ function stepIn(u, t) {
 }
 const ACT = { chase: (a, o, dt, speed) => chase(a, o, dt, speed), circle: (a, o, dt) => circle(a, o, dt) };
 // The face-off: step out to just past reach and circle, square to the target.
+// A lesson's Watcher in the Quiet Yard (src/lessons.js lessonGuard: u.yard) keeps the fight there: once she is off the
+// yard it circles round to the far side of her from it, so its pressure (and her step back from it) is towards the
+// yard, not out into the road. A soft leash: it only chooses which way to circle, and circles a little quicker.
+export const LEASH = { r: 70, k: 1.5 };
+function leashSide(u, o) {
+  const y = u.yard;
+  if (!y || o !== G.player || Math.hypot(o.x - y.x, o.y - y.y) < LEASH.r) return 0;
+  const want = Math.atan2(o.y - y.y, o.x - y.x), here = Math.atan2(u.y - o.y, u.x - o.x), da = angDiff(want, here);
+  return Math.abs(da) < 0.25 ? 2 : da > 0 ? 1 : -1;             // 2: there, on the road side of her: hold it
+}
 function circle(u, o, dt) {
   const d = dist(u, o) || 1, ux = (u.x - o.x) / d, uy = (u.y - o.y) / d, want = ATK.usher.range + o.r + 16;
-  const out = clamp((want - d) / 20, -1, 1), side = u.side || 1, sp = u.speed * 0.45 * compute() * mod(u, 'pace');
+  const lean = leashSide(u, o);
+  if (lean === 1 || lean === -1) u.side = lean;
+  const out = clamp((want - d) / 20, -1, 1), side = (u.side || 1) * (lean === 2 ? 0.2 : 1), sp = u.speed * 0.45 * compute() * mod(u, 'pace') * (lean === 1 || lean === -1 ? LEASH.k : 1);
   moveEntity(u, (ux * out - uy * side * 0.8) * sp * dt, (uy * out + ux * side * 0.8) * sp * dt);
   u.facing = Math.atan2(o.y - u.y, o.x - u.x); u.moving = true;
 }
@@ -1632,7 +1647,9 @@ export function reinforce(dt) {
   }
   if (!p || G.realm !== 'sim' || p.away || G.control !== 'wren' || G.registrar || G.dialog || G.over || G.gapStop > 0) return;
   const z = zoneNow();
-  const on = !!z && G.ushers.some(u => u.alive && !u.leaving && !u.away && u.target === p && Math.hypot(u.x - p.x, u.y - p.y) < 320);
+  // (A lesson's Watcher is Ruth's practice, not a fight Control is in: nobody is put on to join it. Batch E: they did,
+  // and the real Watchers that came held the lesson paused for good, src/lessons.js realFight.)
+  const on = !!z && G.ushers.some(u => u.alive && !u.leaving && !u.away && !u.lesson && u.target === p && Math.hypot(u.x - p.x, u.y - p.y) < 320);
   if (!on) { if (sinceFight() > REINF.reset) { RF.fightT = 0; RF.n = 0; } return; }
   RF.fightT += dt; RF.cd -= dt;
   const heat = G.heat.get('player') || 0;

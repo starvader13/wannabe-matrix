@@ -100,10 +100,16 @@ export const LAST_WORD = {
   breaker: 'Then goodnight, Iris. Would you tell me what eleven past is l—',
   door: 'I will tell them. I will not make it sound nicer than it is. I am learning that from you.',
 };
-export const ENDING_1 = promised => ({
+// A count in words, for the endings ("twenty-one people sat up"): the numbers agree with the footer's.
+const ONES = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+export const inWords = n => { n = Math.max(0, Math.round(n)); if (n < 20) return ONES[n]; if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : ''); return String(n); };
+// left: everyone still asleep in the Hall when the breaker went (everyone, less those who had walked out already).
+export const ENDING_1 = (promised, left = 30) => ({
   title: 'EVERYONE WOKE AT ONCE',
   lines: [
-    'The lines went dark. Across the Hall, thirty people sat up into the cold, with no afternoon left to go back to.',
+    left > 0 ? `The lines went dark. Across the Hall, ${left === 1 ? 'the last sleeper' : inWords(left) + ' people'} sat up into the cold, with no afternoon left to go back to.`
+      : 'The lines went dark over empty cots. Everyone had already walked out.',
     'Some thanked you. Some never forgave you. All of them were hungry, and all of them were theirs again.',
     `${Nm.ruth} walked the rows all night. She had signed every one of them in. She sat with every one of them.`,
     ...(promised ? ["Elias found you at dawn. 'You promised me a door,' he said. You had nothing to say to that. He stayed anyway, and never let you forget it."] : []),

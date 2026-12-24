@@ -57,7 +57,19 @@ const foe = (id) => G.ushers.find(u => u.lesson && u.target === p() && u.alive &
 export function lessonGuard(u, id = null) {
   if (!u) return u;
   u.lesson = true; u.dmgMul = LESSON.dmg; u.gun = false; u.callCd = 1e9; u.lessonOf = id;
+  // Fought in the Quiet Yard: it keeps the fight there (src/agents.js circle steers round to the road side of her).
+  const y = LS.active?.yard;
+  if (y && !y.fallback) u.yard = { x: y.x, y: y.y };
   return u;
+}
+// A real fight on her: a Watcher that is not a lesson's own (or the Warden) after Iris. A lesson does not start then,
+// and one running stands aside, resumable, until it is over (Batch E QA: the Focus lesson ran on while a story Watcher
+// took Iris from 96 to 5).
+export function realFight() {
+  const q = p();
+  if (!q) return false;
+  if (G.registrar && live(G.registrar) && !G.registrar.leaving) return true;
+  return G.ushers.some(u => !u.lesson && live(u) && !u.leaving && !u.away && !u.dying && u.target === q);
 }
 // (Quiet: Max does not call out a practice Watcher.)
 const spawnFoe = id => lessonGuard(spawnGuard(p(), { quiet: true }), id);
@@ -341,7 +353,7 @@ function ladder(L) {
 function calm() {
   const q = p();
   if (!q || G.realm !== 'sim' || G.control !== 'wren' || q.away || q.auto || q.ko > 0 || q.channel) return false;
-  if (G.dialog || G.fade || G.stand || G.beat || G.registrar || G.over) return false;
+  if (G.dialog || G.fade || G.stand || G.beat || G.registrar || G.over || realFight()) return false;
   if (G.banner && G.t - G.banner.t0 < 6) return false;
   if (G.residents.some(r => r.follow && !r.out)) return false;
   return !G.ushers.some(u => live(u) && !u.leaving && Math.hypot(u.x - q.x, u.y - q.y) < 420);
@@ -365,8 +377,18 @@ export function updateLessons(dt) {
   if (FIGHT.includes(L.id) && G.stage !== 3) { if (!LS.skipped.has('answer')) LS.done.answer = Math.max(LS.done.answer || 0, 1); end(L, 'later'); checkpoint(); return; }
   // A set piece, a conversation or a defence takes the street: the lesson waits (its card too).
   // (I've played shows no card, so its watching goes on through them: a real fight is where it sees her moves.)
-  L.paused = !!(G.dialog || G.fade || G.realm !== 'sim' || G.control !== 'wren' || (!L.def.gate && LS.mode === 'teach' && (G.stand || G.beat || G.registrar)));
-  if (L.paused) { LS.mark = null; G.goHere = null; LS.holdT = 0; LS.holdArm = false; return; }
+  // A real Watcher on her pauses it too: its own Watcher stands off (circling, no blows) until the real one is dealt with.
+  const was = L.paused, real = !L.def.gate && LS.mode === 'teach' && realFight();
+  L.paused = !!(G.dialog || G.fade || G.realm !== 'sim' || G.control !== 'wren' || real || (!L.def.gate && LS.mode === 'teach' && (G.stand || G.beat || G.registrar)));
+  if (L.paused) {
+    LS.mark = null; G.goHere = null; LS.holdT = 0; LS.holdArm = false;
+    if (real) for (const u of G.ushers) {
+      if (!u.lesson || u.lessonOf !== L.id || !u.alive || u.dying) continue;
+      if (!was && u.atk.phase === 'windup') { u.atk.phase = 'idle'; u.atk.t = 0; }
+      u.hold = Math.max(u.hold || 0, 0.4);
+    }
+    return;
+  }
   // Skip: Backspace held a second (keys; only with the card up). The pad and glass skip from the pause menu.
   // The hold counts only from a press made here, with the card up: a Backspace that closed the pause menu (or a
   // field) and is still held is not a skip.

@@ -52,7 +52,7 @@ const { initConsole } = await import(S + 'console.js');
 const { dist } = await import(S + 'util.js');
 const { clean, capture, SAVE_KEY, peek } = await import(S + 'checkpoint.js');
 const { seatOf } = await import(S + 'climax.js');
-const { readSleeper } = await import(S + 'persuade.js');
+const { readSleeper, flow } = await import(S + 'persuade.js');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -152,7 +152,8 @@ if (G.stage === 0) {
   if (G.freed.length) assert(until(() => G.freed.every(r => r.standIn), 3), 'stand-ins walk the street for everyone out');
   assert(!/stand-in where/.test(fed()), 'quietly');
   // Until she has met Argus at his console, nobody after the first is woken (src/hall.js argusDue).
-  if (G.freed.length && !G.story.metArgus) { frame(); assert(/Someone at the console wants to meet you/.test(G.objective), G.objective); }
+  // (Batch E: one clause, the most urgent goal winning: a wake waiting, or anything further along, before the meeting.)
+  if (G.freed.length && !G.story.metArgus) { frame(); assert(flow().step >= 2 || /Someone at the console wants to meet you/.test(G.objective), G.objective); }
   until(() => false, 10, () => { readScenes(); p.hp = p.maxHp; });
   assert.equal(G.stage, 4); assert.equal(G.freed.length, snap.freed.length);
   note = `freed ${G.freed.length}/${G.goal}, loom running`;

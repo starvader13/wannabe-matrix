@@ -142,8 +142,13 @@ function setStage(s) {
 
 function go(to) { if (!G.fade) { G.fade = { t: 0, dur: 1.2, to, done: false }; sfx('glitch'); } }
 
+// E is both doors: "Log out" at the tower and "Lie down" at her cot. Just through one, the other does not answer for a
+// moment, so a double tap does not bounce her straight back (Batch E QA). src/hall.js reads it too.
+export const SWAP_LOCK = 1.2;
+export const swapLocked = () => !!G.fade || G.t - (G.swapAt ?? -99) < SWAP_LOCK;
 function swap(to) {
   const p = G.player;
+  G.swapAt = G.t;
   closeConsole();
   if (to === 'real') {
     resetAction(p);                                     // nothing she was halfway through waits for her return
@@ -506,7 +511,7 @@ function talkOda() {
   // Once she has pushed the hand, the choice is made for good: it is never offered again.
   // The choice waits for the first waking: until she has touched the seam, Charon only points her to it.
   if (G.stage === 1) { if (G.story.pushed) go('real'); else if (!G.dreamed) say(Nm.ruth, [SP.SEAM_FIRST]); else choice(); return; }
-  const line = G.stage === 3 ? 'Watch its shoulder. When it draws back, that is your moment to dodge.'
+  const line = G.stage === 3 ? 'Watch its shoulder. Wait for the lunge, then dodge as it comes.'
     : G.stage === 4 ? `Convince, wake, defend, walk out. Bring them here, to the tower. ${Math.max(0, G.goal - freedCount())} more and ${Nm.control} cannot hold this district.`
     : G.stage === 5 ? 'It does not flinch. Dodge the big swing, then hit it while it recovers.'
     : 'It is waiting for you out there. Go and finish it.';
@@ -530,6 +535,7 @@ function updateTips(dt) {
 function interact() {
   const p = G.player, h = G.hint;
   if (!h) return;
+  if (h.kind !== 'exit') G.swapAt = -99;          // something else done on purpose: the double-tap guard is over
   if (climaxInteract(h)) return;
   if (h.kind === 'oda') return talkOda();
   // The camera looks up at the dial with her for a moment (the same shot as the choice at the tower, src/render3d.js).
@@ -539,6 +545,7 @@ function interact() {
   if (h.kind === 'resident') return residentMenu(h.ref);
   if (h.kind === 'slip') { slip(p); return; }
   if (h.kind === 'exit') {
+    if (swapLocked()) return;
     const hunted = G.ushers.some(u => u.target === p && !u.leaving) || (!!G.registrar && G.stage === 5);       // Lethe holds the door when it is after you
     p.channel = { t: 0, total: hunted ? 3.2 : 1.5, label: hunted ? `Logging out · ${Nm.control} is holding the door` : 'Logging out', done() { go('real'); } };
     return;
@@ -677,7 +684,7 @@ export function initStory() {
   G.story ??= {};
   initHacks();
   G.on.interact = interact;
-  G.on.login = () => go('sim');
+  G.on.login = () => { if (!swapLocked()) go('sim'); };
   G.on.takenBack = takenBack;
   G.on.autopilotOn = () => { autoMark = 0; erodeT = 15; tally(G.stage >= 2 ? 'There. I have it. I will see that you are fed.' : 'There. I have it. You can rest your hands.', 6); };
   G.on.autopilotOff = () => { if (G.stage === 0) notice('hands'); tally('Of course. Whenever you like, I am here.', 5); };
