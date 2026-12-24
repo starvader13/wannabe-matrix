@@ -1127,7 +1127,8 @@ hooks.onHit = (f, t) => {
     if (t.hp < 0) t.hp = 0;
     // At nothing it does not simply go: src/climax.js decides (the Filing first, then it kneels in Adrian's hands).
     if (t.hp < 0) t.hp = 0;                                 // never below nothing: its bar reads true (src/ui/instruments.js)
-    if (t.hp <= 0 && !t.leaving && !t.kneel) { if (G.on.wardenDown) G.on.wardenDown(t); else wardenApart(t); }
+    if (t.hp <= 0 && G.wardenWait) t.hp = 1;                 // (in practice it never falls: src/mastery.js puts it back)
+    else if (t.hp <= 0 && !t.leaving && !t.kneel) { if (G.on.wardenDown) G.on.wardenDown(t); else wardenApart(t); }
   }
 };
 
@@ -1441,8 +1442,9 @@ export function updateKeeper(r, dt) {
     if (r.stun > 0) { const v = r.vault, back = v.t < v.total / 2; r.x = v.on.x + (back ? v.ax : v.bx); r.y = v.on.y + (back ? v.ay : v.by); r.vault = null; }
     else { slide(r, dt); return; }
   }
-  // Iris is out in the Hall: it cannot find her, so it waits where it is, its swing let go.
-  if (G.player.away) { r.atk.phase = 'idle'; r.moving = false; return; }
+  // Iris is out in the Hall: it cannot find her, so it waits where it is, its swing let go. So it does while she
+  // practises (a replay or a Trial, src/mastery.js G.wardenWait).
+  if (G.player.away || G.wardenWait) { r.atk.phase = 'idle'; r.moving = false; return; }
   r.moving = false; r.cool -= dt;
   updateAttack(r, dt);
   const o = G.player;

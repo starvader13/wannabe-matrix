@@ -575,9 +575,9 @@ function interact() {
 
 // A fight on: a Watcher (or the Warden, or a Shade) close and not leaving, a defence on, or Iris mid-blow.
 export function fighting(p = G.player) {
-  if (G.stand || (G.registrar?.alive && !G.registrar.leaving) || p.stun > 0 || (p.atk && p.atk.phase !== 'idle')) return true;
+  if (G.stand || (G.registrar?.alive && !G.registrar.leaving && !G.wardenWait) || p.stun > 0 || (p.atk && p.atk.phase !== 'idle')) return true;
   for (const e of G.ents) {
-    if (e === p || !e.alive || e.leaving || e.away || e.dying) continue;
+    if (e === p || !e.alive || e.leaving || e.away || e.dying || (e.kind === 'registrar' && G.wardenWait)) continue;
     if ((e.kind === 'usher' || e.kind === 'registrar' || e.act?.type === 'fight' && e.act.other === p) && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 < 320 ** 2) return true;
   }
   return false;

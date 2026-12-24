@@ -1,0 +1,138 @@
+// Batch F (backlog polish): practice at stage 5 (owner call: replays and Trials allowed while the Warden is not on
+// her, the climax untouched), Max's Tab cue hidden in practice, the phone LESSONS page's chalk clear of the gold box,
+// edge labels fully on screen, Settings opening on its first row, the DOOR OUT offer and Y, the walk-home card's
+// heading, and the phone map's labels. Every test here fails on cc2593a.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+registerHooks({ resolve: (id, ctx, next) => id === 'three' ? { shortCircuit: true, url: new URL('../vendor/three/three.module.js', import.meta.url).href } : next(id, ctx) });
+
+const mem = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
+const S = new URL('../src/', import.meta.url).href;
+const { G } = await import(S + 'state.js');
+const world = await import(S + 'world.js');
+const { useDevice } = await import(S + 'input.js');
+const { makePlayer } = await import(S + 'player.js');
+const ag = await import(S + 'agents.js');
+const HK = await import(S + 'hacks.js');
+const TK = await import(S + 'tick.js');
+const LN = await import(S + 'lessons.js');
+const CP = await import(S + 'checkpoint.js');
+const MA = await import(S + 'mastery.js');
+const TR = await import(S + 'trials.js');
+const TXM = await import(S + 'script/mastery.js');
+const { tickFade } = await import(S + 'story.js');
+const C = await import(S + 'climax.js');
+const ARC = await import(S + 'arc.js');
+const SW = await import(S + 'switching.js');
+const { LS } = LN;
+const { MS } = MA;
+
+world.gen(); G.view.w = 1000; G.view.h = 600;
+const home = world.places.home[0];
+const p = G.player = makePlayer(home.door.x, home.door.y + 6, home);
+G.ents.push(p); G.byId.set('player', p);
+ag.spawnResidents(10);
+HK.initHacks(); TK.initTick(); ARC.initArc();
+Object.assign(G, { started: true, realm: 'sim', control: 'wren', stage: 4, story: {}, dialog: null, fade: null });
+G.op.unlocked = true; G.op.auto = true;
+
+const story = () => { const s = CP.capture(); for (const k of ['at', 't', 'ls', 'lt', 'street', 'camp', 'p', 'sl', 'lk', 'visits']) delete s[k]; return JSON.stringify(s); };
+const throughFade = () => { for (let i = 0; i < 20 && G.fade; i++) { G.t += 0.1; tickFade(0.1); MA.updateMastery(0.1); } };
+
+// A walkable spot at least `d` from every point given.
+function farFrom(pts, d = MA.WARDEN_CLEAR + 60) {
+  for (let i = 0; i < 4000; i++) {
+    const q = world.randomWalkPoint(world.PW / 2, world.PH / 2, Math.max(world.PW, world.PH));
+    if (q && pts.every(o => Math.hypot(q.x - o.x, q.y - o.y) >= d)) return q;
+  }
+  throw new Error('no far spot');
+}
+
+// Stage 5, the Warden out (arrived) but far from Iris and the Quiet Yard; lessons met.
+function stage5() {
+  LN.initLessons(); MA.initMastery(); C.initClimax(); LS.on = true; LS.mode = 'teach';
+  for (const [id, v] of Object.entries({ shoulder: 3, gap: 2, answer: 2, walls: 2, voice: 2, focus: 2, chair: 2 })) LS.done[id] = v;
+  for (const u of G.ushers) { u.alive = false; const i = G.ents.indexOf(u); if (i >= 0) G.ents.splice(i, 1); }
+  G.ushers.length = 0;
+  if (G.registrar) { G.registrar.alive = false; G.ents = G.ents.filter(e => e !== G.registrar); G.registrar = null; }
+  Object.assign(G, { stage: 5, realm: 'sim', control: 'wren', dialog: null, fade: null, stand: null, beat: null, help: false, menu: null, watch: null, banner: null, filing: null, gapStop: 0, rank: 5 });
+  G.heat.clear(); G.freed = []; G.goal = 6; G.tips = {}; G.usherKills = 4; G.strikes = 0; G.op.slack = 50; G.story = {};
+  for (const r of G.residents) { r.follow = false; r.out = false; r.away = false; }
+  Object.assign(p, { x: home.door.x, y: home.door.y + 6, hp: 80, focus: 30, focusOn: false, ko: 0, koStand: false, channel: null, away: false, auto: false, roof: false, coins: 10, ammo: 0, stun: 0 });
+  useDevice('keys');
+  G.arc.keeper = 1; G.arc.k75 = false;
+  const K = ag.spawnKeeper(); K.spawnT = 0;
+  const at = farFrom([p, LN.quietYard(), TR.towerFoot()]);
+  K.x = at.x; K.y = at.y; K.kx = K.ky = 0; K.path = null;
+  if (K.host) { K.host.x = K.x; K.host.y = K.y; }
+  G.on.capture = snap => MA.masteryCapture(snap);
+  return K;
+}
+const W = TXM.WHY;
+
+test('stage 5: a replay or a Trial is open while the Warden is out but not on her; refused while it is near, arriving, holding, kneeling or mid-swing', () => {
+  let K = stage5();
+  assert.equal(MA.replayWhyNot('gap'), '', 'replay open');
+  assert.equal(MA.trialWhyNot('answer'), '', 'Trial open');
+  const cases = [
+    [K => { K.x = p.x + 200; K.y = p.y; }, 'beside her'],
+    [K => { const y = LN.quietYard(); K.x = y.x + 100; K.y = y.y; }, 'in the yard'],
+    [K => { K.spawnT = 1; }, 'arriving'],
+    [() => { G.filing = { phase: 'reach', t: 0 }; }, 'the Filing'],
+    [K => { K.kneel = true; }, 'kneeling'],
+    [K => { K.stun = 0.4; }, 'reeling from her blow'],
+    [K => { K.atk.phase = 'windup'; }, 'mid-swing'],
+  ];
+  for (const [set, why] of cases) { K = stage5(); set(K); assert.equal(MA.replayWhyNot('gap'), W.warden, why); assert.equal(MA.startReplay('gap'), null, why); assert.equal(MA.trialWhyNot('answer'), W.warden, why); }
+  // In the yard, not by her: a lesson replayed where she stands is still open.
+  K = stage5(); const y = LN.quietYard(); K.x = y.x + 100; K.y = y.y;
+  assert.equal(MA.replayWhyNot('voice'), '', 'where she stands');
+  // The other gates still hold at stage 5.
+  K = stage5(); G.heat.set('player', 40); assert.equal(MA.replayWhyNot('gap'), W.hunted);
+  K = stage5(); G.residents[0].follow = true; assert.equal(MA.replayWhyNot('gap'), W.follow);
+  K = stage5(); G.beat = { kind: 'count' }; assert.equal(MA.replayWhyNot('gap'), W.beat);
+  // Max's Bets are settled at step 4 only: refused, with a reason, not armed and dropped unseen.
+  K = stage5(); assert.equal(MA.trialWhyNot('voice'), W.betLate); assert.equal(MA.startTrial('voice'), null); assert.equal(MS.bet, null);
+});
+
+test('stage 5: during a run the Warden waits, nothing of the climax moves, and everything is put back after', () => {
+  const K = stage5();
+  const before = story(), at = { x: K.x, y: K.y }, hp0 = K.hp;
+  const run = MA.startReplay('gap');
+  assert.ok(run, 'it starts');
+  throughFade();
+  assert.ok(LS.active && LS.active.replay, 'the replay runs');
+  assert.equal(SW.wardenOn(), false, 'Max may sit down: the Warden is waiting');
+  assert.equal(ARC.hunted(), false);
+  assert.equal(LN.realFight(), false, 'the replay is not paused for it');
+  for (let i = 0; i < 60; i++) { G.t += 0.05; ag.updateKeeper(K, 0.05); C.updateClimax(0.05); MA.updateMastery(0.05); LN.updateLessons(0.05); }
+  assert.ok(Math.hypot(K.x - at.x, K.y - at.y) < 1, 'it waits where it stood');
+  assert.equal(K.atk.phase, 'idle');
+  assert.ok(MS.run, 'the run goes on (the Warden does not end it)');
+  // Somehow struck to a quarter, then to nothing, mid-run: no Filing, no half-way Watchers, it does not fall.
+  K.hp = K.maxHp * 0.2; C.updateClimax(0.05); ARC.updateArc?.(0.05);
+  assert.equal(G.filing, null, 'no Filing in practice'); assert.equal(G.arc.keeper, 1, 'no half-way turn');
+  K.hp = 0; G.on.wardenDown(K);
+  assert.ok(K.hp >= 1 && !K.kneel && !K.leaving && K.alive, 'it does not fall'); assert.equal(G.stage, 5);
+  MA.leaveRun(); throughFade(); MA.updateMastery(0.1);
+  assert.equal(MS.run, null); assert.equal(G.wardenWait, false);
+  assert.equal(K.hp, hp0, 'its health as it was'); assert.ok(Math.hypot(K.x - at.x, K.y - at.y) < 1, 'where it was');
+  assert.equal(G.registrar, K); assert.equal(G.filing, null); assert.equal(G.arc.keeper, 1); assert.equal(G.arc.k75, false); assert.equal(G.rank, 5);
+  assert.equal(SW.wardenOn(), true, 'out again');
+  assert.equal(story(), before, 'the story untouched');
+});
+
+test('stage 5: a Trial runs too, and leaves the Warden as it found it', () => {
+  const K = stage5();
+  const hp0 = K.hp, before = story();
+  assert.ok(MA.startTrial('answer'));
+  throughFade();
+  assert.ok(MS.run && MS.run.phase === 'on' && MS.run.T, 'the Trial is on');
+  for (let i = 0; i < 40; i++) { G.t += 0.05; ag.updateKeeper(K, 0.05); C.updateClimax(0.05); MA.updateMastery(0.05); }
+  assert.ok(MS.run, 'not ended by the Warden');
+  K.hp -= 50;
+  MA.leaveRun(); throughFade(); MA.updateMastery(0.1);
+  assert.equal(MS.run, null); assert.equal(K.hp, hp0); assert.equal(story(), before);
+});

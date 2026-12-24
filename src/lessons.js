@@ -79,7 +79,7 @@ export function lessonGuard(u, id = null) {
 export function realFight() {
   const q = p();
   if (!q) return false;
-  if (G.registrar && live(G.registrar) && !G.registrar.leaving) return true;
+  if (G.registrar && live(G.registrar) && !G.registrar.leaving && !G.wardenWait) return true;     // (waiting out a replay: src/mastery.js)
   return G.ushers.some(u => !u.lesson && live(u) && !u.leaving && !u.away && !u.dying && u.target === q);
 }
 // (Quiet: Max does not call out a practice Watcher.)
@@ -1005,7 +1005,7 @@ function pausedNow(L, real = !L.def.street && LS.mode === 'teach' && realFight()
   const st = L.def.street, away = G.realm !== 'sim' || G.control !== 'wren';
   // (On its last step with a set piece waiting on it, the set piece does not pause it: trigger's grace.)
   return !L.def.always && !!((G.dialog && !L.def.talk) || G.fade || (away && !L.def.layers) || (L.def.hallOnly && !inHall()) || real ||
-    (!st && LS.mode === 'teach' && (G.stand || (G.beat && !L.grace) || G.registrar)));
+    (!st && LS.mode === 'teach' && (G.stand || (G.beat && !L.grace) || (G.registrar && !G.wardenWait))));
 }
 
 // A lesson's own Watcher stands off while a real fight is on; let go the moment it is over.

@@ -48,7 +48,7 @@ export function onHer(p) {
     (dist(e, p) < 110 || (dist(e, p) < 230 && lineClear(e, p))));
 }
 // The Warden is out after her: no switching until it is down (stopping the boss by leaving is not a move).
-export const wardenOn = () => { const r = G.registrar; return !!(r && r.alive && !r.leaving); };
+export const wardenOn = () => { const r = G.registrar; return !!(r && r.alive && !r.leaving && !G.wardenWait); };     // (it waits while she practises)
 
 // Why Iris cannot hand over to Max right now, or null if she can. short: a few capitals for a dimmed button or the
 // HUD; text: the line the feed says when it is tried anyway ('' says nothing).

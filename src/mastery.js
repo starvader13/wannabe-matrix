@@ -5,7 +5,7 @@
 //
 //   MS = { best: {lessonId: 1-3}, run, bet, sel, msg, last }
 //
-// - A replay or a Trial runs only when it is safe: no stand, no set piece, no Warden, not hunted, in the City as
+// - A replay or a Trial runs only when it is safe: no stand, no set piece, no Warden on her, not hunted, in the City as
 //   Iris, past Ruth's fight (stage >= 3, and not mid-fight), nobody following, no lesson on. Ruth's: a short fade to
 //   the Quiet Yard (or the clock tower's foot) and a fade back to where she stood. Max's: he is put at his console.
 // - Neither ever changes the story. What a run could touch (Watchers beaten, hack time, tips, coins, her pistol,
@@ -53,8 +53,24 @@ export function hunted() {
   if (G.ushers.some(u => live(u) && !u.leaving && !u.away && !u.dying && u.target === q && !u.trial)) return true;
   return (G.heat?.get('player') || 0) >= HUNT_HEAT;
 }
+// Stage 5 (owner call, Batch F): practice is allowed while the Warden is out but not on her. It is engaged while it
+// is still arriving, holding her (the Filing), kneeling, mid-swing or reeling from her blow, or within WARDEN_CLEAR of
+// her or of where the run would take her. During a run it waits where it stands, as it does while she is in the Hall
+// (G.wardenWait: src/agents.js updateKeeper), and nothing of the climax moves (src/climax.js, src/arc.js); what a
+// blow did to it is put back when the run ends (snap/restoreStory).
+export const WARDEN_CLEAR = 640;
+const wardenOut = () => { const K = G.registrar; return !!(K && K.alive && !K.leaving && !K.dying); };
+export function wardenEngaged(at) {
+  const K = G.registrar, q = p();
+  if (!wardenOut()) return false;
+  if (K.spawnT > 0 || K.kneel || K.grip || G.filing || G.gapStop > 0 || K.stun > 0 || (K.atk && K.atk.phase !== 'idle')) return true;
+  const far = o => !o || !Number.isFinite(K.x) || Math.hypot(K.x - o.x, K.y - o.y) >= WARDEN_CLEAR;
+  return !far(q) || !far(at);
+}
+// Where a run would take her (the yard, the tower's foot), or null where she stands.
+const placeOf = place => (place === 'yard' ? quietYard() : place === 'tower' ? towerFoot() : null);
 // '' when a replay or a Trial may start now, else why not (shown under the row on the page).
-export function safeWhyNot() {
+export function safeWhyNot(place) {
   const q = p();
   if (!LS.on) return WHY.off;
   if (!q || !G.started || G.over) return WHY.scene;
@@ -64,7 +80,7 @@ export function safeWhyNot() {
   if (LS.active) return WHY.lesson;
   if (G.realm !== 'sim') return WHY.realm;
   if (G.control !== 'wren') return WHY.max;
-  if (G.registrar && live(G.registrar) && !G.registrar.leaving) return WHY.warden;
+  if (wardenEngaged(placeOf(place))) return WHY.warden;
   if (G.stand) return WHY.stand;
   if (G.beat) return WHY.beat;
   if (G.dialog || G.fade || q.ko > 0 || q.channel || q.away || q.auto) return WHY.scene;
@@ -78,7 +94,7 @@ export function replayWhyNot(id) {
   const cfg = REPLAYS[id];
   if (!DEFS[id] || !cfg) return WHY.story;
   if (!metLesson(id)) return WHY.notMet;
-  const why = safeWhyNot();
+  const why = safeWhyNot(cfg.place);
   if (why) return why;
   if (DEFS[id].teacher === 'max' && !G.op?.unlocked) return WHY.maxLine;
   return '';
@@ -92,9 +108,10 @@ export function trialWhyNot(id) {
     if (MS.bet && MS.bet.def === def) return WHY.armed;
     if (MS.bet || MS.run) return WHY.busy;
     if (def.kind === 'bet' && !G.op?.unlocked) return WHY.maxLine;
+    if (def.kind === 'bet' && G.stage >= 5) return WHY.betLate;      // (settled by a walk out at step 4 only: betTick)
     return def.needs?.() || '';
   }
-  return safeWhyNot() || def.needs?.() || '';
+  return safeWhyNot(def.place) || def.needs?.() || '';
 }
 
 /* ---------- the page's model (src/ui/lessons-page.js draws it) ---------- */
@@ -183,7 +200,19 @@ function snap() {
     // Max's side of it: the cameras he could loop, TRACE and a cut line, Wanted, an upload already on its way.
     cams: CAMS.map(c => [c.frozen, c.spot]), trace: deep.trace, shut: deep.shut, heat: G.heat?.get('player'), up: G.hacks?.up || null,
     ushers: new Set(G.ushers.map(u => u.id)),
+    // Stage 5: the Warden as it stood, and every part of the climax a run could brush (it waits meanwhile).
+    warden: wardenOut() ? wardenSnap(G.registrar) : null,
+    climax: { filing: G.filing ?? null, keeper: G.arc?.keeper, k75: G.arc?.k75, rank: G.rank, filed: G.story?.filed, gapStop: G.gapStop || 0, wash: G.wash || 0 },
   };
+}
+const WARDEN_KEYS = ['x', 'y', 'hp', 'maxHp', 'facing', 'stun', 'cool', 'chain', 'surge', 'spawnT', 'kneel', 'grip', 'roof', 'vault', 'kx', 'ky', 'iframes'];
+function wardenSnap(K) { const o = { K }; for (const k of WARDEN_KEYS) o[k] = K[k]; return o; }
+function wardenBack(w) {
+  const K = w.K;
+  for (const k of WARDEN_KEYS) K[k] = w[k];
+  K.alive = true; K.leaving = false; K.dying = 0; K.path = null; K.moving = false; K.hitFlash = 0;
+  if (K.atk) { K.atk.phase = 'idle'; K.atk.t = 0; }
+  if (G.registrar !== K) { G.registrar = K; if (!G.ents.includes(K)) G.ents.push(K); G.byId?.set(K.id, K); }
 }
 function restoreStory(s) {
   const q = p();
@@ -196,6 +225,13 @@ function restoreStory(s) {
   deep.trace = s.trace; deep.shut = s.shut;
   if (G.heat) { if (s.heat == null) G.heat.delete('player'); else G.heat.set('player', s.heat); }
   if (G.hacks && G.hacks.up && G.hacks.up !== s.up) G.hacks.up = null;      // (an upload the run started never lands)
+  if (s.warden) wardenBack(s.warden);
+  const c = s.climax;
+  if (c) {
+    G.filing = c.filing; G.rank = c.rank; G.gapStop = c.gapStop; G.wash = c.wash;
+    if (G.arc) { G.arc.keeper = c.keeper; G.arc.k75 = c.k75; }
+    if (G.story) { if (c.filed === undefined) delete G.story.filed; else G.story.filed = c.filed; }
+  }
 }
 // Hack time keeps refilling as ever while a run is on; what the run spent comes back, and what a lesson gave
 // (Max's free first ask, his free freeze) goes again. (A jump of more than a refill's worth in a frame is a gift.)
@@ -253,7 +289,7 @@ function fadeThen(then) { G.fade = { t: 0, dur: 1.2, to: 'here', done: false, th
 
 function begin(kind, id, def, place) {
   const r = { kind, id, def, place, cfg: REPLAYS[id] || {}, snap: snap(), phase: 'in', t: 0, L: null, T: null, spent: 0, lastSlack: G.op?.slack ?? 0 };
-  MS.run = r; LS.busy = true; MS.holdT = 0; MS.holdArm = false;
+  MS.run = r; LS.busy = true; MS.holdT = 0; MS.holdArm = false; G.wardenWait = true;
   p().stopCd = 0;                                          // practice needs her Stop (Hold up a hand, One hand); restoreBody puts it back
   const go = () => { if (MS.run === r) on(r); };
   if (place === 'yard') { const y = quietYard(); fadeThen(() => { if (MS.run !== r) return; putAt(y.x, y.y); const o = G.oda; if (o && y.ruth) { o.x = y.ruth.x; o.y = y.ruth.y; o.hidden = false; o.path = null; } r.yard = y; go(); }); }
@@ -379,7 +415,7 @@ function leave(r, how) {
     return;
   }
   restoreBody(r.snap);
-  MS.run = null; LS.busy = false;
+  MS.run = null; LS.busy = false; G.wardenWait = false;
 }
 // Leave the run now (the page's row, Backspace held, the pause menu): nothing is graded.
 export function leaveRun() {
@@ -401,9 +437,10 @@ export function runKO() {
   for (const u of G.ushers) if ((u.lesson || u.trial) && u.target === p()) { u.atk.phase = 'idle'; u.atk.t = 0; u.hold = Math.max(u.hold || 0, 2.5); }
   return KO_STAND;
 }
-// The story wants the street (a stand, a set piece, the Warden, a real Watcher on her): the run gives way.
+// The story wants the street (a stand, a set piece, a real Watcher on her): the run gives way. (The Warden waits
+// while a run is on: G.wardenWait. One that is somehow on her all the same still ends it.)
 function intruded(r) {
-  if (G.stand || G.beat || (G.registrar && live(G.registrar) && !G.registrar.leaving)) return true;
+  if (G.stand || G.beat || (!G.wardenWait && wardenOut())) return true;
   if (r.place !== 'console' && (G.realm !== 'sim' || G.control !== 'wren')) return true;
   const q = p();
   return G.ushers.some(u => live(u) && !u.leaving && !u.away && !u.dying && u.target === q && !u.lesson && !u.trial);
@@ -412,9 +449,10 @@ function intruded(r) {
 export function updateMastery(dt) {
   const r = MS.run;
   if (MS.bet) betTick(MS.bet, dt);
+  G.wardenWait = !!r;
   if (!r) { LS.busy = false; return; }
   if (r.phase === 'in') { if (!G.fade) leave(r, 'off'); return; }          // (the fade was taken over: nothing began)
-  if (r.phase === 'out') { if (!G.fade) { MS.run = null; LS.busy = false; } return; }
+  if (r.phase === 'out') { if (!G.fade) { MS.run = null; LS.busy = false; G.wardenWait = false; } return; }
   if (G.dialog) return;                                                     // (a conversation: the run waits)
   r.t += dt;
   slackSeen(r);
@@ -495,7 +533,7 @@ export function masteryWord() { return ORDER.map(id => MS.best[id] | 0).join('')
 export const cleanMastery = v => (typeof v === 'string' && /^[0-3]{1,40}$/.test(v) ? v : null);
 export function initMastery() {
   Object.assign(MS, { best: {}, run: null, bet: null, sel: 0, msg: null, last: null, holdT: 0, holdArm: false });
-  LS.busy = false;
+  LS.busy = false; G.wardenWait = false;
   G.mastery = MS;
   G.on.masteryRows = masteryRows; G.on.runSafe = runSafe; G.on.runKO = runKO; G.on.masteryCapture = masteryCapture;
 }

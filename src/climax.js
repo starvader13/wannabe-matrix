@@ -163,6 +163,7 @@ function openGap(f) {
 function wardenDown(K) {
   const p = G.player, f = G.filing;
   if (K.kneel || K.leaving) return;
+  if (G.wardenWait) { K.hp = Math.max(1, K.hp); return; }      // (practice: nothing of the climax moves)
   if (armable() || (f && f.phase === 'held')) {
     K.hp = 1;
     if (!G.filing) G.filing = { phase: 'reach', t: 0 };
@@ -294,7 +295,7 @@ export function updateClimax(dt) {
   G.between = G.rank >= 6 && G.stage === 5 && !!K && K.alive && !K.leaving;
   if (G.gapStop > 0) { G.gapStop = Math.max(0, G.gapStop - dt); G.stutter = 0; }
   if (G.realm !== 'sim' || !p) { G.seeing = 0; G.wash = 0; return; }
-  if (G.stage === 5) wardenStep(dt, K, p);
+  if (G.stage === 5) { if (!G.wardenWait) wardenStep(dt, K, p); }     // (it waits while she practises: src/mastery.js)
   else if (G.filing) { drop(K); G.filing = null; }
   if (G.stage === 6) step6(dt);
   if (!(G.filing && G.filing.phase === 'held')) G.wash = Math.max(0, (G.wash || 0) - dt * 2);

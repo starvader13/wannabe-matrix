@@ -196,7 +196,7 @@ export function keeperArrives(K) {
 
 function updateKeeper() {
   const a = G.arc, K = G.registrar, p = G.player;
-  if (a.keeper !== 1 || !K || !live(K) || K.spawnT > 0 || K.hp > K.maxHp * 0.5) return;
+  if (a.keeper !== 1 || !K || !live(K) || K.spawnT > 0 || K.hp > K.maxHp * 0.5 || G.wardenWait) return;
   a.keeper = 2;
   look({ r: 520, dur: 1.6, speak: false });
   tally(AT50.lethe, 8);
@@ -223,7 +223,7 @@ export function busyRescue(p = G.player) {
 // A hostile with Iris as its target (one still stepping out counts): a fight is on, so no set piece starts.
 export function hunted(p = G.player) {
   if (!p) return false;
-  if (G.registrar && G.registrar.alive && !G.registrar.dying && !G.registrar.leaving && G.registrar.target === p) return true;
+  if (G.registrar && G.registrar.alive && !G.registrar.dying && !G.registrar.leaving && !G.wardenWait && G.registrar.target === p) return true;
   return G.ushers.some(u => u.alive && !u.dying && !u.leaving && !(u.away && !u.present) && u.target === p);
 }
 // The calm gap after the last hostile lets her go (Batch E2: a seam run started 6 s after a failed defence, with two

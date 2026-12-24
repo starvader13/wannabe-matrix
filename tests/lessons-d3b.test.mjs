@@ -144,7 +144,7 @@ test('replay safety: only with no stand, no set piece, no Warden, not hunted, in
   const cases = [
     [() => { G.stand = { who: G.residents[0] }; }, W.stand],
     [() => { G.beat = { kind: 'count' }; }, W.beat],
-    [() => { G.registrar = { alive: true, hp: 100, leaving: false, kind: 'registrar' }; }, W.warden],
+    [() => { G.registrar = { alive: true, hp: 100, leaving: false, kind: 'registrar', x: p.x + 100, y: p.y }; }, W.warden],     // (Batch F: refused while it is near her)
     [() => { G.heat.set('player', 40); }, W.hunted],
     [() => { const u = ag.spawnGuard(p, { quiet: true }); u.spawnT = 0; }, W.hunted],
     [() => { G.realm = 'real'; }, W.realm],
