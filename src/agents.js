@@ -795,7 +795,7 @@ export function wake(a) {
 export const HAND_STAGGER = 0.8;          // seconds a follower reels when a Watcher knocks their hand out of Iris's
 // A follower lost for `grace` seconds does not wait to be passed by: they make for the nearest doorway (within `door`)
 // and wait there, out of the street, until Iris comes right up to them (`fetch`) or asks them along.
-export const FOLLOW = { near: 1.8, far: 2.6, farAt: 160, slow: 350, lost: 600, grace: 5, regain: 350, hand: 120, fetch: 80, door: 320, gap: 56, gain: 2.2 };
+export const FOLLOW = { near: 1.8, far: 2.6, farAt: 160, slow: 350, lost: 600, grace: 5, regain: 350, hand: 120, fetch: 80, door: 320, gap: 56, gain: 2.2, match: 0.97 };
 function dazed(a, dt) {
   const p = G.player;
   if (a.act.type !== 'dazed') a.act = { type: 'dazed', t: 0.5 };
@@ -817,6 +817,10 @@ function dazed(a, dt) {
   if (a.lostWait && live(p) && dist(a, p) < FOLLOW.fetch) { a.lostWait = false; a.waitAt = null; a.stay = false; a.follow = true; a.lostT = 0; feed(`${a.name} sees you and comes.`, 'good'); }
   if (a.lostWait && a.waitAt && dist(a, a.waitAt) > 8) { chase(a, a.waitAt, dt, a.speed * FOLLOW.near); return; }
   // Hidden in a doorway, or before the Watchers are dealt with, they stay put. Once steady, they keep up unasked.
+  // Standing waiting (not yet steady, told to stay, waiting for her) out in the road: off it to the kerb first. (A
+  // freeing kick left Dario standing on a road tile beside the kerb for five seconds, the cars waiting on him.)
+  if ((!a.steady || a.stay || !live(p)) && !(a.hidden > 0) && !a.grab && !(a.stun > 0) && offRoad(a, dt, a.speed)) return;
+  else if (!(!a.steady || a.stay || !live(p))) a.kerbTo = null;
   if (!a.steady || a.stay || a.hidden > 0 || !live(p)) { if (live(p) && dist(a, p) < 120 && !(a.hidden > 0)) a.facing = Math.atan2(p.y - a.y, p.x - a.x); else if (a.lostWait) a.facing = Math.PI / 2; return; }
   const d = dist(a, p);
   if (a.follow && d > FOLLOW.lost) {
@@ -834,15 +838,18 @@ function dazed(a, dt) {
   // Close behind her at her pace: her own speed, plus a catch-up for every pixel over `gap`; never under their brisk
   // walk nor over their run (still slower than her sprint: leave them behind on purpose and they fall back). The old
   // fixed brisk walk was slower than her jog, so they trailed 124 px on average and up to 226.
+  // And their run is never slower than nearly hers (match): she runs at full pace in any fight, and a slow walker's own
+  // run (2.6 times 35) left them 250 to 350 px back on the walk out (the Chrome QA). Sprinting she still draws away, slowly.
   if (d > 46) {
     const her = Math.hypot(p.vx || 0, p.vy || 0), want = her + FOLLOW.gain * (d - FOLLOW.gap);
-    chase(a, p, dt, d > FOLLOW.farAt ? a.speed * FOLLOW.far : clamp(want, a.speed * FOLLOW.near, a.speed * FOLLOW.far));
+    const top = Math.max(a.speed * FOLLOW.far, Math.min(her, p.speed || her) * FOLLOW.match);
+    chase(a, p, dt, d > FOLLOW.farAt ? top : clamp(want, a.speed * FOLLOW.near, top));
   } else a.facing = Math.atan2(p.y - a.y, p.x - a.x);
 }
 
 // Someone walked out of the game for good. Their cot in the Hall is empty now.
 export function extract(a) {
-  a.dazed = false; a.follow = false; a.steady = false; a.stay = false; a.out = true; a.alive = false;
+  a.dazed = false; a.follow = false; a.steady = false; a.stay = false; a.lostWait = false; a.waitAt = null; a.out = true; a.alive = false;
   a.role = skillOf(a, traitName(a));
   G.freed.push(a); G.heat.delete(a.id);
   // Lethe does not give up when someone gets out. The Shades who were after them turn on Iris,
@@ -861,7 +868,7 @@ export function extract(a) {
 // From a checkpoint: someone who walked out in an earlier visit is out again, quietly. Nothing is announced, nobody
 // is chased, and their stand-in is already on the street a moment later.
 export function restoreFreed(a, role) {
-  a.dazed = false; a.follow = false; a.steady = false; a.stay = false; a.out = true; a.alive = false; a.awake = true;
+  a.dazed = false; a.follow = false; a.steady = false; a.stay = false; a.lostWait = false; a.waitAt = null; a.out = true; a.alive = false; a.awake = true;
   a.role = SKILLS.includes(role) ? role : skillOf(a, traitName(a));
   G.freed.push(a); G.heat.delete(a.id);
   G.residents = G.residents.filter(r => r !== a); G.ents = G.ents.filter(e => e !== a);
@@ -914,6 +921,7 @@ export function resettle(t) {
   if (t.grab?.u?.grabbing === t) t.grab.u.grabbing = null;
   t.grab = null; t.hidden = t.masked = 0; t.lostT = 0; t.stagger = 0;
   t.awake = false; t.dazed = false; t.follow = false; t.steady = false; t.stay = false; t.hp = t.maxHp; t.stun = 0; t.kx = t.ky = 0;
+  t.lostWait = false; t.waitAt = null;                          // asleep again: nobody waiting for Iris at a doorway
   t.x = t.home.door.x; t.y = t.home.door.y;
   for (const [id, v] of t.rel) if (v < 0) t.rel.set(id, 0);
   t.act = { type: 'idle', t: 3 }; t.target = null; t.path = null;
@@ -945,7 +953,7 @@ export function takeBackOne(who) {
   if (a.standIn) { a.standIn.alive = false; a.standIn = null; }
   G.pending = G.pending.filter(s => s.res !== a);
   a.out = false; a.alive = true; a.dying = 0; a.awake = false; a.hp = a.maxHp;
-  a.dazed = a.follow = a.steady = a.stay = a.touched = false;
+  a.dazed = a.follow = a.steady = a.stay = a.touched = a.lostWait = false; a.waitAt = null;
   if (a.doubt !== undefined) { a.doubt = 1; a.argued = a.shown = false; a.shutT = 0; }
   a.x = a.home.door.x; a.y = a.home.door.y; a.act = { type: 'idle', t: 2 }; a.path = null;
   a.idle = false; a.under = false;
@@ -1497,7 +1505,7 @@ function scatterAct(a, act, dt) {
   const z = zoneNow(), from = z || act.from;
   if (z) act.from = { x: z.x, y: z.y };
   // The fight has come to them: further off again (a few times at most).
-  if (z && act.phase !== 'start' && act.n < 3 && Math.hypot(a.x - z.x, a.y - z.y) < 150) {
+  if (z && act.phase !== 'start' && act.n < 3 && Math.hypot(a.x - z.x, a.y - z.y) < (act.door && act.phase === 'do' ? 260 : 150)) {
     act.n++; act.to = awayFrom(a, z); act.door = false; act.phase = 'start'; act.t = 0.05; act.run = true; a.path = null;
   }
   if (act.phase === 'start') {
@@ -1562,7 +1570,7 @@ export function reinforce(dt) {
     const k = RF.pending[i], c = k.c;
     k.t -= dt;
     if (!c.turning || (c.extra ? !c.alive || c.out || !G.extras.includes(c) : !live(c) || c.dazed || c.away)) { RF.pending.splice(i, 1); c.turning = null; continue; }
-    if (k.t > 0) { if (!k.second && k.t < REINF.turn / 2) { k.second = true; G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 4, t: 0, life: 0.4, color: '#ff4a3d', owner: c }); } continue; }
+    if (k.t > 0) continue;
     RF.pending.splice(i, 1); c.turning = null;
     if (!p || G.realm !== 'sim' || p.away) continue;
     RF.turnedTotal = (RF.turnedTotal || 0) + 1;
@@ -1601,13 +1609,15 @@ export function turnHost(c, p = G.player) {
   c.moving = false; c.path = null;
   if (!c.extra) { c.act = { type: 'idle', t: 2 }; c.target = null; }
   RF.pending.push({ c, t: REINF.turn, second: false });
-  G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 4, t: 0, life: REINF.turn / 2, color: '#ff4a3d', owner: c });
+  // The tell: a red ring closing in on them over the whole of it (src/render3d.js draws a `close` ring shrinking).
+  G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 46, t: 0, life: REINF.turn, color: '#ff4a3d', owner: c, close: true, tell: true });
   sfx('tell', { x: c.x, y: c.y });
 }
 // A blow, or anything else, broke the reach: they are themselves again (shaken).
 export function unturn(c, byIris = false) {
   if (!c.turning) return;
   c.turning = null;
+  G.fx = G.fx.filter(f => !(f.tell && f.owner === c));             // its closing ring goes with it
   const i = RF.pending.findIndex(k => k.c === c); if (i >= 0) RF.pending.splice(i, 1);
   if (byIris) { RF.cd = Math.max(RF.cd, 3); G.floaters.push({ x: c.x, y: c.y, up: 30, owner: c, text: 'REACH BROKEN', t: 0, life: 1 }); }
 }

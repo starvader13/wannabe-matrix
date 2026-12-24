@@ -12,7 +12,7 @@ import { T, W, H, tileAt, roomAt, PAVE, PLAZA, GRASS, ROAD } from './world.js';
 
 // R: how far round a fight the street empties (a shot carries further). BLOW: seconds a landed blow keeps it a fight.
 // CALM: seconds of quiet before the street comes back.
-export const PANIC = { R: 540, shotR: 760, BLOW: 4, CALM: 6, engaged: 300, near: 760 };
+export const PANIC = { doorClear: 320, R: 540, shotR: 760, BLOW: 4, CALM: 6, engaged: 300, near: 760 };
 const Z = { seq: 0, blow: null, lastT: -99 };
 const outsider = e => !!e && !e.extra && e.kind !== 'resident';
 // For tests and a new game: forget the last fight.
@@ -79,7 +79,8 @@ export function doorAway(e, bad, doors, reach = 240) {
   for (const d of doors) {
     if (!d) continue;
     const k = Math.hypot(d.x - e.x, d.y - e.y), z = Math.hypot(d.x - bad.x, d.y - bad.y);
-    if (k < bd && z > Math.max(150, from - 30) && tileAt(Math.floor(d.x / T), Math.floor(d.y / T)) !== ROAD) { bd = k; best = d; }
+    // (Well clear of it and further than they stand now: three cowered in a workshop doorway right beside a fight.)
+    if (k < bd && z > Math.max(PANIC.doorClear, from + 40) && tileAt(Math.floor(d.x / T), Math.floor(d.y / T)) !== ROAD) { bd = k; best = d; }
   }
   return best;
 }

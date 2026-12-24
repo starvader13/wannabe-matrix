@@ -36,6 +36,10 @@ export const CROWN_VEIL = 0.5;           // the share of a crown's leaves droppe
 // and half the screen went see-through (play-test 2026-12-23). The veil is whole within IN tiles of her (measured at her
 // depth, the hole's own measure, src/street3d.js) and gone past OUT; the rest of the crown stays as it is.
 export const CROWN_REACH = { IN: 0.8, OUT: 1.6 };
+// In a scripted climax (the Warden's grab, a count beat: render3d.js sets it) a crown between the camera and Iris goes
+// altogether, not to a veil: the play-test had a crown hide Iris and the Warden through the whole of the grab.
+export const crownClear = { value: 0 };
+export function crownGone(see, clear = crownClear.value) { return clear > 0.5 && see > 0.001 ? Math.min(1, see) : 0; }
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // The veil's share at a point q seen from the camera (x right, y up, z depth ahead), with Iris at wren (view space, as
 // lens.uWren) and the crown's hole open by `see`: the CPU twin of the shader line below.
@@ -48,8 +52,8 @@ function materials() {
   if (leafM) return;
   leafM = new THREE.MeshStandardMaterial({ map: sprayTexture(), alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.75, vertexColors: true, envMapIntensity: 0.8 });
   leafM.onBeforeCompile = s => {
-    s.uniforms.uWind = wind; s.uniforms.uLeaf = leafSize;
-    s.fragmentShader = `#define CROWN_VEIL ${CROWN_VEIL.toFixed(2)}\n` + s.fragmentShader;
+    s.uniforms.uWind = wind; s.uniforms.uLeaf = leafSize; s.uniforms.uClear = crownClear;
+    s.fragmentShader = `#define CROWN_VEIL ${CROWN_VEIL.toFixed(2)}\nuniform float uClear;\n` + s.fragmentShader;
     s.vertexShader = 'uniform float uWind, uLeaf; attribute vec3 heart;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       transformed = heart + (transformed - heart) * uLeaf;
       float ph = instanceMatrix[3].x * 1.3 + instanceMatrix[3].z * .9;
@@ -61,6 +65,7 @@ function materials() {
         // a crown standing between the camera and Iris (the lens, src/street3d.js: vSee) thins to a light veil of leaves
         // round her in the picture (CROWN_REACH), as well as opening its hole: a canopy is wide, and the hole alone left
         // her half hidden; the whole crown thinned left half the screen see-through
+        '\n if (uLens > .5 && uClear > .5 && vSee > .001 && lensB8(gl_FragCoord.xy + vec2(1., 2.)) < min(1., vSee * 1.5)) discard;' +
         '\n if (uLens > .5 && vSee > .001) { vec3 cq = vec3(-vViewPosition.xy, vViewPosition.z); float ck = cq.z / max(-uWren.z, .1);' +
         ` float cr = length((cq.xy / max(ck, .02) - uWren.xy) * vec2(1., ${(1 / HOLE.TALL).toFixed(3)}));` +
         ` if (lensB8(gl_FragCoord.xy + vec2(3., 5.)) < CROWN_VEIL * vSee * (1. - smoothstep(${CROWN_REACH.IN.toFixed(3)}, ${CROWN_REACH.OUT.toFixed(3)}, cr))) discard; }`);

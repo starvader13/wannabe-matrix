@@ -14,7 +14,7 @@ import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y } from
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, leapDistance, CLIMB, climbHeight, climbSteps, wallRise, WALL, kickHeight } from './traversal.js';
 import { DROP, canSprint } from './player.js';
 import { dressStreet, aimLens, watchProps, seeProps, detail as streetDetail } from './street3d.js';
-import { plantTrees, wind, setLeaves } from './foliage.js';
+import { plantTrees, wind, setLeaves, crownClear } from './foliage.js';
 import { settings, onQuality, frameTime, noteGPU, contextLost, lostTooLong, noteLoaded, noteMSAA } from './quality.js';
 import { setRooms } from './facade3d.js';
 import { loading } from './loading.js';
@@ -57,6 +57,9 @@ import { Nm, Up } from './names.js';
 
 const S = 1 / T;                                   // pixels -> units: one tile is one unit
 const CYAN = '#2aa7c9', CORAL = '#e0604a';
+export const SEAM_PAPER = '#10232c';
+// The height a floor seam lies at: the road's, or the pavement's, by the ground under its middle.
+export const seamY = s => (tileAt(Math.floor((s.x + s.w / 2) / T), Math.floor((s.y + s.h / 2) / T)) === ROAD ? 0 : KERB) + 0.02;
 const HOME_TINT = ['#f4b6a6', '#f6d58e', '#a9d3d0', '#c9b6e4', '#f2c1d8', '#b8d4f0'];
 const LABEL = { cafe: 'CAFÉ', workshop: 'WORKSHOP', office: 'OFFICE', arcade: 'ARCADE' };
 const SIGN = '"Avenir Next", "Futura", "Helvetica Neue", Arial, sans-serif';
@@ -70,7 +73,7 @@ const EXTRA = ['car_sedan', 'car_hatch', 'car_van', 'traffic_light', 'hydrant', 
 let hud, ctx, glc, renderer, camera, mini, frameNo = 0;
 let edgeMat = null;
 let seamSeen = null, seamOn = new Set(), seamFloor = [];
-let edges = null, city, cityB = [], sun, sunTarget, hands, cloud, seamPool = [], wireMat, towerBox = null, sky, street, carView, heightGrid;
+let seamEdgeMat = null, edges = null, city, cityB = [], sun, sunTarget, hands, cloud, seamPool = [], wireMat, towerBox = null, sky, street, carView, heightGrid;
 let hallS, hallX = null, envMap = null;
 const M = {};                                      // loaded models by name
 const focus = new THREE.Vector3(), v3 = new THREE.Vector3(), v3b = new THREE.Vector3();
@@ -202,6 +205,8 @@ export async function initRender(hudCanvas) {
   });
   EXTRA.forEach((n, i) => { if (extra[i]) { M[n] = extra[i]; M[n].traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); } });
   wireMat = new THREE.MeshBasicMaterial({ color: CYAN, wireframe: true, transparent: true, opacity: 0.8 });
+  // A building in a seam: its outline in the seams' cyan (city3d setWire), cut away with the walls nearest the lens.
+  seamEdgeMat = new THREE.LineBasicMaterial({ color: CYAN, transparent: true, opacity: 0.5, depthWrite: false });
 
   loading.progress(0.86, 'Building the city'); await loading.breath();       // let the bar be seen before the long step
   buildCity();                                   // the Hall is built the first time it is shown: its cots are not laid out yet
@@ -344,7 +349,7 @@ function instanced(model, mats, scene) {
     if (!o.isMesh) return;
     const im = new THREE.InstancedMesh(o.geometry, o.material, mats.length);
     mats.forEach((m, i) => im.setMatrixAt(i, m4.multiplyMatrices(m, o.matrixWorld)));
-    im.castShadow = true; im.receiveShadow = true;
+    im.castShadow = true; im.receiveShadow = true; im.userData.model = model.uuid + ':' + mats.length;     // its parts are one thing (street3d seeProps)
     scene.add(im);
   });
 }
@@ -454,6 +459,7 @@ function buildCity() {
   cityB.meshes.forEach(clipWall);
   wireMat.clippingPlanes = wallPlanes;
   wireMat.clipIntersection = true;
+  seamEdgeMat.clippingPlanes = wallPlanes; seamEdgeMat.clipIntersection = true;
   dressStreet(M);
   street = buildStreet(city, M);
   carView = buildCars(city, M);
@@ -518,9 +524,11 @@ function buildCity() {
 
   // Seams: patches where the technical drawing underneath shows through.
   const bc = canvas(64, 64), bx2 = bc.getContext('2d');
-  bx2.fillStyle = '#f2f7f8'; bx2.fillRect(0, 0, 64, 64);
-  bx2.strokeStyle = 'rgba(42,167,201,0.55)'; bx2.lineWidth = 2; bx2.strokeRect(0, 0, 64, 64);
-  bx2.strokeStyle = 'rgba(42,167,201,0.25)'; bx2.lineWidth = 1; bx2.beginPath(); bx2.moveTo(32, 0); bx2.lineTo(32, 64); bx2.moveTo(0, 32); bx2.lineTo(64, 32); bx2.stroke();
+  // The drawing is dark, ruled in the seams' cyan: near-white paper read in play as stray white slabs on the pavement
+  // and the road (the Chrome QA, twice), not as the city's drawing showing through.
+  bx2.fillStyle = SEAM_PAPER; bx2.fillRect(0, 0, 64, 64);
+  bx2.strokeStyle = 'rgba(42,167,201,0.85)'; bx2.lineWidth = 2; bx2.strokeRect(0, 0, 64, 64);
+  bx2.strokeStyle = 'rgba(42,167,201,0.4)'; bx2.lineWidth = 1; bx2.beginPath(); bx2.moveTo(32, 0); bx2.lineTo(32, 64); bx2.moveTo(0, 32); bx2.lineTo(64, 32); bx2.stroke();
   const bt = tex(bc, true);
   for (let i = 0; i < 24; i++) {
     const t = bt.clone(); t.needsUpdate = true;
@@ -1309,6 +1317,8 @@ function inSeam(e) {
 // the lens, Iris or on Max's feed; floor patches on open ground only (inside a hollow blueprint building a white slab
 // showed), a few at a time, none on the feed. The 2D seams list (src/story.js) is left as it is.
 const seamHits = (s, b) => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y;
+// A scripted climax: the Warden's grab (Filing), the Warden in the street, a count beat. Nothing may stand in front of it.
+export function scriptedClimax() { return !!(G.filing || G.beat || (G.registrar && G.registrar.alive && !G.registrar.leaving)); }
 function pickSeams(p) {
   // The lens moves on after the choice: a blueprint building it comes within WIRE_NEAR of goes back to brick.
   for (const c of seamOn) { const b = c.b; if (!wireAway(b.x * S, b.y * S, (b.x + b.pw) * S, (b.y + b.ph) * S, camera.position)) seamOn.delete(c); }
@@ -1535,6 +1545,15 @@ function tickArc(x, y, r, a0, a1, h, len, rgb, alpha, wide, lit = 1, gap = 0.1) 
   }
 }
 const BONE_RGB = '250,243,228', RED_RGB = '226,62,36', GOLD_RGB = '242,196,107';
+// A ring's colour as tickArc takes it: its own, but for white (bone, the street's ink) and the Hall's cyan (lifted).
+const ringRGBs = new Map();
+export function ringRGB(hex) {
+  if (!hex || hex === '#ffffff' || hex === '#fff') return BONE_RGB;
+  if (hex === '#2aa7c9') return '160,225,240';
+  let v = ringRGBs.get(hex);
+  if (!v) { const n = parseInt(hex.slice(1).padEnd(6, '0').slice(0, 6), 16); v = `${n >> 16 & 255},${n >> 8 & 255},${n & 255}`; ringRGBs.set(hex, v); }
+  return v;
+}
 
 // Gone or going: no threat drawn over them.
 const gone = e => !!e.leaving || e.dying > 0 || e.alive === false;
@@ -1655,7 +1674,10 @@ function overlayCity(list, heights) {
     }
     else if (f.type === 'ring' || f.type === 'muzzle') {
       if (!seen(f.x, f.y, f.h + 0.6)) continue;
-      ctx.globalAlpha = 1; tickArc(f.x, f.y, (f.r || 2) + (1 - (1 - k) ** 2) * 50, 0, TAU, f.h + f.lift, 2 + 3 * (1 - k), f.color === '#2aa7c9' ? '160,225,240' : BONE_RGB, (1 - k) * 0.6, 1.1 * u, 1, TAU / 60);
+      // In its own colour (the UI's language: red a danger tell, green an ally's act, gold a hack, cyan the Hall); a
+      // `close` ring (a tell) shrinks in on its owner over its whole life and brightens as it comes, the rest spread.
+      const cl = !!f.close, rad = cl ? Math.max(3, (f.r || 40) * (1 - k) ** 1.3) : (f.r || 2) + (1 - (1 - k) ** 2) * 50;
+      ctx.globalAlpha = 1; tickArc(f.x, f.y, rad, 0, TAU, f.h + f.lift, cl ? 2 + 3 * k : 2 + 3 * (1 - k), ringRGB(f.color), cl ? 0.35 + 0.55 * k : (1 - k) * 0.6, 1.1 * u, 1, TAU / 60);
     }
   }
   ctx.globalAlpha = 1;
@@ -2200,7 +2222,9 @@ function warmKit(r = renderer, scene = city, cam = camera, { wire = wireMat, bod
   const wm = warmWire ||= Object.assign(wire.clone(), { clippingPlanes: null });
   const extra = [MARK.cyan, MARK.amber, MARK.hollow].map((m, i) => { const o = new THREE.Mesh(MARK.geo, m); o.position.set(i * 0.3, 1.5, 0.5); return o; });
   const frame = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), wire); frame.position.set(0, 0.2, -1);      // a building in a seam (city3d setWire)
-  for (const o of [...extra, frame]) { o.frustumCulled = false; kit.add(o); }
+  const outline = seamEdgeMat ? new THREE.LineSegments(new THREE.EdgesGeometry(frame.geometry), seamEdgeMat) : null;     // its outline (city3d setWire)
+  if (outline) outline.position.set(0.5, 0.2, -1);
+  for (const o of [...extra, frame, ...(outline ? [outline] : [])]) { o.frustumCulled = false; kit.add(o); }
   const hidden = [];
   for (const o of scene.children) if (o.visible && !o.isLight) { hidden.push(o); o.visible = false; }
   scene.add(kit);
@@ -2219,7 +2243,7 @@ function warmKit(r = renderer, scene = city, cam = camera, { wire = wireMat, bod
     scene.remove(kit);
     for (const o of hidden) o.visible = true;
     for (const b of bodies) b.dispose();
-    frame.geometry.dispose();
+    frame.geometry.dispose(); outline?.geometry.dispose();
   }
   return drawn;
 }
@@ -2309,6 +2333,7 @@ function drawCity(sw, sh) {
   placeSun();
   sky.position.copy(camera.position);
   street.update(); carView.update(); wind.value = G.wt;
+  crownClear.value = scriptedClimax() ? 1 : 0;      // a crown in the way of a scripted climax goes altogether (src/foliage.js)
   // The rest of the game asks roughly what is on screen (for where seams may open).
   G.view.w = 24 * T; G.view.h = 16 * T; G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
 
@@ -2374,12 +2399,13 @@ function drawCity(sw, sh) {
   }
   sweep(actors);
 
-  for (const c of cityB) { const wire = seamOn.has(c); if (wire !== c.wire) cityB.setWire(c, wire, wireMat); }
+  for (const c of cityB) { const wire = seamOn.has(c); if (wire !== c.wire) cityB.setWire(c, wire, seamEdgeMat); }
   seeRules(p);
   seamPool.forEach((m, i) => {
     const s = seamFloor[i];
     m.visible = !!s;
-    if (s) { m.position.set((s.x + s.w / 2) * S, KERB + 0.02, (s.y + s.h / 2) * S); m.scale.set(s.w * S, s.h * S, 1); m.material.map.repeat.set(s.w / T, s.h / T); }
+    // On the ground it is over: a patch in the road at the road (at the kerb's height it stood up off the asphalt as a slab).
+    if (s) { m.position.set((s.x + s.w / 2) * S, seamY(s), (s.y + s.h / 2) * S); m.scale.set(s.w * S, s.h * S, 1); m.material.map.repeat.set(s.w / T, s.h / T); }
   });
 
   // The clock always reads late afternoon. As the district wakes, a second set of hands drifts away from the first.

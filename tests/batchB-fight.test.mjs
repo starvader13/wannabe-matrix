@@ -22,7 +22,7 @@ const q = await import(S + 'quality.js');
 const { crowd } = await import(S + 'crowd.js');
 const { stir } = await import(S + 'mind/senses.js');
 const M = await import(S + 'mind/index.js');
-const { resetPanic } = await import(S + 'panic.js');
+const { resetPanic, doorAway, PANIC } = await import(S + 'panic.js');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -140,11 +140,11 @@ test('during a fight Control takes a bystander as a reinforcement: a tell first,
   let tellAt = null, turnedAt = null, host = null, ringRed = false;
   run(9, () => {
     for (const c of [...G.residents, ...G.extras]) if (c.turning && !tellAt) { tellAt = G.t; host = c; }
-    if (G.fx.some(f => f.type === 'ring' && f.color === '#ff4a3d')) ringRed = true;
+    if (G.fx.some(f => f.type === 'ring' && f.color === '#ff4a3d' && f.close && Math.abs(f.life - ag.REINF.turn) < 1e-9)) ringRed = true;
     if (!turnedAt && G.ushers.some(x => x !== u && x.reinforce)) turnedAt = G.t;
   });
   assert.ok(tellAt, 'a bystander began to turn');
-  assert.ok(ringRed, 'with a red ring on them');
+  assert.ok(ringRed, 'with a red ring closing in on them over the whole tell');
   assert.ok(turnedAt, 'and turned');
   assert.ok(turnedAt - tellAt >= 0.6 - 1e-6 && turnedAt - tellAt <= 1.05, `the tell lasted ${(turnedAt - tellAt).toFixed(2)} s`);
   assert.ok(dist(host, p) >= ag.REINF.min - 30, 'never someone right beside her');
@@ -265,4 +265,20 @@ test('someone being woken holds still for it with a fight going on, and a wake t
   G.dialog = null; p.channel = null;
   r.dazed = r.awake = r.steady = false; t.dazed = t.awake = t.steady = t.stay = false; G.stand = null;
   void fed;
+});
+
+test('the doorways people duck into are well away from the fight, never right beside it', () => {
+  const doors = world.buildings.map(b => b.door);
+  let picked = 0;
+  for (const d0 of doors) {
+    const bad = { x: d0.x + 60, y: d0.y + 40 };             // a fight just by one doorway, someone standing by it
+    for (const [ox, oy] of [[-40, 0], [0, -50], [90, 30]]) {
+      const e = { x: d0.x + ox, y: d0.y + oy }, d = doorAway(e, bad, doors, 400);
+      if (!d) continue;
+      picked++;
+      const z = Math.hypot(d.x - bad.x, d.y - bad.y);
+      assert.ok(z >= PANIC.doorClear && z > Math.hypot(e.x - bad.x, e.y - bad.y), `a doorway ${z.toFixed(0)} px from the fight`);
+    }
+  }
+  assert.ok(picked > 0);
 });

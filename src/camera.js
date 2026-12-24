@@ -178,7 +178,7 @@ export function cutWalls(planes, solid, eye, root, ease) {
 // building it touches to its cyan blueprint for a moment. One right by the camera filled the picture with cyan lines,
 // and read as a broken model rather than the city slipping. Only buildings at least WIRE_NEAR tiles from the lens
 // (its ground position to the nearest point of the footprint, x0..x1 by z0..z1 in tiles) show it.
-export const WIRE_NEAR = 6;
+export const WIRE_NEAR = 14;                // (6, then 9, put a whole building across the street into the picture in blueprint: the Chrome QA)
 export function wireAway(x0, z0, x1, z1, eye) {
   const dx = Math.max(x0-eye.x, 0, eye.x-x1), dz = Math.max(z0-eye.z, 0, eye.z-z1);
   return Math.hypot(dx, dz) >= WIRE_NEAR;

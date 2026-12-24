@@ -115,7 +115,11 @@ test('lens: a lamp post a pace in front of the glass fades as a whole; a tree, a
   assert.equal(st.nearPost(box(1.4, 0.6, 1.6, 0.8), 0, eye, 1, 0, 5), true, 'off to the side of the picture too');
   assert.equal(st.nearPost(box(1, -1, 2.5, 1, 4), 0, eye, 1, 0, 5), false, 'a tree crown is not thin');
   assert.equal(st.nearPost(box(-1.6, -0.1, -1.4, 0.1), 0, eye, 1, 0, 5), false, 'behind the lens');
-  assert.equal(st.nearPost(box(4, -0.1, 4.2, 0.1), 0, eye, 1, 0, 5), false, 'out of the near reach');
+  assert.equal(st.nearPost(box(3.2, -0.1, 3.4, 0.1), 0, eye, 1, 0, 5), false, 'out of the near reach (her own hole opens it)');
+  // Right by Iris, over her in the picture, where her hole stops short: it fades too (a traffic light over her, the QA).
+  assert.equal(st.nearPost(box(4.6, -0.1, 4.8, 0.1), 0, eye, 1, 0, 5), true, 'a pole a step in front of her');
+  assert.equal(st.nearPost(box(4.6, 1.2, 4.8, 1.4), 0, eye, 1, 0, 5), false, 'one beside her in the picture stays');
+  assert.equal(st.nearPost(box(6.4, -0.1, 6.6, 0.1), 0, eye, 1, 0, 5), false, 'one behind her stays');
   assert.equal(st.nearPost(box(1.4, -0.1, 1.6, 0.1, 0.5), 0, eye, 1, 0, 5), false, 'a low bollard stays');
 });
 
@@ -134,4 +138,16 @@ test("lens: lensKeep counts a thing's own near-veil, as the shader does (POST.ve
   const k = st.lensKeep(q, wren, 0, null, 1);
   assert.ok(k < 1, `veiled: ${k}`);
   assert.ok(Math.abs(k - (1 - st.POST.veil)) < 1e-9);
+});
+
+test('a scripted climax (the Warden grab) clears a crown in the way altogether, not to a dotted veil', async () => {
+  const f = await import('../src/foliage.js');
+  assert.equal(f.crownGone(1, 1), 1, 'gone in the climax');
+  assert.equal(f.crownGone(1, 0), 0, 'a veil only (CROWN_VEIL), otherwise');
+  assert.equal(f.crownGone(0, 1), 0, 'a crown not in the way stays');
+  const { readFileSync } = await import('node:fs');
+  const r = readFileSync(new URL('../src/render3d.js', import.meta.url), 'utf8');
+  assert.match(r, /crownClear\.value = scriptedClimax\(\)/);
+  assert.match(r, /G\.filing \|\| G\.beat/);
+  assert.match(readFileSync(new URL('../src/foliage.js', import.meta.url), 'utf8'), /uClear > \.5 && vSee/);
 });

@@ -160,3 +160,48 @@ test('trailing someone over a road goes by the zebra, not straight across the la
   run(12, () => { o.x = pair.b.x; o.y = pair.b.y; o.act = { type: 'idle', t: 99 }; if (f.act.type === 'follow' && tileOf(f) === world.ROAD && !world.crossingAt(Math.floor(f.x / T), Math.floor(f.y / T))) lanes += dt; });
   assert.ok(lanes < 0.5, `${f.name} walked ${lanes.toFixed(1)} s out in the lanes`);
 });
+
+test('on the walk out at her full run (as in any fight), even the slowest walker keeps close: no 250-350 px gaps', () => {
+  quiet();
+  const tower = world.plaza.tower, exit = { x: tower.x - 58, y: tower.y }, avgs = [];
+  let peak = 0;
+  for (const [k, h] of world.places.home.slice(0, 4).entries()) {
+    const a = walker(k, { x: h.door.x - 30, y: h.door.y + 8 });
+    a.speed = 35;
+    put(p, { x: h.door.x, y: h.door.y + 8 });
+    p.path = world.findPath(p.x, p.y, exit.x, exit.y);
+    let sum = 0, n = 0, t = 0;
+    while (p.path && p.path.length && t < 60) {
+      t += dt;
+      frame(() => { const x0 = p.x, y0 = p.y; world.followPath(p, dt, 140); p.vx = (p.x - x0) / dt; p.vy = (p.y - y0) / dt; p.moving = true; });
+      if (t > 2) { const d = dist(a, p); sum += d; n++; peak = Math.max(peak, d); }
+    }
+    if (n) avgs.push(sum / n);
+    asleep(a);
+  }
+  p.vx = p.vy = 0; p.moving = false; p.path = null;
+  const mean = avgs.reduce((s, x) => s + x, 0) / avgs.length;
+  assert.ok(mean < 90, `trailed ${mean.toFixed(0)} px on average (${avgs.map(x => x.toFixed(0)).join(', ')})`);
+  assert.ok(peak < 170, `at most ${peak.toFixed(0)} px back`);
+});
+
+test('put back to sleep, nobody is left waiting for her at a doorway (lostWait cleared)', () => {
+  const a = walker(5);
+  a.lostWait = true; a.waitAt = { x: a.x, y: a.y }; a.stay = true;
+  ag.resettle(a);
+  assert.equal(a.lostWait, false); assert.equal(a.waitAt, null);
+});
+
+test('a woken one left standing out in the road (a freeing kick by the kerb) steps back to the pavement', () => {
+  quiet();
+  let spot = null;
+  for (let y = 100; y < world.PH - 100 && !spot; y += 16) for (let x = 100; x < world.PW - 100 && !spot; x += 16)
+    if (world.tileAt(Math.floor(x / T), Math.floor(y / T)) === world.ROAD && world.tileAt(Math.floor(x / T), Math.floor((y - 26) / T)) !== world.ROAD && !world.crossingAt(Math.floor(x / T), Math.floor(y / T))) spot = { x, y };
+  const a = walker(6, spot);
+  a.stay = true;                                            // told to wait (or not yet steady): they stand where they are
+  put(p, { x: spot.x + 300, y: spot.y - 60 });
+  tr.cars.length = 0;
+  run(6);
+  assert.notEqual(tileOf(a), world.ROAD, `still out in the road at ${Math.round(a.x)},${Math.round(a.y)}`);
+  asleep(a);
+});
