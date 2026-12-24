@@ -1052,6 +1052,8 @@ hooks.onHit = (f, t) => {
       if (f.kind === 'resident') addHeat(f, 15);
     }
   } else if (t.kind === 'registrar') {
+    // Never below nothing: kneeling, or held at one before the Filing, it went on taking every blow (to -2622 in the QA).
+    if (t.hp < 0) t.hp = 0;
     // At nothing it does not simply go: src/climax.js decides (the Filing first, then it kneels in Adrian's hands).
     if (t.hp <= 0 && !t.leaving && !t.kneel) { if (G.on.wardenDown) G.on.wardenDown(t); else wardenApart(t); }
   }

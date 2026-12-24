@@ -57,13 +57,13 @@ export function seeThrough(m, see = NONE) {
   m.onBeforeCompile = function (s, r) {
     before.call(this, s, r);
     Object.assign(s.uniforms, lens); s.uniforms.uSee = see;
-    s.vertexShader = 'uniform float uSee; varying float vSee;\n#ifdef USE_INSTANCING\nattribute float aSee;\n#endif\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.vertexShader = 'uniform float uSee; varying float vSee; varying float vNear;\n#ifdef USE_INSTANCING\nattribute float aSee; attribute float aNear;\n#endif\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
-        vSee = aSee;
+        vSee = aSee; vNear = aNear;
       #else
-        vSee = uSee;
+        vSee = uSee; vNear = 0.;
       #endif`);
-    s.fragmentShader = 'uniform vec3 uWren; uniform vec3 uFoe; uniform float uLens; uniform float uFoeOn; varying float vSee;\n' + DITHER + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    s.fragmentShader = 'uniform vec3 uWren; uniform vec3 uFoe; uniform float uLens; uniform float uFoeOn; varying float vSee; varying float vNear;\n' + DITHER + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       { vec3 q = vec3(-vViewPosition.xy, vViewPosition.z); float far = -uWren.z, k = q.z / max(far, .1);
         float hole = smoothstep(${f(HOLE.IN)}, ${f(HOLE.OUT)}, length((q.xy / max(k, .02) - uWren.xy) * vec2(1., ${f(1 / HOLE.TALL)})));
         float deep = smoothstep(${f(HOLE.GAP)}, ${f(HOLE.GAP + HOLE.FADE)}, far - q.z);
@@ -71,9 +71,10 @@ export function seeThrough(m, see = NONE) {
         float holeF = smoothstep(${f(HOLE.IN)}, ${f(HOLE.OUT)}, length((q.xy / max(kF, .02) - uFoe.xy) * vec2(1., ${f(1 / HOLE.TALL)})));
         float deepF = smoothstep(${f(HOLE.GAP)}, ${f(HOLE.GAP + HOLE.FADE)}, farF - q.z) * uFoeOn;
         float keep = min(min(mix(1., hole, deep * clamp(vSee, 0., 1.)), mix(1., holeF, deepF * clamp(vSee, 0., 1.))), smoothstep(${f(HOLE.NEAR[0])}, ${f(HOLE.NEAR[1])}, q.z));
+        keep = min(keep, 1. - ${f(POST.veil)} * clamp(vNear, 0., 1.));
         if (uLens > .5 && keep < .999 && keep < .02 + .98 * lensB8(gl_FragCoord.xy)) discard; }`);
   };
-  m.customProgramCacheKey = () => key + '|lens5';
+  m.customProgramCacheKey = () => key + '|lens6';
   return m;
 }
 // The shader's sum for one point. q: the point seen from the camera (x right, y up, z depth ahead), wren: lens.uWren.value,
@@ -134,9 +135,10 @@ export function watchProps(scene) {
     const src = o.geometry, g = new THREE.BufferGeometry();
     g.index = src.index; Object.assign(g.attributes, src.attributes); g.groups = src.groups; g.boundingBox = src.boundingBox; g.boundingSphere = src.boundingSphere;
     const see = new THREE.InstancedBufferAttribute(new Float32Array(o.count), 1); see.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aSee', see); o.geometry = g;
+    const nearA = new THREE.InstancedBufferAttribute(new Float32Array(o.count), 1); nearA.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aSee', see); g.setAttribute('aNear', nearA); o.geometry = g;
     if (!g.boundingBox) g.computeBoundingBox();
-    o.userData.see = { see, dwell: new Float32Array(o.count), box: new Float32Array(o.count * 6), stamp: -1 };
+    o.userData.see = { see, dwell: new Float32Array(o.count), box: new Float32Array(o.count * 6), stamp: -1, near: nearA, nDwell: new Float32Array(o.count) };
     watched.push(o);
   });
 }
@@ -153,20 +155,41 @@ function carBlocks(c) {                                // the same test in the c
   carBox[0] = -(carBox[3] = c.len * S / 2); carBox[2] = -(carBox[5] = c.wid * S / 2);
   return blocks(carBox, 0, turn(sight.eye, ce), turn(sight.to, ct), sight.sx * c.dx + sight.sz * c.dy, -sight.sx * c.dy + sight.sz * c.dx, false);
 }
+// Thin street furniture (a lamp post, a traffic light's pole, a sign, a meter) standing right in front of the lens fades to a
+// light veil as a whole, wherever it is in the picture: a post a pace from the glass covered a fifth of the screen with only
+// Iris's own small hole cut in it (play-test: Control's first walk, the camera behind lamp posts and railings). thin: its
+// narrower footprint side, in tiles; near: how close to the lens (ground distance to the box), and nearer than Iris; veil:
+// how much of it drops out.
+export const POST = { thin: 0.42, near: 2.6, veil: 0.75 };
+export function nearPost(box, at, eye, fx, fz, irisD) {
+  const w = Math.min(box[at + 3] - box[at], box[at + 5] - box[at + 2]);
+  if (w > POST.thin || box[at + 4] - box[at + 1] < 0.9) return false;
+  const cx = (box[at] + box[at + 3]) / 2, cz = (box[at + 2] + box[at + 5]) / 2;
+  if ((cx - eye.x) * fx + (cz - eye.z) * fz <= 0) return false;                        // behind the lens
+  const dx = Math.max(box[at] - eye.x, 0, eye.x - box[at + 3]), dz = Math.max(box[at + 2] - eye.z, 0, eye.z - box[at + 5]), d = Math.hypot(dx, dz);
+  return d < POST.near && d < irisD - 0.5;
+}
 // Once a frame, after the camera is aimed and before the cars are drawn. Real time: a hole still opens in bullet time.
 export function seeProps() {
   const now = performance.now(), dt = sight.dt = Math.min(0.05, sight.last ? (now - sight.last) / 1000 : 0.016); sight.last = now;
   for (const o of watched) {
     const w = o.userData.see, a = w.see.array;
     if (w.stamp !== o.instanceMatrix.version) boxes(o, w);
-    let changed = false;
+    let changed = false, nChanged = false;
+    const na = w.near.array, fl = Math.hypot(sight.to.x - sight.eye.x, sight.to.z - sight.eye.z) || 1, fx = (sight.to.x - sight.eye.x) / fl, fz = (sight.to.z - sight.eye.z) / fl;
     for (let i = 0; i < o.count; i++) {
       const hit = sight.on && blocks(w.box, i * 6);
+      const close = sight.on && nearPost(w.box, i * 6, sight.eye, fx, fz, fl);
+      if (close || na[i] !== 0) {
+        own.see = na[i]; own.dwell = w.nDwell[i]; seeStep(own, close, sight.air, dt);
+        w.nDwell[i] = own.dwell; if (own.see !== na[i]) { na[i] = own.see; nChanged = true; }
+      } else w.nDwell[i] = 0;
       if (!hit && a[i] === 0) { w.dwell[i] = 0; continue; }
       own.see = a[i]; own.dwell = w.dwell[i]; seeStep(own, hit, sight.air, dt);
       w.dwell[i] = own.dwell; if (own.see !== a[i]) { a[i] = own.see; changed = true; }
     }
     if (changed) w.see.needsUpdate = true;
+    if (nChanged) w.near.needsUpdate = true;
   }
 }
 

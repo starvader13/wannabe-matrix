@@ -277,6 +277,8 @@ function choose(u, o, d) {
   const P = FIGHT.play, R = readHer(d), mates = engaged(o).length, fm = u.fm;
   // Her slow-time Focus: nobody walks into it. Out of reach and wait it out; the one she is on guards up.
   if (o.focusOn) { start(u, o.aimT === u && dist(u, o) < 80 ? 'shell' : 'wait'); return; }
+  // Ruth's lesson (src/story.js lessonWatcher): one plain, readable blow at a time, whatever the Shades have learned.
+  if (u.lesson) { start(u, 'press'); return; }
   // She has not lifted a hand for two seconds: no tricks needed, just hit her.
   if (G.wt - FIGHT.wren.busyT > 2 && FIGHT.wren.last === 'wait') { start(u, 'press'); return; }
   const f = fits(u, o, d, R, mates, fm);
@@ -329,7 +331,12 @@ function done(u, hold) {
   if (fm.mate && fm.mate.fm && fm.mate.fm.tac === 'pincer' && !fm.mate.fm.committed) done(fm.mate, 0.3);
   fm.prev = fm.tac; fm.tac = null; fm.committed = false; fm.track = 0; fm.next = null;
   u.hold = hold / P.aggression; u.cool = rand(0.15, 0.35) / P.aggression; u.side = Math.random() < 0.5 ? -1 : 1;
+  if (u.lesson) { u.hold = Math.max(u.hold, rand(LESSON.hold[0], LESSON.hold[1])); u.cool = Math.max(u.cool, rand(LESSON.cool[0], LESSON.cool[1])); }
 }
+// The first Watcher, in Ruth's lesson: a breather after each blow, no follow-up burst, and a longer wind-up to read and
+// dodge (the play-test: 100 to 13 health in seven seconds, dodging, backed against a wall by bursts and a learned playbook).
+// Its blows hurt about half as much (src/story.js lessonWatcher sets dmgMul).
+export const LESSON = { hold: [0.7, 1.1], cool: [0.9, 1.3], wind: 0.15, dmg: 0.55 };
 
 /* ---------- carrying it out ---------- */
 
@@ -347,6 +354,7 @@ function token(u, o) {
 function blow(u, o, kind, extra = 0, track = 0) {
   u.facing = Math.atan2(o.y - u.y, o.x - u.x);
   if (!startAttack(u, kind, u.facing)) return false;
+  if (u.lesson) extra += LESSON.wind;
   u.atk.t += extra; u.atk.total += extra;
   u.fm.committed = true; u.fm.commitSeq = FIGHT.wren.seq; u.fm.track = track; u.fm.dodged = false;
   count(u);
@@ -429,7 +437,7 @@ export function guardMelee(u, o, dt, act) {
     case 'press':
       if (d > reach) { act.chase(u, o, dt, u.speed * compute()); return; }
       faceHer(u, o);
-      if (can && blow(u, o, 'usher')) fm.burst = Math.random() < 0.4 ? 2 : 1;
+      if (can && blow(u, o, 'usher')) fm.burst = u.lesson ? 0 : Math.random() < 0.4 ? 2 : 1;
       return;
     case 'feint': case 'delay':
       if (d > reach) { act.chase(u, o, dt, u.speed * compute()); return; }

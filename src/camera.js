@@ -183,3 +183,25 @@ export function wireAway(x0, z0, x1, z1, eye) {
   const dx = Math.max(x0-eye.x, 0, eye.x-x1), dz = Math.max(z0-eye.z, 0, eye.z-z1);
   return Math.hypot(dx, dz) >= WIRE_NEAR;
 }
+
+// How the 3D city shows its seams. In 2D a seam is a small patch of drawing paper; in 3D every building a seam touched
+// went to blueprint whole, and from the late story (Control losing minds: ten seams at once, nine more in a stutter)
+// half the town flickered cyan every half second, over the street and over Max's feed, with the white floor patches
+// showing through the hollow buildings. Now: at most SEAM3D.wire buildings at a time (one, two once the district is
+// slipping badly), none near the lens or Iris, none on Max's feed; floor patches only on open ground, at most
+// SEAM3D.floor, and never on the feed either.
+export const SEAM3D = { wire: lv => (lv >= .6 ? 2 : 1), irisNear: 4, floor: 4 };
+// boxes: candidate buildings [{ x0, z0, x1, z1 }] in tiles, in the seams' order; eye, iris: { x, z } in tiles.
+// Returns the chosen boxes.
+export function seamWires(boxes, eye, iris, lv, feed) {
+  if (feed) return [];
+  const out = [], cap = SEAM3D.wire(lv);
+  for (const b of boxes) {
+    if (out.length >= cap) break;
+    if (!wireAway(b.x0, b.z0, b.x1, b.z1, eye)) continue;
+    const dx = Math.max(b.x0-iris.x, 0, iris.x-b.x1), dz = Math.max(b.z0-iris.z, 0, iris.z-b.z1);
+    if (Math.hypot(dx, dz) < SEAM3D.irisNear) continue;
+    out.push(b);
+  }
+  return out;
+}

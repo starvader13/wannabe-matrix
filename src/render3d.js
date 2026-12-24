@@ -29,7 +29,7 @@ import { miniMap } from './render.js';
 import { step } from './audio.js';
 import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, textureMB, SURF } from './pbr.js';
 import { strikes, mix, smooth } from './anim/motion.js';
-import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep, wireAway } from './camera.js';
+import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep, seamWires, SEAM3D } from './camera.js';
 import { getSetting } from './settings.js';
 import { ruleLines } from './rules.js';
 import { EDGE } from './roofs.js';
@@ -68,6 +68,7 @@ const EXTRA = ['car_sedan', 'car_hatch', 'car_van', 'traffic_light', 'hydrant', 
 
 let hud, ctx, glc, renderer, camera, mini, frameNo = 0;
 let edgeMat = null;
+let seamSeen = null, seamOn = new Set(), seamFloor = [];
 let edges = null, city, cityB = [], sun, sunTarget, hands, cloud, seamPool = [], wireMat, towerBox = null, sky, street, carView, heightGrid;
 let hallS, hallX = null, envMap = null;
 const M = {};                                      // loaded models by name
@@ -1296,7 +1297,21 @@ function sweep(map) {
   }
 }
 
-const inSeam = e => G.seams.some(s => e.x > s.x && e.x < s.x + s.w && e.y > s.y && e.y < s.y + s.h);
+// Someone standing on a seam the 3D city is showing (pickSeams): a floor patch, or a building gone to blueprint.
+const inSeam = e => seamFloor.some(s => e.x > s.x && e.x < s.x + s.w && e.y > s.y && e.y < s.y + s.h) ||
+  [...seamOn].some(c => e.x > c.b.x && e.x < c.b.x + c.b.pw && e.y > c.b.y && e.y < c.b.y + c.b.ph);
+// Seams in 3D (src/camera.js seamWires), chosen once per set of seams: a building or two to blueprint at a time, never by
+// the lens, Iris or on Max's feed; floor patches on open ground only (inside a hollow blueprint building a white slab
+// showed), a few at a time, none on the feed. The 2D seams list (src/story.js) is left as it is.
+const seamHits = (s, b) => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y;
+function pickSeams(p) {
+  if (G.seams === seamSeen) return;
+  seamSeen = G.seams;
+  const cand = [];
+  if (G.seams.length) for (const c of cityB) { const b = c.b; if (G.seams.some(s => seamHits(s, b))) cand.push({ c, x0: b.x * S, z0: b.y * S, x1: (b.x + b.pw) * S, z1: (b.y + b.ph) * S }); }
+  seamOn = new Set(seamWires(cand, camera.position, { x: p.x * S, z: p.y * S }, G.glitchLv, !!G.watch).map(o => o.c));
+  seamFloor = G.watch ? [] : G.seams.filter(s => !cityB.some(c => seamHits(s, c.b))).slice(0, SEAM3D.floor);
+}
 
 /* ---------- drawing over the 3D picture ---------- */
 
@@ -2200,6 +2215,7 @@ function drawCity(sw, sh) {
     if (!warmed || visibleActor(e)) list.push(e);
     else { const A = actors.get(e); if (A) A.kept = frameNo; }
   }
+  pickSeams(p);
   const heights = new Map(), koHide = p.ko > 0 && p.ko < 1.2;
   for (const e of list) {
     const A = actorFor(actors, city, e);
@@ -2232,15 +2248,10 @@ function drawCity(sw, sh) {
   }
   sweep(actors);
 
-  for (const c of cityB) {
-    const b = c.b;
-    const wire = G.seams.length > 0 && G.seams.some(s => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y) &&
-      wireAway(b.x * S, b.y * S, (b.x + b.pw) * S, (b.y + b.ph) * S, camera.position);
-    if (wire !== c.wire) cityB.setWire(c, wire, wireMat);
-  }
+  for (const c of cityB) { const wire = seamOn.has(c); if (wire !== c.wire) cityB.setWire(c, wire, wireMat); }
   seeRules(p);
   seamPool.forEach((m, i) => {
-    const s = G.seams[i];
+    const s = seamFloor[i];
     m.visible = !!s;
     if (s) { m.position.set((s.x + s.w / 2) * S, KERB + 0.02, (s.y + s.h / 2) * S); m.scale.set(s.w * S, s.h * S, 1); m.material.map.repeat.set(s.w / T, s.h / T); }
   });

@@ -95,3 +95,26 @@ test('lens: the one Iris is fighting gets a hole of its own (a traffic light in 
   st.aimLens(c, 0, 0.75, 0, true, false);
   assert.equal(st.lens.uFoeOn.value, 0);
 });
+
+test('seams: late in the story only a building or two goes to blueprint, never by the lens or Iris, never on the feed', () => {
+  const eye = { x: 0, z: 0 }, iris = { x: 5, z: 0 };
+  const far = Array.from({ length: 10 }, (_, i) => ({ x0: 20 + i * 4, z0: 10, x1: 22 + i * 4, z1: 13 }));
+  assert.equal(camMod.seamWires(far, eye, iris, 1, false).length, 2, 'the district slipping badly: two');
+  assert.equal(camMod.seamWires(far, eye, iris, 0.3, false).length, 1, 'early on: one');
+  assert.equal(camMod.seamWires(far, eye, iris, 1, true).length, 0, "none on Max's feed");
+  assert.equal(camMod.seamWires([{ x0: 7, z0: -1, x1: 9, z1: 1 }], eye, iris, 1, false).length, 0, 'none beside Iris');
+  assert.equal(camMod.seamWires([{ x0: 1, z0: 1, x1: 3, z1: 3 }], eye, iris, 1, false).length, 0, 'none beside the lens');
+});
+
+test('lens: a lamp post a pace in front of the glass fades as a whole; a tree, a post behind the lens or past Iris does not', async () => {
+  await import('../tools/cam/probe.mjs');
+  const st = await import('../src/street3d.js');
+  assert.equal(typeof st.nearPost, 'function');
+  const eye = { x: 0, y: 1.6, z: 0 }, box = (x0, z0, x1, z1, h = 3) => [x0, 0, z0, x1, h, z1];
+  assert.equal(st.nearPost(box(1.4, -0.1, 1.6, 0.1), 0, eye, 1, 0, 5), true, 'a lamp post ahead, close');
+  assert.equal(st.nearPost(box(1.4, 0.6, 1.6, 0.8), 0, eye, 1, 0, 5), true, 'off to the side of the picture too');
+  assert.equal(st.nearPost(box(1, -1, 2.5, 1, 4), 0, eye, 1, 0, 5), false, 'a tree crown is not thin');
+  assert.equal(st.nearPost(box(-1.6, -0.1, -1.4, 0.1), 0, eye, 1, 0, 5), false, 'behind the lens');
+  assert.equal(st.nearPost(box(4, -0.1, 4.2, 0.1), 0, eye, 1, 0, 5), false, 'out of the near reach');
+  assert.equal(st.nearPost(box(1.4, -0.1, 1.6, 0.1, 0.5), 0, eye, 1, 0, 5), false, 'a low bollard stays');
+});

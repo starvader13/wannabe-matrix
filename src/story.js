@@ -16,6 +16,7 @@ import { initGrip, updateGrip, look } from './grip.js';
 import { initTick, updateTick, tickSay } from './tick.js';
 import { initArc, updateArc, beatText, keeperArrives, keeperFell } from './arc.js';
 import { slipping } from './mind/tally.js';
+import { LESSON } from './mind/fight.js';
 import { checkpoint, STEPS } from './checkpoint.js';
 import { restoreFreed, goneForGood } from './agents.js';
 import { streetSnapshot, resumeStreet, servedIris, SAVE_ROOM, say as streetSay } from './street.js';
@@ -113,7 +114,7 @@ function setStage(s) {
   } else if (s === 3) {
     G.unlocked = true; p.focus = 100;
     G.objective = `Beat the ${Nm.watcher}. Dodge with {dodge} just before it strikes, then hit back with {strike}`;
-    say(Nm.ruth, SP.LESSON, () => { tally(SP.LESSON_LETHE, 8); look({ speak: false }); spawnGuard(p); });
+    say(Nm.ruth, SP.LESSON, () => { tally(SP.LESSON_LETHE, 8); look({ speak: false }); lessonWatcher(spawnGuard(p)); });
   } else if (s === 4) {
     G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.op.unlocked = true;
@@ -212,6 +213,13 @@ function takenBack(line, quiet = false) {
 
 // Tab (the pad's View, the MAX button): Iris hides in a doorway and the player becomes Max, put straight on the
 // street feed at his console. Tab again (or Esc, B, IRIS) to go back.
+// Ruth's lesson is a tutorial: the Watcher it sends fights plainly (src/mind/fight.js LESSON) and hits about half as hard.
+export function lessonWatcher(u) {
+  if (!u) return u;
+  u.lesson = true; u.dmgMul = LESSON.dmg; u.gun = false;
+  return u;
+}
+
 export function switchControl() {
   const p = G.player, op = G.op;
   if (G.control === 'tick') {
