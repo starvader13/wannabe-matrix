@@ -29,7 +29,7 @@ import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
 import { updateGuide, stepZeroLine, resetGuide, towerFoot } from './guide.js';
-import { initLessons, updateLessons, beginFight, fightDone, holdSpawn, lessonSafe, lessonKO, lessonsWord, lessonsOn } from './lessons.js';
+import { initLessons, updateLessons, beginFight, fightDone, holdSpawn, lessonSafe, lessonFight, lessonKO, lessonsWord, lessonsOn } from './lessons.js';
 import { SW, whyNot, whyNotBack, justClosed, onHer, wardenOn, swapFx, seatMax, sitDown, updateSwitching, nobodyYet } from './switching.js';
 
 /* Story stages
@@ -580,6 +580,7 @@ function findHint() {
   if (p.auto || p.ko > 0 || p.roof || p.seated?.lock) return;      // held in a chair for a scene: nothing to offer
   const ch = climaxHint(p);                      // the Warden on its knees, Adrian at his table
   if (ch) { G.hint = ch; return; }
+  if (lessonFight()) return;                     // a lesson's fight: E is the lesson's (the wider gap), not a chat
   // In a fight, and in the last two steps (the Warden, Control's cabinet), the street's errands are not offered: no
   // talk with Ruth, no meal, no game, no shift. A way out (the seam, a door Max holds) and the people still are.
   const busy = fighting(p), errands = !busy && G.stage <= 4;
@@ -658,7 +659,7 @@ export function initStory() {
   G.on.autopilotOff = () => { if (G.stage === 0) notice('hands'); tally('Of course. Whenever you like, I am here.', 5); };
   G.on.ate = () => { if (!p.auto) notice('hungry'); };
   G.on.clue = notice;
-  G.on.playerKO = () => {
+  G.on.playerKO = (by) => {
     if (p.ko > 0) return;                                  // already down: the count does not start again
     // Knocked out halfway through logging out: the door shuts, and she wakes in the game.
     if (G.fade && !G.fade.done && G.fade.to === 'real') G.fade = null;
@@ -668,7 +669,7 @@ export function initStory() {
     // grab that runs its course meanwhile is the only thing that puts them back.
     p.koStand = !!(G.stand && G.stage === 4 && G.realm === 'sim');
     // In a lesson Ruth holds her line: a stumble, not a trip home (nothing counts against her).
-    if (!p.koStand && lessonSafe()) { p.koStand = true; p.ko = lessonKO(); return; }
+    if (!p.koStand && lessonSafe(by)) { p.koStand = true; p.ko = lessonKO(); return; }
     if (p.koStand) { p.ko = ESC.koGrace; feed(`You are down. Get up in ${ESC.koGrace}s, and keep the ${Nm.watchers} off ${G.stand.who.name}.`, 'bad'); }
   };
   G.on.cabinet = cabinet;

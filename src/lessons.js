@@ -59,7 +59,10 @@ export function lessonGuard(u, id = null) {
   u.lesson = true; u.dmgMul = LESSON.dmg; u.gun = false; u.callCd = 1e9; u.lessonOf = id;
   return u;
 }
-const spawnFoe = id => lessonGuard(spawnGuard(p()), id);
+// (Quiet: Max does not call out a practice Watcher.)
+const spawnFoe = id => lessonGuard(spawnGuard(p(), { quiet: true }), id);
+// A lesson's own Watcher still about, whoever it is busy with (a friend's blow does not make it someone else's).
+const own = id => G.ushers.some(u => u.lesson && u.lessonOf === id && u.alive && !u.dying && !u.leaving);
 const sturdy = u => { if (u) { u.hp = u.maxHp = 110; } return u; };
 // A step's goal can name the device's way of working Focus: press (keys), hold (a pad, or Hold Q), tap (glass).
 const way = () => focusWay(device.kind);
@@ -175,7 +178,7 @@ export const DEFS = {
     update(L, dt) {
       if (L.watchOnly) return;
       // Always someone to practise on: beaten early, another steps out (a few times at most, then another time).
-      if (foe('focus')) { L.gone = 0; return; }
+      if (own('focus')) { L.gone = 0; return; }
       if ((L.gone = (L.gone || 0) + dt) > 2) { if (L.spawns >= 8) { end(L, 'later'); return; } sturdy(spawnFoe('focus')); L.spawns++; L.gone = 0; }
     },
     prove: ev => (ev.focusHits || 0) >= 3 && (ev.focusOff || 0) >= 1,
@@ -250,13 +253,13 @@ function next(L) {
 
 function begin(id) {
   const def = DEFS[id];
-  if (!def || resolved(id)) return null;
+  if (!def || resolved(id) || LS.active) return null;
   const L = { id, def, step: 0, n: 0, misses: 0, sm: 0, streak: 0, idle: 0, rung: 0, t: 0, st: 0, items: {}, line: null, rec: null };
   LS.started.push(id);
   // Prove it: already done what it teaches. It passes at once, with a word.
   if (def.prove && def.prove(LS.ev)) {
-    LS.done[id] = 3; LS.last = { id, how: 'known', t: G.t };
-    feed(`${Nm.ruth}: "${line('any.known')}"`);
+    LS.done[id] = 3; LS.last = { id, how: 'known', t: G.t, seen: LS.mode === 'teach' };
+    if (LS.mode === 'teach') feed(`${Nm.ruth}: "${line('any.known')}"`);
     checkpoint();
     if (def.next) return begin(def.next);
     return null;
@@ -271,7 +274,7 @@ export function startLesson(id) { return LS.on ? begin(id) : null; }
 function pass(L, grade) {
   LS.done[L.id] = Math.max(1, Math.min(3, grade | 0));
   if (L.def.passLine) say(L, L.def.passLine);
-  LS.last = { id: L.id, how: 'pass', grade: LS.done[L.id], t: G.t };
+  LS.last = { id: L.id, how: 'pass', grade: LS.done[L.id], t: G.t, seen: shown(L) };
   end(L, 'pass');
   checkpoint();
   if (L.def.next) begin(L.def.next);
@@ -280,7 +283,9 @@ function pass(L, grade) {
 function end(L, how) {
   if (LS.active !== L) return;
   LS.active = null; LS.assist = false; LS.mark = null; G.goHere = null;
-  if (how !== 'pass') LS.last = { id: L.id, how, t: G.t };
+  // Ruth stops where she is, standing (not frozen mid-stride on a walk that no longer runs).
+  if (G.oda) { G.oda.path = null; G.oda.moving = false; }
+  if (how !== 'pass') LS.last = { id: L.id, how, t: G.t, seen: shown(L) };
   if (how === 'later' && !LS.done[L.id]) { LS.met.add(L.id); checkpoint(); }
   // Its Watcher goes, unless the next lesson in the chain carries on with it.
   if (!(how === 'pass' && L.def.keepFoe && L.def.next)) for (const u of G.ushers) if (u.lesson && u.lessonOf === L.id) u.leaving = true;
@@ -311,7 +316,8 @@ export const assistOffered = () => !!LS.active?.offer;
 // The pause menu's rows while a lesson runs (src/ui/menu.js): the skip on every device, and the wider gap on offer.
 export function lessonRows() {
   const L = LS.active;
-  if (!LS.on || !L) return [];
+  // (I've played: no row while nothing is on screen to skip.)
+  if (!LS.on || !L || !shown(L)) return [];
   const rows = [{ name: 'Skip this lesson', note: `${Nm.ruth}: ${line(L.id + '.title')}`, go: skipLesson }];
   if (L.offer) rows.push({ name: 'Wider dodge window', note: 'for this lesson; Settings can keep it on', go: takeAssist });
   return rows;
@@ -345,10 +351,8 @@ let calmT = 0;
 export function updateLessons(dt) {
   if (!LS.on || !G.player) return;
   const L = LS.active;
-  // Skip: Backspace held a second (keys). The pad and glass skip from the pause menu.
-  LS.holdT = L && down('Backspace') ? LS.holdT + dt : 0;
-  if (L && LS.holdT >= 1) { LS.holdT = 0; skipLesson(); return; }
   if (!L) {
+    LS.holdT = 0;
     calmT = calm() ? calmT + dt : 0;
     if (calmT < 5) return;
     for (const id of ['walls', 'focus']) { const d = DEFS[id]; if (!over(id) && d.when && d.when()) { calmT = 0; begin(id); break; } }
@@ -356,15 +360,22 @@ export function updateLessons(dt) {
   }
   // The fight's chain belongs to step 3: once the story has moved on, what was not learned stays unlearned (and the
   // Watcher beaten counts as the answer).
+  // Any other lesson ends when its moment has gone (Focus is for step 4: the story moved on without it).
+  if (!FIGHT.includes(L.id) && L.def.when && G.stage !== 4) { end(L, 'later'); return; }
   if (FIGHT.includes(L.id) && G.stage !== 3) { if (!LS.skipped.has('answer')) LS.done.answer = Math.max(LS.done.answer || 0, 1); end(L, 'later'); checkpoint(); return; }
   // A set piece, a conversation or a defence takes the street: the lesson waits (its card too).
   // (I've played shows no card, so its watching goes on through them: a real fight is where it sees her moves.)
   L.paused = !!(G.dialog || G.fade || G.realm !== 'sim' || G.control !== 'wren' || (!L.def.gate && LS.mode === 'teach' && (G.stand || G.beat || G.registrar)));
-  if (L.paused) { LS.mark = null; G.goHere = null; return; }
+  if (L.paused) { LS.mark = null; G.goHere = null; LS.holdT = 0; return; }
+  // Skip: Backspace held a second (keys; only with the card up). The pad and glass skip from the pause menu.
+  LS.holdT = cardUp() && down('Backspace') ? LS.holdT + dt : 0;
+  if (LS.holdT >= 1) { LS.holdT = 0; skipLesson(); return; }
   L.t += dt; L.st += dt; L.idle += dt;
   if (cardUp()) LS.cardShownT += dt;
   if (L.offer && hit('KeyE') && !G.hint) takeAssist();
   ladder(L);
+  // Ruth's slow holds for a Watcher stepping out after the help came (rung 2 and up).
+  if (L.rung >= 2) for (const u of G.ushers) if (u.lesson && !u.lessonSlow) u.lessonSlow = 0.35;
   L.def.update?.(L, dt);
   if (LS.active !== L) return;
   if (L.def.window && L.t > L.def.window * (LS.mode === 'prove' ? 3 : 1)) { end(L, 'later'); return; }
@@ -390,7 +401,7 @@ export function initLessons() {
   Object.assign(LS, { on: false, mode: 'teach', done: {}, active: null, ev: {}, cardShownT: 0, mark: null, assist: false, last: null, holdT: 0, started: [] });
   LS.skipped = new Set(); LS.met = new Set();
   G.lessons = LS; calmT = 0;
-  G.on.lessonRows = lessonRows;
+  G.on.lessonRows = lessonRows; G.on.lessonCard = cardUp;
   if (wired) return;
   wired = true;
   listen('dodge', late => { if (LS.on) { count('dodges'); on('dodge', late); } });
@@ -440,7 +451,14 @@ export function fightDone() {
 // Hold the step-3 Watcher back while Iris follows Ruth round to the yard.
 export const holdSpawn = () => !!(LS.on && LS.active?.id === 'shoulder' && LS.active.step === 0);
 // A knockout costs nothing while a lesson that holds her line is running.
-export const lessonSafe = () => !!(LS.on && LS.active?.def.safe && G.realm === 'sim');
+// Only her own lesson's Watcher, while the lesson runs for real: not paused, not just watching (I've played), and
+// never a real Watcher, a set piece or the Warden (f is whoever put her down: src/agents.js).
+// A lesson's fight on: the card up and its Watcher on her (src/story.js findHint keeps E for the lesson then).
+export const lessonFight = () => cardUp() && G.ushers.some(u => u.lesson && u.target === p() && live(u) && !u.leaving);
+export function lessonSafe(f) {
+  const L = LS.active;
+  return !!(LS.on && L && L.def.safe && !L.paused && !L.watchOnly && G.realm === 'sim' && (!f || f.lesson));
+}
 export function lessonKO() {
   const L = LS.active;
   if (!L) return KO_STAND;
@@ -536,12 +554,13 @@ export function cardState() {
     id: L.id, n: L.def.n, teacher: Nm.ruth.toUpperCase(), title: line(L.id + '.title'),
     goal: line(g), have: s.items ? s.items.filter(k => L.items[k]).length : L.n, need: s.items ? s.items.length : s.need || 1,
     items: s.items ? s.items.map(k => ({ text: line(L.id + '.' + k), done: !!L.items[k] })) : null,
-    line: L.line && G.t - L.line.t < 7 ? L.line.text : '', rung: L.rung, offer: !!L.offer, steps: L.def.steps.length, step: L.step,
+    line: L.line && G.t - L.line.t < 7 ? L.line.text : '', age: L.t, rung: L.rung, offer: !!L.offer, steps: L.def.steps.length, step: L.step,
   };
 }
 // What just happened, for a moment after a lesson ends (the card says LEARNED, or SKIPPED, with the chalk grade).
 export function lastWord() {
   const l = LS.last;
-  if (!l || G.t - l.t > 3.2 || l.how === 'later' || l.how === 'off') return null;
+  // (I've played: nothing flashes up for a lesson whose card never came up: design §3.5.)
+  if (!l || !l.seen || G.t - l.t > 3.2 || l.how === 'later' || l.how === 'off') return null;
   return { title: line(l.id + '.title'), how: l.how, grade: l.grade || (l.how === 'known' ? 3 : 0), age: G.t - l.t };
 }

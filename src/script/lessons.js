@@ -40,7 +40,7 @@ export const LINES = {
   'answer.h3': 'Or just beat it. The rest will come.',
   // L7 · Walls are only told
   'walls.title': 'Walls are only told',
-  'walls.intro': 'The walls in here are only told to be walls.',
+  'walls.intro': 'Every brick here was laid by a rule. Rules have gaps.',
   'walls.goal': 'Up, across and down again',
   'walls.vault': 'Run at a bench or a bin, over it',
   'walls.climb': ['Climb: hold {run}, push square into a wall', 'Climb: hold {run}, push square into a wall', 'Climb: run straight at a wall, keep pushing'],

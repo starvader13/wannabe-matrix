@@ -86,7 +86,7 @@ passes once she has 2 kills. Walls and Focus never block.
     "I've played", so nothing is staged around its camera checks.
 
 **Results:**
-- Full suite: 966 / 966 pass.
+- Full suite: 971 / 971 pass (after the review fixes below).
 - Smokes: 20 / 20 pass (SEED 1 2 3 7 11 × story, resume, SOLIDS=1 story, TRAFFIC=1 SOLIDS=1 story).
 - Lesson smoke: passes for every seed.
 
@@ -117,3 +117,27 @@ grass.
 6. **Left for later waves:**
    - D-2/D-3: the Lessons page and replay UI, Max's console lessons, and the rest of the 27.
    - Here only the hooks exist (`ORDER`, `startLesson`).
+
+## Review fixes (2026-12-24, Claude review: "do not ship yet")
+
+Each fix has a test in `tests/lessons.test.mjs` (5 review tests). All of them fail on the first D-1 commit.
+
+- **M1:**
+  - A knockout is free only when her own lesson's Watcher put her down, and only while that lesson runs for real: not paused, not watch-only, and in the City. `playerKO` now passes the attacker.
+  - Focus (and any lesson other than the fight lessons) ends as "met" once the stage is no longer 4.
+- **M2:**
+  - The Focus lesson counts its own Watchers whoever they are fighting, and sends a new one only when none is left.
+  - A lesson Watcher that someone else hits keeps targeting Iris.
+  - Woken people and allies leave lesson Watchers alone.
+  - Lesson Watchers spawn quietly, so Max doesn't call each one out.
+- **M3:** No E prompts show while the card is up and a lesson Watcher is on her, so E goes to the wider-gap offer.
+- **L4:** The Backspace skip is checked after the pause check, and only while the card is up.
+- **L5:** When a lesson ends, Ruth stops walking.
+- **L6:** Ruth's slow also applies to Watchers that arrive after the help step.
+- **L8:** `begin()` does nothing while a lesson is already running.
+- **L7:** "I've played" shows no skip row and no LEARNED / SKIPPED / ALREADY KNOWN word unless the card was shown. The "already knew that one" feed line is also Teach-only now.
+- **L9:** The walls intro line is now: 'Every brick here was laid by a rule. Rules have gaps.'
+- **Card height:**
+  - The objective shrinks to one line while the card is up.
+  - The Batch C action prompt ("SPACE Dodge now") is hidden under the card, because the card already names the key.
+  - The skip small print shows only in the lesson's first 8 s, once help has climbed a rung, or with an offer.

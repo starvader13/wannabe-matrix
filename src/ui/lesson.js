@@ -38,7 +38,9 @@ export function lessonCard(c, w, h, top, d) {
     c.restore();
     return y + 22;
   }
-  const lines = 1 + (s.line ? 1 : 0) + 1;
+  // The small print only when it is wanted: the first few seconds (to say a skip is there), help, or an offer.
+  const fine = s.age < 8 || s.rung >= 1 || s.offer;
+  const lines = 1 + (s.line ? 1 : 0) + (fine ? 1 : 0);
   shadow(c, X, y + lines * 10, max, 34 + lines * 22);
   // The head: who teaches, which lesson, and the chalk tally of this step.
   const head = `${s.teacher}  ·  LESSON ${s.n}  ·  ${s.title.toUpperCase()}`;
@@ -53,6 +55,7 @@ export function lessonCard(c, w, h, top, d) {
   y += 20;
   if (s.line) { text(c, `\u201C${s.line}\u201D`, X, y, 13, DIM, 'italic 400', 'center', max, SERIF); y += 19; }
   // The small print: the wider gap when it is on offer, and the skip (always there, quieter until help is wanted).
+  if (!fine) { c.restore(); return y - 7; }
   const small = (s.offer ? byDevice(ASSIST) + '     ' : '') + byDevice(SKIP);
   c.globalAlpha *= s.rung >= 1 || s.offer ? 0.9 : 0.55;
   text(c, small, X, y, 11, BONE, 500, 'center', max);

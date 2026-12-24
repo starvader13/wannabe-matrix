@@ -128,7 +128,7 @@ test('prove it: a lesson whose move is already shown passes at once, quietly (I\
   for (const k of ['vault', 'climb', 'roof', 'leap', 'down']) emit(k);
   assert.equal(LN.startLesson('walls'), null);
   assert.equal(LS.done.walls, 3); assert.equal(LS.last.how, 'known');
-  assert.match(G.feed[0].text, /You already knew that one/);
+  assert.equal(G.feed.length, 0, "I've played: not a word (design §3.5)");
   fresh('prove');
   LN.startLesson('gap');
   assert.equal(LN.cardUp(), false, "I've played: no card");
@@ -194,7 +194,7 @@ test('the card: drawn on keys, pad and glass without a throw, under the objectiv
 
 test('soft failure: a knockout in a lesson is a stumble; outside one it is the old trip home', () => {
   const story = readFileSync(new URL('../src/story.js', import.meta.url), 'utf8');
-  assert.match(story, /if \(!p\.koStand && lessonSafe\(\)\) \{ p\.koStand = true; p\.ko = lessonKO\(\); return; \}/);
+  assert.match(story, /if \(!p\.koStand && lessonSafe\(by\)\) \{ p\.koStand = true; p\.ko = lessonKO\(\); return; \}/);
   fresh(); LN.startLesson('gap');
   assert.equal(LN.lessonSafe(), true);
   const u = { lesson: true, target: p, alive: true, x: p.x + 30, y: p.y, hold: 0, atk: { phase: 'windup', t: 0.3 } }; G.ushers.push(u);
@@ -239,4 +239,74 @@ test('the Quiet Yard: found behind the tower against a building, the same each t
   const d = Math.hypot(y.x - world.plaza.tower.x, y.y - world.plaza.tower.y);
   assert.ok(d > world.TOWER_HALF + 50 && d < 620, 'near the tower: ' + Math.round(d));
   assert.equal(LN.quietYard(), y);
+});
+
+// The review of D-1 (2026-12-24): each of these failed on the first D-1 build.
+const { spawnGuard } = await import(S + 'agents.js');
+const lessonFoe = (id = null) => ({ lesson: true, lessonOf: id, target: p, alive: true, x: p.x + 30, y: p.y, hold: 0, atk: { phase: 'idle', t: 0 } });
+
+test('review M1: a free knockout only from her own lesson\'s Watcher, while the lesson really runs', () => {
+  fresh(); LN.startLesson('gap');
+  const mine = lessonFoe('gap'), real = { ...lessonFoe(), lesson: false };
+  assert.equal(LN.lessonSafe(mine), true);
+  assert.equal(LN.lessonSafe(real), false, 'a real Watcher (a set piece, the Warden) puts her down for real');
+  G.dialog = { pages: [''] }; tickFor(0.1); assert.equal(LN.lessonSafe(mine), false, 'not while the lesson is paused'); G.dialog = null; tickFor(0.1);
+  fresh('prove'); G.rank = 1; LN.startLesson('focus');
+  assert.ok(LS.active?.watchOnly); assert.equal(LN.lessonSafe(lessonFoe('focus')), false, "I've played: Focus only watches, so nothing is free");
+  fresh(); LN.startLesson('focus'); assert.equal(LS.active?.id, 'focus');
+  G.stage = 5; tickFor(0.1);
+  assert.equal(LS.active, null, 'the story moved on: Focus ends'); assert.ok(LS.met.has('focus'));
+  assert.equal(LN.lessonSafe(), false);
+  G.stage = 4; G.ushers.length = 0; LS.on = false;
+});
+
+test('review M2: the Focus lesson keeps one Watcher, whoever it fights, and sends it quietly', () => {
+  fresh(); G.rank = 1;
+  let called = 0; listen('guard', () => called++);
+  LN.startLesson('focus');
+  const mine = () => G.ushers.filter(u => u.lesson && u.lessonOf === 'focus' && u.alive && !u.leaving);
+  assert.equal(mine().length, 1); assert.equal(called, 0, 'Max does not call out a practice Watcher');
+  mine()[0].target = { kind: 'resident' };                // a friend's blow turned it
+  tickFor(6);
+  assert.equal(mine().length, 1, 'no second one sent while the first is busy elsewhere');
+  const agents = readFileSync(new URL('../src/agents.js', import.meta.url), 'utf8');
+  assert.match(agents, /t\.target = t\.lesson \? G\.player : f;/, 'struck by someone else, a lesson Watcher keeps to Iris');
+  assert.match(agents, /if \(f\.lesson \|\| !live\(w\)/, 'woken people do not pile on a lesson Watcher');
+  LN.skipLesson(); G.ushers.length = 0; LS.on = false;
+});
+
+test('review M3, L4: in a lesson fight E is the lesson\'s, and the Backspace skip waits through a pause', () => {
+  fresh(); LN.startLesson('gap'); G.ushers.push(lessonFoe('gap'));
+  assert.equal(LN.lessonFight(), true);
+  const story = readFileSync(new URL('../src/story.js', import.meta.url), 'utf8');
+  assert.match(story, /if \(lessonFight\(\)\) return;/, 'no person\'s prompt takes E from the wider gap');
+  G.ushers.length = 0; assert.equal(LN.lessonFight(), false);
+  fresh(); LN.startLesson('walls'); G.dialog = { pages: [''] };
+  keys.add('Backspace'); tickFor(1.5); keys.delete('Backspace');
+  assert.equal(LS.active?.id, 'walls', 'held through a conversation, it skips nothing'); G.dialog = null;
+  LS.on = false;
+});
+
+test('review L5, L6, L8: Ruth is not left mid-walk; the slow reaches a late Watcher; one lesson at a time', () => {
+  fresh(); G.stage = 3;
+  const was = G.oda; G.oda = { x: p.x, y: p.y, path: [{ x: 0, y: 0 }], moving: true };
+  LN.startLesson('gap'); LN.skipLesson();
+  assert.equal(G.oda.path, null); assert.equal(G.oda.moving, false);
+  fresh(); G.stage = 3; LN.startLesson('gap'); LS.active.sm = 4; tickFor(0.1);
+  assert.ok(LS.active.rung >= 2);
+  const late = lessonFoe('gap'); G.ushers.push(late); tickFor(0.1);
+  assert.equal(late.lessonSlow, 0.35, 'stepping out after the help, it is slowed too');
+  assert.equal(LN.startLesson('walls'), null); assert.equal(LS.active.id, 'gap', 'begin() does not trample a running lesson');
+  G.oda = was; G.ushers.length = 0; G.stage = 4; LS.on = false;
+});
+
+test('review L7, L9, card: I\'ve played stays hidden; Ruth\'s own words; the objective one line over the card', () => {
+  fresh('prove'); G.stage = 3; LN.startLesson('gap');
+  assert.deepEqual(LN.lessonRows(), [], 'no skip row for a lesson nobody can see');
+  LN.skipLesson(); assert.equal(LN.lastWord(), null, 'no SKIPPED flash either');
+  fresh('teach'); G.stage = 3; LN.startLesson('gap'); LN.skipLesson(); assert.ok(LN.lastWord(), 'Teach me: the word shows');
+  assert.doesNotMatch(TX.LINES['walls.intro'], /told to be/);
+  const ins = readFileSync(new URL('../src/ui/instruments.js', import.meta.url), 'utf8');
+  assert.match(ins, /d\.card && !d\.more \? 1 : undefined/); assert.match(ins, /d\.cue = d\.card \? null : actionCue\(p\)/);
+  G.stage = 4; LS.on = false;
 });
