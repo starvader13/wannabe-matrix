@@ -72,3 +72,19 @@ How it behaves:
   - the awning stipple from above
   - the fan fade
   - callout readability in a real fight
+
+## Review fixes (Grok review, commit 3504278)
+All six findings were real and are fixed:
+- **HIGH: camera cones on Max's feed.** With a screen height of 0 the fan now gets a flat fill, so the cones show on the feed again.
+- **MEDIUM: other words stealing the lead.** The callout channel now takes only:
+  - fight words (`tone: 'fight'` in mind/fight.js, combat.js and main.js)
+  - lesson marks (their FLOAT words)
+  - damage numbers
+
+  NO OFFER, hack names, CAMERA, SEARCHING and BETWEEN TICKS go back to their old drawing, a row each.
+- **LOW: callouts placed against last frame's labels.** Callouts are now drawn after the HUD (`drawCallouts`), so they use this frame's prompt and label positions.
+- **MEDIUM: STOP TRAFFIC spent for nothing.** With the Warden out, only crossings within the jam's reach of the Warden count. If there are none, the hack is refused with "no crossing near the Warden" and costs nothing.
+- **MEDIUM: Quit to title after a failed save.** It now reloads only after the save is written. If the write fails, the pause menu stays open and shows "Could not save here: not quitting", and nothing is held back, so later saves still write.
+- **LOW: wrong Settings tab in the notes.** The camp and story notes now say Hunger is under Settings › Play.
+
+After the fixes: **1015 tests, 1015 pass.** Smokes **25/25 ok**.
