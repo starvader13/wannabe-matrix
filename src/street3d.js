@@ -80,14 +80,15 @@ export function seeThrough(m, see = NONE) {
 // The shader's sum for one point. q: the point seen from the camera (x right, y up, z depth ahead), wren: lens.uWren.value,
 // see: how far this thing's hole has opened. Returns what is left of it, 1 whole to 0 gone.
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export function lensKeep(q, wren, see, foe = null) {
+// near: the thing's own veil, 0 to 1 (aNear: thin furniture by the lens, POST.veil).
+export function lensKeep(q, wren, see, foe = null, near = 0) {
   const one = c => {
     const far = -c.z, k = q.z / Math.max(far, 0.1);
     const hole = sm(HOLE.IN, HOLE.OUT, Math.hypot(q.x / Math.max(k, 0.02) - c.x, (q.y / Math.max(k, 0.02) - c.y) / HOLE.TALL));
     const deep = sm(HOLE.GAP, HOLE.GAP + HOLE.FADE, far - q.z);
     return 1 + (hole - 1) * deep * Math.min(1, Math.max(0, see));
   };
-  return Math.min(one(wren), foe ? one(foe) : 1, sm(HOLE.NEAR[0], HOLE.NEAR[1], q.z));
+  return Math.min(one(wren), foe ? one(foe) : 1, sm(HOLE.NEAR[0], HOLE.NEAR[1], q.z), 1 - POST.veil * Math.min(1, Math.max(0, near)));
 }
 
 // Does this box cover any of her outline, seen from the camera? Five lines from the eye: to her chest, head, shins and

@@ -263,7 +263,7 @@ function segBox(ax, ay, bx, by, cx, cy, hx, hy) {
   }
   return true;
 }
-export function slipCar(e, o, step, far = o) {
+export function slipCar(e, o, step, far = o, next = null) {
   if (!G.is3d || e.roof || e.vault || !(step > 0)) return null;
   const g = girth(e) + 3;
   for (const c of cars) {
@@ -284,15 +284,20 @@ export function slipCar(e, o, step, far = o) {
       // all along it (a kerb with lamp posts and planters close by its flank may have none).
       // (Which side of the car itself each is on: their route now goes round a car standing still, src/nav.js, and
       // one at its corner slipped the other way round from the route, the two pulling against each other for seconds.)
+      // (Then the very next point of their route, if it is plainly off one end: a Watcher at a nudging car's nose, its
+      // route's next step just past the near end and the rest along the road beyond the car, was slipped round the far
+      // end, towards Iris, and the route and the slip pulled against each other for 3.4 s, soak seed 2.)
       const tn = end ? o.y - c.y : o.x - c.x, tf = end ? far.y - c.y : far.x - c.x, own = end ? oy : ox, half = end ? hy - g : hx - g;
-      const t = Math.abs(tn) > half ? tn : tf;
+      const tx = next ? (end ? next.y - c.y : next.x - c.x) : 0;
+      const t = Math.abs(tn) > half ? tn : Math.abs(tx) > half ? tx : tf;
       e.slip = { k, s: Math.abs(t) > half ? Math.sign(t) : end === !!c.dx ? sideRoom(c, e, Math.sign(own || 1)) : Math.sign(own || 1) };
     } else if (!e.slip.flip) {
       // Kept, unless where they are going is now plainly round the other way (their quarry jumped across town and
       // the route turned with it: a Watcher kept slipping round a bus's nose the old way, the route pulling it back
       // the new, and stood three seconds getting nowhere while the bus waited on it).
-      const tn = end ? o.y - c.y : o.x - c.x, half = end ? hy - g : hx - g;
-      if (Math.abs(tn) > half + 10 && Math.sign(tn) !== e.slip.s) e.slip.s = Math.sign(tn);
+      const tn = end ? o.y - c.y : o.x - c.x, half = end ? hy - g : hx - g, tx = next ? (end ? next.y - c.y : next.x - c.x) : 0;
+      const t = Math.abs(tn) > half + 10 ? tn : Math.abs(tx) > half + 10 ? tx : 0;
+      if (t && Math.sign(t) !== e.slip.s) e.slip.s = Math.sign(t);
     }
     const bx = e.x, by = e.y;
     if (end) moveEntity(e, 0, e.slip.s * step); else moveEntity(e, e.slip.s * step, 0);         // round its end; along its side
@@ -591,7 +596,10 @@ export function clearCars(e, dt = 0) {
     if (Math.abs(ox) >= hx || Math.abs(oy) >= hy) continue;
     const px = hx - Math.abs(ox), py = hy - Math.abs(oy);
     // A car nudging through a Watcher eases them aside, out of its lane, never along in front of it.
-    const aside = c.nudge && pushy(e);
+    // (Not, while it stands still, one only grazing its nose or tail, under 2 px in along it: that is the shorter way
+    // out. A Watcher at the corner of a stopped nudging car's nose, walking up past it, was put back to the side it
+    // came from every frame, and stood there 3.7 s, soak seed 2. A car creeping on meets them a fraction at a time.)
+    const aside = c.nudge && pushy(e) && (Math.abs(c.v) > 1 || (c.dx ? px : py) > 2);
     if (aside ? !c.dx : px < py) e.x += Math.sign(ox || 1) * px; else e.y += Math.sign(oy || 1) * py;
     // Someone of the street walking into its side slips along it, round the nearer end, instead of pressing against
     // it; round the far end if another car stands at the near one (two cars meeting at a corner slid someone stepping

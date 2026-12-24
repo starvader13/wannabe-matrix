@@ -47,3 +47,12 @@ test('item 6: the Warden never goes below zero, before or after it kneels', () =
   assert.ok(low >= 0, `lowest ${low}`);
   assert.ok(K.kneel || K.leaving, 'it went down');
 });
+
+test("Ruth's lesson Watcher: a retry in step 3 (or Continue at step 3) sends the softened one too, not a full-strength one", () => {
+  G.stage = 3; G.ushers.forEach(u => { u.alive = false; }); G.ushers.length = 0; G.ents = G.ents.filter(e => e.kind !== 'usher');
+  G.dialog = null; G.usherKills = 0; p.ko = 0; G.hitstop = 0;
+  const dt = 1 / 30;
+  for (let i = 0; i < 5 / dt && !G.ushers.length; i++) { G.t += dt; G.wt += dt; st.updateStory(dt); G.dialog = null; }
+  assert.ok(G.ushers.length, 'a Watcher came for her again');
+  for (const u of G.ushers) assert.ok(u.lesson && u.dmgMul < 1 && !u.gun, 'the lesson one');
+});

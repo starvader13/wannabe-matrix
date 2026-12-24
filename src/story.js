@@ -874,7 +874,7 @@ export function updateStory(dt) {
     if (G.usherKills > 0 && !(p.ko > 0)) { if (!(G.hitstop > 0)) setStage(4); }
     else if (!G.dialog && !(p.ko > 0) && !G.ushers.some(u => u.target === p && !u.leaving)) {
       retryGuard += dt;
-      if (retryGuard > 3) { retryGuard = 0; spawnGuard(p); }
+      if (retryGuard > 3) { retryGuard = 0; lessonWatcher(spawnGuard(p)); }      // (a retry, or Continue in step 3: the lesson's Watcher too)
     }
   } else if (G.stage === 4) {
     // After the first rescue Max would like to meet her at the console: said after the step she is on, never instead

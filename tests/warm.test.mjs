@@ -121,12 +121,21 @@ test('the sound card is opened while the town loads, and the first key only wake
 test('the Hall is built and drawn behind the title, not on the walk out at the end of the story', () => {
   const r = src('render3d.js');
   assert.match(r, /else if \(!hallX && !G\.started && performance\.now\(\) - warmedAt > \d+\) warmHall\(\)/, 'a moment after the town is warmed, only while the title is up');
-  const w = r.slice(r.indexOf('function warmHall'), r.indexOf('\n}\n', r.indexOf('function warmHall')));
+  const w = r.slice(r.indexOf('function warmHall'), r.indexOf('\n}\n', r.indexOf('function warmHallDraw')));
   assert.match(w, /drawHall\(view\.w, view\.h, true\)/, 'through its own draw, so its lights and its people are as they will be');
   assert.match(w, /Object\.assign\(cam, keep\)/, 'and the city\'s camera put back after');
   assert.match(w, /warmKit\(renderer, hallS, camera\)/, 'every body\'s looks under the Hall\'s lights too');
+  // The lens itself and the 2D view put back too, or the title city is drawn one frame in the Hall's framing.
+  assert.match(w, /camera\.position\.copy\(pos\); camera\.quaternion\.copy\(quat\); Object\.assign\(camera, proj\); camera\.updateProjectionMatrix\(\)/, 'the lens\'s pose and projection');
+  assert.match(w, /G\.view\.w = gv\.w; G\.view\.h = gv\.h; G\.cam\.x = gc\.x; G\.cam\.y = gc\.y/, 'the 2D view and camera');
   // What it builds must not depend on the story: the cots and who lies on them are laid out at load.
   const h = src('hall.js'), init = h.slice(h.indexOf('export function initHall'), h.indexOf('export function enterHall'));
   assert.match(init, /cot\.res = G\.residents\[ri\+\+\]/);
   assert.doesNotMatch(r, /hallX = null;/, 'nothing ever throws the built Hall away');
+});
+
+test('the warm-up dresses in the same looks every time: no fresh set of materials left behind each warm-up', () => {
+  assert.equal(typeof r3._warmLook, 'function');
+  assert.equal(r3._warmLook('res1'), r3._warmLook('res1'), 'one look per kind, kept');
+  assert.notEqual(r3._warmLook('res1'), r3._warmLook('guard'));
 });

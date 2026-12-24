@@ -99,7 +99,7 @@ function resolve(f, kind) {
     // Once Iris knows who she is fighting, people in the way of a swing at someone else are passed by.
     // A blow meant for one of them still lands, but she pulls it: it rocks them and does no harm.
     const sleeper = f.kind === 'player' && G.stage >= 4 && t.kind === 'resident' && !t.bot && !(t.act.type === 'fight' && t.act.other === f);
-    if (sleeper && f.aimT !== t) continue;
+    if (sleeper && f.aimT !== t && !t.turning) continue;     // (one Control is reaching for: the blow is meant for them)
     if (!!f.roof !== !!t.roof) continue;                     // roofs and street are out of each other's reach
     // Nor is Iris high on a wall, over a coping or well up in a fall: her roof flag is still down then, and the Watchers
     // waiting at the foot of the building used to land their blows on her mid-climb (the play-test's 100 to 70 on a climb).
@@ -110,7 +110,17 @@ function resolve(f, kind) {
     if (!f.roof && !lineClear(f, t)) continue;               // nor is anyone round the corner of a building
     if (t.iframes > 0) continue;
     any = true;
+    if (t.turning && f.kind === 'player' && hooks.unturn) hooks.unturn(t);       // the blow breaks Control's reach (src/agents.js reinforce)
     if (sleeper) pulled(f, t, A, kind, dx, dy); else land(f, t, A, kind, dx, dy);
+  }
+  // A passer-by Control is reaching for (not one of G.ents): Iris's blow breaks the reach, and rocks them.
+  if (f.kind === 'player' && hooks.unturn) for (const t of G.extras) {
+    if (!t.turning || !t.alive || !!f.roof !== !!t.roof) continue;
+    const dx = t.x - f.x, dy = t.y - f.y, d = Math.hypot(dx, dy) - (t.r || 9);
+    if (d > A.range * Math.sqrt(mod(f, 'size')) || (A.arc < 3 && Math.abs(angDiff(Math.atan2(dy, dx), f.facing)) > A.arc) || !lineClear(f, t)) continue;
+    any = true; hooks.unturn(t);
+    const k = Math.hypot(dx, dy) || 1; t.kx = dx / k * 110; t.ky = dy / k * 110;
+    t.reaction = { fall: false, pulled: true, yaw: Math.atan2(dx, dy), age: 0, total: .5 }; t.stun = .5;
   }
   // A heavy blow with no one there still lands on whatever is.
   if (!any && f.kind === 'player' && !f.roof && A.dmg >= 14) {

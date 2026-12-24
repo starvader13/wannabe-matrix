@@ -118,3 +118,20 @@ test('lens: a lamp post a pace in front of the glass fades as a whole; a tree, a
   assert.equal(st.nearPost(box(4, -0.1, 4.2, 0.1), 0, eye, 1, 0, 5), false, 'out of the near reach');
   assert.equal(st.nearPost(box(1.4, -0.1, 1.6, 0.1, 0.5), 0, eye, 1, 0, 5), false, 'a low bollard stays');
 });
+
+test('lens: the ground band the city counts as solid (below 0.15) never reads as something against the glass', () => {
+  const eye = { x: 0, y: 0.7, z: 0 };
+  // Only the ground band is solid, as solidCity has it (y < 0.15): a lens low over the pavement is not crowded.
+  assert.equal(camMod.lensCrowded((x, y) => y < 0.15, eye, 1, 0), false);
+  assert.equal(camMod.lensCrowded((x, y, z) => y < 3 && x > 0.2 && x < 0.5, eye, 1, 0), true, 'a wall ahead still is');
+});
+
+test("lens: lensKeep counts a thing's own near-veil, as the shader does (POST.veil * vNear)", async () => {
+  await import('../tools/cam/probe.mjs');
+  const st = await import('../src/street3d.js');
+  const q = { x: 3, y: 0, z: 4 }, wren = { x: 0, y: 0, z: -6 };
+  assert.equal(st.lensKeep(q, wren, 0), 1);
+  const k = st.lensKeep(q, wren, 0, null, 1);
+  assert.ok(k < 1, `veiled: ${k}`);
+  assert.ok(Math.abs(k - (1 - st.POST.veil)) < 1e-9);
+});

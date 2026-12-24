@@ -501,7 +501,7 @@ function chase(a, o, dt, speed) {
     // over the car.)
     const p0 = a.path && a.path[0], under = p0 && Math.hypot(p0.x - a.x, p0.y - a.y) < 60 && thingAt(p0.x, p0.y, girth(a) - 1);
     const on = under && under.len && under.v < 5 ? p0 : a.path && a.path.find(q => Math.hypot(q.x - a.x, q.y - a.y) > 48);
-    const c = slipCar(a, on || o, speed * dt, o);
+    const c = slipCar(a, on || o, speed * dt, o, p0 && p0 !== on && Math.hypot(p0.x - a.x, p0.y - a.y) < 60 ? p0 : null);
     // (Getting nowhere from one frame to the next: within a frame the car pushes back what the route walked into it.)
     a.carStill = c && dt > 0 && Math.hypot(x0 - (a.carX ?? NaN), y0 - (a.carY ?? NaN)) < speed * dt * 0.25 ? (a.carStill || 0) + dt : 0;
     a.carX = x0; a.carY = y0;
@@ -1458,7 +1458,12 @@ export function updateAlly(a, dt) {
 // Who runs: anyone ordinary. Never the woken (they keep by Iris), Adrian, a stand-in (Control's own eyes: it stands
 // and watches), anyone a story beat is moving, walking with Iris, talking to her, gripped, or already in it.
 export const SCATTER = { every: 0.25, doorReach: 240, cd: 3, kerbMax: 8 };
-const SC = { t: 0, paths: 0, gaspT: -99 };
+const SC = { t: 0, paths: 0, gaspT: -99, z: null, zT: NaN, zSeq: -1, doors: null, doorsOf: null, doorsN: -1 };
+// The fight's zone, worked out once a tick for the whole street (not once for every resident scattering from it).
+function zoneNow() {
+  if (SC.zT !== G.wt || SC.zSeq !== MIND.seq) { SC.z = fightZone(); SC.zT = G.wt; SC.zSeq = MIND.seq; }
+  return SC.z;
+}
 const SCATTER_BUSY = ['fight', 'flee', 'scatter', 'steal', 'report'];
 export function scatters(a) {
   const p = G.player;
@@ -1469,11 +1474,13 @@ export function scatterStep(dt) {
   SC.paths = 2;                                         // routes a frame for the running (a whole street at once)
   if ((SC.t -= dt) > 0) return;
   SC.t = SCATTER.every;
-  const z = fightZone();
+  const z = zoneNow();
   if (!z || !crowdOn()) return;
   for (const a of G.residents) if (!(a.scatterCd > MIND.now) && Math.hypot(a.x - z.x, a.y - z.y) < z.r && scatters(a)) startScatter(a, z);
 }
-const DOORS = () => buildings.map(b => b.door);
+// Every doorway in town, kept until the town is laid out again.
+const DOORS = () => (SC.doorsOf === buildings[0] && SC.doorsN === buildings.length) ? SC.doors
+  : (SC.doorsOf = buildings[0], SC.doorsN = buildings.length, SC.doors = buildings.map(b => b.door));
 export function startScatter(a, z) {
   const d = Math.hypot(a.x - z.x, a.y - z.y), h = a.mind ? a.mind.h : 0.5;
   const door = h < 0.45 || d < 180 ? doorAway(a, z, DOORS(), SCATTER.doorReach) : null;
@@ -1486,7 +1493,7 @@ export function startScatter(a, z) {
   if (G.t - SC.gaspT > 1.4 && G.player && Math.hypot(a.x - G.player.x, a.y - G.player.y) < 420) { SC.gaspT = G.t; sfx('gasp', { x: a.x, y: a.y }); }
 }
 function scatterAct(a, act, dt) {
-  const z = fightZone(), from = z || act.from;
+  const z = zoneNow(), from = z || act.from;
   if (z) act.from = { x: z.x, y: z.y };
   // The fight has come to them: further off again (a few times at most).
   if (z && act.phase !== 'start' && act.n < 3 && Math.hypot(a.x - z.x, a.y - z.y) < 150) {
@@ -1542,7 +1549,8 @@ export function hostable(c, p = G.player) {
   const d = Math.hypot(c.x - p.x, c.y - p.y);
   if (d < REINF.min || d > REINF.max) return false;
   if (c.extra) return c.alive && !c.reaction && !(c.act && c.act.door && c.act.type === 'leave' && Math.hypot(c.act.to.x - c.x, c.act.to.y - c.y) < 30);
-  return live(c) && c.kind === 'resident' && !c.dazed && !c.awake && !c.kin && !c.authored && !directed(c) && !(c.escort > 0) && !c.grab &&
+  // (Nor a stand-in or Tobiah: Control's own bodies, and the Ines beat needs him, src/rescues.js.)
+  return live(c) && c.kind === 'resident' && !c.bot && !c.tobiah && !c.of && !c.dazed && !c.awake && !c.kin && !c.authored && !directed(c) && !(c.escort > 0) && !c.grab &&
     c.act.other !== p && !(G.dialog && G.dialog.speaker === c.name) && !c.roof && p.channel?.anchor !== c;
 }
 function onIris(p) { return G.ushers.filter(u => u.alive && !u.leaving && u.target === p).length; }
@@ -1568,7 +1576,7 @@ export function reinforce(dt) {
     } else { const u = possess(c, p); u.reinforce = true; }
   }
   if (!p || G.realm !== 'sim' || p.away || G.control !== 'wren' || G.registrar || G.dialog || G.over || G.gapStop > 0) return;
-  const z = fightZone();
+  const z = zoneNow();
   const on = !!z && G.ushers.some(u => u.alive && !u.leaving && !u.away && u.target === p && Math.hypot(u.x - p.x, u.y - p.y) < 320);
   if (!on) { if (sinceFight() > REINF.reset) { RF.fightT = 0; RF.n = 0; } return; }
   RF.fightT += dt; RF.cd -= dt;
@@ -1602,4 +1610,5 @@ export function unturn(c, byIris = false) {
   const i = RF.pending.findIndex(k => k.c === c); if (i >= 0) RF.pending.splice(i, 1);
   if (byIris) { RF.cd = Math.max(RF.cd, 3); G.floaters.push({ x: c.x, y: c.y, up: 30, owner: c, text: 'REACH BROKEN', t: 0, life: 1 }); }
 }
+hooks.unturn = c => unturn(c, true);
 export function resetReinforce() { RF.fightT = 0; RF.cd = 0; RF.n = 0; for (const k of RF.pending) k.c.turning = null; RF.pending.length = 0; }

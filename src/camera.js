@@ -132,7 +132,7 @@ export function lensCrowded(solid, eye, fx, fz) {
     const r = LENS_NEAR.side(t), cx = eye.x+fx*t, cz = eye.z+fz*t;
     for (const dy of LENS_NEAR.drop) for (const s of [-1, -.5, 0, .5, 1]) {
       const y = eye.y+dy;
-      if (y > .05 && solid(cx-fz*r*s, y, cz+fx*r*s)) return true;
+      if (y > .15 && solid(cx-fz*r*s, y, cz+fx*r*s)) return true;
     }
   }
   return false;
