@@ -36,6 +36,23 @@ Owner's decision (2026-12-24): Iris and Max share one numbered hack list.
 - **Old saves:** a saved slot holding one of the four old shipped call scripts word for word loads as its new version (`weft_book.js` RETIRED / `renewed`, applied in `weft_host` load). Scripts the player wrote are kept as written and still run, now as add-ons. Game saves (checkpoints) needed no change.
 - **Text:** Max's meeting line, the new-hack feed line (each hack now shows its key), and the field notes. The notes have a new "One list" entry and all six hacks are listed with their keys; before, only 3 were listed.
 
+## Review fixes (round 2)
+- **M1: a locked hack is locked all the way through.** His scripts get no `call` for it, so nothing is added and nothing is spent. Iris gets the "not yet" warning.
+  - An unlocked hack that can't be done right now (cooling, out of reach, nothing to target) still gets the script add-ons: Max does what he can.
+  - What a script adds to key n rests for as long as hack n cools. Tapping a cooling key can't chain freezes.
+  - The walk-out smoke step uses the slip script's front door on key 1 (the camera), since key 2 is locked in act 1.
+- **L1: only commands that actually did something count as an answer.** A refused command or a `!say` line is not an answer, so she gets the proper warning.
+  - "Lean calls" is removed from the ready scripts.
+  - An old saved copy of Lean calls loads as an empty slot.
+- **L2: Max's "leaking" line checks he can pay for the hack and the hold together.**
+- **L3: pressing a number while Max's scripts are paused still fires the hack.** This is intended: he does the hack by hand. Only the script add-ons stop. If he is down, the hack is refused with "Max is down Ns".
+- **L4: the pre-rename starter ("Wren asks from inside...") is mapped to the new starter.**
+- **L5: Iris's phone column.**
+  - It is 1.32 pills wide only where that column is clear of every fight button. Otherwise it is 1 pill wide, as before, and the hack cells write the number before the name instead of boxing it.
+  - A cooling cell shows its number and seconds only.
+  - New tests at 667x375 and 740x360 (sizes .9/1/1.3, both hands, fan and fan+offer): no pill over a fight button.
+- **New tests for these fixes:** tests/hacknum.test.mjs (5 new or extended) and tests/touch.test.mjs (2 new). All fail on the previous commit and pass now.
+
 ## Files
 src/hacks.js, tick.js, weft_host.js, weft_book.js, player.js, prompts.js, pad.js, touch.js, console.js, script/spine.js, ui/instruments.js, ui/reference.js, ui/touchpad.js, ui/glyphs.js.
 
@@ -58,7 +75,7 @@ src/hacks.js, tick.js, weft_host.js, weft_book.js, player.js, prompts.js, pad.js
   - **hacks:** the notes list all six from the table
   - **switching:** new wording of the new-hack line
   - **story.smoke:** keys 1 and 2 ask for camera and door; the door walk-out uses the slip script on key 2
-- Full suite: **962 tests, 962 pass**. Baseline on `merged` was 953/953. In the full run on my branch, 3 tests failed: the checkpoint resume test and the furniture seeds 7 and 11. That run started while I was still editing story.smoke. I re-ran checkpoint.test and pathing-fuzz.test on their own after the smoke was updated: 41/41 pass. I did not re-run the whole suite in one go after that.
+- Full suite after round 2: **968 tests, 968 pass**; smokes 20/20 ok. (Round 1: 962/962. Baseline on `merged` was 953/953. In the full run on my branch, 3 tests failed: the checkpoint resume test and the furniture seeds 7 and 11. That run started while I was still editing story.smoke. I re-ran checkpoint.test and pathing-fuzz.test on their own after the smoke was updated: 41/41 pass. I did not re-run the whole suite in one go after that.
 - Smokes: **20/20 ok** (SEED 1 2 3 7 11 × story, resume, SOLIDS=1 story, TRAFFIC=1 SOLIDS=1 story).
 - Browser check (owner's Chrome, one new tab, serve3 on port 5294, in-page events only; the tab is closed and the server stopped):
   - Pressing 1 started the camera upload next to Iris.

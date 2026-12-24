@@ -76,6 +76,9 @@ export function scriptAdds() {
 // Iris presses n: Max does hack n (src/hacks.js askHack), then his scripts hear the call with the same n and may add
 // to it. Only when neither the hack nor any script did a thing is she told why (the Batch B rule: a key nothing
 // answered says so); a hack that could not be done but was answered otherwise is a line from him, not a warning.
+// A locked hack is locked all through: nothing is added to it. An unlocked one that cannot be done right now (cooling,
+// nothing in reach) still gets what his scripts add, but what they add rests as long as the hack itself cools: taps
+// on a cooling key cannot chain freezes.
 export function askMax(n) {
   const p = G.player;
   if (!G.op.unlocked || !p || !(n >= 1 && n <= 6)) return null;
@@ -84,7 +87,11 @@ export function askMax(n) {
   const ask = askHack(n);
   G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: n + ' ' + ask.label, t: 0, life: 0.8 });
   ask.answered = false;
-  emit('call', n, ask);                             // src/weft_host.js: his scripts' on call n, and whether one answered
+  const added = k.added || (k.added = {}), rest = ask.id ? HACKS[ask.id].cool : 0;
+  if (!ask.locked && !(G.t - (added[n] ?? -1e9) < rest)) {
+    emit('call', n, ask);                           // src/weft_host.js: his scripts' on call n, and whether one answered
+    if (ask.answered) added[n] = G.t;
+  }
   if (ask.no) {
     if (ask.answered) tickSay(`${ask.label}: ${ask.no}.`, { dur: 3, key: 'askno', gap: 2 });
     else feed(`${n} ${ask.label}: ${ask.no}.`, 'warn');
@@ -201,9 +208,9 @@ export function updateTick(dt) {
   if (k.was < 30 && heat >= 30) tickSay('It is looking your way. Break the line: a corner, a roof, anything. They never look up.', { key: 'heat', gap: 45 });
   k.was = heat;
   if (p.roof && us.length) tickSay('Good. Stay high. They path like furniture.', { key: 'roof', gap: 90, dur: 4 });
-  // Hurt and hunted: if a script of his adds a hold to one of her keys, he names the key.
+  // Hurt and hunted: if a script of his adds a hold to one of her keys, he names the key (when he can pay for both).
   const h = scriptAdds().find(a => a.verb === 'hold' && unlocked(hackAt(a.n)));
-  if (p.hp < 35 && us.length && ready() && h && h.cost <= G.op.slack && !(G.hold > 0)) tickSay(`You are leaking. {ask${h.n}} and I hold them while I do it. I am good for it.`, { key: 'low', gap: 40, dur: 4 });
+  if (p.hp < 35 && us.length && ready() && h && h.cost + HACKS[hackAt(h.n)].cost <= G.op.slack && !(G.hold > 0)) tickSay(`You are leaking. {ask${h.n}} and I hold them while I do it. I am good for it.`, { key: 'low', gap: 40, dur: 4 });
 
   // The offer: one at a time, on the clock, and not while he is down or the loom is paused.
   if (k.offer && (G.t > k.offer.until || !ready())) { k.offer = null; k.offerT = OFFER_GAP; }

@@ -74,6 +74,7 @@ function pill(c, b, k) {
   // A half-width cell (the hack list, two to a row) keeps a smaller number box so the name has the room.
   const nb = b.compact ? 18 : 22, off = b.compact ? 6 : 8;
   if (b.n) { rect(c, x + off * s, b.y - nb / 2 * s, nb * s, nb * s, b.down ? DARK : BONE); text(c, b.n, x + (off + nb / 2) * s, b.y + .5, Math.max(13, (b.compact ? 13 : 14) * s), b.down ? BONE : DARK, 700, 'center'); tx = x + (off + nb + 8) * s; }
+  else if (b.compact) tx = x + 7 * s;                       // a narrow hack cell: its number leads its name
   else if (b.icon) { drawIcon(c, b.icon, x + 19 * s, b.y, 11 * s, b.urgent && !b.down ? BLUE : fg); tx = x + 36 * s; }
   const tail = b.secs > 0 ? Math.ceil(b.secs) + 's' : b.cost != null ? String(b.cost) : '';
   const room = x + b.w - 10 * s - tx - (tail ? 30 * s : 0);

@@ -27,7 +27,8 @@ export const TOUCH = {
   tap: 14, tapFor: .4, swipe: 54,             // a tap moves less than this and is shorter than this; a swipe travels this far
   grow: 10,                                   // a thumb is not a point: a near miss still presses
   fanFor: 5,                                  // Argus's calls fold away again after this long untouched
-  listWide: 1.32,                              // the unfolded column, in pills: wide enough for two hacks a row
+  listWide: 1.32,                             // the unfolded column, in pills, where it fits clear of every fight button;
+                                              // where it does not, it is one pill wide (the hacks then drop their box)
   again: .32, near: 70,                       // a second tap on the stick side this soon, this close, locks the run on (or lets it go)
   learn: 4, intro: 3,                       // a button's name fades once it has been used this often; a new button is shown off this long
 };
@@ -251,7 +252,10 @@ export function layout(ctx = context(), force = false) {
   if (rows.length || crew) button('tick', 'TTICK', spot('tick'), { mode: 'fn', lit: pad.fan });
   // The six go two to a row (1 2 / 3 4 / 5 6), so the whole list takes the room three calls took: one column of one
   // width, his offer and the fighters full width above and below.
-  const grid = Math.ceil(rows.length / 2), n = (offer ? 1 : 0) + (pad.fan ? grid + (crew ? 1 : 0) : 0), wide = TOUCH.listWide;
+  const grid = Math.ceil(rows.length / 2), n = (offer ? 1 : 0) + (pad.fan ? grid + (crew ? 1 : 0) : 0);
+  // Wide enough to read two names a row where that is clear of the fight buttons; one pill wide where it is not
+  // (the small phones): a stray thumb on Strike matters more than a squeezed name.
+  const wide = columnAt(n, TOUCH.listWide) ? TOUCH.listWide : 1;
   let row = 0;
   if (offer) button('offer', 'TTICK', pill(row++, n, wide), { code: 'KeyY', mode: 'tap', pill: true, label: offer.label, cost: offer.cost, dim: offer.cost > op.slack, left: Math.max(0, Math.min(1, (offer.until - G.t) / 9)), urgent: true });
   if (pad.fan) {
@@ -260,7 +264,10 @@ export function layout(ctx = context(), force = false) {
     rows.forEach((r, i) => {
       const at = pill(row + (i >> 1), n, wide), gap = 6 * pad.place, cw = (at.w - gap) / 2;
       at.x += (i % 2 ? 1 : -1) * (cw + gap) / 2; at.w = cw;
-      button('ask' + r.n, null, at, { code: 'Digit' + r.n, mode: 'tap', pill: true, n: r.n, label: r.short, compact: true,
+      // Cooling, the cell is its number and its seconds: a name and a time do not both fit in half a pill. In the
+      // narrow column the number is written before the name instead of boxed.
+      const boxed = wide > 1, name = r.state === 'cooling' ? '' : r.short;
+      button('ask' + r.n, null, at, { code: 'Digit' + r.n, mode: 'tap', pill: true, n: boxed ? r.n : undefined, label: boxed ? name : (r.n + ' ' + name).trim(), compact: true,
         cost: null, secs: r.state === 'cooling' ? r.cool : 0, dim: r.state !== 'ready' });
     });
     row += grid;

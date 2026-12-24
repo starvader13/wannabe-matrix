@@ -519,10 +519,11 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
     import('./world.js').then(m => { plaza = m.plaza; }, () => {});
     W.exit = () => (plaza ? { x: plaza.tower.x - 80, y: plaza.tower.y } : null);
   }
-  // Every command a script gives goes through host.verb: counted, so a call key can tell afterwards whether anything
-  // answered it.
+  // Every command a script gives goes through host.verb. The ones that did something are counted, so a call key can
+  // tell afterwards whether anything answered it: a refused command (no hack time, not yet his) is not an answer, and
+  // nor is a line said (!say helps nobody in a fight).
   const host = makeHost(W), verb = host.verb;
-  host.verb = (...a) => { verbs++; return verb(...a); };
+  host.verb = (...a) => { const r = verb(...a); if (r === true && String(a[0]).replace(/^!/, '') !== 'say') verbs++; return r; };
   const M = createMachine(host);
   operator.machine = M;
   M.onLog = (slot, line, text, tone) => {

@@ -50,22 +50,19 @@ on call n:
   if n = 3: !hold 3 end
 end
 ` },
-  { id: 'slip', kind: 'calls', title: 'Calls for slipping away', does: 'With the camera (1), half a minute nobody can report her; with the open door (2), her front door as a second way out.',
-    src: `~ calls for slipping away: static with the camera, a second door with the door
+  { id: 'slip', kind: 'calls', title: 'Calls for slipping away', does: 'With the camera (1), her front door as a way out for a minute; with the open door (2), half a minute nobody can report her.',
+    src: `~ calls for slipping away: a way out with the camera, static with the door
 on call n:
-  if n = 1: !blind 30 end
-  if n = 2: !door 60 end
+  if n = 1: !door 60 end
+  if n = 2: !blind 30 end
 end
-` },
-  { id: 'lean', kind: 'calls', title: 'Lean calls', does: `The hacks and nothing added, for when the ${Nm.hackTime} keeps running out.`,
-    src: `~ lean calls: the hacks on their own, nothing added
-on call n: !say "on it" end
 ` },
 ];
 
 // The call scripts as they shipped before the one hack list (2026-12-24), when her keys 1 2 3 were whatever slot 2
 // said. A save still holding one of these word for word gets its new version (src/weft_host.js load): the player
 // never wrote them. Anything the player wrote is left exactly as it is, and still runs (its lines now add to a hack).
+// (The lean calls are gone: "the hacks and nothing added" is no script at all, so an old copy empties its slot.)
 export const RETIRED = new Map([
   [`~ slot 2: Iris asks from inside with keys 1 2 3
 on call n:
@@ -96,7 +93,9 @@ on call n:
 end
 `, 'lean'],
 ].map(([old, id]) => [old.trim(), id]));
-export const renewed = src => { const id = typeof src === 'string' ? RETIRED.get(src.trim()) : null; return id ? READY.find(r => r.id === id).src : src; };
+// The starter as it shipped before the cast was renamed (the player had another name then) is the same text.
+const unrenamed = t => t.trim().replace(/^~ slot 2: \w+ asks from inside with keys 1 2 3/, `~ slot 2: ${Nm.iris} asks from inside with keys 1 2 3`);
+export const renewed = src => { const id = typeof src === 'string' ? RETIRED.get(unrenamed(src)) : null; return id === 'lean' ? '' : id ? READY.find(r => r.id === id).src : src; };
 
 // A phone can't type the new verb into a script. Offer one use of each
 // earned word, at exactly the point the editor lets Max use it.

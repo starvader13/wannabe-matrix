@@ -294,6 +294,39 @@ test('at every size, on every screen and for either hand: 44 px or more, on the 
   globalThis.innerWidth = W; globalThis.innerHeight = H;
 });
 
+// The hack list review (2026-12-24): on the smallest phones the unfolded list (six hacks two to a row, the fighters,
+// and his offer) never lies over a fight button: where the wide column is not clear it is one pill wide.
+test("the unfolded hack list never covers a fight button on the small phones", () => {
+  const CL = [];
+  for (const [w, h] of [[667, 375], [740, 360]]) for (const size of [.9, 1, 1.3]) for (const lefty of [false, true]) for (const mode of ['fan', 'fan+offer']) {
+    const p = street({ stage: 4, rank: 4 });
+    G.op.unlocked = true; G.op.slack = 100; G.freed = [{ name: 'Adrian', role: 'fighter' }]; p.hadGun = true; p.ammo = 2;
+    globalThis.innerWidth = w; globalThis.innerHeight = h;
+    setSetting('touchSize', size); setSetting('lefty', lefty);
+    Object.assign(pad.safe, { l: 0, r: 0, b: 0, t: 0 });
+    G.tick = mode.includes('offer') ? { offer: { label: 'RING THE NEXT STREET', cost: 20, until: G.t + 9 } } : { offer: null };
+    pad.fan = true; G.t += 1; frame();
+    const where = `${w}x${h} size ${size}${lefty ? ' left-handed' : ''} ${mode}: `;
+    const pills = pad.buttons.filter(b => b.pill), fixed = pad.buttons.filter(b => !b.pill);
+    assert.ok(pills.filter(b => b.compact).length === 6, where + 'all six');
+    for (const b of pills) for (const o of fixed) {
+      const dx = Math.max(Math.abs(o.x - b.x) - b.w / 2, 0), dy = Math.max(Math.abs(o.y - b.y) - b.h / 2, 0);
+      if (Math.hypot(dx, dy) < o.r + 3) CL.push(where + b.id + ' over ' + o.id);
+    }
+  }
+  assert.deepEqual(CL, [], 'nothing over a fight button');
+  globalThis.innerWidth = W; globalThis.innerHeight = H; Object.assign(pad.safe, { l: 0, r: 0, b: 0, t: 0 });
+});
+
+test("a cooling hack's half pill is its number and its seconds, never a cut name", () => {
+  street({ stage: 4, rank: 3 });
+  G.op.unlocked = true; G.op.slack = 100; G.tick = { offer: null }; pad.fan = true;
+  G.hacks = { cool: { cam: 6, door: 0, traffic: 0, notice: 0, mask: 0, exit: 0 }, up: null }; G.t += 1; frame();
+  const b = btn('ask1');
+  assert.equal(b.label, ''); assert.ok(b.secs > 5);
+  G.hacks.cool.cam = 0; frame(); assert.equal(btn('ask1').label, 'CAMERA');
+});
+
 // Review of the switching work (2026-12-23): at 844x390 and 667x375 an offer from Max sat over the MAX button, so a tap
 // meant for him spent hack time. MAX is past the end of the column now, whatever is unfolded in it.
 test("the MAX button is never under Max's offer or his calls, at any size, for either hand", () => {

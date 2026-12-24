@@ -376,7 +376,8 @@ assert(G.objective.endsWith(`(0 of ${GOAL} freed)`), G.objective); assert([1, 2]
   const door = G.act >= 2 || G.arc.runs > 0;
   press('Digit2'); frame();
   assert(door ? G.hacks.up?.id === 'door' || said(/^2 OPEN DOOR: /, mark) : said(/^2 OPEN DOOR: not yet/, mark), 'her 2 is his door: ' + fed.slice(mark).join(' | '));
-  assert.deepEqual(seen.calls, [1, 2], 'his scripts heard the same numbers');
+  // (A locked hack is locked all through: his scripts do not hear it.)
+  assert.deepEqual(seen.calls, door ? [1, 2] : [1], 'his scripts heard the same numbers, the locked one not at all');
   assert(floated.includes('1 FREEZE CAMERA') && floated.includes('2 OPEN DOOR'));
   G.hacks.up = null;
   press('KeyO'); frame(); assert.equal(G.op.auto, false);
@@ -528,9 +529,10 @@ function defend(a) {
 function walkOut(a, how) {
   const n = G.freed.length;
   if (how === 'door') {                       // Argus holds the front door open; the way out is there instead
-    // His slip-away calls add her front door to hack 2, whether or not the door hack itself can be done.
+    // His slip-away calls add her front door to hack 1 (the camera, unlocked from the start: a locked hack gets no
+    // add-ons), whether or not a camera is in reach.
     assert.equal(installSlot(1, READY.find(r => r.id === 'slip').src).ok, true);
-    G.op.slack = 100; press('Digit2'); assert(until(() => G.tempExit > 50, 0.5), 'key 2 adds the front door, even pressed on the frame a blow lands');
+    G.op.slack = 100; press('Digit1'); assert(until(() => G.tempExit > 50, 0.5), 'key 1 adds the front door, even pressed on the frame a blow lands');
     assert.equal(installSlot(1, STARTERS[1]).ok, true);
     put(p, beside(p.home.door, 24)); put(a, beside(p.home.door, 40));
     assert(until(() => a.out, 3), 'out through the front door');

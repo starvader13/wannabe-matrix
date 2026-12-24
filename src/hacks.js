@@ -512,12 +512,12 @@ export function hackRows() {
 // Iris asks for hack n from the street. Max does that very hack, the one with the same number on his feed, at the best
 // target in his reach of her: for a camera, one with her in shot first; otherwise the nearest that will take it.
 // Nothing is aimed: the feed is where he aims. Returns { n, id, label, tg, no }: no is why it could not be done (the
-// same words his feed would show), or null once the upload has started.
+// same words his feed would show), or null once the upload has started; locked: true for one not his yet.
 export function askHack(n) {
   const id = hackAt(n);
   if (!id) return { n, id: null, label: '', tg: null, no: 'no such hack' };
   const h = HACKS[id], out = { n, id, label: h.label, tg: null, no: null };
-  if (!unlocked(id)) { out.no = 'not yet: ' + (h.herFrom || h.from); sfx('deny'); return out; }
+  if (!unlocked(id)) { out.no = 'not yet: ' + (h.herFrom || h.from); out.locked = true; sfx('deny'); return out; }
   const p = G.player, rank = t => (id === 'cam' && camSees(t, p) ? -1e6 : 0) + reachOf(t, p);
   const all = p ? listOf[id]().filter(inReach).sort((a, b) => rank(a) - rank(b)) : [];
   out.tg = all.find(t => !refusal(id, t)) || all[0] || null;

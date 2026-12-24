@@ -120,12 +120,61 @@ test('a key nothing answered says why, once; a hack refused but answered by a sc
   tk.askMax(2);                                                // the door, locked in the first act
   assert.match(G.feed.map(f => f.text).join(' | '), /2 OPEN DOOR: not yet: from the second act/);
   assert.equal(G.feed.filter(f => f.tone === 'warn').length, 1, 'one warning');
-  only('on call n:\n  if n = 2: !hold 2 end\nend');
-  G.feed.length = 0; G.hold = 0;
-  tk.askMax(2);
+  // The camera cooling: what the script adds still comes, and he says why the camera did not.
+  reset(); byCamera(); only('on call n:\n  if n = 1: !hold 2 end\nend');
+  G.hacks.cool.cam = 5; G.hold = 0;
+  tk.askMax(1);
   assert.ok(!G.feed.some(f => f.tone === 'warn'), 'a script answered: no warning');
-  assert.ok(G.hold > 1.5); assert.match(G.tickLine?.text || '', /OPEN DOOR: not yet/, 'he says why the door was not done');
+  assert.ok(G.hold > 1.5); assert.match(G.tickLine?.text || '', /FREEZE CAMERA: cooling/, 'he says why the camera was not done');
   G.hold = 0; W.startLoom();
+});
+
+// Review of the hack list (2026-12-24), M1: a locked hack is locked all through.
+test('a locked hack gets nothing from his scripts, and says so', () => {
+  reset(); only('on call n:\n  if n = 2: !hold 2 end\nend');
+  G.hold = 0; const slack = G.op.slack;
+  tk.askMax(2);
+  assert.equal(G.hold, 0, 'no freeze added to a locked door'); assert.equal(G.op.slack, slack, 'nothing spent');
+  assert.match(G.feed.map(f => f.text).join(' | '), /2 OPEN DOOR: not yet/);
+  W.startLoom();
+});
+
+// M1: tapping a cooling key cannot chain freezes: what a script adds rests as long as the hack cools.
+test('taps on a cooling key do not chain what his scripts add', () => {
+  reset(); byCamera(); only('on call n:\n  if n = 1: !hold 2 end\nend');
+  let holds = 0;
+  tk.askMax(1); if (G.hold > 0) holds++;                      // the camera, and the freeze added to it
+  G.hacks.up = null; G.hacks.cool.cam = H.HACKS.cam.cool;      // landed: the camera cools
+  for (let i = 0; i < 4; i++) { G.t += 1; G.hold = 0; tk.askMax(1); if (G.hold > 0) holds++; }
+  assert.equal(holds, 1, 'one freeze in five taps inside the camera\'s cooldown');
+  G.t += H.HACKS.cam.cool; G.hold = 0; G.op.slack = 100; G.hacks.cool.cam = 0; tk.askMax(1);
+  assert.ok(G.hold > 0, 'once it has cooled, the next tap adds it again');
+  G.hold = 0; W.startLoom();
+});
+
+// L1: only commands that did something count as an answer; a line said or a refused command is not one.
+test('a script that only talks, or is refused, has not answered: she is told why', () => {
+  for (const src of ['on call n: !say "on it" end', 'on call n:\n  if n = 1: !hold 9 end\nend']) {
+    reset(); only(src);
+    G.hacks.cool.cam = 5; G.op.slack = 30;                       // the camera cooling; a 9 s hold wants 54
+    tk.askMax(1);
+    assert.match(G.feed.filter(f => f.tone === 'warn').map(f => f.text).join(' | '), /1 FREEZE CAMERA: cooling/, src);
+  }
+  assert.ok(!B.READY.some(r => r.id === 'lean'), 'no shipped script that only talks');
+  W.startLoom();
+});
+
+// L2: his line about a hold on her key counts the hack's price too.
+test('hurt: he names the key with a hold only when he can pay for the hack and the hold', () => {
+  reset(); byCamera(); only('on call n:\n  if n = 1: !hold 3 end\nend');
+  W.updateOperator(0.01); G.tick.names = null;
+  const u = { kind: 'usher', id: 'ux', alive: true, x: p.x + 300, y: p.y, target: p, atk: { phase: 'idle' }, leaving: false };
+  G.ushers = [u]; p.hp = 20;
+  G.op.slack = 30; G.tick.said.delete('low'); G.tickLine = null; tk.updateTick(0);
+  assert.doesNotMatch(G.tickLine?.text || '', /leaking/, '30 is not 20 for the camera and 18 for the hold');
+  G.op.slack = 60; G.tick.said.delete('low'); G.tickLine = null; tk.updateTick(0);
+  assert.match(G.tickLine?.text || '', /leaking/);
+  G.ushers = []; p.hp = p.maxHp; W.startLoom();
 });
 
 test('locked reads locked on both sides: her list, his feed, her pills, his pills', async () => {
@@ -176,6 +225,9 @@ on call n:
 end
 `, mine = 'on call n:\n  if n = 1: !hold 9 end\nend\n';
   assert.equal(B.renewed(old), B.STARTERS[1]);
+  // L4: the starter from before the cast was renamed, and the lean calls (now no script at all).
+  assert.equal(B.renewed(old.replace('Iris asks', 'Wren asks')), B.STARTERS[1]);
+  assert.equal(B.renewed('~ lean calls: less of each, for less\non call n:\n  if n = 1: !hold 3 end\n  if n = 2: !blind 12 end\n  if n = 3: !door 30 end\nend\n'), '');
   assert.equal(B.renewed(mine), mine);
   mem.set('bt.weft.v1', JSON.stringify({ slots: [B.STARTERS[0], old, mine], woven: [B.STARTERS[0], old, mine], done: [] }));
   W.initOperator({ hall: {}, sfx() {} });
