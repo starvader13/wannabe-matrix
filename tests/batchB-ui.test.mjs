@@ -94,13 +94,13 @@ test('the quiet screen: a calm street shows the objective and little else; More 
   const r = hud();
   const all = words(r);
   assert.match(all, /Convince someone/, 'the objective is there');
-  for (const gone of [/coins/, /Control power/, /YOUR OPERATOR/, /CAMP/, /IRIS HALE/, /HEALTH/, /FOCUS/, /N ↑/, /04:10 PM/, /Inside the game/, /CONVINCE/, /take his offer/]) {
+  for (const gone of [/coins/, /Control power/, /YOUR OPERATOR/, /CAMP/, /IRIS HALE/, /HEALTH/, /FOCUS/, /↑ NORTH/, /04:10 PM/, /Inside the game/, /CONVINCE/, /take his offer/]) {
     assert.doesNotMatch(all, gone, 'not on the quiet screen: ' + gone);
   }
   assert.ok(r.said.length <= 6, 'a handful of words on screen, not ' + r.said.length + ': ' + all);
   setSetting('hudMore', true);
   const more = words(hud());
-  for (const back of [/coins/, /YOUR OPERATOR/, /IRIS HALE/, /HEALTH/, /FOCUS/, /N ↑/, /CONVINCE/]) assert.match(more, back, 'More HUD info: ' + back);
+  for (const back of [/coins/, /YOUR OPERATOR/, /IRIS HALE/, /HEALTH/, /FOCUS/, /↑ NORTH/, /CONVINCE/]) assert.match(more, back, 'More HUD info: ' + back);
   setSetting('hudMore', false);
 });
 

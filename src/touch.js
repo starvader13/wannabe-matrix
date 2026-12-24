@@ -10,6 +10,7 @@ import { context } from './pad.js';
 import { getSetting, lookScale, lookFlip, recall, keep } from './settings.js';
 import { view, onView, watchView } from './view.js';
 import { zoneAt } from './ui/zones.js';
+import { openMap } from './ui/map.js';
 import { callNames } from './tick.js';
 import { hackRows, kindOf } from './hacks.js';
 import { openPause } from './ui/menu.js';
@@ -328,6 +329,9 @@ export function touchDown(id, x, y, now = performance.now()) {
     const b = buttonAt(x, y);
     if (pad.fan && !(b && (b.pill || b.id === 'tick'))) pad.fan = false;     // a touch anywhere else folds Argus's calls away
     if (b) { pressButton(b, pt); return pt; }
+    // A tap on the mini-map opens the full map (src/ui/map.js). A drag that starts there still turns the camera.
+    const mz = zoneAt(x, y, 6);
+    if (mz && mz.key === 'minimap') { pt.role = 'minimap'; return pt; }
     const stickSide = pad.lefty ? x > pad.w / 2 : x < pad.w / 2;
     const st = pad.stick, sf = pad.safe;
     if (stickSide && !st.on) {
@@ -353,6 +357,7 @@ export function touchMove(id, x, y, now = performance.now()) {
   const dx = x - pt.x, dy = y - pt.y;
   pt.x = x; pt.y = y; pt.far = Math.max(pt.far, Math.hypot(x - pt.x0, y - pt.y0));
   look.touchT = now;
+  if (pt.role === 'minimap' && pt.far > TOUCH.tap) pt.role = 'look';
   if (pt.role === 'stick') stickTo(pt);
   else if (pt.role === 'feed') {
     // Dragging the street moves the feed's cursor with the finger, as a map is dragged.
@@ -384,6 +389,7 @@ export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
     if (pt.id === 'menu' && !cancelled && ctx === pt.ctx) { openPause(); buzz(8); }
     return;
   }
+  if (pt.role === 'minimap') { if (quick && !cancelled) { openMap(); buzz(6); } return; }
   if (pt.role === 'feed') { if (quick && !cancelled && G.watch) G.watch.tap = { x, y }; return; }
   if (pt.role === 'ui') offRows();
   if (pt.role !== 'ui' || cancelled || ctx !== pt.ctx || pt.scrolled) return;

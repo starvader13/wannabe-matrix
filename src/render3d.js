@@ -10,7 +10,7 @@ import { G } from './state.js';
 import { view, onView } from './view.js';
 import { writeNow } from './checkpoint.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid, solidList, lampPosts, LAMP_R } from './world.js';
-import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
+import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y, shouldRelease, letGo } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, leapDistance, CLIMB, climbHeight, climbSteps, wallRise, WALL, kickHeight } from './traversal.js';
 import { DROP, canSprint } from './player.js';
 import { dressStreet, aimLens, watchProps, seeProps, detail as streetDetail } from './street3d.js';
@@ -18,6 +18,7 @@ import { plantTrees, wind, setLeaves, crownClear } from './foliage.js';
 import { settings, onQuality, frameTime, noteGPU, contextLost, lostTooLong, noteLoaded, noteMSAA } from './quality.js';
 import { setRooms } from './facade3d.js';
 import { loading } from './loading.js';
+import { buildWayfinding } from './wayfind3d.js';
 import { buildBuildings, buildKerbs, buildSkyline, buildSky, buildStreet, buildCars, KERB, GF, ST } from './city3d.js';
 import { clamp, mulberry, TAU, angDiff } from './util.js';
 import { knockedDown } from './reactions.js';
@@ -521,6 +522,7 @@ function buildCity() {
     posts.push(m4().compose(new THREE.Vector3(x, KERB, y), q.setFromAxisAngle(up, a * Math.PI / 2).clone(), new THREE.Vector3(1, 1, 1)));
   }
   instanced(M.lamp, posts, city);
+  buildWayfinding(city, KERB);                    // street names on the corners, the parts of town's banners (src/wayfind3d.js)
   watchProps(city);                               // every prop the lens can open: trees, posts, the things along the kerb
 
   // The cloud's shadow. The same one, on the same path, every forty-five seconds.
@@ -2874,7 +2876,7 @@ const cab = hall.cabinet;
 
 // The pointer is only held while you are steering the camera.
 function releasePointer() {
-  if (locked() && (G.code || G.help || G.over || !G.started || G.watch)) document.exitPointerLock();
+  if (locked() && shouldRelease()) letGo();
 }
 function crosshair(sw, sh) {
   // Nothing to steer while knocked out or while the picture fades between places.

@@ -17,6 +17,7 @@ import { drawIcon, rr } from './glyphs.js';
 import { padState } from '../pad.js';
 import { openCamp, updateCampPanel, drawCampPanel } from './camp.js';
 import { Nm, poss } from '../names.js';
+import { updateMapPanel, openMap, canMap } from './map.js';
 
 const queue = [];                                   // keys to press once the menu has closed (T, Tab, O)
 export const menuKeys = () => queue.splice(0);
@@ -66,11 +67,14 @@ function pauseRows() {
     { name: 'Field notes', note: `who is who, your powers, the ${Nm.buttons.toLowerCase()}`, go() { G.menu = null; G.notesPage = 0; } },
     { name: 'Settings', note: `camera, ${Nm.buttons.toLowerCase()}, graphics`, go() { openSettings('pause'); } },
   ];
+
   if (G.realm === 'sim' && !tick && p && !p.auto) rows.push({ name: `Let ${Nm.control} play`, note: 'she carries on by herself until you move', go() { resume(); queue.push('KeyT'); } });
   if (op.unlocked) {
     rows.push({ name: tick ? 'Back to Iris' : `Play as ${Nm.max}`, note: tick ? '' : 'Iris hides in a doorway while you are him', go() { resume(); G.menuT = -9; queue.push('Tab'); } });      // (this key is meant for the game: src/switching.js justClosed)
     rows.push({ name: op.auto ? `Pause ${Nm.scripts}` : `Resume ${Nm.scripts}`, note: op.auto ? `${poss(Nm.max)} ${Nm.scripts} are running` : `no ${Nm.script} runs while they are paused`, go() { queue.push('KeyO'); resume(); } });
   }
+  // The full map (also on {map}, and a tap on the mini-map): from the pause it opens in the pause's place.
+  if (G.realm !== 'real' && !tick) rows.push({ name: 'Map', note: `the whole of ${Nm.city}, and where to go`, go() { resume(); if (canMap()) openMap(); } });
   // The camp panel, also on C, the pad's Y and a button in the Hall (src/ui/camp.js).
   if (G.camp && G.stage >= 4) rows.push({ name: 'The camp', note: 'day ' + G.camp.day + ' · who is out, the tins, the council', go() { openCamp('pause'); } });
   if (fingers() && canFullscreen()) rows.push({ name: isFullscreen() ? 'Leave full screen' : 'Full screen', go() { if (isFullscreen()) leaveFullscreen(); else goFullscreen(true); } });
@@ -163,6 +167,7 @@ export function updateMenu() {
   if (!m) return;
   G.menuT = G.t;                                   // the key that closes it is not also a key for the game (src/switching.js justClosed)
   if (m.screen === 'camp') return updateCampPanel(m);
+  if (m.screen === 'map') return updateMapPanel(m);
   const settings = m.screen === 'settings', rows = settings ? settingsRows(m.tab) : pauseRows();
   const n = rows.length, first = settings ? -1 : 0;                      // -1 is the row of tabs
   const up = hit('NavUp', 'ArrowUp', 'KeyW'), down = hit('NavDown', 'ArrowDown', 'KeyS');

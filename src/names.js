@@ -49,6 +49,16 @@ export const Nm = {
   mask: 'mask', exitDoor: 'door out', seamPull: 'seam pull',
 };
 
+// The streets of District 1, on the corner signs (src/city3d.js) and the full map (src/ui/map.js). The six roads that
+// run north to south, west to east; then the five that run west to east, north to south. Plain, made-up names.
+export const STREETS = {
+  ns: ['Kiln Lane', 'Mercer Street', 'Bell Street', 'Clock Street', 'Garner Street', 'Rook Lane'],
+  we: ['North Road', 'Market Road', 'Square Road', 'Linden Road', 'South Road'],
+};
+// The three parks, in the order the city is laid out (src/world.js parks): the east one, the one below the square,
+// the south-west one.
+export const PARKS = ['Orchard Park', 'Linden Gardens', 'Mill Green'];
+
 export const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 export const up = s => String(s).toUpperCase();
 // "Max's", "Control's", "the Watchers'".
