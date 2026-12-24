@@ -204,3 +204,4 @@ Each fix has a test in `tests/lessons-d3b.test.mjs` that fails before the fix.
   there is little to gain. A cache keyed on `masteryKey` would also hide the live why-not reasons, which depend on the
   street.
 - **Test updated:** `lessons.test.mjs` M2's source pattern now accepts `f.trial`.
+- **After the fixes:** full suite 1095 / 1095; 30 / 30 smokes; `lessons-d3b.test.mjs` (22 tests) 20×, 0 failures.
