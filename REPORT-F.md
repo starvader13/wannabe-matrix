@@ -73,3 +73,19 @@ mark it. When the way out is the goal, the heading's "Head for: way out" names i
   30 of 30 pass.
 - Not checked in a browser (headless only): the stage-5 practice flow end to end, the new edge-label shade, and the
   568×320 map.
+
+## Review fixes (Grok review: 1 HIGH, 3 MEDIUM, 1 LOW), commit 9b6f1ec
+- HIGH: once everyone is out at step 4 (`G.freed.length >= G.goal`), the Warden is on its way, so no run starts
+  (`not with the Warden on its way`). If the stage changes, or the Warden appears, while a run is on, the run ends and
+  the story's new state is kept: the run's snapshot of the Warden and the climax is thrown away, and the Warden stops
+  waiting at once.
+- MEDIUM: a Warden halfway over a car counts as engaged. While it waits it no longer finishes its vault (the wait check
+  now comes before the vault). The snapshot copies the vault object instead of keeping the live one.
+- MEDIUM: `G.hold` is snapshotted, and the hold left over from a Stop used in a run ends with the run. A hold from
+  before the run is kept, minus the time the run took.
+- MEDIUM: Max's jams are snapshotted. A jam made during a run is removed when the run ends and its cars are let go.
+  (The Warden's surge and hp were already restored.)
+- LOW: the map's wider ring of spots is cached, and the per-word array concat is gone.
+- 4 new tests in tests/polishF.test.mjs (now 13), including a whole-state before/after test round a stage-5 replay and
+  Trial. All 4 fail on polishF before the fix.
+- Full suite: 1135 tests, 1135 pass. Smokes: 30 of 30 pass. New tests 20×: 0 failures.
