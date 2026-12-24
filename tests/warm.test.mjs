@@ -139,3 +139,12 @@ test('the warm-up dresses in the same looks every time: no fresh set of material
   assert.equal(r3._warmLook('res1'), r3._warmLook('res1'), 'one look per kind, kept');
   assert.notEqual(r3._warmLook('res1'), r3._warmLook('guard'));
 });
+
+test('rings are drawn in their own colour: a red tell red, a green ally ring green (not all bone-white)', () => {
+  assert.equal(r3.ringRGB('#ff4a3d'), '255,74,61');
+  assert.equal(r3.ringRGB('#7dffb0'), '125,255,176');
+  assert.equal(r3.ringRGB('#ffffff'), '250,243,228');
+  const r = readFileSync(new URL('../src/render3d.js', import.meta.url), 'utf8');
+  assert.match(r, /ringRGB\(f\.color\)/, 'the ring draw uses it');
+  assert.match(r, /f\.close/, 'and a tell ring closes in');
+});

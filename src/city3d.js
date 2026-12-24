@@ -128,7 +128,13 @@ export function buildBuildings(scene, M) {
   out.setWire = (c, on, wireMat) => {
     if (c.wire === on) return;
     c.wire = on; batch.hide(c.id, on);
-    if (on && !c.frame) { const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(batch.positions(c.id), 3)); c.frame = new THREE.Mesh(fg, wireMat); scene.add(c.frame); }
+    // Its outline, not its triangles: every triangle's edge drawn (a wireframe) read as a broken model across the street
+    // (the Chrome QA), the face diagonals and all. The creases only (EdgesGeometry): a blueprint of the building.
+    if (on && !c.frame) {
+      const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(batch.positions(c.id), 3));
+      const eg = new THREE.EdgesGeometry(fg, 25); fg.dispose();
+      c.frame = wireMat.isLineBasicMaterial ? new THREE.LineSegments(eg, wireMat) : new THREE.Mesh(eg, wireMat); scene.add(c.frame);
+    }
     if (c.frame) c.frame.visible = on;
   };
   return out;
@@ -254,8 +260,10 @@ export function buildSky(scene, sunDir) {
 
 /* ---------- street furniture ---------- */
 
+let setNo = 0;
 function instanceAll(model, list, scene, shadow = true) {
   if (!model || !list.length) return [];
+  const set = model.uuid + ':' + (setNo++);          // its parts, copy i of each, are one thing (street3d seeProps)
   model.updateMatrixWorld(true);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), out = [];
   model.traverse(o => {
@@ -263,7 +271,7 @@ function instanceAll(model, list, scene, shadow = true) {
     const im = new THREE.InstancedMesh(o.geometry, o.material, list.length);
     list.forEach((it, i) => im.setMatrixAt(i, m4.compose(new THREE.Vector3(it.x, it.y ?? KERB, it.z), q.setFromAxisAngle(up, it.rot || 0), it.s ? new THREE.Vector3(it.s, it.s, it.s) : one).multiply(o.matrixWorld)));
     im.castShadow = shadow; im.receiveShadow = true;
-    im.userData.at = o.matrixWorld.clone(); im.userData.pane = o.material.name === 'Glass'; scene.add(im); out.push(im);
+    im.userData.model = set; im.userData.at = o.matrixWorld.clone(); im.userData.pane = o.material.name === 'Glass'; scene.add(im); out.push(im);
   });
   return out;
 }

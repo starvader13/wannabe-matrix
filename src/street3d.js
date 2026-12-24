@@ -129,6 +129,24 @@ const own = { see: 0, dwell: 0 };
 
 // Every instanced prop that carries the lens gets a number for each copy: how far its hole is open.
 const watched = [], bb = new THREE.Box3(), im = new THREE.Matrix4();
+// The shadow pass for watched furniture: a copy whose near veil (aNear, POST) is past half casts no shadow.
+let veilDepthM = null;
+export function veilDepth() {
+  if (veilDepthM) return veilDepthM;
+  veilDepthM = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  veilDepthM.onBeforeCompile = s => {
+    s.vertexShader = 'varying float vNear;\n#ifdef USE_INSTANCING\nattribute float aNear;\n#endif\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        vNear = aNear;
+      #else
+        vNear = 0.;
+      #endif`);
+    s.fragmentShader = 'varying float vNear;\n' + s.fragmentShader.replace('void main() {', 'void main() {\n  if (vNear > .5) discard;');
+  };
+  veilDepthM.customProgramCacheKey = () => 'veilDepth1';
+  return veilDepthM;
+}
+export const _watched = watched;                     // (for tools and checks)
 export function watchProps(scene) {
   scene.traverse(o => {
     if (!o.isInstancedMesh || o.userData.see || ![].concat(o.material).some(m => m.userData.lens)) return;
@@ -140,6 +158,9 @@ export function watchProps(scene) {
     g.setAttribute('aSee', see); g.setAttribute('aNear', nearA); o.geometry = g;
     if (!g.boundingBox) g.computeBoundingBox();
     o.userData.see = { see, dwell: new Float32Array(o.count), box: new Float32Array(o.count * 6), stamp: -1, near: nearA, nDwell: new Float32Array(o.count) };
+    // Its shadow goes with it: a lamp post faded away in front of the lens left its shadow lying across the pavement, a
+    // dark streak from nothing (the Chrome QA, the Warden fight). Not for leaves: their cut-out cards need their own.
+    if (o.castShadow && ![].concat(o.material).some(m => m.alphaTest > 0 || m.transparent || m.map?.format === THREE.RGBAFormat && m.alphaTest)) o.customDepthMaterial = veilDepth();
     watched.push(o);
   });
 }
@@ -161,14 +182,19 @@ function carBlocks(c) {                                // the same test in the c
 // Iris's own small hole cut in it (play-test: Control's first walk, the camera behind lamp posts and railings). thin: its
 // narrower footprint side, in tiles; near: how close to the lens (ground distance to the box), and nearer than Iris; veil:
 // how much of it drops out.
-export const POST = { thin: 0.42, near: 2.6, veil: 0.75 };
+// by: and one standing right by Iris, over her in the picture (lateral within `by` tiles of the sight line, its depth
+// from `before` short of the sight line's end to just past her): the hole stops short of her (HOLE.GAP), so a traffic
+// light's pole and head a step in front of her covered her whole (the Chrome QA, a possession tell).
+export const POST = { thin: 0.42, near: 2.6, veil: 0.9, by: 0.5, before: 0.6 };
 export function nearPost(box, at, eye, fx, fz, irisD) {
   const w = Math.min(box[at + 3] - box[at], box[at + 5] - box[at + 2]);
   if (w > POST.thin || box[at + 4] - box[at + 1] < 0.9) return false;
   const cx = (box[at] + box[at + 3]) / 2, cz = (box[at + 2] + box[at + 5]) / 2;
   if ((cx - eye.x) * fx + (cz - eye.z) * fz <= 0) return false;                        // behind the lens
   const dx = Math.max(box[at] - eye.x, 0, eye.x - box[at + 3]), dz = Math.max(box[at + 2] - eye.z, 0, eye.z - box[at + 5]), d = Math.hypot(dx, dz);
-  return d < POST.near && d < irisD - 0.5;
+  if (d < POST.near && d < irisD - 0.5) return true;
+  const along = (cx - eye.x) * fx + (cz - eye.z) * fz, side = Math.abs((cx - eye.x) * fz - (cz - eye.z) * fx);
+  return along > irisD - POST.before && along < irisD + HOLE.GAP + HOLE.FADE * 0.5 && side < POST.by + w / 2;
 }
 // Once a frame, after the camera is aimed and before the cars are drawn. Real time: a hole still opens in bullet time.
 export function seeProps() {
@@ -178,9 +204,14 @@ export function seeProps() {
     if (w.stamp !== o.instanceMatrix.version) boxes(o, w);
     let changed = false, nChanged = false;
     const na = w.near.array, fl = Math.hypot(sight.to.x - sight.eye.x, sight.to.z - sight.eye.z) || 1, fx = (sight.to.x - sight.eye.x) / fl, fz = (sight.to.z - sight.eye.z) / fl;
+    // One thing is several meshes (a lamp post's pole, its head, its bulb): copy i of each is the same post. The veil is
+    // decided for the post as a whole, so a lamp's head (too small to count as thin furniture on its own) fades with its
+    // pole, not left as a bright stippled blob against the glass (the Chrome QA).
+    const kin = w.kin || (w.kin = o.userData.model ? watched.filter(q => q.userData.model === o.userData.model && q.count === o.count) : [o]);
     for (let i = 0; i < o.count; i++) {
       const hit = sight.on && blocks(w.box, i * 6);
-      const close = sight.on && nearPost(w.box, i * 6, sight.eye, fx, fz, fl);
+      let close = false;
+      if (sight.on) for (const q of kin) { const qw = q.userData.see; if (qw.stamp !== q.instanceMatrix.version) boxes(q, qw); if (nearPost(qw.box, i * 6, sight.eye, fx, fz, fl)) { close = true; break; } }
       if (close || na[i] !== 0) {
         own.see = na[i]; own.dwell = w.nDwell[i]; seeStep(own, close, sight.air, dt);
         w.nDwell[i] = own.dwell; if (own.see !== na[i]) { na[i] = own.see; nChanged = true; }
