@@ -209,6 +209,9 @@ export function title(c, w, h, time, still, scale, create) {
   c.restore();
 }
 
+// The small heading over a wide conversation. Every talk in the City is a conversation (Batch F: a woken sleeper's
+// walk-home card was headed with an old registry form's words, left as the fallback for a talk with no card).
+export const dialogHead = (d, real) => (real ? 'THE HALL' : d && d.head ? d.head : `CONVERSATION   /   ${Up.city}`);
 // Full-width lower third. Nothing in here gates input or advances the conversation.
 export function dialog(c, w, h, real) {
   const d = G.dialog, options = d.idx === d.pages.length - 1 && d.options;
@@ -244,7 +247,7 @@ export function dialog(c, w, h, real) {
   for (let i = 0; i < 21; i++) rect(c, right - i * 6, y, 1, i % 5 ? 5 : 12, dim);
   const start = y;
   if (split) {
-    label(c, real ? 'THE HALL' : d.card ? `CONVERSATION   /   ${Up.city}` : `${Up.city} REGISTRY   /   FORM 7   /   STATEMENT`, x, y + 27, dim, 'left', measure, 10);
+    label(c, dialogHead(d, real), x, y + 27, dim, 'left', measure, 10);
     line(c, x + measure + 20, y + 28, x + measure + 20, h - 28, '#fff5dc44');
   }
   y += split ? 63 : 34;

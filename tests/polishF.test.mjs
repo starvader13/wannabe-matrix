@@ -245,3 +245,13 @@ test('Max\'s offer and Y: a press on the frame it runs out (or just after) takes
   assert.equal(k.gone, null);
   k.offer = null; G.op.slack = 80;
 });
+
+test('the walk-home card (a talk with no doubt card) is headed as a conversation, never with a registry form\'s words', async () => {
+  const { dialog, dialogHead } = await import(S + 'ui/screens.js');
+  const d = { speaker: 'Amara', pages: ['Where do we go?'], idx: 0, options: [{ label: 'Home' }, { label: 'Wait' }, { label: 'Stay' }, { label: 'Go' }], onEnd: null };
+  assert.match(dialogHead(d, false), /^CONVERSATION/); assert.equal(dialogHead(d, true), 'THE HALL');
+  G.dialog = d;
+  const out = drawnText(c => dialog(c, 1440, 900, false)).map(o => o.s).join('\n');
+  G.dialog = null;
+  assert.doesNotMatch(out, /REGISTRY|FORM 7|STATEMENT/); assert.match(out, /CONVERSATION/);
+});
