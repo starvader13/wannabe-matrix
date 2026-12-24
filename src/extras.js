@@ -12,7 +12,7 @@
 //
 // Their dice are their own (a small seeded generator), so the game's dice, and every test that rolls them, are untouched.
 import { G } from './state.js';
-import { T, W, H, places, parkSpots, tileAt, findPath, followPath, roomAt, moveEntity, crossingAt, PAVE, PLAZA, GRASS, BUILD, ROAD } from './world.js';
+import { T, W, H, places, parkSpots, tileAt, findPath, followPath, tickIdle, roomAt, moveEntity, crossingAt, PAVE, PLAZA, GRASS, BUILD, ROAD } from './world.js';
 import { things } from './things.js';
 import { activeQuality, saverOn } from './quality.js';
 import { MIND, events } from './mind/senses.js';
@@ -284,7 +284,7 @@ function go(e) {
 function arrive(e, s, t) {
   if (!s.who.includes(e)) s.who.push(e);
   e.act = { type: 'stay', spot: s, t, age: 0 };
-  e.path = null; e.moving = false; e.squeeze = 0; e.ghost = 0;
+  e.path = null; e.moving = false; e.squeeze = 0; e.passT = 0;
   if (s.kind !== 'kerb' && s.kind !== 'window' && e.habit === 'phone' && s.who.length < 2) e.held = 'phone';
   if (s.seat) { e.act.seat = s.seat; e.act.phase = 'do'; e.act.at = { x: s.seat.x, y: s.seat.y }; e.act.face = s.seat.facing; return; }
   ring(s);
@@ -309,6 +309,7 @@ function ring(s) {
 
 function step(e, dt, bad, seen) {
   const p = G.player, act = e.act;
+  tickIdle(e, dt);                  // the squeeze runs down when no route is walked too (src/world.js)
   if (e.reaction) { e.reaction.age += dt; if (e.reaction.age >= e.reaction.total) e.reaction = null; }
   if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }
   if (Math.abs(e.kx) + Math.abs(e.ky) > 4) { moveEntity(e, e.kx * dt, e.ky * dt); const k = Math.exp(-9 * dt); e.kx *= k; e.ky *= k; }

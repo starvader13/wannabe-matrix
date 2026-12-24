@@ -154,7 +154,7 @@ function land(f, t, A, kind, dx, dy) {
   // Watcher took hold again). While it flies from the blow, they and it go past each other (holds, below).
   const h = t.grabbing;
   if (h && h.grab && h.grab.u === t && push > 0.5) {
-    h.grab = null; t.grabbing = null; h.lastHitBy = null; h.freedBy = t; h.freedT = (G.t || 0) + 1;
+    h.grab = null; t.grabbing = null; h.lastHitBy = null; h.freedBy = t; h.freedT = (G.wt || 0) + 1;
     const hx = h.x - t.x, hy = h.y - t.y, hl = Math.hypot(hx, hy) || 1, into = (dx * hx + dy * hy) / d / hl, ux = dx / d, uy = dy / d;
     if (into > 0) {
       let c = Math.min(CARRY, A.knock * push * into / 9);                 // (a knock k carries about k/9 px, physics)
@@ -242,14 +242,18 @@ const toRoad = (e, o) => { const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(
 // the road.)
 const flying = e => Math.abs(e.kx || 0) + Math.abs(e.ky || 0) > 30;
 const CARRY = 13;
-const parted = (e, o) => e.freedBy === o && e.freedT > (G.t || 0) && Math.abs(o.kx || 0) + Math.abs(o.ky || 0) > 4;     // (to the last of its slide)
-export const holds = (e, o) => pinned(e) || parted(e, o) || parted(o, e) || (e.kind === 'player' && o.kind === 'resident' && Math.hypot(e.vx || 0, e.vy || 0) < 5 && !(e.kx || e.ky) && toRoad(e, o));
+const parted = (e, o) => e.freedBy === o && e.freedT > (G.wt || 0) && Math.abs(o.kx || 0) + Math.abs(o.ky || 0) > 4;     // (to the last of its slide)
+// And two Shades after the same one, pressed together: the one nearer them goes on, the other gives way. (Two in a gap
+// one body wide, between a lamp post and a building's corner, each pushed the other back half the way, and both stood
+// five seconds getting nowhere.)
+const ahead = (e, o) => e.kind === 'usher' && o.kind === 'usher' && !!e.target && e.target === o.target && Math.hypot(e.x - e.target.x, e.y - e.target.y) + 2 < Math.hypot(o.x - o.target.x, o.y - o.target.y);
+export const holds = (e, o) => pinned(e) || parted(e, o) || parted(o, e) || ahead(e, o) || (e.kind === 'player' && o.kind === 'resident' && Math.hypot(e.vx || 0, e.vy || 0) < 5 && !(e.kx || e.ky) && toRoad(e, o));
 // Two bodies pressed together, kept apart (src/main.js separate; a and b overlap): one squeezing by the other standing
 // still slides round them, and the one standing is not pushed (src/world.js slideRound); one that holds (above) does
 // not give, and the other takes the whole of the push; else each gives half.
-export function apart(a, b) {
-  if (squeezing(a, b)) return slideRound(a, b);
-  if (squeezing(b, a)) return slideRound(b, a);
+export function apart(a, b, dt = 1 / 60) {
+  if (squeezing(a, b)) return slideRound(a, b, dt);
+  if (squeezing(b, a)) return slideRound(b, a, dt);
   const dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r - 2, d = Math.hypot(dx, dy) || 0.01;
   if (d >= min) return;
   const pa = holds(a, b), pb = holds(b, a);

@@ -72,7 +72,7 @@ function bowl(a, b) {
 // Keep characters from standing inside one another. Only those on the same level: someone up on a roof,
 // or in the air over a leap, a drop, a slide or a wall, passes over the people below.
 const aloft = e => !!(e.dodge && e.dodge.leap) || e.dropT > 0 || !!e.vault || !!e.wallRun || !!e.climb;
-function separate() {
+function separate(dt) {
   const es = G.ents;
   for (let i = 0; i < es.length; i++) {
     const a = es[i];
@@ -87,7 +87,7 @@ function separate() {
       bowl(a, b); bowl(b, a);
       // One squeezing by another standing still slides round them; one held in a grip (or holding one) does not give,
       // and the other takes the whole of the push (src/combat.js apart).
-      apart(a, b);
+      apart(a, b, dt);
     }
   }
 }
@@ -165,7 +165,7 @@ function update(dt) {
   updateShots(wdt, dt);
   updateTraffic(wdt);
   updateThings(wdt, binHit);
-  separate();
+  separate(wdt);
   updateExtras(wdt);
   crowd(wdt);
   updateTally(wdt);

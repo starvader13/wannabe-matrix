@@ -49,7 +49,7 @@ const roads = [];
 for (let ty = 2; ty < world.H - 2; ty++) for (let tx = 2; tx < world.W - 2; tx++) if (world.tileAt(tx, ty) === ROAD && !world.crossingAt(tx, ty) && (tx % 15 >= 3) !== (ty % 13 >= 3)) roads.push([(tx + .5) * T, (ty + .5) * T]);
 
 // src/main.js separate(), as it is there (bodies on the same level never stand inside one another).
-function separate() {
+function separate(dt) {
   const es = G.ents, aloft = e => !!(e.dodge && e.dodge.leap) || e.dropT > 0 || !!e.vault || !!e.wallRun || !!e.climb;
   for (let i = 0; i < es.length; i++) {
     const a = es[i];
@@ -61,7 +61,7 @@ function separate() {
       if (Math.abs(dx) > min || Math.abs(dy) > min) continue;
       const d = Math.hypot(dx, dy) || 0.01;
       if (d >= min) continue;
-      apart(a, b);
+      apart(a, b, dt);
     }
   }
 }
@@ -157,7 +157,7 @@ for (let i = 0; i < 60 * mins / dt; i++) {
   tr.updateTraffic(dt);
   const t3 = performance.now();
   updateThings(dt, () => {});
-  separate();
+  separate(dt);
   tr.cars.forEach((c, k) => { const m = Math.hypot(c.x - before[k][0], c.y - before[k][1]); if (m < 50) odo.set(c, (odo.get(c) || 0) + m); });     // (not the wrap round the map)
   const t4 = performance.now();
   ex.updateExtras(dt);

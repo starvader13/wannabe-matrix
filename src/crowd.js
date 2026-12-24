@@ -67,7 +67,7 @@ export function crowd(dt) {
     for (let j = i + 1; j < xs.length; j++) share(a, xs[j]);
     // (One that has got nowhere a while squeezes by whoever stands still in the one way through, Iris or a resident at
     // what they came to do: it slides round them, and they are not pushed. src/world.js slideRound.)
-    for (const b of G.ents) if (b.alive && !b.dying && !b.away && !b.roof && !aloft(b)) { if (squeezing(a, b)) slideRound(a, b); else giveWay(a, b); }
+    for (const b of G.ents) if (b.alive && !b.dying && !b.away && !b.roof && !aloft(b)) { if (squeezing(a, b)) slideRound(a, b, dt); else giveWay(a, b); }
   }
   if (p.roof || aloft(p) || p.ko > 0) return;
   const v = Math.hypot(p.vx || 0, p.vy || 0), fx = v > 1 ? p.vx / v : 0, fy = v > 1 ? p.vy / v : 0;

@@ -367,7 +367,9 @@ export function crossSafe(e, hx, hy, weave = false) {
     const a = along(c, e.x + (qx - e.x) * k, e.y + (qy - e.y) * k);
     if (a > 1.2 * T + Math.max(0, c.v) * 1.8) continue;                          // far ahead
     if (c.v < 0.5 * T ? a < -c.len - girth(e) : a < -c.len - r) continue;          // behind it (a car standing there only if it is over their way)
-    if (c.v < 0.5 * T && a > girth(e) + 1) continue;                             // stopped short of their way: it waits
+    // (Not one stopped in a junction: let it clear first. Walking out in front of one caught in the box at the change
+    // of the lights held it there, and the other road's whole green behind it.)
+    if (c.v < 0.5 * T && a > girth(e) + 1 && !inBox(c)) continue;                // stopped short of their way: it waits
     if (weave && c.slowT > 2) continue;                                          // stood (or crept) there a while: round it
     if (a > r && mustStop(c, a - r)) continue;                                   // a red it will stop at, short of their way
     return false;
@@ -446,7 +448,7 @@ export function offRoad(e, dt, speed) {
   }
   // (No squeeze on the way to the kerb: it runs down only along a way followed, and one held at 2.9 s slid a passer-by
   // round a resident standing by the kerb and back, ten seconds out in the road.)
-  e.squeeze = 0; e.ghost = 0;
+  e.squeeze = 0; e.passT = 0;
   const dx = e.kerbTo.x - e.x, dy = e.kerbTo.y - e.y, d = Math.hypot(dx, dy);
   if (d < 2) { offKerb(e); return false; }
   const st = Math.min(d, speed * dt);
@@ -454,11 +456,13 @@ export function offRoad(e, dt, speed) {
   e.facing = Math.atan2(dy, dx); e.moving = true; e.roadX = e.x; e.roadY = e.y;
   // Getting no nearer (a wall, a car that has pulled up in the way): another kerb.
   if (d < (e.kerbTo.best ?? Infinity) - 0.5) { e.kerbTo.best = d; e.kerbTo.t = 0; }
-  else if ((e.kerbTo.t += dt) > 0.8) e.kerbTo = kerbNear(e, e.kerbTo);
+  // (Every spot given up on is remembered till they are off: one someone stood on can never be reached, a body's
+  // width short, and two such, one each end of a zebra, had them back and forth in the road.)
+  else if ((e.kerbTo.t += dt) > 0.8) { const no = e.kerbNot || (e.kerbNot = []); no.push(e.kerbTo); if (no.length > 6) no.shift(); e.kerbTo = kerbNear(e, no); }
   // A long way to go (the near kerbs had a car across the way): every half second, a nearer one now clear of it?
   if (e.kerbTo && d > 2 * T && ((e.kerbTo.look = (e.kerbTo.look || 0) + dt) > 0.5)) {
     e.kerbTo.look = 0;
-    const k = kerbNear(e);
+    const k = kerbNear(e, e.kerbNot);
     if (k && Math.hypot(k.x - e.x, k.y - e.y) < d - T && !carOnWay(e, k.x, k.y, girth(e))) e.kerbTo = k;
   }
   return true;
@@ -469,7 +473,7 @@ export function offRoad(e, dt, speed) {
 // (And a way on from here straight over the road, not by a zebra, is planned afresh: put on the far kerb of a junction,
 // one walked straight back over it, corner to corner, to the next point of the old way, ten seconds in the road.)
 function offKerb(e) {
-  e.kerbTo = null; e.roadT = 0; e.roadA = null; e.roadNo = false;
+  e.kerbTo = null; e.kerbNot = null; e.roadT = 0; e.roadA = null; e.roadNo = false;
   const pa = e.path;
   while (pa && pa.length > 1 && roadAt(pa[0].x, pa[0].y) && Math.hypot(pa[1].x - e.x, pa[1].y - e.y) <= Math.hypot(pa[1].x - pa[0].x, pa[1].y - pa[0].y)) pa.shift();
   if (pa && pa.length && !e.nav && overRoad(e, pa[0])) { const end = pa[pa.length - 1], q = findPath(e.x, e.y, end.x, end.y, true); if (q) e.path = q; }
@@ -491,7 +495,7 @@ const stoodAt = (e, x, y, g) => o => o !== e && !o.moving && o.alive !== false &
 const standing = (e, x, y, g) => G.ents.some(stoodAt(e, x, y, g)) || G.extras.some(stoodAt(e, x, y, g));
 // Every spot near taken (a crowd two deep along both kerbs): the nearest all the same, among them; they make room
 // (src/crowd.js), and anything is better than the rest of the day out in the road (offRoad gave up and let them be).
-function kerbNear(e, not = null, among = false) {
+function kerbNear(e, not = null, among = false) {     // not: spots given up on
   const tx0 = Math.floor(e.x / T), ty0 = Math.floor(e.y / T), g = girth(e), r = g + 3;
   // With someone (a chat begun in the road), to the kerb they have made for, not the far side from them: of the
   // spots not much further than the nearest (never a walk out across a junction to be beside them).
@@ -509,7 +513,7 @@ function kerbNear(e, not = null, among = false) {
     let alt = null;
     for (const along of dx && dy ? [0] : [0, 12, -12, 24, -24, 36, -36, 48, -48]) {
       const x = x0 + (dx ? 0 : along), y = y0 + (dx ? along : 0);
-      if (roadAt(x, y) || !roomAt(x, y, g) || (not && Math.hypot(x - not.x, y - not.y) < 4)) continue;
+      if (roadAt(x, y) || !roomAt(x, y, g) || (not && not.some(q => Math.hypot(x - q.x, y - q.y) < 4))) continue;
       if (!among && standing(e, x, y, g)) { alt = alt || { x, y }; continue; }
       spots.push({ x, y, d: Math.hypot(x - e.x, y - e.y) + (carOnWay(e, x, y, g) ? 1e4 : 0) }); alt = null;
       break;

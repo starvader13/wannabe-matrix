@@ -1,6 +1,6 @@
 import { G, feed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
-import { setBodies, T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
+import { setBodies, T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, tickIdle, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
 import { navFollow, navSpot } from './nav.js';
 import { lightFor, kerbWait, offRoad, kerbLog, slipCar } from './traffic.js';
 import { rand, pick, dist, clamp, TAU } from './util.js';
@@ -541,6 +541,7 @@ const dayPace = a => DAY_PACE[dayPart(a)] || 1;
 
 export function updateResident(a, dt) {
   if (a.away) return;               // Lethe is driving this body directly right now
+  tickIdle(a, dt);                  // the squeeze runs down when no route is walked too (src/world.js)
   mindTick(a, dt);                  // a few times a second: look, listen, remember, maybe react
   if (a.raiseT > 0 && a.act.type !== 'report') a.raiseT = 0;
   const n = a.needs;
@@ -759,7 +760,7 @@ function doSteal(a, o) {
 export function wake(a) {
   if (!live(a) || a.awake || a.bot) return;
   a.awake = true; a.dazed = true; a.follow = a.steady = a.touched = false; a.stay = false; a.insideT = 0; a.lag = 0;
-  a.act = { type: 'dazed', t: 1.5 }; a.path = null; a.target = null;
+  a.act = { type: 'dazed', t: 1.5 }; a.path = null; a.target = null; a.squeeze = 0; a.passT = 0;
   feed(`${a.name} woke up, and has no idea where they are.`, 'warn');
   for (let i = 0; i < 14; i++) {
     const ang = rand(TAU), sp = rand(60, 200);

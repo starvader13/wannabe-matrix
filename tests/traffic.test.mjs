@@ -758,3 +758,113 @@ test('a car stopped on a zebra past its stop line is let clear of the junction b
   }
   street();
 });
+
+/* ---------- fix round 4: the squeeze's clocks ---------- */
+
+// The review of round 3: the pass through was called `ghost`, the name combat.js and player.js already read as "not to
+// be hit", and its count down left a hair under zero (truthy): a resident who had once passed through someone stayed
+// unhittable for good, and a Watcher's blows never took hold of them.
+test('passing through someone for a moment leaves nobody unhittable: the count ends at exactly nothing', async () => {
+  restore();
+  const CB = await import(S + 'combat.js');
+  const a = G.residents.find(r => !r.authored && !r.kin && r.alive && !r.bot);
+  let spot = null;
+  for (let ty = 5; ty < world.H - 5 && !spot; ty++) for (let tx = 5; tx < world.W - 5 && !spot; tx++) { const x = (tx + .5) * T, y = (ty + .5) * T; if (world.roomAt(x, y, 14) && world.roomAt(x + 60, y, 14) && world.tileAt(tx, ty) !== ROAD && world.tileAt(tx + 1, ty) !== ROAD) spot = { x, y }; }
+  Object.assign(a, { x: spot.x, y: spot.y, path: [{ x: spot.x + 200, y: spot.y }, { x: spot.x + 210, y: spot.y }], moving: true, act: { type: 'goto', phase: 'travel' }, squeeze: 0, prog: null, dazed: false, awake: false });
+  let passed = false;
+  for (let i = 0; i < 300; i++) { G.t += 1 / 30; G.wt += 1 / 30; world.followPath(a, 1 / 30, 40); a.x = spot.x; a.y = spot.y; passed = passed || a.passT > 0 || !!a.ghost; }      // wedged
+  assert.ok(passed, 'wedged, they were let through for a moment');
+  a.path = null; a.moving = false; a.act = { type: 'idle', t: 9 };
+  for (let i = 0; i < 90; i++) { G.t += 1 / 30; G.wt += 1 / 30; ag.updateResident(a, 1 / 30); a.x = spot.x; a.y = spot.y; }
+  assert.ok(!a.ghost, `still unhittable: ghost ${a.ghost}`);
+  assert.ok(!(a.passT > 0) && !(a.passT < 0), `pass through left at ${a.passT}`);
+  // A Watcher's blow on them, awake now, takes hold.
+  ag.wake(a);
+  const u = ag.spawnGuard(a); Object.assign(u, { x: a.x - 20, y: a.y, spawnT: 0, stun: 0, kx: 0, ky: 0, facing: 0 }); u.target = a;
+  CB.startAttack(u, 'usher', 0); u.atk.t = 0; for (let i = 0; i < 40; i++) CB.updateAttack(u, 1 / 60);
+  assert.ok(a.grab && a.grab.u === u, 'the Watcher took hold of them');
+  a.grab = null; u.grabbing = null; u.alive = false; G.ushers.length = 0; G.ents = G.ents.filter(e => e !== u);
+  a.awake = false; a.dazed = false;
+  restore();
+});
+
+// And the squeeze ran down only while a route was walked: waiting at a kerb, in a chat, dazed, it stayed on, and they
+// went on sliding round idle Iris beside them, pushed about, maybe onto the road.
+test('a squeeze runs down while they stand, and nobody standing slides round Iris', async () => {
+  restore();
+  const CB = await import(S + 'combat.js');
+  const a = G.residents.find(r => !r.authored && !r.kin && r.alive && !r.bot);
+  const x = home.door.x + 40, y = home.door.y + 40;
+  Object.assign(p, { x, y, vx: 0, vy: 0, moving: false, kx: 0, ky: 0, away: false });
+  Object.assign(a, { x: x + 12, y, path: null, moving: false, squeeze: 3, act: { type: 'idle', t: 99 }, dazed: false });
+  // Pressed against her again and again (a crowd at the kerb): pushed straight out each time, never slid round her.
+  let side = 0;
+  for (let i = 0; i < 30; i++) { a.x = x + 12; a.y = y; CB.apart(a, p); side += Math.abs(a.y - y); }
+  assert.ok(side < 1, `stood still, slid ${side.toFixed(1)} px round her`);
+  for (let i = 0; i < 150; i++) { G.t += 1 / 30; G.wt += 1 / 30; ag.updateResident(a, 1 / 30); a.act.t = 99; a.path = null; }
+  assert.ok(!(a.squeeze > 0), `squeeze still ${a.squeeze} after 5 s standing`);
+  restore();
+});
+
+
+// A passer-by walking along the pavement on a line a few pixels off the kerb (a straight leg from where they stood
+// to a point along it): eased back onto the pavement as they go. (zebra soak, seed 7: a car waited a whole green on a
+// file of them along the kerb's edge, each with a shoulder in its lane.)
+test('one walking along the kerb with a shoulder over it is eased back onto the pavement as they go', () => {
+  restore();
+  const a = G.residents.find(r => !r.authored && !r.kin && r.alive && !r.bot);
+  let tried = 0;
+  for (let ty = 3; ty < world.H - 3 && tried < 6; ty++) for (let tx = 3; tx < world.W - 12 && tried < 6; tx++) {
+    let ok = true;
+    for (let k = 0; k < 9 && ok; k++) ok = world.tileAt(tx + k, ty) !== ROAD && world.tileAt(tx + k, ty - 1) === ROAD && world.roomAt((tx + k + .5) * T, ty * T + 12, 10);
+    if (!ok) continue;
+    tried++;
+    const y = ty * T + 4;                       // a line 4 px off the kerb: half a body over it
+    Object.assign(a, { x: (tx + .5) * T, y, lane: 0, path: [{ x: (tx + 8.5) * T, y: y + 1 }], moving: true, squeeze: 0, prog: null });
+    const g = world.girth(a);
+    for (let i = 0; i < 60 && a.path.length; i++) world.followPath(a, 1 / 30, 40);
+    assert.ok(a.y - g >= ty * T - 0.5, `at ${tx},${ty}: still ${(ty * T - (a.y - g)).toFixed(1)} px over the kerb after 2 s`);
+    tx += 12;
+  }
+  assert.ok(tried >= 3, `only ${tried} kerbs tried`);
+  restore();
+});
+
+// Two Shades after Iris pressed together in a gap one body wide (watchers soak, seed 6: between a lamp post and a
+// building's corner): each pushed the other back half the way, and both stood five seconds. The nearer goes on.
+test('two Watchers after the same one, pressed together: the nearer holds its ground, the other gives way', async () => {
+  restore();
+  const CB = await import(S + 'combat.js');
+  const x = home.door.x + 40, y = home.door.y + 60;
+  Object.assign(p, { x, y: y + 60, away: false });
+  const a = G.residents.find(r => !r.authored && !r.kin && r.alive && !r.bot);
+  const u1 = ag.spawnGuard(a, { quiet: true }), u2 = ag.spawnGuard(a, { quiet: true });
+  Object.assign(u1, { x, y: y + 4, target: p, spawnT: 0 }); Object.assign(u2, { x: x + 4, y: y - 8, target: p, spawnT: 0 });
+  const x1 = u1.x, y1 = u1.y;
+  CB.apart(u1, u2);
+  assert.ok(Math.hypot(u1.x - x1, u1.y - y1) < 0.01, `the nearer was pushed back ${Math.hypot(u1.x - x1, u1.y - y1).toFixed(1)} px`);
+  assert.ok(Math.hypot(u2.x - u1.x, u2.y - u1.y) >= u1.r + u2.r - 2.01, 'the other made room');
+  for (const u of [u1, u2]) u.alive = false; G.ushers.length = 0; G.ents = G.ents.filter(e => e !== u1 && e !== u2);
+  restore();
+});
+
+// A car caught in a junction at the change of the lights, stopped short of the zebra on the far side: those waiting
+// there to cross on their green let it clear first. (zebra soak, seed 10: they walked out in front of it, one after
+// another, and held it in the box, and the other road's cars behind it, for a whole green: 26 s.)
+test('people waiting at a zebra let a car stopped in the junction clear it before they cross in front of it', () => {
+  restore();
+  const jx = tr.vRoads[2], jy = tr.hRoads[2], LANE = 0.75 * T, ty = Math.floor(jy / T);
+  let zx = null;
+  for (let tx = Math.floor(jx / T) + 1; tx < Math.floor(jx / T) + 6 && zx === null; tx++) if (world.crossingAt(tx, ty)) zx = (tx + .5) * T;
+  assert.ok(zx !== null, 'a zebra over the road past the junction');
+  let top = ty; while (world.tileAt(Math.floor(zx / T), top - 1) === ROAD) top--;
+  const a = G.residents.find(r => !r.authored && !r.kin && r.alive && !r.bot);
+  Object.assign(a, { x: zx, y: top * T - 12, moving: false, kerbT: 0 });
+  const n = { x: zx, y: jy + 3 * T };
+  G.t = LIGHT.v;                                                       // the cross road's green: theirs to cross
+  street([{ dx: 1, dy: 0, x: jx, y: jy + LANE, v: 0 }]);
+  assert.equal(tr.kerbWait(a, n), true, 'stepped out in front of the car in the box');
+  street([{ dx: 1, dy: 0, x: jx - 8 * T, y: jy + LANE, v: 0 }]);        // one waiting back at its line: across they go
+  assert.equal(tr.kerbWait(a, n), false, 'waited on a car at its stop line');
+  restore();
+});
