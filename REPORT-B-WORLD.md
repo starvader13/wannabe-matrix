@@ -88,3 +88,13 @@ soak in `tests/traffic-soak.test.mjs` (`tools/traffic_soak.mjs VARIANT=fight`). 
 5. While climbing, leaping or dropping, Iris can't be hit by street blows or bolts (camera fork side effect).
 6. Narrow kerb: the walker still passes through idle Iris as a last resort (Batch A). The alternative is that they turn
    back after a few seconds of being wedged.
+
+## Evidence
+- `node --test tests/`: 859/859 pass.
+- Smokes: story, resume, SOLIDS story and TRAFFIC+SOLIDS story for seeds 1 2 3 7 11. All 20 pass.
+- Soak sweep (`briefs/batchA-evidence/bA/sweep.sh` adapted, with a 6th variant, `fight`): 72/72 runs ok. Worst values:
+  flowMin 1, onRoad 8.2 s, wstill 2.4 s, median 0.71 ms.
+- Fight soak over 12 seeds:
+  - Share of residents within reach who ran (per fight): minimum 0.5, average 0.92–1.
+  - Bystanders taken: 13–15 per 15 minutes.
+  - Everyone back at their day within 13.9 s of calm.
