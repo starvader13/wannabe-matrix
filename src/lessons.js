@@ -654,6 +654,7 @@ export const DEFS = {
     start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'pistol.intro'); },
     prove: ev => (ev.shots || 0) >= 1,
     on: { shot(L) { mark(L, FLOAT.heard); } },
+    grade: rankGrade,
     passLine: 'pistol.pass',
   },
   // Fighters (the first fighter at the camp): one call.
@@ -664,6 +665,7 @@ export const DEFS = {
     start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'fighters.intro'); },
     prove: ev => (ev.fighterCalls || 0) >= 1,
     on: { fighters(L) { mark(L); } },
+    grade: rankGrade,
     passLine: 'fighters.pass',
   },
   // The camp (the first time in the Hall with someone freed): the camp screen opened once. Its own screen teaches the
@@ -675,6 +677,7 @@ export const DEFS = {
     start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'camp.intro'); },
     prove: ev => (ev.campOpen || 0) >= 1,
     on: { campOpen(L) { mark(L); } },
+    grade: rankGrade,
     passLine: 'camp.pass',
   },
   // Max's book (the first time at his console as him): the book's first lesson passed. Waits while he is not in the
@@ -685,6 +688,7 @@ export const DEFS = {
     start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'scripts.intro'); },
     prove: ev => (ev.book || 0) >= 1,
     on: { lesson(L) { mark(L); } },
+    grade: rankGrade,
     passLine: 'scripts.pass',
   },
 };

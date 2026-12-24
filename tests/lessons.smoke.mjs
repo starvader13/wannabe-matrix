@@ -59,6 +59,7 @@ const { initHall, updateHall } = await import(S + 'hall.js');
 const { initConsole } = await import(S + 'console.js');
 const { capture, clean } = await import(S + 'checkpoint.js');
 const LN = await import(S + 'lessons.js');
+const CV = await import(S + 'civic.js');
 const { lessonCard } = await import(S + 'ui/lesson.js');
 const { LS, startLessons, lessonsBack, quietYard, skipLesson, cardUp, lessonRows } = LN;
 
@@ -483,6 +484,190 @@ function people(mode) {
   if (mode === 'prove') { for (const id of d2) assert(LS.done[id] >= 1 || id === 'chair', id + ' passed on her own play'); assert(LS.cardShownT - shown0 === 0 || Object.values(LS.done).some(g => g === 1), "I've played: no card unless she stalls"); }
   if (mode === 'skip') for (const id of d2) assert.equal(word(id), 's', id + ' saved as skipped');
   if (mode === 'ignore') { assert(LS.done.listen >= 1 && LS.done.home >= 1, 'the gates passed by the story'); for (const id of ['voice', 'chair', 'together']) assert(!LS.done[id], id + ' never learned'); }
+
+  later(mode, { talk, convince, wakeOnce, walkOut, sleepers, dist });
+}
+
+/* ---------- Batch D-3a: the later powers, the set pieces, the micro-lessons ---------- */
+
+// teach / prove: the bot does each (a flying kick off a dodge, the wall kick, a palm held and let go, Stop then blows,
+// the seam touched, the Caller downed before it calls, the Bulwark kicked down, hack four at a notice, a touch, a shot,
+// the fighters called, the camp opened). skip: each skipped as it starts. ignore: each starts and is left alone; a
+// window is run to its last seconds rather than sat through (the D-1 ignore pass already sits through two whole windows).
+function later(mode, h) {
+  const doIt = mode === 'teach' || mode === 'prove', shown0 = LS.cardShownT, at0 = Object.keys(LS.done).length, dist = h.dist;
+  const how = {};
+  const D3 = ['seam', 'air', 'wall', 'traffic', 'shout', 'palm', 'heavy', 'hand', 'notice', 'touch', 'pistol', 'fighters', 'camp', 'scripts'];
+  const settled = id => LS.done[id] || LS.skipped.has(id) || LS.met.has(id);
+  const face = (u) => { p.facing = Math.atan2(u.y - p.y, u.x - p.x); };
+  // Ignored: started, then its window run down to its last seconds (or its story moment let go).
+  function ignoreIt(id) {
+    const L = LS.active; assert.equal(L?.id, id, id + ' started: ' + why());
+    if (L.def.window) L.t = L.def.window * (LS.mode === 'prove' ? 3 : 1) - 1;
+    assert(until(() => act() !== id, 30, () => { readAll(); quietStreet(); }), id + ' lets go');
+    assert(!LS.done[id], id + ' not learned');
+  }
+  // A lesson at a calm moment: wait for it, then do it (or skip, or leave it).
+  function calmOne(id, doFn, secs = 60) {
+    quietStreet();
+    assert(until(() => act() === id || LS.done[id], 40, calmly), id + ' at a calm moment: ' + why());
+    if (LS.done[id]) { how[id] = 'known'; return; }
+    if (mode === 'skip') { skipLesson(); assert(LS.skipped.has(id)); how[id] = 's'; return; }
+    if (mode === 'ignore') { ignoreIt(id); how[id] = 'm'; return; }
+    assert(until(() => act() !== id, secs, i => { readAll(); doFn(i); }), id + ' done: ' + JSON.stringify({ step: LS.active?.step, n: LS.active?.n, rung: LS.active?.rung }));
+    assert(LS.done[id] >= 1, id + ' learned: ' + JSON.stringify(LS.last));
+    how[id] = LS.done[id];
+  }
+  // Someone to practise on: the lesson's own (teach), or the next real Watcher (I've played sends nobody).
+  const mark = () => G.ushers.find(u => (u.lesson || mode === 'prove') && live(u) && !u.leaving);
+  // (Unarmed: a pistol taken in the middle of one lesson is the pistol's lesson, which has its own turn below.)
+  const sparrer = () => { const u = ag.spawnGuard(p); u.spawnT = 0; u.gun = false; return u; };
+  function sparring(i) { if (mode === 'prove' && !mark() && i % 30 === 0) sparrer(); p.hp = Math.max(p.hp, 60); p.body = 90; }
+  function closeTo(u, d = 34) { if (dist(u, p) > d + 12 || dist(u, p) < d - 12) put(p, beside(u, d)); face(u); }
+
+  // 1. The seam run (L19): Control's second set piece, after the second one out.
+  readAll(); quietStreet();
+  const ran = until(() => act() === 'seam' || settled('seam'), 60, () => { readAll(); quietStreet(); });
+  if (ran && act() === 'seam') {
+    if (mode === 'skip') { skipLesson(); assert(until(() => !G.beat, 80, () => { readAll(); quietStreet(); }), 'the run plays out on its own'); }
+    else if (doIt) { const s = G.beat.at; put(p, beside(s, 20)); assert(until(() => act() !== 'seam', 6, readAll), 'touched the seam'); assert(LS.done.seam >= 2, 'seam learned'); }
+    else assert(until(() => act() !== 'seam', 80, () => { readAll(); quietStreet(); }), 'the seam sews shut: ' + why());
+    how.seam = LS.done.seam || (LS.skipped.has('seam') ? 's' : LS.met.has('seam') ? 'm' : '?');
+  } else how.seam = 'no run';
+  if (mode === 'ignore' && how.seam !== 'no run') assert(LS.met.has('seam'), 'sewn shut: met');
+  readAll(); quietStreet(); run(1, calmly);
+
+  // 2. Rank 2: Off the ground, Off the wall, Over the traffic (each after its own banner).
+  G.rank = Math.max(G.rank, 2); G.story.rank2 = Math.max(G.story.rank2 | 0, 2);
+  let kd = -9;
+  calmOne('air', i => {
+    sparring(i);
+    const u = mark(); if (!u) return;
+    closeTo(u, 34);
+    if (p.dodge && !p.dodge.leap) { press('KeyJ'); return; }
+    if (G.t - kd > 0.9 && p.atk.phase === 'idle' && !p.dodge) { press('Space'); kd = G.t; }
+  });
+  let wallReal = false;
+  calmOne('wall', () => {
+    const y = quietYard();
+    if (y.wall && !wallReal && G.t - kd > 1) {
+      // A step out from the face, square to it: dodge straight in.
+      kd = G.t; const ux = (y.x - y.wall.x) / 16, uy = (y.y - y.wall.y) / 16;
+      put(p, { x: y.wall.x + ux * 3, y: y.wall.y + uy * 3 }); p.facing = Math.atan2(-uy, -ux); press('Space');
+      run(0.05); if (p.wallRun || LS.done.wall) wallReal = true;
+    } else if (G.t - kd > 4) emit('wallKick');                    // (no wall face found on this layout)
+  });
+  calmOne('traffic', () => emit('vault', { len: 2.4 * world.T }));      // (the default smoke has no traffic running)
+  if (mode === 'teach' && how.wall !== 'known') say(`   wall kick: ${wallReal ? 'dodged into the yard wall' : 'no face to dodge at: the event sent'}`);
+
+  // 3. The first Caller (L20) and the first Bulwark (L22): sent at her as a stand would send them.
+  for (const [id, variant, key] of [['shout', 'caller', 'KeyJ'], ['heavy', 'bulwark', 'KeyK']]) {
+    readAll(); quietStreet(); run(0.5, readAll);
+    const u = ag.spawnGuard(p, { variant }); u.spawnT = 0; put(u, beside(p, 60));
+    if (mode !== 'prove') assert.equal(act(), id, id + ' starts with the first ' + variant);
+    if (mode === 'skip') { skipLesson(); how[id] = 's'; }
+    else if (doIt) {
+      assert(until(() => !live(u) || u.leaving, 40, i => { readAll(); p.hp = Math.max(p.hp, 60); closeTo(u, 30); if (i % 5 === 0) press(key); }), variant + ' downed');
+      run(0.3, readAll);
+      assert(LS.done[id] >= 1, id + ' learned: ' + JSON.stringify({ last: LS.last, calls: u.calls, act: act() }));
+      how[id] = LS.done[id];
+    } else { u.leaving = true; assert(until(() => act() !== id, 20, () => { readAll(); quietStreet(); }), id + ' stands aside'); assert(!LS.done[id] && !LS.met.has(id), id + ' comes back with the next'); how[id] = '0'; }
+  }
+
+  // 4. Rank 3: Push the coat. Rank 4: Hold up a hand.
+  G.rank = Math.max(G.rank, 3);
+  let jd = -9;
+  calmOne('palm', i => {
+    sparring(i);
+    const u = mark(); if (!u) return;
+    closeTo(u, 34);
+    if (!keys.has('KeyJ') && G.t - jd > 1.2 && p.atk.phase === 'idle') { keys.add('KeyJ'); press('KeyJ'); jd = G.t; }
+    else if (keys.has('KeyJ') && G.t - jd > 0.75) keys.delete('KeyJ');
+  });
+  keys.delete('KeyJ');
+  G.rank = Math.max(G.rank, 4);
+  calmOne('hand', i => {
+    sparring(i); if (mode === 'prove' && i % 30 === 15 && G.ushers.filter(u => live(u) && !u.leaving).length < 2) sparrer();
+    const us = G.ushers.filter(u => (u.lesson || mode === 'prove') && live(u) && !u.leaving);
+    if (us.length < 2) return;
+    us.forEach((u, k) => put(u, { x: p.x + (k ? -40 : 40), y: p.y }));
+    if (!(G.hold > 0) && !(p.stopCd > 0)) press('KeyF');
+    else if (G.hold > 0) { face(us[0]); if (i % 4 === 0) press('KeyJ'); }
+    else if (p.stopCd > 0) p.stopCd = Math.min(p.stopCd, 1);            // (forty seconds is a long wait for a bot)
+  }, 90);
+
+  // 5. Rewrite the notice (L24): one of Control's notices made changeable, then hack four near it.
+  G.civic.areas[0].phase = CV.WARN; G.civic.areas[0].fixed = false;
+  calmOne('notice', () => {
+    const n = CV.liveNotices()[0]; if (!n) return;
+    G.op.slack = G.op.slackMax; G.op.down = 0; if (G.hacks) G.hacks.cool.notice = 0;
+    if (dist({ x: n.x ?? n.rx, y: n.y ?? n.ry }, p) > 200) put(p, beside({ x: n.x ?? n.rx, y: n.y ?? n.ry }, 40));
+    if (!G.hacks.up) press('Digit4');
+  });
+
+  // 6. A touch (L25): rank 5, then the next wake.
+  G.rank = Math.max(G.rank, 5);
+  quietStreet();
+  assert(until(() => act() === 'touch' || LS.done.touch, 40, calmly), 'touch at a calm moment: ' + why());
+  if (mode === 'skip') { skipLesson(); how.touch = 's'; }
+  else if (mode === 'ignore') { ignoreIt('touch'); how.touch = 'm'; }
+  else if (act() === 'touch') {
+    const c = h.sleepers().sort((x, y) => h.dist(x, p) - h.dist(y, p))[0]; assert(c, 'someone to wake');
+    h.convince(c); h.talk(c);
+    const w = G.dialog?.options?.find(o => /^Wake them/.test(o.label) && !o.disabled); assert(w, 'a wake on offer'); w.fn();
+    assert(until(() => LS.done.touch || !p.channel, 2), 'woken in an instant');
+    assert(LS.done.touch >= 1, 'touch learned: ' + JSON.stringify(LS.last)); how.touch = LS.done.touch;
+    // The stand that follows, and the walk out (nobody left following, or calm never comes again).
+    assert(until(() => !G.stand, 150, i => { readAll(); p.hp = Math.max(p.hp, 40); const u = G.ushers.find(e => live(e) && !e.leaving); if (u) { closeTo(u, 24); if (i % 4 === 0) press('KeyJ'); } }), 'the stand is over');
+    if (c.steady) h.walkOut(c, false); else c.follow = false;
+  } else how.touch = 'known';
+  readAll(); quietStreet(); run(1, calmly);
+
+  // 7. Micro: the pistol (a beaten Watcher's), the fighters, the camp (in the Hall), Max's book.
+  { readAll(); quietStreet(); p.hadGun = false; const u = ag.spawnGuard(p, { quiet: true }); u.spawnT = 0; u.gun = true; put(u, beside(p, 30));
+    u.hp = 1; face(u); press('KeyJ'); assert(until(() => !live(u) || u.leaving, 3, readAll), 'the armed one down'); }
+  if (!G.ushers.some(u => u.gun) && !p.hadGun) { emit('gunTaken'); }      // (a blow from too far: taken all the same)
+  if (mode === 'skip') { assert.equal(act(), 'pistol'); skipLesson(); how.pistol = 's'; }
+  else if (doIt) {
+    if (mode === 'teach') assert.equal(act(), 'pistol', 'the pistol lesson with the first one taken: ' + why());
+    const t = ag.spawnGuard(p, { quiet: true }); t.spawnT = 0; put(t, beside(p, 80));
+    assert(until(() => LS.done.pistol, 3, i => { readAll(); if (i % 10 === 0) press('KeyL'); }), 'pistol learned: ' + JSON.stringify({ last: LS.last, act: act(), ammo: p.ammo, atk: p.atk.phase }));
+    how.pistol = LS.done.pistol; t.leaving = true;
+  }
+  else { assert.equal(act(), 'pistol'); ignoreIt('pistol'); how.pistol = 'm'; }
+  readAll(); quietStreet();
+  if (G.freed[0]) G.freed[0].role = 'fighter';
+  calmOne('fighters', () => { G.allyCd = 0; press('KeyG'); });
+  for (const a of G.ents.filter(e => e.kind === 'ally')) a.leaving = true;
+  // Logged out: the camp, in the Hall.
+  readAll(); quietStreet(); run(1, calmly);
+  G.fade = { t: 0, dur: 1.2, to: 'real', done: false };
+  assert(until(() => G.realm === 'real' && !G.fade, 4), 'logged out');
+  readAll();
+  assert(until(() => act() === 'camp' || LS.done.camp, 6, readAll), 'the camp lesson in the Hall: ' + why());
+  if (mode === 'skip') { skipLesson(); how.camp = 's'; }
+  else if (mode === 'ignore') { ignoreIt('camp'); how.camp = 'm'; }
+  else if (act() === 'camp') { if (mode === 'teach') assert(cardUp(), 'its card in the Hall'); press('KeyC'); run(0.2); G.menu = null; G.help = false; assert(LS.done.camp >= 1, 'camp learned'); how.camp = LS.done.camp; }
+  // Max's book: him at his console (headless, there is no console page: its opening and the book's pass are sent).
+  const ctl = G.control; G.control = 'tick';
+  emit('console', true);
+  assert.equal(act(), 'scripts', "Max's book at his console");
+  if (mode === 'skip') { skipLesson(); how.scripts = 's'; }
+  else if (mode === 'ignore') { ignoreIt('scripts'); how.scripts = 'm'; }
+  else { emit('lesson', 1); assert(LS.done.scripts >= 1); how.scripts = LS.done.scripts; }
+  G.control = ctl;
+  G.on.login(); assert(until(() => G.realm === 'sim' && !G.fade, 4), 'back in');
+
+  const back = roundTrip('D-3a');
+  const word = id => back.ls[1 + LN.ORDER.indexOf(id)];
+  say(`${mode}: later · ${D3.map(id => id + ' ' + (how[id] ?? word(id))).join(' · ')} · card shown ${(LS.cardShownT - shown0).toFixed(1)}s`);
+  for (const id of D3) if (how[id] !== 'no run') assert(word(id) !== undefined, id + ' in the save');
+  if (mode === 'teach') { for (const id of D3) if (how[id] !== 'no run') assert(LS.done[id] >= 1, id + ' learned'); assert(LS.cardShownT - shown0 > 5, 'Teach me shows the card'); }
+  if (mode === 'prove') { for (const id of D3) if (how[id] !== 'no run') assert(LS.done[id] >= 1, id + " passed on her own play"); assert(LS.cardShownT - shown0 === 0 || Object.values(LS.done).some(g => g === 1), "I've played: no card unless she stalls"); }
+  if (mode === 'skip') for (const id of D3) if (how[id] !== 'no run') assert.equal(word(id), 's', id + ' saved as skipped');
+  if (mode === 'ignore') for (const id of D3) assert(!LS.done[id], id + ' never learned');
+  assert.equal(G.stage, 4, 'and the story still on');
+  void at0;
 }
 
 assert.deepEqual(errors, [], 'no errors: ' + errors.join('\n'));
