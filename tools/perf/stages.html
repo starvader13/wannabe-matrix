@@ -40,7 +40,7 @@ for (let i = 0; i < 900 && !G.is3d; i++) await frames(2);
 R = _debug.renderer; progs = R.info.programs.length;
 await frames(30);
 if (!CONT) {
-  await tap('Enter'); await frames(120);
+  await tap('Enter'); await tap('Enter'); await frames(120);   // log in; Teach me as I go
   const { checkpoint, writeNow } = await import('/src/checkpoint.js');
   G.stage = +(new URLSearchParams(location.search).get('stage') || 5); G.rank = 5; G.act = 3; G.dreamed = true; G.unlocked = true;
   writeNow(false);

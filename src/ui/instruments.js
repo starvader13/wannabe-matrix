@@ -105,7 +105,9 @@ export function advance(now, still) {
     }
   }
   if (danger) d.until = now + 1.35;
-  d.cue = actionCue(p);
+  // While a lesson's card is up it says what to press itself: no second prompt over it (src/ui/lesson.js).
+  d.card = !!G.on.lessonCard?.();
+  d.cue = d.card ? null : actionCue(p);
   d.combat = !d.real && d.until > now;
   const status = (op.auto ? 1 : 0) + (op.down > 0 ? 2 : 0) + (op.fetchT > 0 ? 4 : 0) + G.op.slots * 8;
   if (lastCoin !== p.coins || lastFreed !== G.woken || opStatus !== status || op.slack < lastSlack - .5) {
@@ -316,7 +318,7 @@ function mission(c, w, fl, boss) {
   const d = dial, p = G.player, X = w / 2, max = Math.min(720, w - 588);
   const defend = fl.step === 3, warn = defend && G.stand?.phase === 'warn';
   const objective = goalText();
-  const rows = objectiveRows(c, objective, max, 16, d.more);
+  const rows = objectiveRows(c, objective, max, 16, d.more, d.card && !d.more ? 1 : undefined);      // one line over a lesson card
   // The four steps of a rescue are More HUD info; the quiet screen keeps the defence's count, which is the objective.
   const step = d.more || defend ? fl.step : 0;
   let y = 49;

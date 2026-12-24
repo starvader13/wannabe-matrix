@@ -14,6 +14,7 @@ import { cleanStreet } from './street.js';
 import { cleanCivic } from './civic.js';
 import { Nm, poss } from './names.js';
 import { freedWords } from './script/rescues.js';
+import { ASK } from './script/lessons.js';
 
 export const SAVE_KEY = 'bt.story';
 export const VERSION = 1;
@@ -113,6 +114,7 @@ export function clean(d) {
       ...(cleanCivic(d.p) ? { p: cleanCivic(d.p) } : {}),              // Control's politics (src/civic.js); none: a calm City
       ...(typeof d.sl === 'string' ? { sl: cleanSleepers(d.sl) } : {}),       // where each sleeper stands (src/persuade.js); none: an older save
       ...(typeof d.lk === 'string' && /^[0-9]{7}$/.test(d.lk) ? { lk: d.lk } : {}),      // the Hall's lockers (src/hall.js); none: full
+      ...(typeof d.ls === 'string' && /^[TP][0-3sm]{0,40}$/.test(d.ls) ? { ls: d.ls } : {}),   // the lessons (src/lessons.js lessonsWord); none: from before lessons
     };
   } catch (e) { return d && d.salvaged ? null : salvage(d); }
 }
@@ -190,14 +192,15 @@ export function initCheckpoint() {
 
 /* ---------- the title screen's choice ---------- */
 
-// sel: 0 the first row, 1 the second. confirm: New game was chosen and is being asked about.
-export const title = { save: null, bad: false, sel: 0, confirm: false, read: false };
+// sel: 0 the first row, 1 the second. confirm: New game was chosen and is being asked about. ask: a new story is about
+// to start, and the last question is how to learn it (lessons-design §3.5): mode is the answer, 'teach' or 'prove'.
+export const title = { save: null, bad: false, sel: 0, confirm: false, read: false, ask: false, mode: 'teach' };
 export function readTitle() {
   const { save, bad } = peek();
-  Object.assign(title, { save, bad, sel: 0, confirm: false, read: true });
+  Object.assign(title, { save, bad, sel: 0, confirm: false, read: true, ask: false, mode: 'teach' });
   return title;
 }
-export const hasChoice = () => !!title.save;
+export const hasChoice = () => !!title.save || title.ask;
 // Where the save is, in words: the step, and how long has been played.
 export function whereText(s = title.save) {
   if (!s) return '';
@@ -207,6 +210,7 @@ export function whereText(s = title.save) {
 }
 // The rows as they stand: what each says, and what it does ('continue', 'new', 'ask', 'back').
 export function titleRows() {
+  if (title.ask) return [{ ...ASK.teach, go: 'teach' }, { ...ASK.prove, go: 'prove' }];
   if (!title.save) return [{ name: 'LOG IN', go: 'new' }];
   if (title.confirm) return [
     { name: 'START OVER', note: 'Start a new story? Your saved progress will be lost', go: 'new', danger: true },
@@ -220,6 +224,9 @@ export function chooseRow(i) {
   if (!r) return null;
   if (r.go === 'ask') { title.confirm = true; title.sel = 1; return null; }        // the marker starts on the safe answer
   if (r.go === 'back') { title.confirm = false; title.sel = 1; return null; }
+  // A new story: one more question first, how to learn it (Teach me is the default and the first row).
+  if (r.go === 'new') { title.ask = true; title.confirm = false; title.sel = 0; return null; }
+  if (r.go === 'teach' || r.go === 'prove') { title.mode = r.go; title.ask = false; return 'new'; }
   return r.go;
 }
 // A tap or click on a row is kept here until the game loop next looks.

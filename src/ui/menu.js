@@ -67,6 +67,9 @@ function pauseRows() {
     { name: 'Field notes', note: `who is who, your powers, the ${Nm.buttons.toLowerCase()}`, go() { G.menu = null; G.notesPage = 0; } },
     { name: 'Settings', note: `camera, ${Nm.buttons.toLowerCase()}, graphics`, go() { openSettings('pause'); } },
   ];
+  // A lesson running (src/lessons.js): skip it from here on every device, and take the wider gap when it is offered.
+  const ls = G.on.lessonRows ? G.on.lessonRows() : [];
+  ls.forEach((r, i) => rows.splice(1 + i, 0, { name: r.name, note: r.note, go() { resume(); r.go(); } }));
 
   if (G.realm === 'sim' && !tick && p && !p.auto) rows.push({ name: `Let ${Nm.control} play`, note: 'she carries on by herself until you move', go() { resume(); queue.push('KeyT'); } });
   if (op.unlocked) {
@@ -117,6 +120,8 @@ function settingsRows(tab) {
     rows.push({ name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } });
     // Hunger: Iris's body and the camp's tins (src/camp.js). Off, nobody goes hungry; the camp keeps its morale, its
     // stances and its votes. (Here, not under GAME, so that tab keeps phone-sized rows.)
+    // The wider dodge window (src/player.js threatened): a lesson offers it as help; here it is kept for good.
+    rows.push(toggle('Wider dodge window', 'assistTiming', 'more time to dodge late and slow the world; the Warden too'));
     rows.push({ name: 'Hunger', kind: 'switch', get: () => !G.bodyOff, set: v => { setSetting('hunger', v); G.bodyOff = !v; }, note: 'the camp eats from the crate, and so do you' });
     return rows;
   }

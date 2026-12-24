@@ -1,0 +1,64 @@
+// The lesson card (src/lessons.js runs the lessons): a slim chalk strip under the objective, in the quiet HUD's own
+// manner (REPORT-B-UI.md). Bone on a soft shade, no box, no colour but the text's: green stays the story's goal, gold
+// the "go here" on the street (src/ui/field.js lessonMark), red danger.
+//
+//   RUTH  ·  LESSON 4  ·  READ THE SHOULDER                 ||   (Ruth's chalk tally: done of needed)
+//            When its shoulder draws back, dodge: Space
+//            "Not when it moves. When the shoulder goes back."    (her last line, for a few seconds)
+//            Hold Backspace to skip                              (small; with the wider gap on offer when it is)
+//
+// Every line goes through keyed() when drawn (src/ui/paint.js text), so the key, the pad's button or the on-glass
+// button is right for the device in hand at that moment. After a lesson ends the card says LEARNED (with the chalk
+// grade, one to three strokes) or SKIPPED for a moment, then goes.
+import { G } from '../state.js';
+import { device } from '../input.js';
+import { cardUp, cardState, lastWord } from '../lessons.js';
+import { SKIP, ASSIST } from '../script/lessons.js';
+import { BONE, SERIF, limit, text, label, tally, shadow, measure, font } from './paint.js';
+
+const byDevice = v => (device.kind === 'pad' ? v[1] : device.kind === 'touch' ? v[2] : v[0]);
+const DIM = '#e1d6bfcc';
+
+// Draws the card under `top` (where the objective ended). Returns where it ended, for what is drawn below it.
+export function lessonCard(c, w, h, top, d) {
+  const word = !cardUp() ? lastWord() : null;
+  const s = cardUp() ? cardState() : null;
+  if (!s && !word) return top;
+  const X = w / 2, max = Math.min(d.touch ? 400 : 480, w - 120);
+  let y = Math.max(top, d.touch ? 30 : 40) + 14;
+  c.save();
+  if (word) {
+    // A moment's word as it ends: LEARNED and the grade in chalk, or SKIPPED, or (I've played) ALREADY KNOWN.
+    c.globalAlpha *= d.still ? 1 : limit(Math.min(word.age / .2, (3.2 - word.age) / .6));
+    const head = (word.how === 'skip' ? 'SKIPPED' : word.how === 'known' ? 'ALREADY KNOWN' : 'LEARNED') + '  ·  ' + word.title.toUpperCase();
+    shadow(c, X, y + 4, Math.min(max, 360), 34);
+    font(c, 11, 700); const tw = measure(c, head) + 1.6 * head.length;
+    label(c, head, X - (word.grade ? 14 : 0), y + 4, BONE, 'center', max, 11);
+    if (word.grade) tally(c, X + tw / 2 - 4, y + 4, word.grade, 3, BONE, 6, 12);
+    c.restore();
+    return y + 22;
+  }
+  // The small print only when it is wanted: the first few seconds (to say a skip is there), help, or an offer.
+  const fine = s.age < 8 || s.rung >= 1 || s.offer;
+  const lines = 1 + (s.line ? 1 : 0) + (fine ? 1 : 0);
+  shadow(c, X, y + lines * 10, max, 34 + lines * 22);
+  // The head: who teaches, which lesson, and the chalk tally of this step.
+  const head = `${s.teacher}  ·  LESSON ${s.n}  ·  ${s.title.toUpperCase()}`;
+  font(c, 11, 700); const hw = Math.min(max - 60, measure(c, head) + 1.6 * head.length);
+  label(c, head, X - 20, y, BONE, 'center', max - 60, 11);
+  const step = 6, n = Math.max(1, s.need);
+  tally(c, X - 20 + hw / 2 + 14, y, Math.min(s.have, n), n, BONE, step, 12);
+  y += 21;
+  // The goal: the next thing on a checklist, or the step's line.
+  const goal = s.items ? (s.items.find(i => !i.done) || s.items[s.items.length - 1]).text : s.goal;
+  text(c, goal, X, y, d.touch ? 14 : 15, BONE, 600, 'center', max);
+  y += 20;
+  if (s.line) { text(c, `\u201C${s.line}\u201D`, X, y, 13, DIM, 'italic 400', 'center', max, SERIF); y += 19; }
+  // The small print: the wider gap when it is on offer, and the skip (always there, quieter until help is wanted).
+  if (!fine) { c.restore(); return y - 7; }
+  const small = (s.offer ? byDevice(ASSIST) + '     ' : '') + byDevice(SKIP);
+  c.globalAlpha *= s.rung >= 1 || s.offer ? 0.9 : 0.55;
+  text(c, small, X, y, 11, BONE, 500, 'center', max);
+  c.restore();
+  return y + 12;
+}

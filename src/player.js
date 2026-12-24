@@ -350,13 +350,16 @@ export function makePlayer(x, y, home) {
   });
 }
 
+// The wider dodge window (Settings › Wider dodge window, or taken as help in a lesson: src/lessons.js): ×1.6.
+export const ASSIST = 1.6;
+const assist = () => (getSetting('assistTiming') || G.lessons?.assist ? ASSIST : 1);
 // An enemy is mid wind-up, aimed at the player, close, and about to land: dodging now is a "late" dodge.
 export function threatened(p) {
   if (boltNear(p)) return true;
   for (const e of G.ents) {
     if (e === p || !live(e) || e.target !== p || e.atk.phase !== 'windup') continue;
     if (e.stun > 0 || (G.hold > 0 && (e.kind === 'usher' || e.kind === 'registrar'))) continue;   // frozen: that blow is not coming
-    if (e.atk.t < TELL * (G.between ? 1.6 : 1) && dist(e, p) < ATK[e.atk.kind].range + e.r + 34) return true;     // between ticks: a wider window
+    if (e.atk.t < TELL * (G.between ? 1.6 : 1) * assist() && dist(e, p) < ATK[e.atk.kind].range + e.r + 34) return true;     // between ticks: a wider window
   }
   return false;
 }
@@ -470,6 +473,7 @@ function startVault(p, over) {
   p.landing = null; p.dodge = null;
   if (p.reaction?.wall) { p.reaction = null; p.kx = p.ky = 0; }
   p.vault = over; p.facing = Math.atan2(over.dy, over.dx);
+  emit('vault', over.on);
   if (over.on && over.on.len) emit('noise', 'vault', p.x, p.y, { who: p });      // over a car: people notice that
   p.atk.phase = 'idle'; p.buffer.t = 0; p.vx = p.vy = 0; p.kickAt = null;
   if (G.rank >= 1 && !(G.wt - (p.slidT ?? -9) < 4)) { p.slidT = G.wt; p.focus = Math.min(100, p.focus + 8); }
@@ -589,7 +593,7 @@ export function updatePlayer(dt) {
   if (p.raiseT > 0) p.raiseT -= dt;
   if (p.shotCd > 0) p.shotCd -= dt;
   // Focus drains whatever she is doing: a stun or a task in her hands does not stop the meter.
-  if (p.focusOn) { if (!G.between) p.focus -= 24 / mod(p, 'clock') * dt; if (p.focus <= 0) { p.focus = 0; p.focusOn = false; } }     // between ticks it does not drain
+  if (p.focusOn) { if (!G.between) p.focus -= 24 / mod(p, 'clock') * dt; if (p.focus <= 0) { p.focus = 0; p.focusOn = false; emit('focus', false, 'empty'); } }     // between ticks it does not drain
   else if (G.rank >= 1) p.focus = Math.min(100, p.focus + 2.5 * dt);
   p.atkSpeed = G.slow ? 0.55 : 1;
   // The last of the step in comes before the blow lands, not after it.
@@ -662,13 +666,13 @@ export function updatePlayer(dt) {
   // and letting go ends it. (The pad's trigger always holds: src/pad.js taps Q on the squeeze and on the release.)
   if (!p.focusOn) p.focusHold = false;
   if (hit('KeyQ') && G.rank >= 1) {
-    if (p.focusOn) p.focusOn = false;
-    else if (p.focus > 15) { p.focusOn = true; p.focusHold = (keys.has('KeyQ') || keyPressed.has('KeyQ')) && !!getSetting('holdFocus'); sfx('perfect'); }
-    else { say(p, 'NEED 16 FOCUS', .8, 'focus'); sfx('deny'); }
+    if (p.focusOn) { p.focusOn = false; emit('focus', false); }
+    else if (p.focus > 15) { p.focusOn = true; p.focusHold = (keys.has('KeyQ') || keyPressed.has('KeyQ')) && !!getSetting('holdFocus'); sfx('perfect'); emit('focus', true); }
+    else { say(p, 'NEED 16 FOCUS', .8, 'focus'); sfx('deny'); emit('focus', false, 'need'); }
     G.slow = p.focusOn || p.perfectT > 0 || !!p.wallRun;
     p.atkSpeed = G.slow ? .55 : 1;
   } else if (p.focusHold && p.focusOn && !keys.has('KeyQ')) {
-    p.focusOn = p.focusHold = false;
+    p.focusOn = p.focusHold = false; emit('focus', false);
     G.slow = p.perfectT > 0 || !!p.wallRun;
     p.atkSpeed = G.slow ? .55 : 1;
   }
@@ -680,7 +684,7 @@ export function updatePlayer(dt) {
     placeClimb(p, u);
     p.vx = p.vy = 0; p.moving = true; p.facing = c.facing;
     if (p.roof && climbOut(u, c.d0, c.inset) >= 0) p.roof = false;
-    if (u <= CLIMB.catch) letGo(p);
+    if (u <= CLIMB.catch) { letGo(p); emit('down'); }
     return;
   }
   if (p.overEdge) { overTheEdge(p, actionDt); return; }
@@ -689,7 +693,7 @@ export function updatePlayer(dt) {
     // Until her hands are on the coping she can still come off: let go of the push, turn away or dodge.
     // From the catch on she is committed, and goes over.
     const into = moving ? (c.ax ? mx : my) * c.s / Math.hypot(mx, my) : 0;
-    if (u0 < CLIMB.catch && !c.caught && (into < .5 || hit('Space'))) { letGo(p); return; }
+    if (u0 < CLIMB.catch && !c.caught && (into < .5 || hit('Space'))) { letGo(p); emit('climbOff'); return; }
     c.t = Math.min(c.total, c.t + actionDt);
     const u = climbU(p);
     placeClimb(p, u);
@@ -700,6 +704,7 @@ export function updatePlayer(dt) {
     if (u >= 1) {
       p.climb = null; p.roof = true; p.gear = 1; secure(p);
       p.landing = { t: .16, total: .16, big: false, slip: true };      // her weight settles onto the roof
+      emit('roof', 'climb');
       if (!p.climbed) { p.climbed = true; think('The wall let you. Of course it did. It is not a wall.', 7); tally('Please come down, Iris. That is not what roofs are for.', 7); }
     }
     return;
@@ -830,12 +835,13 @@ export function updatePlayer(dt) {
       }
       p.dodgeCd = p.roof ? 0.7 : 0.55; p.iframes = 0.34;
       sfx('dodge');
+      if (!p.roof) emit('dodge', late);           // lesson events (src/lessons.js): once per dodge, never per frame
       if (late) {
         p.perfectT = p.counterT = p.perfectTotal = 2.3 * mod(p, 'clock'); p.focus = Math.min(100, p.focus + 20);
         p.stamina = Math.min(100, p.stamina + STAMINA.late);      // a clean slip gives her breath back
         G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 10, t: 0, life: 0.5, color: '#2aa7c9', owner: p });
         say(p, 'BETWEEN TICKS', 1.1);
-        sfx('perfect');
+        sfx('perfect'); emit('perfect');
       }
     }
   }
@@ -892,7 +898,7 @@ export function updatePlayer(dt) {
       if (dg.leap) {
         p.facing = Math.atan2(dg.dy,dg.dx);
         const kind = dg.plan.kind;
-        if (kind === 'catch') catchLedge(p, dg.plan);
+        if (kind === 'catch') { catchLedge(p, dg.plan); emit('leap', kind); }
         else if (kind === 'wall') hitFace(p);
         else {
           // Down on a roof: at a sound place on it (an aimed landing is at one; a leap at nothing that comes down on a
@@ -902,7 +908,7 @@ export function updatePlayer(dt) {
           if (q) {
             p.x = q.x; p.y = q.y; p.roofHeight = b.roofHeight;
             p.vx = dg.dx*roofPace*.6; p.vy = dg.dy*roofPace*.6;
-            land(p, false);
+            land(p, false); emit('leap', kind);
           } else { p.vx = dg.dx*roofPace; p.vy = dg.dy*roofPace; dropOff(p,true); }
         }
         secure(p);
@@ -1032,7 +1038,7 @@ export function updatePlayer(dt) {
       p.climbT = 0;
       if (!(p.noBreathT > G.t)) { p.noBreathT = G.t + 1.2; say(p, 'NO BREATH', .8, 'wind'); sfx('deny'); }
     } else if (p.climbT >= gate && startClimb(p, wall === 'x' ? dx : 0, wall === 'y' ? dy : 0, p.climbIn)) {
-      p.stamina -= STAMINA.climb; p.restT = 0;
+      p.stamina -= STAMINA.climb; p.restT = 0; emit('climb');
       sfx('dodge'); emit('noise', 'climb', p.x, p.y, { who: p, roof: false });
       return;
     }

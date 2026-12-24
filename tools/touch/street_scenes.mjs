@@ -32,7 +32,7 @@ for (const [w, h, desk] of [[1280, 720, true], [844, 390, false]]) {
       };
       return 1;
     });
-    await run(() => { M.input.pressed.add('Enter'); }); await frames(60);
+    await run(() => { M.input.pressed.add('Enter'); }); await frames(2); await run(() => { M.input.pressed.add('Enter'); }); await frames(60);      // log in; Teach me as I go
     await run(() => { H.quiet(); });
     await frames(30);
     const scene = async (name, setup, ready, secs = 14, after) => {

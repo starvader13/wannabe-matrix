@@ -29,6 +29,7 @@ import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
 import { updateGuide, stepZeroLine, resetGuide, towerFoot } from './guide.js';
+import { initLessons, updateLessons, beginFight, fightDone, holdSpawn, lessonSafe, lessonFight, lessonKO, lessonsWord, lessonsOn } from './lessons.js';
 import { SW, whyNot, whyNotBack, justClosed, onHer, wardenOn, swapFx, seatMax, sitDown, updateSwitching, nobodyYet } from './switching.js';
 
 /* Story stages
@@ -117,7 +118,8 @@ function setStage(s) {
   } else if (s === 3) {
     G.unlocked = true; p.focus = 100;
     G.objective = `Beat the ${Nm.watcher}. Dodge with {dodge} just before it strikes, then hit back with {strike}`;
-    say(Nm.ruth, SP.LESSON, () => { tally(SP.LESSON_LETHE, 8); look({ speak: false }); lessonWatcher(spawnGuard(p)); });
+    // With lessons on (src/lessons.js) Ruth takes her round to the Quiet Yard first and the lesson sends the Watcher.
+    say(Nm.ruth, SP.LESSON, () => { tally(SP.LESSON_LETHE, 8); look({ speak: false }); if (!beginFight()) lessonWatcher(spawnGuard(p)); });
   } else if (s === 4) {
     G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.op.unlocked = true;
@@ -516,12 +518,13 @@ let wallsT = 45;
 function updateTips(dt) {
   const p = G.player, tips = G.tips || (G.tips = {});
   if (G.stage < 3 || G.dialog) return;
+  if (lessonsOn() && G.stage === 3) return;          // Ruth's fight is taught by the lessons (src/lessons.js)
   const tip = (id, secs = 7) => { if (tips[id]) return; tips[id] = true; think(TIPS[id], secs); };
   const mine = G.ushers.filter(u => u.target === p && !u.leaving && u.alive);
   if (mine.some(u => u.atk.phase === 'windup' && dist(u, p) < 120)) tip('windup', 5);
   if (tips.windup && p.perfectT > 0) tip('late', 6);
   if (tips.late && mine.some(u => u.hp < u.maxHp)) tip('hit', 7);
-  if (G.stage >= 4) { wallsT -= dt; if (wallsT <= 0) tip('walls', 9); }
+  if (G.stage >= 4 && !lessonsOn()) { wallsT -= dt; if (wallsT <= 0) tip('walls', 9); }      // (with lessons: L7 teaches the walls)
 }
 
 function interact() {
@@ -577,6 +580,7 @@ function findHint() {
   if (p.auto || p.ko > 0 || p.roof || p.seated?.lock) return;      // held in a chair for a scene: nothing to offer
   const ch = climaxHint(p);                      // the Warden on its knees, Adrian at his table
   if (ch) { G.hint = ch; return; }
+  if (lessonFight()) return;                     // a lesson's fight: E is the lesson's (the wider gap), not a chat
   // In a fight, and in the last two steps (the Warden, Control's cabinet), the street's errands are not offered: no
   // talk with Ruth, no meal, no game, no shift. A way out (the seam, a door Max holds) and the people still are.
   const busy = fighting(p), errands = !busy && G.stage <= 4;
@@ -655,7 +659,7 @@ export function initStory() {
   G.on.autopilotOff = () => { if (G.stage === 0) notice('hands'); tally('Of course. Whenever you like, I am here.', 5); };
   G.on.ate = () => { if (!p.auto) notice('hungry'); };
   G.on.clue = notice;
-  G.on.playerKO = () => {
+  G.on.playerKO = (by) => {
     if (p.ko > 0) return;                                  // already down: the count does not start again
     // Knocked out halfway through logging out: the door shuts, and she wakes in the game.
     if (G.fade && !G.fade.done && G.fade.to === 'real') G.fade = null;
@@ -664,6 +668,8 @@ export function initStory() {
     // Down in the middle of a defence: no trip home. She gets up where she fell after the grace (src/persuade.js); a
     // grab that runs its course meanwhile is the only thing that puts them back.
     p.koStand = !!(G.stand && G.stage === 4 && G.realm === 'sim');
+    // In a lesson Ruth holds her line: a stumble, not a trip home (nothing counts against her).
+    if (!p.koStand && lessonSafe(by)) { p.koStand = true; p.ko = lessonKO(); return; }
     if (p.koStand) { p.ko = ESC.koGrace; feed(`You are down. Get up in ${ESC.koGrace}s, and keep the ${Nm.watchers} off ${G.stand.who.name}.`, 'bad'); }
   };
   G.on.cabinet = cabinet;
@@ -707,7 +713,7 @@ export function initStory() {
     const lines = OUT_LINES[a.hold] || OUT_LINES.comfort;
     if (!a.authored) feed(`${a.name}: "${lines[G.freed.length % lines.length]}"`, 'good');      // the six have their own (src/rescues.js)
   });
-  initPersuade(); initRescues(); wardenCalled = null;
+  initPersuade(); initRescues(); initLessons(); wardenCalled = null;
   initGrip(); initTick(); initArc({ banner }); initClimax();
   initOperator({ hall, sfx, exit: exitPoint, traced: () => {
     G.op.owed = 2; G.stutter = Math.max(G.stutter, 0.8); sfx('glitch');
@@ -725,7 +731,7 @@ export function initStory() {
   // three things: whether a scene is playing, how Max says something, and when to keep a checkpoint.
   initCivic();
   Object.assign(CV, { scenes: streetScenes, max: text => tickSay(text, { dur: 7, log: true }), save: () => checkpoint(), say: streetSay });
-  G.on.capture = snap => { snap.visits = hall.visits; snap.sl = sleepersWord(); doubterFlag(snap.story); const lk = lockersWord(); if (lk) snap.lk = lk; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
+  G.on.capture = snap => { const ls = lessonsWord(); if (ls) snap.ls = ls; snap.visits = hall.visits; snap.sl = sleepersWord(); doubterFlag(snap.story); const lk = lockersWord(); if (lk) snap.lk = lk; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
   G.on.resume = resumeStory;
   setStage(0);
 }
@@ -926,10 +932,12 @@ export function updateStory(dt) {
 
   if (G.stage >= 4) tryExtract(dt);     // anyone steady who reaches an exit walks out
   updateTips(dt);
+  updateLessons(dt);
   if (G.stage === 3) {
     // Let the finishing blow land and settle before Charon starts talking.
-    if (G.usherKills > 0 && !(p.ko > 0)) { if (!(G.hitstop > 0)) setStage(4); }
-    else if (!G.dialog && !(p.ko > 0) && !G.ushers.some(u => u.target === p && !u.leaving)) {
+    // (fightDone: with lessons in Teach me, a Watcher beaten before it was read sends one more, once: src/lessons.js.)
+    if (G.usherKills > 0 && !(p.ko > 0) && fightDone()) { if (!(G.hitstop > 0)) setStage(4); }
+    else if (!G.dialog && !(p.ko > 0) && !holdSpawn() && !G.ushers.some(u => u.target === p && !u.leaving)) {
       retryGuard += dt;
       if (retryGuard > 3) { retryGuard = 0; lessonWatcher(spawnGuard(p)); }      // (a retry, or Continue in step 3: the lesson's Watcher too)
     }

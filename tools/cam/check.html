@@ -17,7 +17,7 @@ const shot = name => new Promise(done => requestAnimationFrame(() => { post(name
 const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code }));
 try {
   for (let i = 0; i < 600 && !G.is3d; i++) await frames(2);
-  await frames(30); key('keydown', 'Enter'); key('keyup', 'Enter'); await frames(60);
+  await frames(30); key('keydown', 'Enter'); key('keyup', 'Enter'); await frames(4); key('keydown', 'Enter'); key('keyup', 'Enter'); await frames(60);   // log in; Teach me as I go
   const p = G.player, cam = _debug.cam, quiet = () => G.ents.forEach(e => { if (e !== p && (e.kind === 'usher' || e.kind === 'registrar')) e.away = true; });
   const put = async (x, y, yaw, pitch = 0.3, roof = false) => { quiet(); Object.assign(p, { x, y, vx: 0, vy: 0, dodge: null, vault: null, landing: null, roof, dropT: 0, dodgeCd: 0 }); cam.yaw = yaw; cam.pitch = pitch; await frames(4); };
   // 0. Where the game opens: at her front door, the camera at rest, a street tree just to her right.

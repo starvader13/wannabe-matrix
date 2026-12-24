@@ -1,6 +1,7 @@
 // A headless play-through of the real game logic, start to finish: node tests/story.smoke.mjs
 // SEED=n picks another run of the dice; GOAL=3 plays the short game; SOLIDS=1 lays down the street's furniture;
-// TRAFFIC=1 drives the cars and keeps the 3D street's rules. Any exception, NaN position or failed check ends it.
+// TRAFFIC=1 drives the cars and keeps the 3D street's rules; LESSONS=teach or prove plays it with the lessons on.
+// Any exception, NaN position or failed check ends it.
 import assert from 'node:assert/strict';
 
 const mem = new Map();
@@ -73,6 +74,9 @@ G.player = makePlayer(home.door.x, home.door.y + 6, home);
 G.ents.push(G.player); G.byId.set('player', G.player);
 ag.spawnResidents(30); ag.spawnOda(); initHall(); initStory(); initConsole();
 G.started = true;
+// LESSONS=teach|prove: as if New Game had been answered "Teach me as I go" or "I've played" (src/lessons.js). Without
+// it no lessons run, which is the story as it always was (main.js starts them only from the title).
+if (process.env.LESSONS) (await import(S + 'lessons.js')).startLessons(process.env.LESSONS);
 const p = G.player, tower = world.plaza.tower, exit = { x: tower.x - 58, y: tower.y };
 
 function bowl(a, b) {
@@ -955,4 +959,5 @@ assert.deepEqual(faults, [], 'no thread faulted');
 assert.deepEqual(errors, [], 'nothing was written to console.error');
 if (process.env.SNAPS) (await import('node:fs')).writeFileSync(process.env.SNAPS, JSON.stringify(snaps));
 say('checkpoints read back at', Object.keys(snaps).join(' '));
+if (process.env.LESSONS) say('lessons:', G.lessons.started.join(','), '· saved as', capture().ls, '· card shown', Math.round(G.lessons.cardShownT), 's');
 say('ok');

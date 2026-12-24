@@ -1,3 +1,4 @@
+import { lessonCard } from './ui/lesson.js';
 import { layers, lineLayers, swapOverlay } from './ui/layers.js';
 import { fxShown } from './switching.js';
 import { G } from './state.js';
@@ -147,7 +148,7 @@ export function drawHUD(ctx, w, h, mini) {
     subtitleShade(ctx, w, h);
     const floor = map(ctx, w, h, mini, d, scale, makeCanvas);
     if (d.real && !d.touch && !d.compact) campCorner(ctx, w, h, scale, makeCanvas, d.fg);      // the Hall's corner: DAY N and the camp's leaning
-    const top = instruments(ctx, w, h, fl, floor);
+    const top = lessonCard(ctx, w, h, instruments(ctx, w, h, fl, floor), d);      // the lesson's chalk card under the objective (src/ui/lesson.js)
     G.hudTop = top;                                       // labels in the world keep below it next frame (src/ui/field.js tag)
     noticeCard(ctx, w, h, d);                             // standing at one of Control's notices: it comes up to read
     const footer = controls(ctx, w, h, d);

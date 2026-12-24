@@ -90,7 +90,7 @@ const wait = ms => sleep(ms);
 const SCENES = {
   title: async () => {},
   street: async () => {
-    await run(() => { M.input.pressed.add('Enter'); }); await wait(1200);
+    await run(() => { M.input.pressed.add('Enter'); }); await wait(100); await run(() => { M.input.pressed.add('Enter'); }); await wait(1200);      // log in; Teach me as I go
     await run(() => { G.dialog = null; G.over = null; G.help = false; G.menu = null; });
     await wait(800);
     // Walk: hold W (camera-relative) for the whole window.

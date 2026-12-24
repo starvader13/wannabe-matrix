@@ -42,7 +42,7 @@ R = _debug.renderer; progs = R.info.programs.length;
 const loadMs = performance.now() - T0, progsAtLoad = progs;
 await frames(20);
 const progsTitle = R.info.programs.length;
-document.title = 'newgame-start'; await frames(30); rec.label = 'newgame'; await tap('Enter');
+document.title = 'newgame-start'; await frames(30); rec.label = 'newgame'; await tap('Enter'); await tap('Enter');   // log in; Teach me as I go
 await frames(240);                                       // the first ~4 s of a new game
 G.stage = 4; G.rank = 5; G.act = 3;
 const p = G.player;

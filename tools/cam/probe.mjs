@@ -67,7 +67,8 @@ const { things } = await import('../../src/things.js'), { trees, buildings, walk
 let begun = false;
 export function begin() {
   if (begun) return; begun = true;
-  step(); pressed.add('Enter'); for (let i = 0; i < 60; i++) step();
+  // Log in, and answer New Game's question with "I've played" (src/lessons.js: nothing staged around the probe).
+  step(); pressed.add('Enter'); step(); pressed.add('ArrowDown'); step(); pressed.add('Enter'); for (let i = 0; i < 60; i++) step();
   G.rank = 3; G.stage = 4;                             // car vaults and wall climbs are earned later in the story
 }
 // Stand Wren somewhere with the camera set, nobody hunting her, and let the view settle.

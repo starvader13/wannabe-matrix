@@ -1037,7 +1037,8 @@ hooks.onHit = (f, t) => {
     emit('hurt', f);
     if (p.hp <= 0) { G.on.playerKO(f); return; }
     for (const w of G.residents) {             // people you woke may come to your side
-      if (!live(w) || !w.awake || w.dazed || w === f || relOf(w, p) < 30 || dist(w, p) > 280 || w.act.type === 'fight') continue;
+      // (Not against a lesson's Watcher: Ruth's practice is hers alone.)
+      if (f.lesson || !live(w) || !w.awake || w.dazed || w === f || relOf(w, p) < 30 || dist(w, p) > 280 || w.act.type === 'fight') continue;
       begin(w, 'fight', f);
       feed(`${w.name} has your back.`, 'good');
     }
@@ -1054,7 +1055,7 @@ hooks.onHit = (f, t) => {
       emit('guardDown', t, f);
     } else {
       if (t.target !== f) t.aimT = 0;                        // a new target: the old aim goes with the old one
-      t.target = f;
+      t.target = t.lesson ? G.player : f;                 // a lesson's Watcher keeps to Iris (src/lessons.js)
       if (f.kind === 'resident') addHeat(f, 15);
     }
   } else if (t.kind === 'registrar') {
@@ -1451,7 +1452,7 @@ export function updateAlly(a, dt) {
   updateAttack(a, dt);
   let foe = null, bd = 480;
   // The same grid every mind uses: only the Shades filed nearby are considered.
-  near(a.x, a.y, 480, e => { if ((e.kind !== 'usher' && e.kind !== 'registrar') || !targetable(e) || e.leaving) return; const d = dist(a, e); if (d < bd) { bd = d; foe = e; } });
+  near(a.x, a.y, 480, e => { if ((e.kind !== 'usher' && e.kind !== 'registrar') || !targetable(e) || e.leaving || e.lesson) return; const d = dist(a, e); if (d < bd) { bd = d; foe = e; } });
   a.target = foe;
   if (a.atk.phase !== 'idle') return;
   if (!foe) { if (live(G.player) && dist(a, G.player) > 60) chase(a, G.player, dt, a.speed); return; }

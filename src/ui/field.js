@@ -272,6 +272,19 @@ export function guideMark(c, d) {
   return true;
 }
 
+// A lesson's gold "go here" (src/lessons.js: follow Ruth round to the Quiet Yard, a wall that will let her climb): the
+// same ring, tag and edge arrow as the first afternoon's, never green.
+export function lessonMark(c, d) {
+  const m = G.lessons?.mark;
+  if (!m || !isFinite(m.x) || !isFinite(m.y) || G.dialog) return false;
+  if (arrow(c, m, SEAM, m.label)) return true;
+  const pulse = d.still ? 1 : 0.75 + 0.25 * Math.sin(G.t * 4);
+  c.globalAlpha = pulse; ground(c, m.x, m.y, 26, SEAM); c.globalAlpha = 1;
+  const q = over(m, 1.6, 40);
+  if (!q.behind) tag(c, m.label + '  ·  GO HERE', q.x, q.y, SEAM);
+  return true;
+}
+
 const callText = r => `${r.name} is calling for you · ${Math.max(0, Math.ceil(FOLLOW.grace - (r.lostT || 0)))}s`;
 // Someone who has lost Iris and is calling for her, off the screen: the call on the edge of the screen, on the line
 // from Iris towards them, with an arrow, so it is heard wherever the camera is looking. Returns where it was drawn.
@@ -338,6 +351,7 @@ export function field(c, w, h, scale, d, fl) {
   if (ht) { font(c, 14, 600); const tw = c.measureText(ht.str).width, x = limit(ht.x, 40, w - 40), y = limit(ht.y, tagTop(), h - 68); taken.push([x - tw / 2 - (ht.key ? 48 : 22), y - 18, x + tw / 2 + 22, y + 30]); }
   if (!d.real && G.stage >= 4) residents(c, fl, d);
   if (!d.real) guideMark(c, d);
+  if (!d.real) lessonMark(c, d);
   if (ht) tag(c, ht.str, ht.x, ht.y, d.fg, ht.key, true);
   if (d.real || !p.channel) return;
   const q = over(p, .5, 0);

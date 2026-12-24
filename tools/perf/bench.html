@@ -55,7 +55,7 @@ let tally = null;
       const e = tally[pass][k] ||= { calls: 0, tris: 0 }; e.calls++; const n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); e.tris += Math.round(grp ? grp.count / 3 : n); }
     direct(c, s, g, m, o, grp);
   }; }
-await frames(20); key('keydown', 'Enter'); key('keyup', 'Enter'); await frames(40);
+await frames(20); key('keydown', 'Enter'); key('keyup', 'Enter'); await frames(4); key('keydown', 'Enter'); key('keyup', 'Enter'); await frames(40);   // log in; Teach me as I go
 G.stage = 4;
 const p = G.player, cam = _debug.cam;
 const foes = () => G.ents.filter(e => e.kind === 'usher' || e.kind === 'registrar');

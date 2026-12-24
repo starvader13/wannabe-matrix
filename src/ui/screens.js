@@ -169,12 +169,14 @@ function titleChoice(c, w, h) {
   }
   const rows = titleRows(), k = touch ? 1.3 : 1;
   c.save(); c.translate(x, h / 2 + (touch ? 168 : 182)); c.scale(k, k);
+  if (saved.ask) label(c, 'ONE THING FIRST  /  HOW DO YOU LIKE TO LEARN?', 0, -27, '#e1d6bf', 'left', 420, 11);      // New Game's last question (src/checkpoint.js)
   rows.forEach((r, i) => {
     // On glass the first row is filled, except in the question, where the safe answer is.
-    const y = i ? (touch ? 54 : 68) : 0, on = touch && !saved.confirm ? i === 0 : i === saved.sel, fg = r.danger ? RED : BONE;
+    // (The question's rows carry a note each: a little closer, so the second clears the strip of keys below.)
+    const y = i ? (touch ? 54 : saved.ask ? 58 : 68) : 0, on = touch && !saved.confirm ? i === 0 : i === saved.sel, fg = r.danger ? RED : BONE;
     if (on) prompt(c, 0, y, '{CONFIRM}', r.name, fg, INK, RED); else quiet(c, 0, y, r.name, r.danger ? RED : '#fff5dcb8', touch && !saved.confirm ? 0 : Math.sign(i - saved.sel));
-    if (r.note) text(c, r.note, 0, y + (touch ? 26 : 30), 13, r.danger ? '#ffb4a6' : '#e1d6bf', 500, 'left', 420);
-    zone(c, -10, y - 24, 400, r.note ? 62 : 48, { key: 'title' + (saved.confirm ? 'q' : '') + i, tap() { pickRow(i); } });
+    if (r.note) text(c, r.note, 0, y + (touch ? 26 : saved.ask ? 26 : 30), 13, r.danger ? '#ffb4a6' : '#e1d6bf', 500, 'left', 420);
+    zone(c, -10, y - 24, 400, r.note ? 62 : 48, { key: 'title' + (saved.ask ? 'a' : saved.confirm ? 'q' : '') + i, tap() { pickRow(i); } });
   });
   c.restore();
 }
