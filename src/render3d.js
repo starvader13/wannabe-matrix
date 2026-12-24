@@ -2152,7 +2152,84 @@ function visibleActor(e) {
   return camera.position.distanceToSquared(bounds.center) < 7*7 || windowPlanes.intersectsSphere(bounds);
 }
 
-let warmed = false;
+let warmed = false, warmWire = null;
+// Every material a body can be drawn in, built once behind the title so three.js never has to compile a shader in
+// the middle of a fight: one body of each kind in its own clothes, then in the white of a blow landing (flashMaterial),
+// then in the wire of a Watcher arriving; with a pistol and each thing a hand can hold; the marks over heads; a
+// building gone to wire in a seam. Each drawn with its shadow, in front of the lens, for one frame each, with the rest
+// of the town hidden. Returns the passes it drew, for tests/warm.test.mjs.
+export const WARM_PASSES = ['dress', 'flash', 'wire', 'phone', 'cup', 'form', 'box'];
+// One body of each kind in a plain look of its own (dressBody), every optional piece showing, a pistol in hand.
+function warmBodies() {
+  const out = [];
+  for (const name of PEOPLE) {
+    if (!hasModel(name)) continue;
+    const b = new Body(name, name, name === 'guard' ? 'usher' : name);
+    dressBody(b, { name, hall: false, state: 0, model: name, resident: name.startsWith('res'), scale: 1, build: 1, head: 1, print: 1,
+      top: '#ffffff', pants: '#ffffff', hair: '#30232a', skin: '#e7b998', extra: null });
+    b.gun.visible = true;
+    for (const o of b.meshes) { o.frustumCulled = false; o.visible = true; o.castShadow = o.receiveShadow = true; }
+    out.push(b);
+  }
+  return out;
+}
+function warmKit(r = renderer, scene = city, cam = camera, { wire = wireMat, bodies = warmBodies() } = {}) {
+  const kit = new THREE.Group();
+  const fwd = new THREE.Vector3(); cam.getWorldDirection(fwd);
+  kit.position.copy(cam.position).addScaledVector(fwd, 4); kit.position.y = Math.max(0, kit.position.y - 1);
+  bodies.forEach((b, i) => { b.g.position.set((i - bodies.length / 2) * 0.6, 0, 0); kit.add(b.g); });
+  // An actor's own wire (Actor.setWire). Kept, never disposed: three.js throws a program away once no material uses it,
+  // and every Watcher's wire is disposed when it goes (Actor.drop), so the next one would compile it all over again.
+  const wm = warmWire ||= Object.assign(wire.clone(), { clippingPlanes: null });
+  const extra = [MARK.cyan, MARK.amber, MARK.hollow].map((m, i) => { const o = new THREE.Mesh(MARK.geo, m); o.position.set(i * 0.3, 1.5, 0.5); return o; });
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), wire); frame.position.set(0, 0.2, -1);      // a building in a seam (city3d setWire)
+  for (const o of [...extra, frame]) { o.frustumCulled = false; kit.add(o); }
+  const hidden = [];
+  for (const o of scene.children) if (o.visible && !o.isLight) { hidden.push(o); o.visible = false; }
+  scene.add(kit);
+  const drawn = [];
+  try {
+    for (const pass of WARM_PASSES) {
+      for (const b of bodies) {
+        for (const o of b.meshes) o.material = pass === 'flash' ? flashMaterial(o.baseMaterial) : pass === 'wire' ? wm : b.mats[o.userData.k];
+        holdProp(b.prop, ['phone', 'cup', 'form', 'box'].includes(pass) ? pass : null);
+      }
+      r.shadowMap.needsUpdate = true;
+      r.render(scene, cam);
+      drawn.push(pass);
+    }
+  } finally {
+    scene.remove(kit);
+    for (const o of hidden) o.visible = true;
+    for (const b of bodies) b.dispose();
+    frame.geometry.dispose();
+  }
+  return drawn;
+}
+export const _warmKit = warmKit;
+// The picture slipping (the stutter), the impact frames and the ripple draw the 3D canvas into the 2D one, through a
+// filter, with a glow and an additive blend. The browser builds each of those the first time it is asked (a third of
+// a second, the first time someone is taken over). Done once here, on a canvas nobody sees, and read back so it is
+// really drawn and not just queued.
+const STUTTER_GLOW = { color: 'rgba(255,190,80,0.9)', blur: 6 };
+function warm2D(src = glc) {
+  if (typeof document === 'undefined' || !src) return false;
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const x = c.getContext('2d');
+  if (!x) return false;
+  const h = Math.max(1, Math.min(src.height, 64));
+  for (const f of ['none', IMPACT, IMPACT_INVERT, 'grayscale(0.5) sepia(0.4) saturate(1.2) contrast(1.06) brightness(1.03)', 'saturate(0.5) contrast(1.1) brightness(0.94)']) {
+    x.filter = f; x.drawImage(src, 0, 0, src.width, h, 0, 0, 512, 48);
+  }
+  x.filter = 'none';
+  x.drawImage(src, 0, 0, src.width, src.height, 0, 0, 512, 512);
+  x.fillStyle = 'rgba(255,196,92,0.07)'; x.fillRect(0, 0, 512, 512);
+  x.save(); x.globalCompositeOperation = 'lighter'; x.shadowColor = STUTTER_GLOW.color; x.shadowBlur = STUTTER_GLOW.blur;
+  x.strokeStyle = 'rgba(255,214,130,0.5)'; x.lineWidth = 1; x.beginPath(); x.moveTo(10, 100.5); x.lineTo(500, 100.5); x.stroke();
+  x.restore();
+  x.getImageData(0, 0, 1, 1);
+  return true;
+}
 const heightsSay = new Map();                  // where each body was drawn this frame, for the words over their heads
 function drawCity(sw, sh) {
   heightsSay.clear();
@@ -2287,11 +2364,16 @@ function drawCity(sw, sh) {
     U.code.value += (codeWant - U.code.value) * 0.08;
   }
   if (!warmed) {
-    // The first frame, behind the title, draws the whole town once. After that nothing has to be loaded in the middle of a fight.
+    // The first frame, behind the title, draws the whole town once, its shadows too. After that nothing has to be
+    // loaded in the middle of a fight. Then each look a body can take that nobody wears yet (warmKit).
     warmed = true; const was = [];
     city.traverse(o => { if (o.isMesh) { was.push([o, o.frustumCulled, o.visible]); o.frustumCulled = false; if (o.userData.warm) o.visible = true; } });
+    renderer.shadowMap.needsUpdate = true;
     renderer.render(city, camera);
     for (const [o, f, v] of was) { o.frustumCulled = f; o.visible = v; }
+    warmKit();
+    renderer.shadowMap.needsUpdate = true;
+    warm2D();
   }
   streetCams();
   renderer.render(city, camera);
@@ -2319,7 +2401,7 @@ function drawCity(sw, sh) {
     // A warm gold breath, and a few hairline gold seams across the frame where the picture slipped: the rules
     // showing for an instant, in the same gold as the gap's outlines. Never rows of code.
     ctx.fillStyle = `rgba(255,196,92,${0.07 * k})`; ctx.fillRect(0, 0, sw, sh);
-    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.shadowColor = 'rgba(255,190,80,0.9)'; ctx.shadowBlur = 6;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.shadowColor = STUTTER_GLOW.color; ctx.shadowBlur = STUTTER_GLOW.blur;
     const beat = Math.floor(performance.now() / 90), rnd = i => { const v = Math.sin(beat * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
     for (let b = 0; b < 3; b++) {          // each seam holds for a beat (90 ms), then jumps: brief, not a strobe
       const by = Math.round(rnd(b) * sh) + 0.5, x0 = rnd(b + 3) * sw * 0.35, x1 = sw - rnd(b + 6) * sw * 0.35;

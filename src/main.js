@@ -5,7 +5,7 @@ import { initPad, pollPad, padState } from './pad.js';
 import { initTouch, pollTouch } from './touch.js';
 import { updateMenu, openSettings, toggleCalm, menuKeys } from './ui/menu.js';
 import './quality.js';
-import { initAudio, sfx, updateAudio, restAudio } from './audio.js';
+import { initAudio, prepareAudio, sfx, updateAudio, restAudio } from './audio.js';
 import { makePlayer, updatePlayer } from './player.js';
 import { spawnResidents, spawnOda, updateResident, updateGuard, updateKeeper, updateTally, updateAlly } from './agents.js';
 import { physics, hooks, interrupt, pinned, apart } from './combat.js';
@@ -31,6 +31,7 @@ import { navWarm } from './nav.js';
 
 const cv = document.getElementById('c');
 gen();
+setTimeout(prepareAudio, 0);                   // the sound card opened while the town loads, not on the first key (src/audio.js)
 // The 3D view is the game; add ?2d to the address for the old flat one (also used if 3D cannot start).
 let view = null;
 if (!location.search.includes('2d')) {

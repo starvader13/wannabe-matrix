@@ -39,10 +39,20 @@ export function restAudio(on) {
   resting = on;
   if (on) sleep(); else if (typeof document === 'undefined' || !document.hidden) wake();
 }
-let watching = false;
+let watching = false, early = null;
+// Opening the sound card is slow the first time (a quarter of a second on a Mac), and the first key press is the moment
+// a new game starts. So the context is made while the loading bar is up, asleep (a browser will not let it play before
+// a touch or a key), and initAudio only wakes it and wires it up. Nothing else sees it until then.
+export function prepareAudio() {
+  if (ac || early || typeof window === 'undefined') return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try { early = new AC(); } catch (e) { early = null; }
+}
 export function initAudio() {
   if (ac) { wake(); return; }
-  try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; return; }
+  try { ac = early || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; return; }
+  early = null;
   wake();                                          // inside the very touch that made it: iOS gives no second chance if that touch is cancelled
   if (!watching && typeof document !== 'undefined' && document.addEventListener) {
     watching = true;
@@ -367,5 +377,5 @@ export function updateAudio(dt, cars = []) {
 
 // For checking from the browser console: is sound running, and how many recordings have loaded.
 // For tests: start again with no context.
-export const _resetAudio = () => { ac = null; resting = false; };
+export const _resetAudio = () => { ac = null; early = null; resting = false; };
 export const audioStatus = () => ({ state: ac ? ac.state : 'off', loaded: Object.values(BUF).filter(Boolean).length, of: Object.keys(BUF).length, fight: +fightLv.toFixed(2) });
