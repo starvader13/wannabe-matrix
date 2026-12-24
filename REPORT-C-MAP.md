@@ -91,3 +91,28 @@ under 120 fills a frame, against more than 400 for the city).
    no ring. This is deliberate; the heading still names them.
 8. Minds is "N" everywhere (main.js, model.js). The full map has a CLOSE button for a thumb. The More HUD north mark
    reads "↑ NORTH".
+
+## Chrome QA fixes (2026-12-24)
+
+- **M1, a marker for every step:** `goal()` is now audited step by step.
+  - Step 0: the guide's current lead, following its rotation. The mini-map shows it once `G.guide.mark` is up.
+  - Step 1: the stranger or the tower.
+  - Step 3: the Watcher (red).
+  - Step 4: whoever `flow()` names: the one to talk to, wake, defend, or fetch from a doorway. Also the way out while
+    walking someone, and the seam (gold).
+  - Step 5: the Warden (red).
+  - Step 6: "sit with your father" marks Adrian at the window table (green), and "walk him" marks the tower.
+  - The Hall has no street map.
+  - Test "QA M1" walks every step.
+- **M2, the full map on a phone:**
+  - On a phone on its side the map takes the full height, with the heading and CLOSE in a column beside it.
+  - No word is baked into the cached picture any more. Every label is placed each frame by priority (people and the
+    objective, then landmarks, shops, streets). Each tries fallback spots, keeps clear of marker boxes and other
+    words, and is dropped when there is no room.
+  - Text sizes follow the map's scale, and the district names shrink to fit their part of town.
+  - Test "QA M2": no overlaps and everything on the map at 667x375, 844x390, 1024x600 and 1440x900; on phones the map
+    fills more than 55% of the panel.
+  - Shots: `07-phone-full-map-667x375.png`, `08-full-map-1440x900.png`, drawn in the page and saved by the server.
+- **L4, tags over the prompt:** the interact prompt's spot is reserved before anything else draws. Every tag steps up
+  (or, at the top, down) until it clears the prompt and the tags already drawn.
+- **L7, tags under thumb buttons:** on a phone, tags (edge-arrow names included) also step off the on-screen buttons.

@@ -48,6 +48,8 @@ const { RED } = await import(S + 'ui/paint.js');
 const { STREETS, PARKS } = await import(S + 'names.js');
 const { PROMPTS } = await import(S + 'prompts.js');
 const WF = await import(S + 'wayfind.js');
+const { updateGuide, resetGuide } = await import(S + 'guide.js');
+const { LEADS } = await import(S + 'story.js');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -137,14 +139,14 @@ test('the objective: the one to see is green; in step 0 the lead is a gold ring,
   assert.ok(MAP.marks(false, false).some(x => x.kind === 'exit' && x.color === MAP.GOAL));
   who.dazed = who.steady = who.follow = false;
   // Step 0, nothing found yet: the next lead is the clock tower.
-  street(0); G.clues = []; G.t = 100;
+  street(0); G.clues = []; G.t = 100; resetGuide();
   const g = MAP.goal();
   assert.equal(g.kind, 'place'); assert.equal(g.label, 'the clock tower');
   assert.ok(MAP.marks(true, false).some(x => x.kind === 'goto' && x.color === MAP.SEAM), 'the full map shows the lead at once, gold');
   assert.ok(!MAP.marks(false, false).some(x => x.kind === 'goto'), 'the mini-map waits');
-  G.t += MAP.LADDER_IDLE + 1;
-  assert.ok(MAP.marks(false, false).some(x => x.kind === 'goto' && x.color === MAP.SEAM), '45 s with no clue: the gold ring comes up on the mini-map');
-  G.clues = ['clock'];
+  updateGuide(61, LEADS);
+  assert.ok(MAP.marks(false, false).some(x => x.kind === 'goto' && x.color === MAP.SEAM), 'the guide\'s ladder marks it: the gold ring comes up on the mini-map');
+  G.clues = ['clock']; updateGuide(0.01, LEADS);
   assert.ok(!MAP.marks(false, false).some(x => x.kind === 'goto'), 'a clue found: the ladder starts again');
   assert.match(MAP.goal().label, /father/, 'and the next lead is the café');
   // Someone else (a lesson) pins a place: gold, at once.
@@ -259,13 +261,13 @@ test('review 1: with the mouse captured the map keeps it; only the player\'s own
 
 test('review 2-3: west-to-east names sit over blocks, never on a crossing road; no map in a fade, and a fade closes it', () => {
   street(4);
-  bitmaps.length = 0; MAP.forgetLayers();
-  const W = 1000, H = W * world.PH / world.PW, s = W / world.PW;
-  MAP.layer(W, H, 1, true, (w, h) => new OffscreenCanvas(w, h));
-  const said = bitmaps[0].ctx.said;
+  MAP.openMap();
+  MAP.drawMapPanel(recorder(), 1440, 900, 1, (w, h) => new OffscreenCanvas(w, h));
+  const { s } = MAP.mapLayout.map;
   let n = 0;
-  for (const name of STREETS.we) for (const t of said.filter(t => t.s === name)) { n++; assert.ok(Math.floor(t.x / s / world.T) % 15 >= 3, name + ' is not drawn down a north-south road'); }
-  assert.ok(n >= 10);
+  for (const b of MAP.mapLayout.boxes.filter(b => STREETS.we.includes(b.s))) { n++; assert.ok(Math.floor((b.x0 + b.x1) / 2 / s / world.T) % 15 >= 3, b.s + ' is not drawn down a north-south road'); }
+  assert.ok(n >= 6, 'the west-to-east streets are named: ' + n);
+  MAP.closeMap();
   G.fade = { t: 0 }; assert.ok(!MAP.openMap(), 'no map while the picture fades between places');
   G.fade = null; assert.ok(MAP.openMap());
   G.fade = { t: 0 }; updateMenu(); endFrame();
@@ -299,4 +301,99 @@ test('review 4-8: the layer follows the city stamp and lets evicted bitmaps go; 
   const fs = await import('node:fs');
   const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.doesNotMatch(main, /M switches it off|M brings the model back/, 'Minds is N everywhere');
+});
+
+/* ---------- Chrome QA of Batch C (2026-12-24) ---------- */
+
+test('QA M1: every step whose objective names a person or place has its marker on both maps', async () => {
+  const { STEP6 } = await import(S + 'script/climax.js');
+  const has = (full, pred) => MAP.marks(full, false).some(pred);
+  const goalMark = m => ['goto', 'person', 'exit', 'sleeper', 'seam'].includes(m.kind) && m.color !== RED;
+  // Step 0 (a lead with a place) and step 1 (the stranger / the tower).
+  street(0); G.clues = []; G.t = 0; MAP.resetLadder();
+  resetGuide(); assert.ok(has(true, goalMark), 'step 0: the lead'); updateGuide(61, LEADS); assert.ok(has(false, goalMark), 'step 0: mini-map once the guide marks it');
+  street(1); assert.ok(has(true, goalMark) && has(false, goalMark), 'step 1: the stranger at the tower');
+  // Step 3: the Watcher she must beat.
+  street(3); G.ushers = [{ kind: 'usher', x: p.x + 90, y: p.y, alive: true, target: p }];
+  assert.ok(has(false, m => m.kind === 'watcher'), 'step 3: the Watcher');
+  // Step 4: someone to talk to; someone to defend; someone to walk out; someone waiting in a doorway; a seam.
+  street(4); G.clues = [];
+  const six = G.residents.filter(r => r.authored);
+  for (const r of six) { r.doubt = 0; r.awake = false; r.away = false; }
+  assert.ok(has(false, goalMark) && has(true, goalMark), 'step 4: the one to talk to');
+  G.stand = { who: six[1], phase: 'warn', n: 1, spawned: 0, id: 'x', t: 5 };
+  assert.ok(MAP.goal().ref === six[1] && has(false, goalMark), 'step 4: the one to defend');
+  G.stand = null;
+  six[2].dazed = six[2].steady = six[2].follow = true;
+  assert.equal(MAP.goal().kind, 'exit'); assert.ok(has(false, m => m.kind === 'exit'), 'step 4: the way out while walking them');
+  six[2].stay = true;
+  assert.equal(MAP.goal().ref, six[2], 'step 4: someone waiting in a doorway is the target'); assert.ok(has(false, goalMark));
+  six[2].stay = false; six[2].dazed = six[2].steady = six[2].follow = false;
+  const at = { x: p.x + 300, y: p.y, alive: true };
+  G.beat = { kind: 'run', at, left: 20 };
+  assert.ok(has(false, m => m.kind === 'goto' && m.x === at.x && m.color === MAP.SEAM), 'step 4: the seam, gold');
+  G.beat = null;
+  // Step 5: the Warden (red, a threat).
+  street(5); G.registrar = { x: p.x + 100, y: p.y, alive: true };
+  assert.ok(has(false, m => m.kind === 'warden'), 'step 5: the Warden'); G.registrar = null;
+  // Step 6: sit with your father (the window table), then walk him to the tower.
+  street(6); G.objective = STEP6.sit;
+  assert.ok(has(false, goalMark) && has(true, goalMark), 'step 6: sit with your father');
+  assert.match(MAP.goal().label, /window table/);
+  G.objective = STEP6.walk;
+  assert.ok(has(false, m => m.kind === 'exit'), 'step 6: walk him to the tower');
+  G.objective = STEP6.logout; G.realm = 'real';
+  assert.equal(MAP.goal(), null, 'the Hall has no street map');
+  street(4);
+});
+
+test('QA M2: the full map lays its words out without overlaps, phone and desktop, and fills the panel', () => {
+  for (const [w, h, dev] of [[667, 375, 'touch'], [844, 390, 'touch'], [1440, 900, 'keys'], [1024, 600, 'keys']]) {
+    street(4); useDevice(dev);
+    const six = G.residents.filter(r => r.authored);
+    for (const r of six) r.met = true;
+    MAP.setMapWho(six[0]);
+    MAP.openMap();
+    MAP.drawMapPanel(recorder(), w, h, 1, (a, b) => new OffscreenCanvas(a, b));
+    const { boxes, map } = MAP.mapLayout;
+    for (let i = 0; i < boxes.length; i++) {
+      const a = boxes[i];
+      assert.ok(a.x0 >= 0 && a.y0 >= 0 && a.x1 <= map.w && a.y1 <= map.h, `${w}x${h}: ${a.s} stays on the map`);
+      for (let j = i + 1; j < boxes.length; j++) {
+        const b = boxes[j];
+        assert.ok(!(a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0), `${w}x${h}: "${a.s}" and "${b.s}" overlap`);
+      }
+    }
+    assert.ok(boxes.some(b => b.s === 'Clock tower'), `${w}x${h}: the tower is named`);
+    assert.ok(boxes.some(b => /home$/.test(b.s)), `${w}x${h}: a known home is named`);
+    if (dev === 'touch') assert.ok(map.w * map.h > w * h * .55, `${w}x${h}: the map fills the panel (${Math.round(map.w)}x${Math.round(map.h)})`);
+    MAP.closeMap();
+  }
+  useDevice('keys');
+});
+
+test('QA L4 + L7: a tag keeps off the interact prompt, and on a phone off the buttons under the thumbs', async () => {
+  street(0);
+  const F = await import(S + 'ui/field.js');
+  const { pad: touchPad } = await import(S + 'touch.js');
+  G.toScreen = (x, y, h = 0) => ({ x: (x - p.x) + 720, y: (y - p.y) * 0.6 + 450 - h * 40, behind: false });
+  G.dialog = null; G.player.channel = null;
+  // The café's door: Adrian's prompt, and the guide's gold "go here" a step beside it.
+  G.hint = { x: p.x + 10, y: p.y, text: 'E  Talk to Adrian', kind: 'talk' };
+  G.guide = { mark: { x: p.x + 50, y: p.y, label: 'THE CAFÉ', lead: 'father' }, skip: [] };
+  const d = { real: false, touch: false, still: true, fg: '#fff5dc', phase: 0 };
+  F.field(recorder(), 1440, 900, 1, d, { who: null });
+  const [prompt, ...rest] = F.taken;
+  assert.ok(rest.length >= 1, 'the gold tag was drawn');
+  for (const b of rest) assert.ok(!(b[0] < prompt[2] && b[2] > prompt[0] && b[1] < prompt[3] && b[3] > prompt[1]), 'the gold tag is clear of the prompt');
+  G.hint = null; G.guide = { mark: null, skip: [] };
+  // A phone: a button where an edge tag would go.
+  const saved = touchPad.buttons.slice();
+  touchPad.buttons.length = 0; touchPad.buttons.push({ id: 'tick', x: 600, y: 300, w: 120, h: 70 });
+  F.taken.length = 0;
+  const box = F.placeTag(recorder(), 'Amara · 26m', 600, 300, true, 844, 390, 1);
+  const bt = [600 - 66, 300 - 41, 600 + 66, 300 + 41];
+  assert.ok(!(box[0] < bt[2] && box[2] > bt[0] && box[1] < bt[3] && box[3] > bt[1]), 'the edge tag moved off the button: ' + box.map(Math.round));
+  touchPad.buttons.length = 0; touchPad.buttons.push(...saved);
+  delete G.guide;
 });
