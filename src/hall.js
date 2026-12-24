@@ -121,9 +121,12 @@ function findHint(m) {
   if (near(hall.camp, 60)) {
     if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() && portion() ? `E  Take Iris's portion from the crate` : `E  Talk to ${Nm.ruth}`);
     if (G.stage >= 4 && c && camp.headcount(c)) return set('lamp', hall.camp, 'E  At the lamp · ' + crateWord());
-    return set('camp', hall.camp, hall.crate && G.stage > 2 && canEat() && portion() ? `E  Eat your portion from the camp crate` : 'E  Talk to the woman by the lamp');
+    return set('camp', hall.camp, hall.crate && G.stage > 2 && canEat() && portion() ? `E  Eat your portion from the camp crate` : G.stage >= 3 ? `E  Talk to ${Nm.ruth}` : 'E  Talk to the woman by the lamp');   // named once her lesson begins
   }
-  if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, `E  Open ${poss(Nm.control)} cabinet`);
+  // Only once her father is out is it hers to open; before that it is a thing in the room, with no E on it.
+  if (!tick && G.stage === 6 && near(hall.cabinet, 70)) return G.freed.some(r => r.kin)
+    ? set('cabinet', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, `E  Open ${poss(Nm.control)} cabinet`)
+    : set('cabinetShut', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, `${poss(Nm.control)} cabinet · not yet`);
   if (!tick && near(hall.tap, 50)) return set('tap', hall.tap, 'E  Drink');
   if (near(hall.myCot, 52) && !tick && cotDark()) return set('dark', hall.myCot, COT_DARK);
   if (near(hall.myCot, 52)) return set('cot', hall.myCot, tick ? (op.carrying ? 'E  Feed Iris' : hungerOn() ? 'Iris is under. Bring her a tin' : 'Iris is under') : G.stage < 2 ? 'E  Lie back down' : 'E  Lie down and go back in');
@@ -264,8 +267,21 @@ function atCamp() {
   else for (const r of G.freed) if (r.authored) by.set(r.authored, r.name);
   return by;
 }
+// One of the camp's own lines, as [first speaker, line, second speaker, answer]. The first line of each is someone who
+// was asleep in there (the cold, the café, a sister in the third row, "happier asleep"): never said by anyone born out
+// here (Ruth, Max: never). Returns null when nobody who was asleep is at the lamp.
+export function chatterPair(names, bornOut, rnd = Math.random) {
+  const woke = names.filter(n => !bornOut.includes(n));
+  if (!woke.length || names.length < 2) return null;
+  const a = woke[Math.floor(rnd() * woke.length)], rest = names.filter(n => n !== a);
+  if (!rest.length) return null;
+  const b = rest[Math.floor(rnd() * rest.length)], pair = CHATTER[Math.floor(rnd() * CHATTER.length)];
+  return [a, pair[0], b, pair[1]];
+}
 function chatter(dt) {
   const t = hall.talk;
+  // Not over a scene, and not in the last step (Control's cabinet and the end): the camp holds its breath.
+  if (G.dialog || G.over || G.stage >= 6) { t.lines.length = 0; t.i = 0; t.about = null; t.t = Math.max(t.t, 3); return; }
   // A piece about Control's paper (src/camp.js debtTalk) is only for a quiet moment Iris is there for: broken off, it
   // is not counted as said, and comes again later.
   if (t.about && !camp.lampQuiet()) { t.about = null; t.lines.length = 0; t.i = 0; t.t = 2; return; }
@@ -292,10 +308,9 @@ function chatter(dt) {
   // Otherwise the camp talks about what is really going on: the tins, the sick, who left, the last vote, the mood.
   const said = camp.talk();
   if (said) { t.lines = [`${said[0][0]}: ${said[0][1]}`, `${said[1][0]}: ${said[1][1]}`, '']; t.i = 0; t.t = said.about ? 6 : 4.5; t.about = said.about || null; return; }
-  const a = names[Math.floor(Math.random() * names.length)]; let b = a;
-  while (b === a) b = names[Math.floor(Math.random() * names.length)];
-  const pair = CHATTER[Math.floor(Math.random() * CHATTER.length)];
-  t.lines = [`${a}: ${pair[0]}`, `${b}: ${pair[1]}`, '']; t.i = 0; t.t = 4.5;
+  const said2 = chatterPair(names, [Nm.ruth, Nm.max]);
+  if (!said2) { t.t = 1; return; }
+  t.lines = [`${said2[0]}: ${said2[1]}`, `${said2[2]}: ${said2[3]}`, '']; t.i = 0; t.t = 4.5;
   t.lines[2] = ''; t.gap = 7;
 }
 
@@ -560,3 +575,4 @@ export function drawHall(ctx, sw, sh, flash) {
 }
 
 export const _test = { chatter };
+export { findHint as hallHint };              // for the tests

@@ -11,6 +11,7 @@ import { T, BUILD, tileAt } from '../world.js';
 import { BONE, RED, BLUE, MONO, rect, text, label, limit, TAU } from './paint.js';
 import { Nm, Up, poss, up } from '../names.js';
 import { hallOpen } from '../switching.js';
+import { PROMPTS } from '../prompts.js';
 
 export const GREEN = '#7dffb0';
 const G_RGB = '125,255,176', R_RGB = '255,80,52', B_RGB = '172,222,241';
@@ -29,7 +30,8 @@ export function drawHackWorld(c, P) {
   if (!s || !p || G.stage < 4) return;
   const t = G.t, centre = watch ? { x: watch.camX, y: watch.camY } : p, R = watch ? 1100 : 760;
   c.save(); c.lineJoin = 'round';
-  // The cameras: a pale fan where each one is looking, red as it settles on her, blue and still while looped.
+  // The cameras: a pale fan where each one is looking, red as it settles on her (danger), green and still while looped
+  // (Max's help: one colour language, src/ui/field.js).
   for (const cm of CAMS) {
     if (!near(cm, centre, R)) continue;
     // Each edge of the fan stops at the first wall, as the camera's own sight does.
@@ -37,14 +39,14 @@ export function drawHackWorld(c, P) {
     for (let i = 0; i <= 10; i++) { const a = cm.look - HK.camCone + 2 * HK.camCone * i / 10, r = sightTo(cm, a); pts.push([cm.x + Math.cos(a) * r, cm.y + Math.sin(a) * r, 0.06]); }
     c.beginPath();
     if (P.poly(pts)) {
-      c.fillStyle = frozen ? `rgba(${B_RGB},0.07)` : hot > 0 ? `rgba(${R_RGB},${0.08 + 0.22 * hot})` : `rgba(255,245,220,${watch ? 0.09 : 0.05})`;
+      c.fillStyle = frozen ? `rgba(${G_RGB},0.06)` : hot > 0 ? `rgba(${R_RGB},${0.08 + 0.22 * hot})` : `rgba(255,245,220,${watch ? 0.09 : 0.05})`;
       c.fill();
       c.setLineDash(frozen ? [6, 6] : []); c.lineWidth = 1.2;
-      c.strokeStyle = frozen ? `rgba(${B_RGB},0.55)` : hot > 0 ? `rgba(${R_RGB},0.8)` : `rgba(255,245,220,${watch ? 0.3 : 0.16})`; c.stroke(); c.setLineDash([]);
+      c.strokeStyle = frozen ? `rgba(${G_RGB},0.5)` : hot > 0 ? `rgba(${R_RGB},0.8)` : `rgba(255,245,220,${watch ? 0.3 : 0.16})`; c.stroke(); c.setLineDash([]);
     }
     const q = P.proj(cm.x, cm.y, cm.h + 0.5);
     if (q.behind || (P.seen && !P.seen(cm.x, cm.y, cm.h))) continue;
-    if (frozen) tag(c, q.x, q.y - 6, 'LOOPED ' + Math.ceil(cm.frozen) + 's', BLUE);
+    if (frozen) tag(c, q.x, q.y - 6, 'LOOPED ' + Math.ceil(cm.frozen) + 's', GREEN);
     else if (hot > 0.05) tag(c, q.x, q.y - 6, 'CAMERA', RED);
   }
   // Doors Argus has opened: both doorways lit, with the time left.
@@ -66,9 +68,9 @@ export function drawHackWorld(c, P) {
       if (A.behind || B.behind || (P.seen && !watch && !P.seen(j.x + Math.cos(a) * j.r, j.y + Math.sin(a) * j.r, 0.3))) continue;
       c.moveTo(A.x, A.y); c.lineTo(B.x, B.y); any = true;
     }
-    if (any) { c.strokeStyle = 'rgba(255,196,70,0.9)'; c.lineWidth = 3; c.stroke(); }
+    if (any) { c.strokeStyle = `rgba(${G_RGB},0.85)`; c.lineWidth = 3; c.stroke(); }      // Max's jam: his help, green
     const q = P.proj(j.x, j.y, 0.5);
-    if (!q.behind && (!P.seen || P.seen(j.x, j.y, 0.6))) tag(c, q.x, q.y, 'JAMMED ' + Math.ceil(j.t) + 's', '#ffc446');
+    if (!q.behind && (!P.seen || P.seen(j.x, j.y, 0.6))) tag(c, q.x, q.y, 'JAMMED ' + Math.ceil(j.t) + 's', GREEN);
   }
   if (watch) feedMarks(c, P, watch);
   c.restore();
@@ -185,7 +187,7 @@ export function drawWatch(c, w, h, d) {
     const lit = f.sel && kindOf(f.sel) === r.id, ready = r.state === 'ready';
     rect(c, mx - 4, y - 4, mw + 8, 46, lit ? 'rgba(125,255,176,0.14)' : 'rgba(8,14,20,0.6)');
     if (lit) rect(c, mx - 4, y - 4, 3, 46, GREEN);
-    text(c, '{hack' + r.n + '}', mx + 6, y + 9, 13, ready ? GREEN : BONE, 700);
+    text(c, PROMPTS['hack' + r.n] ? '{hack' + r.n + '}' : String(r.n), mx + 6, y + 9, 13, ready ? GREEN : BONE, 700);      // never a raw {hackN}
     label(c, r.label, mx + 34, y + 9, r.state === 'locked' ? 'rgba(255,245,220,0.45)' : BONE, 'left', mw - 40, 11);
     const sub = r.state === 'locked' ? r.from : r.state === 'cooling' ? `cooling ${Math.ceil(r.cool)}s` : `${r.cost} ${Nm.hackTime}  ·  +${r.trace} trace  ·  ${STATE[r.state]}`;
     text(c, sub, mx + 34, y + 27, 11, r.state === 'dry' ? RED : r.state === 'locked' ? 'rgba(255,245,220,0.45)' : 'rgba(255,245,220,0.8)', 500, 'left', mw - 40, MONO);

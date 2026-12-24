@@ -327,6 +327,39 @@ test("the MAX button is never under Max's offer or his calls, at any size, for e
   globalThis.innerWidth = W; globalThis.innerHeight = H; Object.assign(pad.safe, { l: 0, r: 0, b: 0, t: 0 });
 });
 
+// Batch B item 17 (2026-12-24): at 667x375 Max's offer lay over Stop, Shoot, Kick and Interact. The column now goes
+// where it is clear of every fixed button, its name, the stick's ring and the top band; an offer, which comes up by
+// itself, never covers a fighting thumb's button at any size; nor his calls, once unfolded, where there is room.
+test("Max's offer and his calls never cover a fight button, the stick or the map band", () => {
+  const tight = [];
+  for (const [w, h, safe] of [[667, 375, [0, 0, 0]], [844, 390, [0, 0, 0]], [844, 390, [47, 47, 21]], [740, 360, [0, 0, 0]], [932, 430, [59, 59, 21]], [1024, 768, [0, 0, 20]]]) {
+    for (const size of [.9, 1, 1.3]) for (const lefty of [false, true]) for (const mode of ['offer', 'fan', 'fan+offer']) {
+      const p = street({ stage: 4, rank: 4 });
+      G.op.unlocked = true; G.op.slack = 100; G.freed = [{ name: 'Adrian', role: 'fighter' }]; p.hadGun = true; p.ammo = 2;
+      operator.slots[0] = { state: 'running', woven: 'on call n:\n  if n = 1: !hold 4 end\n  if n = 2: !blind 8 end\n  if n = 3: !door 20 end\nend' };
+      globalThis.innerWidth = w; globalThis.innerHeight = h;
+      setSetting('touchSize', size); setSetting('lefty', lefty);
+      Object.assign(pad.safe, { l: safe[0], r: safe[1], b: safe[2], t: 0 });
+      if (mode.includes('offer')) G.tick = { offer: { label: 'RING THE NEXT STREET', cost: 20, until: G.t + 9 } };
+      if (mode.includes('fan')) pad.fan = true;
+      G.t += 1; frame();
+      const where = `${w}x${h} size ${size}${lefty ? ' left-handed' : ''} ${mode}: `;
+      const pills = pad.buttons.filter(b => b.pill), fixed = pad.buttons.filter(b => !b.pill);
+      const clash = [];
+      for (const b of pills) for (const o of fixed) {
+        const dx = Math.max(Math.abs(o.x - b.x) - b.w / 2, 0), dy = Math.max(Math.abs(o.y - b.y) - b.h / 2, 0);
+        if (Math.hypot(dx, dy) < o.r + 3) clash.push(b.id + ' over ' + o.id);
+      }
+      if (mode === 'offer') assert.deepEqual(clash, [], where + 'the offer is clear');
+      else if (clash.length) tight.push(where + clash.join(', '));
+      for (const b of pills) assert.ok(b.y - b.h / 2 >= 100 - 1e-6 || clash.length, where + b.id + ' is under the map band');
+    }
+  }
+  globalThis.innerWidth = W; globalThis.innerHeight = H; Object.assign(pad.safe, { l: 0, r: 0, b: 0, t: 0 });
+  // Everything unfolded at once on the smallest phones has nowhere clear left: it falls back beside the call button.
+  for (const t of tight) assert.ok(/fan/.test(t) && /667x375|740x360/.test(t), 'only the smallest phones, unfolded by hand: ' + t);
+});
+
 // Review #8 (2026-12-23): the browser keeps the Esc that lets a captured mouse go. Max on his feet in the 3D Hall,
 // that Esc is the way back to Iris, so losing the capture there is read as Esc (src/input.js lockEsc).
 test('a captured mouse let go while Max is in the Hall is read as Esc; anywhere else it is only let go', () => {
@@ -337,7 +370,8 @@ test('a captured mouse let go while Max is in the Hall is read as Esc; anywhere 
   G.watch = { t0: 0 }; lose(); assert.ok(!pressed.has('Escape'), 'on the feed (the game let it go)'); G.watch = null; endFrame();
   G.help = true; lose(); assert.ok(!pressed.has('Escape'), 'a menu opening'); G.help = false; endFrame();
   hidden = true; lose(); assert.ok(!pressed.has('Escape'), 'a hidden tab'); hidden = false; endFrame();
-  Object.assign(G, { control: 'wren', realm: 'sim' }); lose(); assert.ok(!pressed.has('Escape'), 'Iris on the street'); endFrame();
+  // Owner decision 2026-12-24: Iris on the street too, where that Esc opens the pause menu (src/ui/menu.js escPause).
+  Object.assign(G, { control: 'wren', realm: 'sim' }); lose(); assert.ok(pressed.has('Escape'), 'Iris on the street: Esc, for the pause'); endFrame();
 });
 
 test('every button wears its name until it is known, and a new one is shown off', () => {
@@ -667,7 +701,7 @@ test('the ready threads a phone weaves all read as Weft, and say what keys 1 2 3
 test('settings are kept, each within its range, and older visits are honoured', () => {
   street();
   // Changed on purpose: 'hunger' joined with the camp (src/camp.js), Settings › Progress › Hunger.
-  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead', 'hunger'].sort());
+  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead', 'hunger', 'hudMore'].sort());     // and Batch B's More HUD info
   assert.equal(getSetting('touchSens'), 1); assert.equal(getSetting('vibrate'), true); assert.equal(getSetting('lefty'), false); assert.equal(getSetting('touchOpacity'), .8);
   setSetting('touchSens', 1.7); setSetting('touchInvert', true); setSetting('lefty', true); setSetting('touchSize', 1.2); setSetting('touchOpacity', .5); setSetting('mouseSens', .6); setSetting('padSens', 2); setSetting('vibrate', false);
   assert.deepEqual([mem.get('lookTouch'), mem.get('touchInvertY'), mem.get('touchLefty'), mem.get('touchSize'), mem.get('touchOpacity'), mem.get('lookMouse'), mem.get('lookPad'), mem.get('padRumble')], ['1.7', '1', '1', '1.2', '0.5', '0.6', '2', '0']);

@@ -66,8 +66,9 @@ test('"freed n/6" counts the six; anyone else out is welcome but does not count'
   G.freed.push({ name: 'Someone', out: true, id: 'x1' }, { name: 'Another', out: true, id: 'x2' });
   const cass = six()[0]; cass.out = true; G.freed.push(cass);
   assert.equal(pe.freedCount(), 1);
-  assert.match(pe.flow().text, /\(freed 1\/6\)$/);
-  frame(); assert.match(G.objective, /freed 1\/6/);
+  // One meaning, one label everywhere (Batch B 2026-12-24): the six named, and anyone else beside it as "others".
+  assert.match(pe.flow().text, /\(1 of 6 freed · 2 others\)$/);
+  frame(); assert.match(G.objective, /1 of 6 freed · 2 others/);
   assert.equal(G.stage, 4, 'one of six is not the district');
 });
 

@@ -1053,6 +1053,7 @@ hooks.onHit = (f, t) => {
     // Never below nothing: kneeling, or held at one before the Filing, it went on taking every blow (to -2622 in the QA).
     if (t.hp < 0) t.hp = 0;
     // At nothing it does not simply go: src/climax.js decides (the Filing first, then it kneels in Adrian's hands).
+    if (t.hp < 0) t.hp = 0;                                 // never below nothing: its bar reads true (src/ui/instruments.js)
     if (t.hp <= 0 && !t.leaving && !t.kneel) { if (G.on.wardenDown) G.on.wardenDown(t); else wardenApart(t); }
   }
 };

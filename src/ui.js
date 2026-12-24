@@ -127,12 +127,14 @@ export function drawHUD(ctx, w, h, mini) {
     d.compact = touch || w < 1100 || h < 605;
     d.stickTop = touch ? (thumbs.stick.restY - thumbs.stick.r - thumbs.safe.t) / unit : 0;
     // Argus's unfolded calls and his offer cover part of the foot of the screen: what is left of it, for the subtitles.
-    d.clear = null;
+    d.clear = null; d.lift = 0;
     if (touch) {
       const low = thumbs.buttons.filter(b => b.pill && b.y + b.h / 2 > thumbs.h - thumbs.safe.b - 132);
       if (low.length) {
         const edge = thumbs.lefty ? Math.max(...low.map(b => b.x + b.w / 2)) + 14 : Math.min(...low.map(b => b.x - b.w / 2)) - 14;
         d.clear = thumbs.lefty ? [(edge - thumbs.safe.l) / unit, w] : [0, (edge - thumbs.safe.l) / unit];
+        // Too narrow to read in (the column sits in the middle of a small phone): the lines go up over it instead.
+        if (d.clear[1] - d.clear[0] < 300) { d.clear = null; d.lift = (thumbs.h - thumbs.safe.b - Math.min(...low.map(b => b.y - b.h / 2)) + 6) / unit; }
       }
     }
     takeTurns(d);

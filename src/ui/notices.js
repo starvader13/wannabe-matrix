@@ -6,6 +6,7 @@ import { drawAction } from './action.js';
 import { WON } from '../script/climax.js';
 import { Nm, Up } from '../names.js';
 import { canSit, whyNot, whyNotBack } from '../switching.js';
+import { hudMore } from '../settings.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
@@ -22,6 +23,12 @@ export function controls(c, w, h, d) {
   else if (p.hadGun) keys = ['{SHOOT}  Shoot ('+p.ammo+')','{DODGE}  Dodge','{HELP}  Help'];
   else if (G.stage >= 4) keys = ['{DODGE}  Dodge',...(G.op.unlocked ? [`{tick}  ${Nm.max}` + (whyNot()?.short ? '  · ' + whyNot().short : '')] : []),`{ASK}  Ask ${Nm.max}`,'{OFFER}  His offer','{HELP}  Help'];
   else keys = ['{STRIKE}  Strike','{KICK}  Kick','{DODGE}  Dodge','{HELP}  Help'];
+  // The quiet screen (src/ui/instruments.js): the keys stay while the story is still teaching them (through Ruth's
+  // lesson), on a roof (where the leap is), and for Max on his feet only the way back and the seat. The rest is in the
+  // field notes ({help}), or back with More HUD info.
+  const more = hudMore();
+  if (!more && !tick && !p.roof && !(G.stage <= 3 && !d.real)) keys = [];
+  else if (!more && tick) keys = [...(canSit() ? ['{WATCH}  Sit down'] : []), '{WREN}  Back to Iris' + (whyNotBack()?.short ? '  · ' + whyNotBack().short : '')];
   // Count visible time, not street age. Esc starts a fresh interval.
   const remind = G.is3d && !onPad() && !locked() && look.hint > 0;   // a pad needs no mouse
   if (remind) {
@@ -37,10 +44,10 @@ export function controls(c, w, h, d) {
     if (i < 0 || measure(c,next) > max) rows.push(command);
     else rows[i] = next;
   }
-  if (!where && !rows.length) return 0;
+  if ((!where || !more) && !rows.length) return 0;
   const top = bottom - 19*(rows.length-1);
   if (d.real || !(G.tallyLine?.until > G.t || G.tickLine?.until > G.t)) shadow(c,130,bottom-12,425,106);
-  if (!d.compact && !d.combat && !remind) label(c,where,x,top-24,d.fg,'left',338);
+  if (!d.compact && !d.combat && !remind && more) label(c,where,x,top-24,d.fg,'left',338);
   for (let i=0; i<rows.length; i++) text(c,rows[i],x,top+19*i,13,d.fg);
   return d.compact && rows.length ? h-top+8 : 0;
 }
@@ -72,7 +79,9 @@ export function takeTurns(d) {
 const urgent = f => f.tone === 'bad' || f.tone === 'warn';
 // (and her thoughts wait for the feed's talk: takeTurns ends by settling that)
 // The newest line of the feed that is still worth showing in the phone's one-line feed, when it is the feed's turn.
-export const latest = () => turn.banner ? null : G.feed.find(f => f.tone !== 'think' && G.t - f.t < 6 && !((turn.voice || turn.cine) && !urgent(f)));
+// A line Max is saying (src/tick.js tickSay with log) is kept in the feed for later, but not shown twice at once.
+export const spoken = f => !!G.tickLine && G.t < G.tickLine.until && f.text === `${Nm.max}: ${G.tickLine.text}`;
+export const latest = () => turn.banner ? null : G.feed.find(f => f.tone !== 'think' && G.t - f.t < 6 && !spoken(f) && !((turn.voice || turn.cine) && !urgent(f)));
 
 let subtitleFade;
 export function subtitleShade(c, w, h) {
@@ -91,7 +100,15 @@ export function subtitleShade(c, w, h) {
   c.restore();
 }
 
+// The foot of the screen is a stack of slots, never one line over another: from the bottom, the loudspeaker's (or
+// Control's) line, Max's radio above it, a voice above that, Iris's thought (the teaching line) above them all; and
+// anything else that wants the foot (Max's first-time cue, src/ui/layers.js) goes above the highest of them. Each
+// line drawn here writes its box (HUD units) into slots, for whatever is drawn after, and for the tests.
+export const slots = [];
+const slot = (who, y0, y1) => { slots.push({ who, y0, y1 }); };
+export const slotTop = (fallback) => slots.reduce((m, s) => Math.min(m, s.y0), fallback);
 export function messages(c, w, h, d, unit, footer, head = 0) {
+  slots.length = 0;
   if (turn.banner) return;                     // the banner has the screen
   const th = G.thought, tl = G.tallyLine, cine = cineUp(d);
   const speaking = tl && G.t < tl.until && !d.real && !cine;
@@ -104,18 +121,20 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
     left = a; max = Math.max(150, b - a - 26);
   }
   const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
-  const bottom = h-footer-(d.touch ? 16 : unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
+  const bottom = h-footer-(d.lift || 0)-(d.touch ? 16 : unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
   // Argus's line sits where Lethe's does, or stacked above it when both are talking. He is only heard inside the game.
   const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away && !cine;
   const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];
-  const tickTop = (speaking ? top-34 : bottom)-(said.length-1)*20;
+  const over = speaking && tl.who ? 48 : 34;            // a loudspeaker's line carries its name above it: clear that too
+  const tickTop = (speaking ? top-over : bottom)-(said.length-1)*20;
   if (th && G.t < th.until && !turn.voice && !turn.feed && !cine) {
     const max = Math.min(600, w - (d.touch ? 440 : d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
-    const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31 : speaking ? top-31 : h-footer-20);
+    const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31 : speaking ? top-(tl.who ? 45 : 31) : h-footer-20);
     // On a phone the foot of the picture is thumbs and buttons: her thoughts go up under the objective instead.
     const y = d.touch ? Math.max(head + 40, h * .27) + (rows.length - 1) * 12 : base - (rows.length - 1) * 12;
     c.globalAlpha = d.still ? 1 : limit((th.until - G.t) / 1.2);
     shadow(c, w / 2, y, max, rows.length * 24 + 21);
+    if (!d.touch) slot('thought', y - (rows.length - 1) * 12 - 12, y + (rows.length - 1) * 12 + 12);
     for (let i = 0; i < rows.length; i++) {
       text(c, rows[i], w / 2, y + (i - (rows.length - 1) / 2) * 24, 19, d.fg, 'italic 400', 'center', max, SERIF);
     }
@@ -127,17 +146,19 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
     label(c, Up.max, x - 23, tickTop + 1, BLUE, 'right');
     rect(c, x - 14, tickTop - 9, 2, (said.length-1)*20 + 18, BLUE);
     for (let i = 0; i < said.length; i++) text(c, said[i], x, tickTop + i * 20, 16, ICE, 500, 'left', max);
+    slot('max', tickTop - 10, tickTop + (said.length - 1) * 20 + 10);
     c.globalAlpha = 1;
   }
   const vo = G.voice;
   if (vo && G.t < vo.until && !d.real && !turn.feed && !vo.cine) {
     // Adrian is a thought-coloured line (it is him, and it is not); Charon speaks plainly, from somewhere else.
     const adrian = vo.who === 'Adrian', ink = adrian ? '#f2c46b' : BONE, rows = wrap(c, vo.text, max, 16, adrian ? 'italic 500' : 500, adrian ? SERIF : undefined, true);
-    const vy = (calling ? tickTop : speaking ? top : bottom) - (calling || speaking ? 34 : 0) - (rows.length - 1) * 20;
+    const vy = (calling ? tickTop : speaking ? top : bottom) - (calling ? 34 : speaking ? over : 0) - (rows.length - 1) * 20;
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - vo.t0) / .25, (vo.until - G.t) / .6));
     label(c, vo.who.toUpperCase(), x - 23, vy + 1, ink, 'right');
     rect(c, x - 14, vy - 9, 2, (rows.length - 1) * 20 + 18, ink);
     for (let i = 0; i < rows.length; i++) text(c, rows[i], x, vy + i * 20, 16, ink, adrian ? 'italic 500' : 500, 'left', max, adrian ? SERIF : undefined);
+    slot('voice', vy - 10, vy + (rows.length - 1) * 20 + 10);
     c.globalAlpha = 1;
   }
   if (!speaking) return;
@@ -147,6 +168,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   else label(c, Up.control, x - 23, top + 1, BONE, 'right');
   rect(c, x - 14, top - 9, 2, bottom - top + 18, d.accent);
   for (let i = 0; i < lines.length; i++) text(c, lines[i], x, top + i * 20, 16, BONE, 500, 'left', max);
+  slot('control', top - (tl.who ? 29 : 10), bottom + 10);
   c.globalAlpha = 1;
 }
 
@@ -168,6 +190,7 @@ export function cinema(c, w, h, d) {
   const mid = (d.touch ? h * 0.72 : h * 0.74) + rise, top = mid - (rows.length - 1) * lh / 2;
   c.globalAlpha = a;
   shadow(c, w / 2, mid - 8, max * 0.62 + 60, rows.length * lh / 2 + 44);
+  slot('cinema', top - lh * 0.5 - 20, top + (rows.length - 1) * lh + lh * 0.5);
   if (vo.who) label(c, vo.who.toUpperCase(), w / 2, top - lh * 0.5 - 12, adrian ? ink : '#e7c98a', 'center', max, d.touch ? 10 : 12);
   if (vo.late && Array.isArray(vo.words) && rows.length === 1) lateWords(c, vo.words, w / 2, top, size, ink, weight, a);
   else for (let i = 0; i < rows.length; i++) text(c, rows[i], w / 2, top + i * lh, size, ink, weight, 'center', max + 40, SERIF);

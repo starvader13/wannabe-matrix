@@ -33,19 +33,21 @@ import { FIX_FROM, MAX_FIX, FIX_BOUNCE } from './script/civic.js';
    from:  when the story hands it to him.                                                                             */
 export const HACKS = {
   //        key    name             slack trace cool  up    lasts   from
-  cam:     { n: 1, label: 'FREEZE CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: `when ${Nm.max} comes on the line` },
+  cam:     { n: 1, label: 'FREEZE CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: 'from your first day on the line' },
   door:    { n: 2, label: 'OPEN DOOR', cost: 35, trace: 16, cool: 14, up: 0.9, lasts: 20, from: 'from the second act, or after the first seam' },
   traffic: { n: 3, label: 'STOP TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Warden' },
   notice:  { n: 4, label: Up.changeNotice, cost: 20, trace: 10, cool: 20, up: 0.8, lasts: 0, from: FIX_FROM },
   // The escort hacks, once Iris has met him: a woken person off Control's cameras, or a door near them as a way out.
-  mask:    { n: 5, label: Up.mask, cost: 30, trace: 14, cool: 45, up: 0.6, lasts: 20, from: `once you have met ${Nm.max}` },
-  exit:    { n: 6, label: Up.exitDoor, cost: 30, trace: 16, cool: 20, up: 0.9, lasts: 60, from: `once you have met ${Nm.max}` },
+  // (The feed is only ever read as Max: "you" is him, so the wait is for Iris to come to him.)
+  mask:    { n: 5, label: Up.mask, cost: 30, trace: 14, cool: 45, up: 0.6, lasts: 20, from: `once ${Nm.iris} has come to meet you` },
+  exit:    { n: 6, label: Up.exitDoor, cost: 30, trace: 16, cool: 20, up: 0.9, lasts: 60, from: `once ${Nm.iris} has come to meet you` },
 };
 export const ORDER = ['cam', 'door', 'traffic', 'notice', 'mask', 'exit'];
 // Masking puts the trace on Iris instead: Control looks harder for her while it cannot count them (35 heat takes her
 // past the 30 at which it acts). A door out has to be a real way off: the walker still far from the tower, the door a
 // short walk away (EXIT_MIN to EXIT_NEAR), once per walk out, and only for the one it was opened for.
-export const MASK_HEAT = 35, EXIT_MIN = 250, EXIT_NEAR = 450, EXIT_FAR = 700;
+// EXIT_NEAR is the owner's 250 px (2026-12-24): a door out is one they can see from where they stand.
+export const MASK_HEAT = 35, EXIT_MIN = 80, EXIT_NEAR = 250, EXIT_FAR = 700;
 const towerOut = () => ({ x: plaza.tower.x - 80, y: plaza.tower.y });
 export const exitOk = r => !r.exitUsed && dist(r, towerOut()) > EXIT_FAR;
 const exitBand = (r, d) => { const k = dist(r, d.front); return k >= EXIT_MIN && k <= EXIT_NEAR && walkPx(d.front.x, d.front.y); };
@@ -403,12 +405,17 @@ function feedInput(f, dt) {
   if (hit('KeyQ', 'KeyR', 'HackPrev', 'HackNext')) {
     const all = targetsInReach().sort((a, b) => reachOf(a) - reachOf(b));
     if (all.length) {
-      const i = all.indexOf(f.sel), step = hit('KeyQ', 'HackPrev') ? -1 : 1;
+      // Targets are made fresh each time they are asked for (a walker to mask, a door out for them): match on id.
+      const i = f.sel ? all.findIndex(t => t.id === f.sel.id) : -1, step = hit('KeyQ', 'HackPrev') ? -1 : 1;
       const t = all[((i < 0 ? (step > 0 ? -1 : 0) : i) + step + all.length) % all.length];
-      f.x = t.x; f.y = t.y; f.pointer = false; sfx('ui');
+      f.x = t.x; f.y = t.y; f.pointer = false; f.pick = t.id; sfx('ui');
     }
   }
-  f.sel = nearest(f.x, f.y, null, HK.snap);
+  // The one stepped to stays lit while the cursor rests on it, even with another target on the same spot (a walker
+  // beside a camera): otherwise Q and R would land on it and the nearest would win it straight back.
+  const kept = f.pick && (mx || my || f.pointer ? null : targetsInReach().find(t => t.id === f.pick && Math.hypot(t.x - f.x, t.y - f.y) < HK.snap));
+  if (!kept) f.pick = null;
+  f.sel = kept || nearest(f.x, f.y, null, HK.snap);
   // The camera drifts after the cursor, and the wheel (or the right stick's travel) zooms.
   const k = 1 - Math.exp(-6 * dt);
   f.camX += (f.x - f.camX) * k; f.camY += (f.y - f.camY) * k;
@@ -432,9 +439,15 @@ export function updateHacks(dt) {
   if (!s) return;
   for (const id of ORDER) if (s.cool[id] > 0) s.cool[id] = Math.max(0, s.cool[id] - dt);
   // The story hands him a new one: he says so.
-  for (const id of ORDER) if (!s.known.has(id) && unlocked(id)) {
-    s.known.add(id);
-    feed(`${Nm.max} can ${GAINED[id]} now. Press {tick} to work her street from his ${Nm.console}.`, 'good');      // one key puts him on the line (src/switching.js)
+  // Several at once (a step that hands him two) is one line; and a Continue does not announce again what he had
+  // before the save (story.js resumeStory sets quietUntil: a moment in which whatever is his is simply known).
+  const gained = ORDER.filter(id => !s.known.has(id) && unlocked(id));
+  if (gained.length) {
+    for (const id of gained) s.known.add(id);
+    if (!(G.t < (s.quietUntil ?? -1))) {
+      const what = gained.map(id => GAINED[id]), list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what.at(-1) : what[0];
+      feed(`${Nm.max} can ${list} now. Press {tick} to work her street from his ${Nm.console}.`, 'good');      // one key puts him on the line (src/switching.js)
+    }
   }
   updateCams(dt);
   for (const d of DOORS) if (d.open > 0) d.open = Math.max(0, d.open - dt);

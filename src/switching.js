@@ -203,8 +203,10 @@ export function updateSwitching(dt, back) {
   if (G.stage === 4 && G.op.unlocked && !tips.switched && G.realm === 'sim' && !G.dialog) {
     G.switchAge = (G.switchAge || 0) + dt;
     if (!G.switchPrompt && G.switchAge > SW.promptAfter && !whyNot(p) && !G.ushers.some(u => u.alive && !u.leaving && u.target === p)) {
-      G.switchPrompt = true;
-      tickSay('Press {tick}. I will show you your street from up here.', { dur: 8 });
+      G.switchPrompt = true; G.switchPromptAt = G.t;
+      // The first time he speaks to her, he says who he is; never again (src/script/spine.js ARGUS_RADIO).
+      const named = G.story?.maxNamed; (G.story ??= {}).maxNamed = true;
+      tickSay((named ? '' : `${Nm.max} here, on your line. `) + 'Press {tick}. I will show you your street from up here.', { dur: 8 });
     }
   }
 }

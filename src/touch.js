@@ -121,10 +121,56 @@ function button(id, icon, at, more) {
 }
 // A row to the stick side of Argus's button: the first of n is level with it, the rest below, all kept on screen.
 function pill(row, n, wide = 1) {
-  const t = spot('tick'), s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, dir = pad.lefty ? 1 : -1, pitch = h + 6 * s;
+  const s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, pitch = h + 6 * s, col = columnAt(n, wide);
+  if (col) { AT.x = col.x; AT.y = col.y0 + row * pitch; AT.r = h / 2; AT.w = w; AT.h = h; return AT; }
+  // Nowhere clear (a very small screen with everything unfolded): beside Max's call button, as before.
+  const t = spot('tick'), dir = pad.lefty ? 1 : -1;
   const top = Math.min(t.y, pad.h - pad.safe.b - 8 - (n - 1) * pitch - h / 2);
   AT.x = t.x + dir * (t.r + 10 * s + w / 2); AT.y = top + row * pitch; AT.r = h / 2; AT.w = w; AT.h = h;
   return AT;
+}
+// Where the column of pills goes (Max's offer, his calls, the fighters): clear of every fixed button (and its name),
+// of the stick's resting ring and of the top band (the map, the objective), as near the acting thumb as that allows.
+// At 667x375 the old column beside Max's call button lay over Stop, Shoot, Kick and Interact (Batch B item 17):
+// an offer pops up by itself, so it must never cover what a fighting thumb is reaching for. Worked out once per
+// layout (the fixed buttons only move when the screen, the hand or the size does), then reused.
+const COL = { key: '', at: null };
+const clearOf = (cx, cy, w, h, x, y, r) => Math.hypot(Math.max(Math.abs(x - cx) - w / 2, 0), Math.max(Math.abs(y - cy) - h / 2, 0)) >= r;
+function columnAt(n, wide) {
+  const s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, pitch = h + 6 * s, sf = pad.safe, st = pad.stick;
+  const fixed = pad.buttons.filter(b => !b.pill);
+  const key = [pad.w, pad.h, n, wide, pad.lefty, s, sf.l, sf.r, sf.b, sf.t, ...fixed.map(b => b.id + (b.x | 0) + ',' + (b.y | 0))].join('|');
+  if (COL.key === key) return COL.at;
+  const g = TOUCH.grow, top = sf.t + 100 + h / 2, bottom = pad.h - sf.b - 8 - h / 2, span = (n - 1) * pitch;
+  let stickToo = true;
+  const ok = (cx, y0) => {
+    if (y0 < top - 1e-6 || y0 + span > bottom + 1e-6) return false;
+    if (cx - w / 2 < sf.l + 4 || cx + w / 2 > pad.w - sf.r - 4) return false;
+    for (let i = 0; i < n; i++) {
+      const cy = y0 + i * pitch;
+      if (stickToo && !clearOf(cx, cy, w, h, st.restX, st.restY, st.r + g)) return false;
+      for (const b of fixed) {
+        if (!clearOf(cx, cy, w, h, b.x, b.y, b.r + g)) return false;
+        if (b.name) { const nb = nameAt(b); if (!(nb.x + nb.w <= cx - w / 2 || nb.x >= cx + w / 2 || nb.y + nb.h <= cy - h / 2 || nb.y >= cy + h / 2)) return false; }
+      }
+    }
+    return true;
+  };
+  const dir = pad.lefty ? 1 : -1, edge = pad.lefty ? sf.l + 8 : pad.w - sf.r - 8;
+  let at = null;
+  // Inward from the acting edge, a step at a time; at each, the lowest place the whole column fits, then higher.
+  // If nothing is clear of the stick's resting ring as well, the ring gives way (a thumb can start the stick anywhere
+  // on its side; a fight button is where it is).
+  for (const pass of [true, false]) {
+    stickToo = pass;
+    for (let off = 0; !at && off + w <= pad.w * .78; off += 6 * s) {
+      const x = edge + dir * (off + w / 2);
+      for (let y0 = bottom - span; y0 >= top - 1e-6; y0 -= 6 * s) if (ok(x, y0)) { at = { x, y0 }; break; }
+    }
+    if (at) break;
+  }
+  COL.key = key; COL.at = at;
+  return at;
 }
 const FN = { mode: 'fn' };
 const playing = ctx => ctx === 'play' || ctx === 'hall' || ctx === 'tick' || ctx === 'feed';

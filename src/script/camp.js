@@ -285,7 +285,7 @@ export const END_CAMP = {
   },
   door: {
     brk: 'The camp thought it was too slow, and said so at every meal. They also walked the rows every night, telling people the way out.',
-    kee: 'The camp kept the lamp lit by the door. Nobody was dragged and nobody was left. It took the whole winter.',
+    kee: 'The camp had argued for the slow way, and got it. Nobody was dragged and nobody was left. It took the whole winter.',      // (Ruth's lamp line is the ending's own: not twice)
     ret: 'Some of the camp went back in the first week. Some of them came out again. The door worked both ways.',
   },
 };

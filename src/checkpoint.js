@@ -13,6 +13,7 @@ import { cleanCamp, campSnapshot } from './camp.js';
 import { cleanStreet } from './street.js';
 import { cleanCivic } from './civic.js';
 import { Nm, poss } from './names.js';
+import { freedWords } from './script/rescues.js';
 
 export const SAVE_KEY = 'bt.story';
 export const VERSION = 1;
@@ -201,7 +202,7 @@ export const hasChoice = () => !!title.save;
 export function whereText(s = title.save) {
   if (!s) return '';
   const m = Math.floor(s.t / 60), time = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.max(1, m)} min`;
-  const step = STEPS[s.stage] + (s.stage === 4 ? ` · ${s.freed.length} of ${s.goal} freed` : '');
+  const step = STEPS[s.stage] + (s.stage === 4 ? ` · ${freedWords(s.freed, s.goal)}` : '');
   return `${step}  ·  ${time} played`;
 }
 // The rows as they stand: what each says, and what it does ('continue', 'new', 'ask', 'back').

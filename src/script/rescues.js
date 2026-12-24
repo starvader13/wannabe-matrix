@@ -10,6 +10,20 @@ export const THINK = 'Iris, thinking';
 // Fixed resident slots, so a checkpoint's freed ids ('r1'...'r6') always mean the same people.
 export const IDS = ['cass', 'nico', 'ines', 'bas', 'elias', 'mira'];
 export const SLOT = { cass: 1, nico: 2, ines: 3, bas: 4, elias: 5, mira: 6 };
+// What "freed" counts, everywhere it is shown (the HUD, the objective, the title's checkpoint line): the six named
+// sleepers the district hangs on. Anyone else walked out is welcome, and is shown beside it as "others", never in it.
+// A short test game (goal under six) counts everyone. list: G.freed, or a checkpoint's freed ids ('r1'...).
+const NAMED = new Set(IDS.map(id => 'r' + SLOT[id]));
+export function freedSplit(list = [], goal = IDS.length) {
+  const named = goal < IDS.length ? list.length : list.filter(r => r && (r.authored || NAMED.has(r.id))).length;
+  return { named, others: list.length - named, goal };
+}
+// "2 of 6 freed", "2 of 6 freed · 1 other". short: "2/6 freed · +1".
+export function freedWords(list, goal, short = false) {
+  const f = freedSplit(list, goal);
+  if (short) return `${f.named}/${f.goal} freed` + (f.others ? ` · +${f.others}` : '');
+  return `${f.named} of ${f.goal} freed` + (f.others ? ` · ${f.others} other${f.others > 1 ? 's' : ''}` : '');
+}
 
 export const SLEEPERS = {
   cass: {

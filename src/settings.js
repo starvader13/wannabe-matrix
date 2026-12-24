@@ -12,6 +12,7 @@ const TABLE = {
   touchSize: ['touchSize', 1, .9, 1.3], touchOpacity: ['touchOpacity', .8, .3, 1],
   hunger: ['campHunger', true],                         // the camp's tins and Iris's body (src/camp.js); off keeps the rest
   lefty: ['touchLefty', false], touchLabels: ['touchLabels', false],      // labels: keep the names under the buttons for good
+  hudMore: ['hudMore', false],                         // More HUD info: every count, key and label back on screen (src/ui/instruments.js)
 };
 const spare = new Map();                              // where there is no local storage (a private window, a test)
 // (Node has a local storage of its own that only warns when touched; a test that wants one defines a plain one.)
@@ -50,3 +51,5 @@ export function setSetting(name, value) {
 export const lookScale = kind => getSetting(kind + 'Sens');
 export const lookFlip = kind => getSetting(kind + 'Invert') ? -1 : 1;
 export const SETTINGS = Object.keys(TABLE);
+// More HUD info (Settings › Game): the quiet screen's switch, asked for by every part of the HUD.
+export const hudMore = () => !!getSetting('hudMore');

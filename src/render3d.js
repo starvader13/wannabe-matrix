@@ -31,6 +31,7 @@ import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, t
 import { strikes, mix, smooth } from './anim/motion.js';
 import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep, seamWires, SEAM3D } from './camera.js';
 import { getSetting } from './settings.js';
+import { headMark, floatAt } from './marks.js';
 import { ruleLines } from './rules.js';
 import { EDGE } from './roofs.js';
 import { makeEdges, updateEdges } from './edges3d.js';
@@ -727,8 +728,9 @@ class Actor {
 }
 const MARK = {
   geo: new THREE.OctahedronGeometry(0.11), box: new THREE.BoxGeometry(0.17, 0.17, 0.17),
-  cyan: new THREE.MeshBasicMaterial({ color: 0x5abee1 }), amber: new THREE.MeshBasicMaterial({ color: 0xe0a83a }),
-  hollow: new THREE.MeshBasicMaterial({ color: CYAN, wireframe: true }),
+  // The colour language (src/ui/field.js): green is the goal, white the rest; nothing over a head is cyan any more.
+  cyan: new THREE.MeshBasicMaterial({ color: 0xe8e2d4 }), amber: new THREE.MeshBasicMaterial({ color: 0x7dffb0 }),
+  hollow: new THREE.MeshBasicMaterial({ color: 0x8a8d92, wireframe: true }),
 };
 
 const outfits = new WeakMap();
@@ -1678,7 +1680,8 @@ function overlayCity(list, heights) {
     const hh = heights.get(e) || 0, tall = tallOf(e);
     if (e.kind === 'resident' && e.dazed && !e.dying) {
       const q = project(e.x, e.y, hh + 1.38 * tall);
-      ctx.fillStyle = e.follow ? '#2f8f5b' : '#d9822b'; ctx.font = `800 ${Math.round(15 * u)}px ${SIGN}`;
+      // Following Iris: an ally, green. Awake and lost: plain information, never the danger colour (src/ui/field.js).
+      ctx.fillStyle = e.follow ? '#2f8f5b' : '#4a4d52'; ctx.font = `800 ${Math.round(15 * u)}px ${SIGN}`;
       ctx.strokeStyle = 'rgba(251,243,228,0.9)'; ctx.lineWidth = 3;
       const tx = q.x + (e.follow ? 0 : Math.sin(G.t * 9 + e.x) * 1.5), txt = e.follow ? '››' : '?';
       ctx.strokeText(txt, tx, q.y); ctx.fillText(txt, tx, q.y);
@@ -1708,8 +1711,12 @@ function overlayCity(list, heights) {
       for (const o of G.floaters) if (o !== f && o.row != null && (o.tone === 'dmg') === dmg && o.t < o.life && Math.hypot(o.x - f.x, o.y - f.y) < 48) taken.add(o.row);
       f.row = 0; while (taken.has(f.row)) f.row++;
     }
-    const q = project(f.x, f.y, f.h + 1.0), k = f.t / f.life, pop = 1 + 0.7 * Math.max(0, 1 - f.t / 0.1);
-    if (q.behind || !seen(f.x, f.y, f.h + 1.0)) continue;
+    // A blow's number rides on whoever took it (it used to stay where the blow landed, and hung in the air, or over a
+    // doorway, once they moved). Iris's own hurt is her health on the HUD: no number over her.
+    const at = floatAt(f); if (!at) continue;
+    const fx = at.x, fy = at.y;
+    const q = project(fx, fy, f.h + 1.0), k = f.t / f.life, pop = 1 + 0.7 * Math.max(0, 1 - f.t / 0.1);
+    if (q.behind || !seen(fx, fy, f.h + 1.0)) continue;
     if (f.tone === 'say') {
       // Something said in the street: over the speaker's head, sentence case on a soft dark plate, drifting a little.
       const o = f.owner, h = (o && heightsSay.get(o)) ?? f.h, x0 = o ? o.x : f.x, y0 = o ? o.y : f.y;
@@ -2337,8 +2344,10 @@ function drawCity(sw, sh) {
     const mk = A.mark; mk.visible = false;
     if (e.kind === 'resident' && !wire && !e.dazed) {
       const y = hh + 1.36 + Math.sin(G.t * 2) * 0.05;
-      if (e.bot) { mk.visible = true; mk.geometry = MARK.box; mk.material = MARK.hollow; }
-      else if (!e.awake && G.stage >= 2 && !(e.cracked && Math.floor(G.t * 8) % 2)) { mk.visible = true; mk.geometry = MARK.geo; mk.material = e.doubt >= 3 ? MARK.amber : MARK.cyan; }
+      // A mark over a head is a marker: on the quiet screen only the one the objective names and anyone ready to be
+      // woken (green); every sleeper (white) and the stand-ins (grey boxes) with More HUD info.
+      const m = headMark(e, !!getSetting('hudMore'));
+      if (m) { mk.visible = true; mk.geometry = m === 'bot' ? MARK.box : MARK.geo; mk.material = m === 'bot' ? MARK.hollow : m === 'goal' ? MARK.amber : MARK.cyan; }
       if (mk.visible) { mk.position.set(e.x * S, y, e.y * S); mk.rotation.y = G.t * 1.5; }
     }
   }
@@ -2660,7 +2669,8 @@ function campMarker(sw, sh) {
   if (!c || G.realm !== 'real' || G.dialog || G.help) return;
   const ev = c.ev, at = ev && ev.kind !== 'raid' ? eventSpot(c) : c.queue.length && G.stage >= 4 && !ev ? hall.camp : null;
   if (!at) return;
-  const urgent = !!ev, colr = urgent ? '#e0503e' : '#ffd98a', word = urgent ? 'COT ' + ev.cot + '  ·  ' + Math.ceil(ev.t) + 's' : 'MEETING';
+  // Someone at a cot is the goal right now: green; the meeting is plain information (one colour language, src/ui/field.js).
+  const urgent = !!ev, colr = urgent ? '#7dffb0' : '#fff5dc', word = urgent ? 'COT ' + ev.cot + '  ·  ' + Math.ceil(ev.t) + 's' : 'MEETING';
   const q = project(at.x, at.y, 0), top = project(at.x, at.y, 2.3), k = 0.5 + 0.5 * Math.sin(G.t * 4);
   const on = !q.behind && q.x > 30 && q.x < sw - 30 && q.y > 60 && q.y < sh - 30;
   ctx.save();

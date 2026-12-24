@@ -28,12 +28,14 @@ export const PROMPTS = {
   help: ['H', g.START, g.TMENU], loom: ['O', g.Y, g.TMENU + ` › ${Cap.scripts}`], resume: ['O', `${poss(Nm.max)} ` + g.Y, g.TMENU + ` › ${Cap.scripts}`],
   calm: ['V', g.Y, 'Settings'], calmhow: ['V', g.Y + ' in the field notes', 'Calm camera in Settings'], wipe: ['X', g.X, 'Wipe'],
   confirm: ['Enter', g.A, 'Tap'], next: ['E', g.A, 'Tap'], back: ['Esc', g.B, g.TX], close: ['H or Esc', g.B, g.TX],
-  page: ['← →', g.LB + g.RB, 'Swipe'], nav: ['↑ ↓', g.DV, 'Tap'], restart: ['R', g.START, 'Tap'], endpage: ['Enter', g.RB, 'Tap'],
+  page: ['← →', g.LB + g.RB, 'Swipe'], tabs: ['Q E', g.LB + g.RB, 'Tap'], nav: ['↑ ↓', g.DV, 'Tap'], restart: ['R', g.START, 'Tap'], endpage: ['Enter', g.RB, 'Tap'],
   settings: ['S', g.VIEW, 'Settings'],
   camp: ['C', g.Y, g.TCREW],
   // Argus's street feed (src/hacks.js).
   watch: ['F', g.X, 'Sit down'], scripts: ['E', g.LT, 'Scripts'], pan: ['WASD or mouse', g.LS, g.TS], hackgo: ['Space or click', g.A, 'Tap'],
-  hacks: ['1 2 3 4', g.DA, 'Tap'], hack1: ['1', g.DU, 'Tap'], hack2: ['2', g.DL, 'Tap'], hack3: ['3', g.DR, 'Tap'], hack4: ['4', g.DD, 'Tap'],
+  hacks: ['1 to 6', g.DA, 'Tap'], hack1: ['1', g.DU, 'Tap'], hack2: ['2', g.DL, 'Tap'], hack3: ['3', g.DR, 'Tap'], hack4: ['4', g.DD, 'Tap'],
+  // The escort hacks have no arm of the D-pad left: on a pad they are picked with the bumpers and fired with A.
+  hack5: ['5', g.LB + g.RB + ' ' + g.A, 'Tap'], hack6: ['6', g.LB + g.RB + ' ' + g.A, 'Tap'],
   hackcycle: ['Q R', g.LB + g.RB, 'Tap'], feedleave: ['F', g.X, 'Stand up'],
 };
 

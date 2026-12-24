@@ -146,7 +146,7 @@ test('the title: Continue first, saying where; New game asks first, and the safe
   assert.ok(hasChoice());
   assert.deepEqual(titleRows().map(r => r.name), ['CONTINUE', 'NEW GAME']);
   assert.equal(title.sel, 0, 'Continue is the one Enter takes');
-  assert.match(titleRows()[0].note, /^Waking the district · 2 of 6 freed {2}· {2}12 min played$/);
+  assert.match(titleRows()[0].note, /^Waking the district · 1 of 6 freed · 1 other {2}· {2}12 min played$/);   // Batch B: the six named, others beside them
   assert.equal(chooseRow(1), null, 'New game does not start anything yet');
   assert.ok(title.confirm); assert.equal(title.sel, 1, 'the marker is on Keep my save');
   assert.deepEqual(titleRows().map(r => r.name), ['START OVER', 'KEEP MY SAVE']);

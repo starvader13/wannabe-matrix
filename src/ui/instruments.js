@@ -3,7 +3,7 @@ import { G, compute, SKILLS } from '../state.js';
 import { operator } from '../weft_host.js';
 import { active, SHOWN } from '../deep.js';
 import { callNames } from '../tick.js';
-import { latest } from './notices.js';
+import { latest, spoken } from './notices.js';
 import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow, slab, measure } from './paint.js';
 import { campStamp } from './camp.js';
 import { Nm, Up } from '../names.js';
@@ -11,6 +11,20 @@ import { AREAS, levelOf, levelWord, moodOf, moodWord } from '../civic.js';
 import { cardCover } from './civic.js';
 import { maxPanel } from './layers.js';
 import { maxHall, whyNot } from '../switching.js';
+import { hudMore } from '../settings.js';
+import { argusDue } from '../hall.js';
+import { freedSplit } from '../script/rescues.js';
+
+// THE QUIET SCREEN (owner, 2026-12-24: "too much data on screen"). By default the street shows only what matters now:
+//   health and Focus   only in a fight, while low or hurt a moment ago, or while Focus is on; they fade in and out
+//   the objective      one line (a second only if it has to wrap), always
+//   prompts            only when there is something to do: the action cue, Max's offer while it stands, a raid
+//   counts             freed and coins for a few seconds when they change, never standing
+//   the feed           two lines at most, and only for a few seconds
+//   the keys           while the story is still teaching them (before the first fight), and the mouse-look reminder
+// Settings › Game › More HUD info (hudMore) brings every count, key and label back. REPORT-B-UI.md has the inventory.
+export { hudMore };
+export const QUIET = { vitalsHold: 4, fade: .45, countsHold: 4, feedLife: 7, feedRows: 2, lowHp: .5 };
 
 // The part of town Iris is in, its level and its mood (src/civic.js), one small line under Wanted:
 // "WEST SIDE  /  CURFEW · stubborn". The words are made again only when one of the three changes.
@@ -33,6 +47,7 @@ const dial = {
   now: 0, phase: .34, spread: 0, combat: false, until: 0,
   heat: 0, real: false, fg: BONE, accent: RED, error: 0, still: false,
   health: 40, loss: new Float64Array(40), previous: null,
+  more: false, vitalsA: 0, vitalsUntil: 0, lastHp: -1, countsUntil: 0, lastNamed: -1, lastCoins: -1,
 };
 const slots = ['empty', 'empty', 'empty', 'empty'];
 let refresh = 0, opStatus, camp = '', lastCoin, lastFreed, lastSlack, disclose = 0;
@@ -100,7 +115,30 @@ export function advance(now, still) {
   lastSlack = op.slack;
   if (op.unlocked) readLoom(now);
   d.detail = !d.combat || now < disclose;
+  // The quiet screen: is there a reason to show her state right now?
+  d.more = hudMore();
+  // (The holds run on the game's clock: a count shown as a menu opened is still there when it closes.)
+  const gt = G.t;
+  if (d.lastHp >= 0 && Math.abs(p.hp - d.lastHp) > .5) d.vitalsUntil = gt + QUIET.vitalsHold;
+  d.lastHp = p.hp;
+  const named = freedSplit(G.freed, G.goal).named;
+  if ((d.lastNamed >= 0 && named !== d.lastNamed) || (d.lastCoins >= 0 && p.coins !== d.lastCoins)) d.countsUntil = gt + QUIET.countsHold;
+  d.lastNamed = named; d.lastCoins = p.coins;
+  d.counts = d.more || gt < d.countsUntil;
+  const want = d.more || vitalsWanted(d, gt) ? 1 : 0;
+  const fdt = limit(gt - (d.lastGt ?? gt), 0, .08); d.lastGt = gt;
+  d.vitalsA = still ? want : d.vitalsA + (want - d.vitalsA) * Math.min(1, fdt / QUIET.fade * 3);
+  if (d.vitalsA < .01) d.vitalsA = 0;
   return d;
+}
+
+// Her health and Focus are wanted on screen in a fight, while Focus is on, when health is low, or for a few seconds
+// after it changed; in the Hall, while her body needs looking after. Otherwise the corner is empty.
+export function vitalsWanted(d, now) {
+  const p = G.player;
+  if (d.real) return !G.bodyOff && G.stage >= 2 && p.body < 40;
+  return d.combat || !!p.focusOn || p.perfectT > 0 || p.hp <= p.maxHp * QUIET.lowHp || now < d.vitalsUntil
+    || (G.stage >= 2 && !G.bodyOff && p.body < 25) || d.heat >= 30;
 }
 
 function meter(c, x, y, width, height, count, fraction, color, hp = false) {
@@ -174,10 +212,15 @@ function vitals(c, shade) {
   const p = G.player, d = dial, x = 30, fg = d.fg;
   // The real body shows in the Hall, or anywhere once it runs low (hunger on: src/camp.js sets where it settles).
   const early = G.stage < 2, body = !early && !G.bodyOff && (d.real ? d.detail : p.body < 40);
-  const watched = (G.stage >= 4 && d.detail) || d.heat >= 30;
+  const watched = (G.stage >= 4 && d.detail && d.more) || d.heat >= 30;
   // The three strikes are one of the side rules the story switches off (G.strikesOn is never set today).
   const hold = G.stage >= 3 && !!G.strikesOn;
-  const ai = area();
+  const ai = d.more ? area() : -1;
+  if (!maxHall() && !d.vitalsA) return;                    // the quiet screen: nothing in this corner just now
+  c.save(); c.globalAlpha *= maxHall() ? 1 : d.vitalsA;
+  try { vitalsBody(c, shade, { p, d, x, fg, early, body, watched, hold, ai }); } finally { c.restore(); }
+}
+function vitalsBody(c, shade, { p, d, x, fg, early, body, watched, hold, ai }) {
   const bottom = (early ? 95 : 138) + (body ? 40 : 0) + (watched ? 40 : 0) + (hold ? 28 : 0) + (ai >= 0 ? 24 : 0);
   if (maxHall()) return shade ? slab(c, 0, 0, 400, 300) : maxPanel(c, x, 32, d);      // Max on his feet: his panel, not hers
   if (shade) return slab(c, 0, 0, 400, bottom + 110);
@@ -188,7 +231,7 @@ function vitals(c, shade) {
   meter(c, x + 89, 87, 139, 20, 40, p.hp / p.maxHp, d.accent, true);
   breath(c, x + 88, 92, 141);
   let y = 110;
-  if (!early) {
+  if (!early && (G.rank >= 1 || d.more)) {                 // a locked Focus is nothing to look at on the quiet screen
     const focus = G.rank >= 1;
     label(c, focus ? p.focusOn ? 'FOCUS  /  HOLDING TIME OPEN' : 'FOCUS  /  {FOCUS}' : 'FOCUS  /  LOCKED', x, y, fg, 'left', 199);
     if (focus) text(c, Math.ceil(p.focus), x + 230, y, 15, fg, 500, 'right');
@@ -219,18 +262,64 @@ function vitals(c, shade) {
 }
 
 const STEPS = ['CONVINCE', 'WAKE', 'DEFEND', 'WALK OUT'];
+// Why a key did nothing just now (src/story.js switchControl sets G.nope): one line under the objective, for a moment.
+export const NOPE_LIFE = 2.6;
+export const nopeUp = () => !!G.nope && G.t - G.nope.t >= 0 && G.t - G.nope.t < NOPE_LIFE;
+function nopeLine(c, X, y, max, fg) {
+  if (!nopeUp()) return y;
+  const age = G.t - G.nope.t;
+  c.save(); c.globalAlpha *= dial.still ? 1 : limit(Math.min(age / .12, (NOPE_LIFE - age) / .5));
+  shadow(c, X, y + 8, Math.min(max, measure(c, G.nope.text) + 40), 30);
+  text(c, G.nope.text, X, y + 9, 14, fg, 600, 'center', max);
+  rect(c, X - 30, y + 21, 60, 2, dial.accent);
+  c.restore();
+  return y + 28;
+}
+// The objective as rows: all of it with More HUD info, otherwise one line, or two when it must wrap, cut with an ellipsis.
+// cap: the most rows it may take (a phone keeps it under Max's button: src/touch.js).
+export function objectiveRows(c, str, max, size, more = false, cap = more ? Infinity : 2) {
+  const rows = wrap(c, str, max, size, 500, undefined, true);
+  if (rows.length <= cap) return rows;
+  const kept = wrap(c, str, max, size, 500, undefined, false).slice(0, cap);
+  let last = kept[cap - 1];
+  while (last.length > 1 && measure(c, last + '…') > max) last = last.replace(/\s*\S+$/, '');
+  kept[cap - 1] = last.replace(/[\s.,;:·]+$/, '') + '…';
+  return kept;
+}
 // In the Hall, what the camp needs of Iris right now (src/camp.js: a meeting, someone at a cot) stands in front of the
 // story's objective, which comes back as soon as it is dealt with.
-const goalText = () => (G.realm === 'real' && G.campGoal) || G.objective || '';
+// The street's own objective (convince, wake, defend, walk out; the Warden) is not something to do in the Hall: there it
+// gives way to what the Hall is for just then (meeting Max, the way back in). Other steps' objectives are the Hall's own.
+export function goalText() {
+  if (G.realm !== 'real') return G.objective || '';
+  if (G.campGoal) return G.campGoal;
+  if (G.stage === 4 || G.stage === 5) {
+    if (G.control === 'tick') return '';
+    return argusDue() ? `${Nm.max} is at his ${Nm.console}: go and meet him` : 'Your cot takes you back in';
+  }
+  return G.objective || '';
+}
+// The Warden's bar says where the fight is, not only a number: before the turning point it will not fall (at nothing
+// it grabs instead, and the grab is where {focus} opens the gap); once it kneels, the finish is a hand to hold.
+export function wardenNote(K) {
+  if (!K) return '';
+  if (K.kneel) return 'IT KNEELS  ·  {USE}  HOLD HIS HAND';
+  const pinned = G.rank < 6 && !G.story?.filed && G.stage === 5;
+  if (pinned && K.hp / K.maxHp <= .25) return 'IT WILL NOT FALL  ·  LET IT GRAB YOU, THEN {FOCUS}';
+  return '';
+}
 function mission(c, w, fl, boss) {
   const d = dial, p = G.player, X = w / 2, max = Math.min(720, w - 588);
-  const step = fl.step, defend = step === 3, warn = defend && G.stand?.phase === 'warn';
+  const defend = fl.step === 3, warn = defend && G.stand?.phase === 'warn';
   const objective = goalText();
-  const rows = wrap(c, objective, max, 16, 500, undefined, true);
+  const rows = objectiveRows(c, objective, max, 16, d.more);
+  // The four steps of a rescue are More HUD info; the quiet screen keeps the defence's count, which is the objective.
+  const step = d.more || defend ? fl.step : 0;
   let y = 49;
   const active = d.cue;
-  const height = y + rows.length * 20 + (step ? 30 : 0) + (p.auto ? 52 : 0) + (boss ? 46 : 0) + (active ? ACTION_HEIGHT : 0);
-  if (!objective && !step && !p.auto && !boss && !active) return 0;
+  const note = wardenNote(boss);
+  const height = y + rows.length * 20 + (step ? 30 : 0) + (p.auto ? 52 : 0) + (boss ? 46 + (note ? 20 : 0) : 0) + (active ? ACTION_HEIGHT : 0);
+  if (!objective && !step && !p.auto && !boss && !active) return nopeLine(c, X, 40, max, d.fg);
   shadow(c, X, height * .24, max, height * 1.36);
   const pitch = 4 + d.spread * Math.min(5.5, (max - 174) / 40);
   c.beginPath();
@@ -263,14 +352,44 @@ function mission(c, w, fl, boss) {
   if (boss) {
     label(c, 'THE WARDEN', X, y + 6, d.fg, 'center', max, 13);
     const width = 310 * (1 + d.spread * .24);
-    meter(c, X - width / 2, y + 32, 310, 15, 60, boss.hp / boss.maxHp, d.accent);
+    meter(c, X - width / 2, y + 32, 310, 15, 60, Math.max(0, boss.hp) / boss.maxHp, d.accent);
     y += 46;
+    if (note) { label(c, note, X, y + 8, d.fg, 'center', max, 11); y += 20; }
   }
   if (active) { drawAction(c,w,y,active); y += ACTION_HEIGHT; }
+  return nopeLine(c, X, y + 4, max, d.fg);
+}
+
+// The quiet right-hand column: a raid's clock, Max's offer while it stands, what his help is doing right now, and the
+// freed count and coins for a few seconds after they change. Nothing standing.
+function quietRight(c, w, shade) {
+  const d = dial, x = w - 30, fg = d.fg, raid = G.raid && (d.real || !G.raid.camp) ? G.raid : null;
+  const offer = !d.real && G.tick?.offer;
+  const fx = (G.hold > 0 ? `${Nm.watchers} held ` + Math.ceil(G.hold) + 's   ' : '') + (G.scramble > 0 ? 'blinded ' + Math.ceil(G.scramble) + 's   ' : '') +
+    (G.tempExit > 0 ? 'front door open ' + Math.ceil(G.tempExit) + 's' : '');
+  const counts = d.counts && G.stage >= 2;
+  if (!raid && !offer && !fx && !counts) return 0;
+  const height = (raid ? 56 : 0) + (counts ? 44 : 0) + (fx ? 22 : 0) + (offer ? 34 : 0);
+  if (shade) return slab(c, w - 300, 0, 300, height + 90, true);
+  let y = 33;
+  if (raid) {
+    label(c, 'DRONE RAID ON THE CAMP', x, y, fg, 'right');
+    text(c, Math.ceil(raid.t) + 's' + (raid.t <= 22 ? '  /  Douse the lamp' : ''), x, y + 24, 18, fg, 600, 'right');
+    y += 56;
+  }
+  if (counts) {
+    const f = freedSplit(G.freed, G.goal);
+    label(c, 'FREED' + (f.others ? `  /  ${f.others} OTHER${f.others > 1 ? 'S' : ''}` : ''), x, y, fg, 'right');
+    text(c, `${f.named} of ${f.goal}   ·   ${G.player.coins} coins`, x, y + 20, 14, fg, 500, 'right');
+    y += 44;
+  }
+  if (fx) { text(c, fx.trim(), x, y, 13, fg, 600, 'right', 260); y += 22; }
+  if (offer) y = offerRow(c, x, y + 4, offer, fg);
   return y;
 }
 
 function right(c, w, shade) {
+  if (!dial.more) return quietRight(c, w, shade);
   const d = dial, op = G.op, x = w - 30, fg = d.fg;
   const early = G.stage < 2, raid = G.raid;
   const calls = active().filter(m => !m.kept).slice(-4);
@@ -288,9 +407,11 @@ function right(c, w, shade) {
   }
   if (d.detail) {
     if (!early) {
-      text(c, pad(G.woken), x, y + 9, 40, fg, 200, 'right', 58, FACE);
-      label(c, 'FREED  /  ' + pad(G.goal), x - 62, y - 4, fg, 'right');
-      tally(c, x - 64 - (G.goal - 1) * 7, y + 14, G.woken, G.goal, fg, 7, 15);
+      // The six named (src/script/rescues.js freedSplit): the same count the objective and the title give.
+      const f = freedSplit(G.freed, G.goal);
+      text(c, pad(f.named), x, y + 9, 40, fg, 200, 'right', 58, FACE);
+      label(c, 'FREED  /  ' + pad(G.goal) + (f.others ? `  · +${f.others}` : ''), x - 62, y - 4, fg, 'right');
+      tally(c, x - 64 - (G.goal - 1) * 7, y + 14, f.named, G.goal, fg, 7, 15);
       y += 44;
     }
     text(c, (early ? '' : `${Nm.power} ` + Math.round(compute() * 100) + '%     /     ') + G.player.coins + ' coins', x, y, 14, fg, 500, 'right');
@@ -357,15 +478,19 @@ function offerRow(c, x, y, offer, fg) {
 
 const signals = { bad: '!', warn: '!', good: '+', info: '·', think: '“' };
 function feed(c, w, top, floor) {
-  const d = dial, x = w - 44;
-  let y = top + 22;
+  const d = dial, x = w - 44, life = d.more ? 14 : QUIET.feedLife;
+  let y = top + 22, shown = 0;
   for (const f of G.feed) {
     const age = G.t - f.t;
-    if (age > 14 || (d.combat && age > 4 && f.tone !== 'bad' && f.tone !== 'warn')) continue;
+    if (age > life || (d.combat && age > 4 && f.tone !== 'bad' && f.tone !== 'warn')) continue;
     if (f.tone === 'think' && G.thought?.text === f.text && G.t < G.thought.until) continue;
+    if (nopeUp() && G.nope.feed === f.text) continue;          // said under the objective already
+    if (spoken(f)) continue;                                   // Max saying it in the subtitles right now
+    if (!d.more && (shown >= QUIET.feedRows || (d.combat && f.tone !== 'bad' && f.tone !== 'warn'))) continue;
+    shown++;
     const rows = wrap(c, marks(f.text), 218, 13);
     if (y + 17 * rows.length > floor) break;
-    c.globalAlpha = d.still ? 1 : limit((14 - age) / 3);
+    c.globalAlpha = d.still ? 1 : limit((life - age) / 3);
     shadow(c, w - 115, y + 8.5 * (rows.length - 1), 262, 36 + 16 * rows.length);
     text(c, signals[f.tone] || '·', x + 15, y, 18, d.fg, 700, 'center');
     for (const row of rows) { text(c, row, x, y, 13, d.fg, 500, 'right'); y += 17; }
@@ -382,16 +507,20 @@ function pocket(c, w) {
   slab(c, d.lefty ? w - 270 : 0, 0, 270, 210, d.lefty);
   if (maxHall()) { maxPanel(c, x, 24, d, true); return; }
   let y = 24;
-  label(c, 'IRIS', x, y, fg, 'left', 80, 13);
-  text(c, Math.max(0, Math.ceil(p.hp)), x + col, y, 20, fg, 600, 'right');
-  meter(c, x + 1, y + 24, col - 2, 14, 30, p.hp / p.maxHp, d.accent, true);
-  breath(c, x, y + 28, col);
-  y += 47;
-  if (G.rank >= 1 && !d.real) {
-    label(c, p.focusOn ? 'FOCUS  /  ON' : 'FOCUS', x, y, BLUE, 'left', 104, 13);
-    text(c, Math.floor(p.focus), x + col, y, 15, BLUE, 600, 'right');
-    meter(c, x + 1, y + 19, col - 2, 10, 30, p.focus / 100, BLUE);
-    y += 39;
+  if (d.vitalsA) {                                     // the quiet screen: her state only when it matters (vitalsWanted)
+    c.save(); c.globalAlpha *= d.vitalsA;
+    label(c, 'IRIS', x, y, fg, 'left', 80, 13);
+    text(c, Math.max(0, Math.ceil(p.hp)), x + col, y, 20, fg, 600, 'right');
+    meter(c, x + 1, y + 24, col - 2, 14, 30, p.hp / p.maxHp, d.accent, true);
+    breath(c, x, y + 28, col);
+    y += 47;
+    if (G.rank >= 1 && !d.real) {
+      label(c, p.focusOn ? 'FOCUS  /  ON' : 'FOCUS', x, y, BLUE, 'left', 104, 13);
+      text(c, Math.floor(p.focus), x + col, y, 15, BLUE, 600, 'right');
+      meter(c, x + 1, y + 19, col - 2, 10, 30, p.focus / 100, BLUE);
+      y += 39;
+    }
+    c.restore();
   }
   const row = (str, weight = 600) => { text(c, str, x, y, 14, fg, weight, 'left', wide); y += 21; };
   if (G.stage >= 2 && !G.bodyOff) {
@@ -400,7 +529,7 @@ function pocket(c, w) {
   }
   if (d.real && G.camp && G.stage >= 2) y += campStamp(c, x, y + 4, 'left', fg, MUTED, true) + 2;
   if (d.heat >= 30) { label(c, `${Up.watchers} COMING`, x, y, fg, 'left', wide, 13); y += 22; }
-  const ai = area();
+  const ai = d.more ? area() : -1;
   if (ai >= 0) { areaMark(c, x + 1, y, ai, fg); text(c, areaText(ai), x + 18, y, 13, fg, 600, 'left', wide - 18); y += 22; }
   if (G.raid && (d.real || !G.raid.camp)) row('Raid   ' + Math.ceil(G.raid.t) + 's' + (G.raid.t <= 22 ? '  ·  douse the lamp' : ''));     // a camp raid waits in the Hall, unseen from the street
   if (G.hold > 0) row(`${Nm.watchers} held   ` + Math.ceil(G.hold) + 's');
@@ -414,10 +543,11 @@ function pocket(c, w) {
     if (lines.length > room) { lines.length = room; lines[room - 1] = lines[room - 1].replace(/[\s.,;:]*\S*$/, '') + '…'; }
     y += 2;
     for (const str of lines) { text(c, str, x, y, 14, fg, 500, 'left', wide - 10); y += 19; }
-  } else if (!d.combat || d.detail) {
-    if (G.stage >= 2) row(G.woken + ' / ' + G.goal + ' freed', 500);
+  } else if (d.more ? !d.combat || d.detail : d.counts) {
+    const f = freedSplit(G.freed, G.goal);
+    if (G.stage >= 2) row(f.named + ' of ' + f.goal + ' freed' + (f.others ? ' · +' + f.others : ''), 500);
     if (p.coins || G.stage >= 2) row(p.coins + ' coins', 500);
-    if (G.op.unlocked) row(`${Nm.max}   ` + (G.op.down > 0 ? 'down ' + Math.ceil(G.op.down) + 's' : !G.op.auto ? 'paused' : Math.floor(G.op.slack) + ` ${Nm.hackTime}`), 500);
+    if (G.op.unlocked && d.more) row(`${Nm.max}   ` + (G.op.down > 0 ? 'down ' + Math.ceil(G.op.down) + 's' : !G.op.auto ? 'paused' : Math.floor(G.op.slack) + ` ${Nm.hackTime}`), 500);
   }
 }
 
@@ -430,8 +560,9 @@ function condensed(c, w, h, flow, floor, boss) {
   let y = 66;
   if (d.touch) pocket(c,w);
   else if (d.compact) {
-    slab(c,0,0,260,190);
-    if (maxHall()) maxPanel(c,x,24,d,true); else {
+    if (d.vitalsA || maxHall()) slab(c,0,0,260,190);
+    if (maxHall()) maxPanel(c,x,24,d,true); else if (d.vitalsA) {
+    c.save(); c.globalAlpha *= d.vitalsA;
     label(c,'IRIS',x,24,fg);
     text(c,Math.max(0,Math.ceil(p.hp)),x+124,24,20,fg,600,'right');
     meter(c,x+1,47,112,14,24,p.hp/p.maxHp,d.accent,true);
@@ -454,12 +585,13 @@ function condensed(c, w, h, flow, floor, boss) {
       }
     }
     if (d.heat >= 30) { label(c,`${Up.watchers} COMING`,x,y,fg); y += 22; }
-    const ai = area();
+    const ai = d.more ? area() : -1;
     if (ai >= 0) { areaMark(c,x+1,y,ai,fg); text(c,areaText(ai),x+18,y,12,fg,600,'left',214); }
+    c.restore();
     }
     let row = 24;
     function status(str) { text(c,str,edgeX,row,13,fg,600,'right',149); row += 20; }
-    slab(c,w-270,0,270,190,true);
+    if (d.more || d.combat || d.counts || G.tick?.offer || G.raid) slab(c,w-270,0,270,190,true);
     if (d.real && G.camp && G.stage >= 2) row += campStamp(c,edgeX,row,'right',fg,MUTED) + 6;
     if (G.raid && (d.real || !G.raid.camp)) status('Raid   '+Math.ceil(G.raid.t)+'s');
     if (G.hold > 0) status(`${Nm.watchers} held   `+Math.ceil(G.hold)+'s');
@@ -467,16 +599,17 @@ function condensed(c, w, h, flow, floor, boss) {
     if (G.tempExit > 0) status('Door open   '+Math.ceil(G.tempExit)+'s');
     if (p.hadGun && !d.real) status('{SHOOT}   Pistol   '+p.ammo);
     if (G.rank >= 4 && !d.real) status(p.stopCd > 0 ? 'Stop   '+Math.ceil(p.stopCd)+'s' : '{STOP}   Stop');
-    if (!d.combat || d.detail) {
-      if (G.stage >= 2) status(G.woken+' / '+G.goal+' freed');
+    if (d.more ? !d.combat || d.detail : d.counts) {
+      const f = freedSplit(G.freed, G.goal);
+      if (G.stage >= 2) status(f.named+' of '+f.goal+' freed'+(f.others ? ' · +'+f.others : ''));
       status(p.coins+' coins');
-      if (G.op.unlocked) status(`${Nm.max}   `+(!G.op.auto ? 'paused' : Math.floor(G.op.slack)+` ${Nm.hackTime}`));
+      if (G.op.unlocked && d.more) status(`${Nm.max}   `+(!G.op.auto ? 'paused' : Math.floor(G.op.slack)+` ${Nm.hackTime}`));
     }
     if (G.tick?.offer && !d.real) status('{offer}   '+G.tick.offer.label+' · '+G.tick.offer.cost);
     // Keep urgent notices, even while the player is using time powers.
     if (w >= 920) feed(c,w,row,floor);
     else {
-      const f = G.feed.find(f => f.tone !== 'think' && G.t-f.t < 5);
+      const f = G.feed.find(f => f.tone !== 'think' && G.t-f.t < 5 && !spoken(f));
       if (f) for (const line of wrap(c,marks(f.text),144,13)) if (row < floor-16) status(line);
     }
   } else {
@@ -497,17 +630,20 @@ function condensed(c, w, h, flow, floor, boss) {
   } else if (goalText()) {
     c.save(); c.globalAlpha *= 1 - cardCover();          // under a notice card (src/ui/civic.js) it steps back
     shadow(c,mid,y+7,span,82);
-    for (const line of wrap(c,goalText(),span,15,500,undefined,true)) {
+    // On a phone it stays clear of Max's button, high in the right-hand arc: one line under the action cue, two without.
+    for (const line of objectiveRows(c,goalText(),span,15,d.more,d.touch ? (active ? 1 : 2) : d.more ? Infinity : 2)) {
       text(c,line,mid,y+9,15,fg,500,'center',span); y += 19;
     }
-    if (flow.step) { label(c,STEPS[flow.step-1],mid,y+10,fg,'center',span); y += 22; }
+    if (flow.step && d.more) { label(c,STEPS[flow.step-1],mid,y+10,fg,'center',span); y += 22; }
     c.restore();
   }
   if (boss) {
     label(c,'THE WARDEN',mid,y+9,fg,'center',span);
-    meter(c,mid-104*(1+d.spread*.24),y+33,208,14,40,boss.hp/boss.maxHp,d.accent); y += 38;
+    meter(c,mid-104*(1+d.spread*.24),y+33,208,14,40,Math.max(0,boss.hp)/boss.maxHp,d.accent); y += 38;
+    const note = wardenNote(boss);
+    if (note) { label(c, note, mid, y + 8, fg, 'center', span, 11); y += 20; }
   }
-  return y;
+  return nopeLine(c, mid, y + 4, span, fg);
 }
 
 export function instruments(c, w, h, flow, floor) {
