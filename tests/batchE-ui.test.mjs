@@ -280,3 +280,33 @@ test('the awning thins only when looked down on from close by', async () => {
   assert.ok(C.awningFade(5, 6) > 0.5, 'from above and close: thinned');
   assert.equal(C.awningFade(9, 12), 0, 'far: whole');
 });
+
+// Browser QA (Batch E): on a phone an arrow pointing right sat at the screen's edge under the offer button, and its name
+// was pushed in toward the middle, far from it. The arrow keeps clear of the buttons, and its name stays beside it.
+test('phone: an edge arrow keeps off the buttons and its name stays beside it', async () => {
+  street(4);
+  const F = await import(S + 'ui/field.js');
+  const { pad: touchPad } = await import(S + 'touch.js');
+  const saved = touchPad.buttons.slice();
+  // A landscape phone: the right column of buttons, the offer button by the edge and the floating swap inside it.
+  touchPad.buttons.length = 0;
+  touchPad.buttons.push({ id: 'offer', x: 812, y: 120, r: 30 }, { id: 'max', x: 535, y: 150, r: 30 }, { id: 'focus', x: 790, y: 230, r: 30 }, { id: 'strike', x: 790, y: 330, r: 34 });
+  const hit = (b, list) => list.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  for (const ang of [0, 0.15, -0.15, 0.4, -0.4]) {
+    F.taken.length = 0;
+    F.taken.push([494, 276, 606, 306]);                   // the interact prompt's label, as in the browser
+    const prompt = F.taken[0];
+    const out = F.placeArrow(recorder(), Math.cos(ang), Math.sin(ang), 'Amara · 29m', 844, 390, 1, true);
+    const btn = F.thumbBoxesNow();
+    const ab = [out.x - 30, out.y - 12, out.x + 8, out.y + 12];
+    assert.ok(!hit(ab, btn), `angle ${ang}: the arrow is clear of the buttons (${Math.round(out.x)}, ${Math.round(out.y)})`);
+    const tb = [out.tag[0] - 50, out.tag[1] - 15, out.tag[0] + 50, out.tag[1] + 15];
+    assert.ok(!hit(tb, btn) && !hit(tb, [prompt]), `angle ${ang}: the name is clear of the buttons and the prompt`);
+    assert.ok(Math.hypot(out.tag[0] - out.x, out.tag[1] - out.y) < 130, `angle ${ang}: the name is beside its arrow (${out.tag.map(Math.round)} vs ${Math.round(out.x)}, ${Math.round(out.y)})`);
+  }
+  // A desktop is as before: the arrow at the edge.
+  F.taken.length = 0;
+  const d = F.placeArrow(recorder(), 1, 0, 'Amara · 29m', 1440, 900, 1, false);
+  assert.equal(Math.round(d.x), 1440 - 40);
+  touchPad.buttons.length = 0; touchPad.buttons.push(...saved);
+});

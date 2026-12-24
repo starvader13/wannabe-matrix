@@ -97,29 +97,81 @@ function tag(c, str, x, y, color = BONE, interact = false, fixed = false) {
   if (tw > 0) text(c, str, x, y, 14, color, 600, 'center', tw);
 }
 export const edgeTags = [];                         // the names on the screen's edge this frame (arrow)
+// Where an arrow pointing (dx, dy) from the middle sits on the screen's edge, and where its name goes. On a phone it
+// keeps inside the space between the thumbs and off every button, and its name sits beside it (Batch E browser QA:
+// pointing right it sat under the offer button, and its name was pushed in toward the middle, far from it).
+function edgeSpot(dx, dy, tw) {
+  const phone = keepL + keepR > 0;
+  const cx = phone ? (keepL + width - keepR) / 2 : width / 2, hw = phone ? (width - keepL - keepR) / 2 + 40 : width / 2 - 40;
+  const k = Math.min(hw / Math.abs(dx), (height / 2 - 140) / Math.abs(dy));
+  let x = cx + dx * k, y = height / 2 + dy * k;
+  if (phone) {
+    // Off the buttons: step in toward the middle, along the way it points, until clear.
+    const btn = thumbBoxes(), box = (X, Y) => [X - 30, Y - 14, X + 10, Y + 14];
+    for (let i = 0; i < 16 && clash(box(x, y), btn); i++) { x -= dx * 16; y -= dy * 16; }
+  }
+  // Its name: beside it, back toward the middle (a phone measures the name so the two never overlap).
+  const back = phone ? tw / 2 + 40 : 82;
+  return { x, y, tx: x - dx * back, ty: y - dy * 30 };
+}
 function arrow(c, target, color, title) {
   if (visible(over(target, .5, 0))) return false;
   const p = G.player, len = distance(target, p);
   if (len < 1) return false;
   const a = over(p, .5, 0), b = G.toScreen(p.x + (target.x - p.x) * 60 / len, p.y + (target.y - p.y) * 60 / len, .5);
   const angle = Math.atan2(b.y / unit - safe.t - a.y, b.x / unit - safe.l - a.x);
-  const dx = Math.cos(angle), dy = Math.sin(angle);
-  const k = Math.min((width / 2 - 40) / Math.abs(dx), (height / 2 - 140) / Math.abs(dy));
-  const x = width / 2 + dx * k, y = height / 2 + dy * k;
-  if (title) {
+  drawArrow(c, Math.cos(angle), Math.sin(angle), color, title ? title + ' · ' + Math.round(len / 32) + 'm' : '');
+  return true;
+}
+function drawArrow(c, dx, dy, color, str) {
+  font(c, 14, 600);
+  const at = edgeSpot(dx, dy, str ? c.measureText(str).width : 0), x = at.x, y = at.y;
+  let tg = null;
+  if (str) {
     // Two arrows the same way (a seam and the way out): their names stack, never one over the other.
-    let ty = y - dy * 30;
-    const tx = x - dx * 82;
+    let ty = at.ty, tx = at.tx, fixed = false;
     for (let i = 0; i < 4 && edgeTags.some(t => Math.abs(t.x - tx) < 190 && Math.abs(t.y - ty) < 24); i++) ty += ty > height / 2 ? -26 : 26;
+    // On a phone: the nearest spot beside the arrow that is clear of the buttons, the prompt and the other names, so
+    // the name is never stepped away from its arrow (into the middle of the screen, under the prompt).
+    if (keepL + keepR > 0) { const s = besideArrow(c, str, x, y, tx, ty); if (s) { tx = s[0]; ty = s[1]; fixed = true; } }
     edgeTags.push({ x: tx, y: ty });
-    tag(c, title + ' · ' + Math.round(len / 32) + 'm', tx, ty);
+    tag(c, str, tx, ty, BONE, false, fixed);
+    if (fixed) taken.push(tagBox(c, str, tx, ty));
+    tg = taken[taken.length - 1];
   }
-  c.save(); c.translate(x, y); c.rotate(angle);
+  c.save(); c.translate(x, y); c.rotate(Math.atan2(dy, dx));
   c.beginPath(); c.moveTo(-6, -10); c.lineTo(6, 0); c.lineTo(-6, 10);
   c.moveTo(-10, 0); c.lineTo(-27, 0);
   c.strokeStyle = DARK; c.lineWidth = 6; c.stroke(); c.strokeStyle = color; c.lineWidth = 3; c.stroke();
-  c.restore(); return true;
+  c.restore();
+  return { x, y, tag: tg ? [(tg[0] + tg[2]) / 2, (tg[1] + tg[3]) / 2] : null };
 }
+// A name's box as tag() lays it out at (x, y): the same clamps, the same padding.
+function tagBox(c, str, x, y) {
+  font(c, 14, 600);
+  const tw = Math.min(c.measureText(str).width, keepL + keepR ? width - keepL - keepR - 70 : width * .5), half = tw / 2 + 14;
+  x = limit(x, keepL + tw / 2 + 20, width - keepR - tw / 2 - 20); y = limit(y, tagTop(), height - 68);
+  return [x - half, y - 15, x + half, y + 15];
+}
+function besideArrow(c, str, ax, ay, tx, ty) {
+  const avoid = taken.concat(thumbBoxes()), arrowBox = [ax - 32, ay - 14, ax + 10, ay + 14];
+  const away = Math.sign(tx - ax) || -1;               // the side of the arrow the name is on: farther that way, if need be
+  let best = null, bd = Infinity;
+  for (const oy of [0, 32, -32, 64, -64, 96, -96]) for (const ox of [0, 40, 80]) {
+    const b = tagBox(c, str, tx + ox * away, ty + oy);
+    if (clash(b, avoid) || clash(b, [arrowBox])) continue;
+    const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, d = Math.hypot(cx - ax, cy - ay);
+    if (d < bd) { bd = d; best = [cx, cy]; }
+  }
+  return best;
+}
+// For tests: one arrow on a screen of this size; and the buttons' boxes as the tags see them.
+export function placeArrow(c, dx, dy, str, w, h, u = 1, touch = false) {
+  width = w; height = h; unit = u; thumbsOn = touch;
+  keepL = touch ? 196 : 0; keepR = touch ? 232 : 0;
+  return drawArrow(c, dx, dy, '#fff', str);
+}
+export const thumbBoxesNow = () => thumbBoxes();
 
 const exit = { x: 0, y: 0 }, link = [2, 7], stretched = [10, 6], none = [];
 // A way out: its ring, a beam and its name. Off screen, an arrow (only for the nearest: arrow false). Someone already
