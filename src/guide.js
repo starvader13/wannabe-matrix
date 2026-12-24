@@ -123,3 +123,31 @@ export function stepZeroLine(leads, need) {
   const lead = currentLead(leads);
   return `Something is off  ${G.clues.length}/${need}` + (lead ? `  ·  ${ACTION[lead]}` : '');
 }
+
+/* ---------- after the first afternoon: stage 1 and the Hall ---------- */
+
+// The same ladder, one place at a time, for the steps that had none (Batch E QA: stage 1 said nothing, and the seam had
+// no mark until she was 42 px from it). The step's own lead (src/story.js placeLead): the hum at the tower's foot, the
+// stranger, the lamp in the Hall, her cot. Each rung, on time spent without getting there:
+//   rung 1  PLACE.nudge s   her own thought, and the objective names the place (until then the screen says nothing)
+//   rung 2  PLACE.shimmer s a faint gold shimmer on the spot itself, no words (src/ui/field.js, src/render3d.js)
+//   rung 3  PLACE.mark s    the gold ring, its name and the edge arrow, as the first afternoon's
+// lead: { id, x, y, label, nudge, line } or null. busy: a conversation or a fade: the ladder waits.
+export const PLACE = { nudge: 20, shimmer: 40, mark: 60 };
+export function updatePlaceGuide(dt, lead, busy = false) {
+  const g = G.guide || resetGuide();
+  const id = lead ? lead.id : null;
+  if (id !== g.lead) { g.lead = id; g.idle = 0; g.rung = 0; g.mark = null; g.place = true; }
+  if (!lead) { g.mark = null; return g; }
+  if (!busy) g.idle += dt;
+  const want = g.idle >= PLACE.mark ? 3 : g.idle >= PLACE.shimmer ? 2 : g.idle >= PLACE.nudge ? 1 : 0;
+  while (g.rung < want) {
+    g.rung++;
+    if (g.rung === 1 && lead.nudge) think(lead.nudge, 8);
+    else if (g.rung === 3) sfx('pip');
+  }
+  g.mark = g.rung >= 2 && isFinite(lead.x) && isFinite(lead.y) ? { x: lead.x, y: lead.y, label: lead.label || '', lead: id, faint: g.rung === 2 } : null;
+  return g;
+}
+// The objective for a place lead: nothing until the first rung (the first waking is hers to find), then its line.
+export const placeLine = (lead, g = G.guide) => (lead && g && g.lead === lead.id && g.rung >= 1 ? lead.line || '' : '');

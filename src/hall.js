@@ -339,7 +339,7 @@ export function updateHall(dt) {
 
   if (hall.daze > 0) hall.daze -= dt;
   hall.outT += dt;
-  if (!tick && G.stage === 2 && !hall.nudged && hall.outT > 40 && !G.story?.toldHall) { hall.nudged = true; feed('Someone by the far lamp is waving you over.'); }
+  // (Nobody waving: the help ladder points her to the lamp now, src/story.js placeLead.)
   if (hall.wardens.length < 2 && G.woken >= 3 && !camp.bayShut()) { hall.wardens.push(warden(PATH_B)); feed('A second Drone has started its rounds.', 'bad'); }
   if (hall.grace > 0) hall.grace -= dt;
   let spotted = false;

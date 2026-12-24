@@ -2739,10 +2739,27 @@ function campMarker(sw, sh) {
   if (!at) return;
   // Someone at a cot is the goal right now: green; the meeting is plain information (one colour language, src/ui/field.js).
   const urgent = !!ev, colr = urgent ? '#7dffb0' : '#fff5dc', word = urgent ? 'COT ' + ev.cot + '  ·  ' + Math.ceil(ev.t) + 's' : 'MEETING';
+  floorMark(at, colr, word, sw, sh);
+}
+// The help ladder in the Hall (src/guide.js updatePlaceGuide, step 2: the lamp, then her cot): gold, never green. The
+// middle rung is a faint shimmer on the floor only; the top rung the ring, its name and the edge arrow.
+function hallGuideMarker(sw, sh) {
+  const m = G.guide?.mark;
+  if (G.realm !== 'real' || G.stage !== 2 || !m || G.dialog || G.help || G.campGoal || !isFinite(m.x) || !isFinite(m.y)) return;
+  if (Math.hypot(hall.me.x - m.x, hall.me.y - m.y) < 60) return;          // there: the prompt says the rest
+  floorMark(m, '#ffd27a', m.faint ? '' : m.label, sw, sh, m.faint);
+}
+// A ring on the floor and a word above it; off the screen, a chevron at the edge (none for a faint mark).
+function floorMark(at, colr, word, sw, sh, faint = false) {
   const q = project(at.x, at.y, 0), top = project(at.x, at.y, 2.3), k = 0.5 + 0.5 * Math.sin(G.t * 4);
   const on = !q.behind && q.x > 30 && q.x < sw - 30 && q.y > 60 && q.y < sh - 30;
+  if (faint && !on) return;
   ctx.save();
-  if (on) {
+  if (faint) {
+    ctx.strokeStyle = colr; ctx.globalAlpha = 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(G.t * 2.4)); ctx.lineWidth = 2; ctx.setLineDash?.([5, 6]);
+    const r = Math.max(12, Math.abs(project(at.x + 24, at.y, 0).x - q.x));
+    ctx.beginPath(); ctx.ellipse(q.x, q.y, r, r * 0.45, 0, 0, TAU); ctx.stroke(); ctx.setLineDash?.([]);
+  } else if (on) {
     ctx.strokeStyle = colr; ctx.globalAlpha = 0.5 + 0.4 * k; ctx.lineWidth = 2.5;
     const r = Math.max(14, Math.abs(project(at.x + 30, at.y, 0).x - q.x));
     ctx.beginPath(); ctx.ellipse(q.x, q.y, r * (1 + 0.15 * k), r * 0.45 * (1 + 0.15 * k), 0, 0, TAU); ctx.stroke();
@@ -2867,7 +2884,7 @@ function drawHall(sw, sh, flash) {
   { const q = project(cab.x, cab.y + 60, 0); ctx.fillStyle = '#6fc7de'; ctx.font = `700 11px ${MONO}`; ctx.fillText(Up.control, q.x, q.y); }
   const line = hall.talk.lines[hall.talk.i];                 // camp talk
   if (line && !flash) { const q = project(cp.x, cp.y, 1.5); talkBox(ctx, line, q.x, q.y, sw, sh, 12); }
-  if (!flash && !tick) campMarker(sw, sh);
+  if (!flash && !tick) { campMarker(sw, sh); hallGuideMarker(sw, sh); }
   if (dz > 0.05) { ctx.fillStyle = `rgba(226,240,244,${dz * dz * 0.85})`; ctx.fillRect(0, 0, sw, sh); }   // waking: everything is white and swimming
   if (!flash && hall.seen > 0) {
     const q = project(m.x, m.y, 0.55);

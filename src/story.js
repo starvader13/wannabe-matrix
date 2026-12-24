@@ -28,7 +28,7 @@ import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './ca
 import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
-import { updateGuide, stepZeroLine, resetGuide, towerFoot } from './guide.js';
+import { updateGuide, stepZeroLine, resetGuide, towerFoot, updatePlaceGuide, placeLine } from './guide.js';
 import { initLessons, updateLessons, beginFight, fightDone, holdSpawn, lessonSafe, lessonFight, lessonKO, lessonsWord, lessonsOn } from './lessons.js';
 import { SW, whyNot, whyNotBack, justClosed, onHer, wardenOn, swapFx, seatMax, sitDown, updateSwitching, nobodyYet } from './switching.js';
 
@@ -109,7 +109,7 @@ function setStage(s) {
     think(SP.HELLO_IRIS, 9);
   } else if (s === 1) {
     G.stutter = 2.2; sfx('glitch');
-    G.objective = '';
+    G.objective = ''; resetGuide();
     think(SP.STUTTER_IRIS, 12);
     tally(SP.STUTTER_LETHE, 8);
   } else if (s === 2) {
@@ -571,6 +571,24 @@ export function fighting(p = G.player) {
   return false;
 }
 
+// Where stage 1 and the Hall want her next, for the help ladder (src/guide.js updatePlaceGuide). null: nothing to point at.
+const LEAD_LINES = {
+  seam: { label: 'THE HUM', nudge: 'That hum. It comes from the stone at the foot of the clock tower.', line: 'Find the hum at the foot of the clock tower' },
+  stranger: { label: 'THE STRANGER', nudge: 'The woman by the tower knew my name. I should ask her about that dream.', line: 'Talk to the stranger by the clock tower' },
+  lamp: { label: 'THE LAMP', nudge: 'Someone by the far lamp is waving me over.', line: 'Go to the woman by the lamp' },
+  cot: { label: 'YOUR COT', nudge: 'My cot. Lie down, and go back in.', line: 'Lie down on your cot to go back in' },
+};
+export function placeLead() {
+  const lead = (id, at) => (at ? { id, x: at.x, y: at.y, ...LEAD_LINES[id] } : null);
+  if (G.realm === 'sim') {
+    if (G.stage !== 1 || G.control !== 'wren') return null;
+    if (!G.dreamed) return lead('seam', exitPoint());
+    return G.oda && !G.oda.hidden ? lead('stranger', G.oda) : null;
+  }
+  if (G.stage !== 2 || G.control !== 'wren' || G.campGoal) return null;
+  return G.story?.toldHall ? lead('cot', hall.myCot) : lead('lamp', hall.camp);
+}
+
 // How near Iris must be to speak to someone: arm's length, or further for one convinced and waiting to be woken (Batch E
 // QA: at 52 px the wake prompt flickered off as they shuffled). Not so far that it takes E from the people beside her:
 // the nearest, and the one in front, still win (findHint scores by distance).
@@ -893,9 +911,15 @@ export function updateStory(dt) {
   updateBody(dt);
   updateCamp(dt);
   updateClimax(dt);
-  // Before the first waking nothing tells her what to do (a step-0 "try: the clock tower" must not linger), in the
-  // street or in the Hall: the hum under the tower is her own thought.
-  if (G.stage === 1 && !G.dreamed) G.objective = '';
+  // Before the first waking nothing tells her what to do at once (a step-0 "try: the clock tower" must not linger), in
+  // the street or in the Hall: the hum under the tower is her own thought. If she does not find it, the help ladder
+  // climbs as it did all afternoon (src/guide.js updatePlaceGuide): a thought and a line, a shimmer, then the gold ring.
+  if (G.stage === 1 || G.stage === 2) {
+    const lead = placeLead();
+    updatePlaceGuide(dt, lead, !!G.dialog || !!G.fade || !!p.auto);
+    const line = placeLine(lead);
+    if (line || (G.stage === 1 && !G.dreamed)) G.objective = line;
+  }
   if (real) {
     if (G.stage === 1 && !G.dreamed && hall.outT > 32) takenBack('');       // half a minute, and Lethe has you again
     if (p.present) updateArc(dt);                // Argus is helping with a set piece: it goes on in the street

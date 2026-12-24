@@ -261,9 +261,14 @@ function residents(c, fl, d) {
 // a ring on the ground where to stand. Gone the moment she is there and the prompt is up (the prompt says the rest).
 export function guideMark(c, d) {
   const g = G.guide, m = g?.mark;
-  if (G.stage !== 0 || !m || !isFinite(m.x) || !isFinite(m.y) || G.dialog) return false;
+  if (G.stage > 1 || !m || !isFinite(m.x) || !isFinite(m.y) || G.dialog) return false;
   const hint = G.hint;
   if (hint && (hint.kind === 'clock' && m.lead === 'clock' || Math.hypot(hint.x - m.x, hint.y - m.y) < 30)) return false;
+  // Stage 1's middle rung (src/guide.js updatePlaceGuide): only a faint shimmer on the spot, no words, no arrow.
+  if (m.faint) {
+    c.globalAlpha = d.still ? 0.4 : 0.22 + 0.2 * Math.sin(G.t * 2.4); ground(c, m.x, m.y, 18, SEAM, true); c.globalAlpha = 1;
+    return true;
+  }
   if (arrow(c, m, SEAM, m.label)) return true;
   const pulse = d.still ? 1 : 0.75 + 0.25 * Math.sin(G.t * 4);
   c.globalAlpha = pulse; ground(c, m.x, m.y, 26, SEAM); c.globalAlpha = 1;

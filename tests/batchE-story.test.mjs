@@ -167,3 +167,45 @@ test('E6: the wake prompt reaches further for someone convinced, and the wake ch
   assert.ok(pe.WAKE_REACH > 52 && pe.WAKE_REACH <= 100);
   a.doubt = 0; G.oda.hidden = false;
 });
+
+/* ---------- E5: the help ladder in stage 1 and the Hall ---------- */
+
+const guide = await import(S + 'guide.js');
+const { hall } = await import(S + 'hall.js');
+
+test('E5: stage 1 before the dream: silent at first, then a thought and a line, a shimmer at 40 s, the ring at 60 s', () => {
+  reset(); G.stage = 1; G.dreamed = false; G.story.pushed = false; G.objective = ''; guide.resetGuide();
+  put(p, plaza);
+  const step = secs => { for (let i = 0; i < secs * 10; i++) { G.t += 0.1; story.updateStory(0.1); } };
+  step(5);
+  assert.equal(G.objective, '', 'nothing said at once: the first waking is hers to find');
+  assert.equal(G.guide.mark, null);
+  step(17);
+  assert.equal(G.guide.rung, 1); assert.match(G.objective, /hum .*clock tower/i);
+  assert.equal(G.guide.mark, null, 'no mark yet');
+  step(20);
+  assert.equal(G.guide.rung, 2);
+  assert.ok(G.guide.mark && G.guide.mark.faint, 'a faint shimmer on the stone');
+  const ex = { x: world.plaza.tower.x - 80, y: world.plaza.tower.y };
+  assert.ok(Math.hypot(G.guide.mark.x - ex.x, G.guide.mark.y - ex.y) < 1, 'on the seam stone itself');
+  step(20);
+  assert.equal(G.guide.rung, 3); assert.ok(G.guide.mark && !G.guide.mark.faint && G.guide.mark.label, 'the gold ring and its name');
+});
+
+test('E5: after the dream the lead is the stranger; in the Hall the lamp, then the cot', () => {
+  reset(); G.stage = 1; G.dreamed = true; G.story.pushed = false; guide.resetGuide(); G.oda.hidden = false;
+  assert.equal(story.placeLead().id, 'stranger');
+  G.oda.hidden = true; assert.equal(story.placeLead(), null, 'nobody to point at while she is away');
+  G.oda.hidden = false;
+  G.stage = 2; G.realm = 'real'; G.story.toldHall = false; G.campGoal = null;
+  const l = story.placeLead();
+  assert.equal(l.id, 'lamp'); assert.equal(l.x, hall.camp.x);
+  G.story.toldHall = true; assert.equal(story.placeLead().id, 'cot');
+  guide.resetGuide();
+  for (let i = 0; i < 650; i++) guide.updatePlaceGuide(0.1, story.placeLead());
+  assert.equal(G.guide.rung, 3); assert.match(guide.placeLine(story.placeLead()), /cot/);
+  // A conversation holds the ladder.
+  guide.resetGuide(); for (let i = 0; i < 650; i++) guide.updatePlaceGuide(0.1, story.placeLead(), true);
+  assert.equal(G.guide.rung, 0);
+  G.realm = 'sim'; G.stage = 4;
+});
