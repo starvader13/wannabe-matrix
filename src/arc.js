@@ -45,7 +45,7 @@ export function initArc(opts = {}) {
 export function beatText() {
   const b = G.beat;
   if (!b) return '';
-  if (b.kind === 'count') return `${Nm.control} is counting heads. Stay out of sight when they turn · ${Math.ceil(b.left)}s`;
+  if (b.kind === 'count') return `${Nm.control} is counting heads: stay out of sight · ${Math.ceil(b.left)}s`;
   return `Reach the seam, ${dirTo(b.at)} · ${Math.ceil(b.left)}s`;
 }
 
@@ -211,6 +211,20 @@ export function keeperFell() {
   tickSay(FINISH.argus, { dur: 10, log: true });
 }
 
+// Someone being woken (Iris's channel beside them), defended, or awake and still inside: no set piece starts.
+export function busyRescue(p = G.player) {
+  return !!(G.stand || (p && p.ko > 0) || (p && p.channel && p.channel.anchor && p.channel.anchor.kind === 'resident')
+    || G.residents.some(r => r.dazed && live(r) && !r.out));
+}
+
+// Put a set piece back at the front of the queue, untouched, to start again once the defence is over.
+function deferBeat(a, b) {
+  if (b.kind === 'run') endRun(b); else G.beat = null;
+  a.queue.unshift(b.kind === 'run' ? 'run' : 'count'); a.wait = Math.max(a.wait, 8);
+  if (b.kind === 'run') a.runs = Math.max(0, a.runs - 1); else a.counts = Math.max(0, a.counts - 1);
+  tickSay(b.kind === 'run' ? `The seam can wait. Keep ${G.stand.who.name} safe.` : `The count can wait. Keep ${G.stand.who.name} safe.`, { dur: 4, log: true });
+}
+
 // Start a set piece now (the story queues them; tests and the browser console call this).
 export function startBeat(kind) { if (kind === 'count') startCount(G.arc); else startRun(G.arc); return G.beat; }
 
@@ -222,10 +236,13 @@ export function updateArc(dt) {
   if (G.stage === 5) { updateKeeper(); return; }
   if (G.stage !== 4) return;
   const b = G.beat;
+  // A wake turned into a defence while a set piece was on: the defence comes first, and the set piece waits its turn
+  // (Batch E QA: the seam's clock ran over a defence, and the one being woken was put back with no "defend" step).
+  if (b && G.stand) { deferBeat(a, b); return; }
   if (b) { if (b.kind === 'count') updateCount(b, dt); else updateRun(b, dt); return; }
   if (!a.queue.length) return;
-  // Between rescues only: not while someone is being defended or walked out, and not on a knocked-down Iris.
-  if (G.stand || p.ko > 0 || G.residents.some(r => r.dazed && r.steady && live(r))) return;
+  // Between rescues only: not while someone is being woken, defended or walked out, and not on a knocked-down Iris.
+  if (busyRescue(p)) return;
   a.wait -= dt;
   if (a.wait > 0) return;
   a.wait = 6;

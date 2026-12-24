@@ -181,7 +181,12 @@ test('after the first rescue, Max calls by radio; nothing waits for him, and mee
   const wake = G.dialog.options.find(o => /^Wake them/.test(o.label));
   assert.ok(!wake.disabled, 'the wake is open before the meeting: ' + wake.note); G.dialog = null;
   assert.ok(!H.unlocked('mask') && !H.unlocked('exit'), 'no escort hacks before the meeting');
-  run(0.2); assert.match(G.objective, /Someone at the console wants to meet you/, 'the meeting is said after the step, not instead of it');
+  // (Batch E: one clause, the most urgent goal winning. A wake waiting is more pressing than the meeting; with nobody
+  // convinced, the meeting is the line.)
+  run(0.2); assert.match(G.objective, /^Wake /, 'the wake wins over the meeting'); assert.doesNotMatch(G.objective, /console/);
+  const d0 = a.doubt; a.doubt = 2;
+  run(0.2); assert.match(G.objective, /Someone at the console wants to meet you/, 'nothing more pressing: the meeting is the line');
+  a.doubt = d0;
   // At the console in the Hall.
   G.realm = 'real'; hall.grace = 99; put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 30 }); run(0.1);
   assert.equal(G.hint.kind, 'argus'); press('KeyE');

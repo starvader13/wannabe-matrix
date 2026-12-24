@@ -895,21 +895,23 @@ export function flow() {
   if (G.stage < 4 || !p) return { step: 0, who: null, left: 0, text: '' };
   const s = G.stand;
   if (s) {
-    const left = (s.n - s.spawned) + waveAlive(s.id);
-    const text = s.phase === 'warn' ? `${Nm.watchers} are coming for ${s.who.name}. Stand by them` : `Keep the ${Nm.watchers} off ${s.who.name} · ${Nm.watchers} left ${left}`;
-    return { step: 3, who: s.who, left, text };
+    // One clause, and the one being defended's state in it: grabbed (and how long the grip has left), or the wave.
+    const left = (s.n - s.spawned) + waveAlive(s.id), g = s.who.grab;
+    const state = g ? `grabbed · ${Math.max(1, Math.ceil(ESC.grab - g.t))}s` : s.phase === 'warn' ? `${s.n} ${s.n === 1 ? Nm.watcher : Nm.watchers} coming`
+      : `${left} ${left === 1 ? Nm.watcher : Nm.watchers} left`;
+    return { step: 3, who: s.who, left, text: `Defend ${s.who.name} · ${state}` };
   }
   const near = list => list.reduce((b, r) => (!b || dist(r, p) < dist(b, p) ? r : b), null);
   const steady = near(G.residents.filter(r => r.dazed && r.steady && live(r)));
   if (steady) {
     const where = G.exitDoor ? 'the clock tower, or the door Max opened' : G.tempExit > 0 ? 'the clock tower, or your front door' : 'the clock tower';
-    return { step: 4, who: steady, left: 0, text: (steady.stay ? `${steady.name} is waiting. Fetch them and walk them to ${where}` : `Walk ${steady.name} to ${where}`) + tail };
+    return { step: 4, who: steady, left: 0, text: (steady.stay ? `Fetch ${steady.name}, then ${where}` : `Walk ${steady.name} to ${where}`) + tail };
   }
   const asleep = G.residents.filter(r => sleeper(r) && !r.away && r.doubt !== undefined);
   const ready = near(asleep.filter(r => r.doubt >= 3 && !tooDeep(r)));
-  if (ready && inesAsks(ready)) return { step: 2, who: ready, left: 0, text: `${ready.name} asked you something. Answer her` + tail };
-  if (ready && ready.authored === 'ines' && story().inesLie) return { step: 2, who: ready, left: 0, text: `Wake ${ready.name}. ${Nm.control} will send no one` + tail };
-  if (ready) return { step: 2, who: ready, left: 0, text: `${ready.name} is convinced. Wake them, and be ready for ${waveSize()} ${Nm.watcher}${waveSize() > 1 ? 's' : ''}` + tail };
+  if (ready && inesAsks(ready)) return { step: 2, who: ready, left: 0, text: `Answer ${ready.name}` + tail };
+  if (ready && ready.authored === 'ines' && story().inesLie) return { step: 2, who: ready, left: 0, text: `Wake ${ready.name} · nobody will come` + tail };
+  if (ready) return { step: 2, who: ready, left: 0, text: `Wake ${ready.name} · ${waveSize()} ${waveSize() > 1 ? Nm.watchers : Nm.watcher} will come` + tail };
   // The six close to waking are named until they are out; after that, anyone who will listen.
   const six = IDS.map(id => asleep.find(r => r.authored === id)).filter(Boolean);
   const top = Math.max(0, ...asleep.filter(r => !r.kin).map(r => r.doubt));

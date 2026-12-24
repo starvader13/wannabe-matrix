@@ -942,12 +942,8 @@ export function updateStory(dt) {
       if (retryGuard > 3) { retryGuard = 0; lessonWatcher(spawnGuard(p)); }      // (a retry, or Continue in step 3: the lesson's Watcher too)
     }
   } else if (G.stage === 4) {
-    // After the first rescue Max would like to meet her at the console: said after the step she is on, never instead
-    // of it (nothing waits for the meeting; it gives him his escort hacks).
     const fl = flow(); G.flowWho = fl.who || null;                 // (Control never possesses this one: src/agents.js spared)
-    const meet = argusDue() && fl.step >= 1 && fl.step <= 2 ? ' · ' + SP.ARGUS_DUE + (G.op.down > 0 ? ` (he is down for ${Math.ceil(G.op.down)}s)` : '') : '';
-    const text = beatText() || (fl.text ? fl.text + meet : '') || 'Convince someone, wake them, defend them, and walk them to the clock tower';
-    G.objective = /\d\s*\/\s*\d|\d of \d+ freed/.test(text) ? text : `${text}  (${freedWords(G.freed, G.goal)})`;
+    G.objective = stepFourLine(fl);
     // All six out: Lethe is losing the district. Charon has one thing to say before the Warden walks in.
     // She waits for the last one's words on the way out (src/rescues.js), and the Warden comes once her own dialog is
     // gone, however it went (read through, or pushed aside by another), so nothing can strand the story here.
@@ -975,4 +971,18 @@ export function updateStory(dt) {
     }
   }
 }
-export { findHint as streetHint };            // for the tests: what E would offer here, now
+export { findHint as streetHint };
+
+// Step 4's objective: one short clause, the most urgent goal winning (Batch E QA: lines that strung the step, a set
+// piece and the meeting together ran off the screen). A defence first, then a set piece, then the rescue's own step.
+// After the first rescue Max would like to meet her at the console: that is the line only while nothing more pressing
+// is on (nobody convinced, woken or walking with her). Nothing waits for the meeting; it gives him his escort hacks.
+export function stepFourLine(fl = flow()) {
+  const tail = `  (${freedWords(G.freed, G.goal)})`;
+  const counted = t => (/\d\s*\/\s*\d|\d of \d+ freed/.test(t) ? t : t + tail);
+  if (fl.step === 3) return counted(fl.text);
+  const beat = beatText();
+  if (beat) return counted(beat);
+  if (fl.step === 1 && argusDue()) return SP.ARGUS_DUE + (G.op.down > 0 ? ` · he is down ${Math.ceil(G.op.down)}s` : '') + tail;
+  return counted(fl.text || 'Convince someone, wake them, defend them, and walk them to the clock tower');
+}            // for the tests: what E would offer here, now
