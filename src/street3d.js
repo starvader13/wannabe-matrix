@@ -196,6 +196,14 @@ export function nearPost(box, at, eye, fx, fz, irisD) {
   const along = (cx - eye.x) * fx + (cz - eye.z) * fz, side = Math.abs((cx - eye.x) * fz - (cz - eye.z) * fx);
   return along > irisD - POST.before && along < irisD + HOLE.GAP + HOLE.FADE * 0.5 && side < POST.by + w / 2;
 }
+// A tree's crown with the lens inside it, or within `pad` tiles of it (Batch E QA: after Ruth's lesson by the clock tower the
+// camera stood in a canopy and leaves covered most of the picture). The whole crown takes the near veil, as a post does.
+// box: the crown's leaves, [x0, y0, z0, x1, y1, z1] at `at`; eye: the camera, both in tiles.
+export const CROWN_EYE = { pad: 0.35 };
+export function inCrown(box, at, eye, pad = CROWN_EYE.pad) {
+  return eye.x > box[at] - pad && eye.x < box[at + 3] + pad && eye.y > box[at + 1] - pad && eye.y < box[at + 4] + pad &&
+    eye.z > box[at + 2] - pad && eye.z < box[at + 5] + pad;
+}
 // Once a frame, after the camera is aimed and before the cars are drawn. Real time: a hole still opens in bullet time.
 export function seeProps() {
   const now = performance.now(), dt = sight.dt = Math.min(0.05, sight.last ? (now - sight.last) / 1000 : 0.016); sight.last = now;
@@ -211,7 +219,9 @@ export function seeProps() {
     for (let i = 0; i < o.count; i++) {
       const hit = sight.on && blocks(w.box, i * 6);
       let close = false;
-      if (sight.on) for (const q of kin) { const qw = q.userData.see; if (qw.stamp !== q.instanceMatrix.version) boxes(q, qw); if (nearPost(qw.box, i * 6, sight.eye, fx, fz, fl)) { close = true; break; } }
+      if (w.crown === undefined) w.crown = [].concat(o.material).some(m => m.userData.crown);
+      if (w.crown) close = sight.on && inCrown(w.box, i * 6, sight.eye);
+      else if (sight.on) for (const q of kin) { const qw = q.userData.see; if (qw.stamp !== q.instanceMatrix.version) boxes(q, qw); if (nearPost(qw.box, i * 6, sight.eye, fx, fz, fl)) { close = true; break; } }
       if (close || na[i] !== 0) {
         own.see = na[i]; own.dwell = w.nDwell[i]; seeStep(own, close, sight.air, dt);
         w.nDwell[i] = own.dwell; if (own.see !== na[i]) { na[i] = own.see; nChanged = true; }

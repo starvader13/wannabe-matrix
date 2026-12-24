@@ -2,6 +2,7 @@
 // plus a city that hums, cars that pass, and music that follows what is happening — all made here.
 import { loadAsset } from './assets.js';
 import { G } from './state.js';
+import { getSetting } from './settings.js';
 
 let ac = null, master, sfxBus, ambBus, musBus, comp, slowLP, slowWas = false;
 const BUF = {};                                   // name -> [AudioBuffer]
@@ -62,10 +63,10 @@ export function initAudio() {
   }
   comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
   // Muted captures should still exercise mixing, even after a tab switch.
-  const volume = new URLSearchParams(globalThis.location?.search).has('mute') ? 0 : .9;
-  master = ac.createGain(); master.gain.value = volume;
+  muted = new URLSearchParams(globalThis.location?.search).has('mute');
+  master = ac.createGain(); master.gain.value = mix().master;
   sfxBus = ac.createGain(); ambBus = ac.createGain(); musBus = ac.createGain();
-  sfxBus.gain.value = 0.9; ambBus.gain.value = 0; musBus.gain.value = 0;
+  sfxBus.gain.value = mix().sfx; ambBus.gain.value = 0; musBus.gain.value = 0;
   // Bullet time runs everything through this: wide open normally, closed down to a muffled thud when time slows.
   slowLP = ac.createBiquadFilter(); slowLP.type = 'lowpass'; slowLP.frequency.value = 20000; slowLP.Q.value = 0.9;
   sfxBus.connect(comp); ambBus.connect(comp); musBus.connect(comp); comp.connect(slowLP).connect(master).connect(ac.destination);
@@ -84,9 +85,28 @@ export function initAudio() {
   // Once faded, the sound card is let go altogether (a running context keeps the audio thread busy for silence);
   // wake() asks for it back on return.
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
-    if (ac) master.gain.setTargetAtTime(document.hidden ? 0 : volume, ac.currentTime, 0.05);
+    if (ac) master.gain.setTargetAtTime(document.hidden ? 0 : mix().master, ac.currentTime, 0.05);
     if (document.hidden) setTimeout(() => { if (document.hidden) sleep(); }, 300);
   });
+}
+
+/* ---------- the player's volumes (Settings › SOUND) ---------- */
+
+// Master over everything; Music over the chords and the fight's pulse; Effects over every other sound (blows, steps,
+// the street's own hum). Read from the settings each time, so a slider moved in the menu is heard at once (applyVolumes).
+let muted = false;
+export const MIX = { master: 0.9, sfx: 0.9 };
+export function mix(get = getSetting, mute = muted) {
+  const vm = mute ? 0 : get('volMaster');
+  return { master: MIX.master * vm, sfx: MIX.sfx * get('volEffects'), fx: get('volEffects'), music: get('volMusic') };
+}
+// Now, not at the next frame: the menu pauses the frames that drive updateAudio.
+export function applyVolumes() {
+  if (!ac || !master) return;
+  const m = mix(), now = ac.currentTime, lv = busLevels(G);
+  if (!(typeof document !== 'undefined' && document.hidden)) master.gain.setTargetAtTime(m.master, now, 0.03);
+  sfxBus.gain.setTargetAtTime(m.sfx, now, 0.03);
+  ambBus.gain.setTargetAtTime(lv.amb * m.fx, now, 0.03); musBus.gain.setTargetAtTime(lv.mus * m.music, now, 0.03);
 }
 
 /* ---------- placing a sound ---------- */
@@ -342,8 +362,9 @@ export function updateAudio(dt, cars = []) {
   if (!ac || !amb || ac.state !== 'running') return;
   const now = ac.currentTime, real = G.realm === 'real', p = G.player;
   const set = (param, v, k = 0.4) => param.setTargetAtTime(v, now, k);
-  const lv = busLevels(G), hush = hushed(G);
-  set(ambBus.gain, lv.amb, hush ? 0.5 : 0.4); set(musBus.gain, lv.mus, hush ? 0.5 : 0.4); set(amb.hum.gain, lv.hum, 0.6);
+  const lv = busLevels(G), hush = hushed(G), m = mix();
+  set(ambBus.gain, lv.amb * m.fx, hush ? 0.5 : 0.4); set(musBus.gain, lv.mus * m.music, hush ? 0.5 : 0.4); set(amb.hum.gain, lv.hum * m.fx, 0.6);
+  set(sfxBus.gain, m.sfx, 0.05);
   // Bullet time: the world closes down to a low, slow roar, with a deep swell as it starts and a snap back as it ends.
   set(slowLP.frequency, G.slow ? 650 : 20000, G.slow ? 0.06 : 0.12);
   if (G.slow && !slowWas) { tone(70, 38, 1.4, 'sine', 0.35); hiss(0.9, 0.18, 400, 0.4); }

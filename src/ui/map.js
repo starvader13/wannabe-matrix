@@ -118,7 +118,7 @@ function names(c, w, h, s) {
 function staticLabels(s) {
   const out = [], k = limit(s * T / 22, .62, 1);
   const st = Math.round(11 * k), big = Math.round(14 * k), shop = Math.round(11 * k);
-  out.push({ s: 'Clock tower', x: plaza.tower.x * s, y: (plaza.tower.y - 3.1 * T) * s, size: big, weight: 700, color: BONE, prio: 1 });
+  out.push({ s: 'Clock tower', x: plaza.tower.x * s, y: (plaza.tower.y - 3.1 * T) * s, size: big, weight: 700, color: BONE, prio: -1 });      // first: the one landmark everyone finds
   parks.forEach((p, i) => out.push({ s: PARKS[i] || 'Park', x: (p.ix + 6) * T * s, y: (p.iy + 2.2) * T * s, size: big, weight: 600, color: BONE, prio: 1 }));
   for (const b of buildings) if (b.type !== 'home') out.push({ s: BLOCK[b.type].word, x: (b.x + b.pw / 2) * s, y: (b.y + b.ph * .82) * s, size: shop, weight: 600, color: BONE, prio: 2, alt: [[0, (b.ph * .3) * s]] });
   STREETS.we.forEach((name, n) => { for (const bx of [0, 3]) out.push({ s: name, x: (bx * 15 + 9) * T * s, y: (n * 13 + 1.5) * T * s, size: st, weight: 600, color: '#c8c2b2', prio: 3 }); });
@@ -128,9 +128,11 @@ function staticLabels(s) {
 // Lay the words out: highest priority first, each at its spot or one of its fallbacks, never over another word, a
 // marker's own box, or past the map's edge. Returns those placed, with their boxes (for the tests: mapLayout).
 export const mapLayout = { boxes: [], dropped: 0, map: null };
-function place(c, items, w, h, keepOut) {
+// soft: boxes only the objective's and people's names keep off (the shops' marks: a shop's own word sits by its mark).
+function place(c, items, w, h, keepOut, soft = []) {
   const placed = [], boxes = keepOut.slice();
-  const hits = b => boxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+  const over = (b, list) => list.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+
   let dropped = 0;
   items.sort((a, b) => a.prio - b.prio);
   for (const it of items) {
@@ -138,11 +140,15 @@ function place(c, items, w, h, keepOut) {
     const tw = c.measureText(it.s).width + 4, th = it.size + 3;
     const spots = [[0, 0], ...(it.alt || []), [0, -th - 2], [0, th + 2]];
     let ok = null;
-    for (const [dx, dy] of spots) {
-      const x = it.x + dx, y = it.y + dy;
-      const b = it.up ? { x0: x - th / 2, x1: x + th / 2, y0: y - tw / 2, y1: y + tw / 2 } : { x0: x - tw / 2, x1: x + tw / 2, y0: y - th / 2, y1: y + th / 2 };
-      if (b.x0 < 2 || b.y0 < 2 || b.x1 > w - 2 || b.y1 > h - 2 || hits(b)) continue;
-      ok = { ...it, x, y, box: b }; break;
+    // A person's name tries every spot clear of the shops' marks first, and only then one that touches a mark.
+    for (const strict of it.prio === 0 && soft.length ? [true, false] : [false]) {
+      for (const [dx, dy] of spots) {
+        const x = it.x + dx, y = it.y + dy;
+        const b = it.up ? { x0: x - th / 2, x1: x + th / 2, y0: y - tw / 2, y1: y + tw / 2 } : { x0: x - tw / 2, x1: x + tw / 2, y0: y - th / 2, y1: y + th / 2 };
+        if (b.x0 < 2 || b.y0 < 2 || b.x1 > w - 2 || b.y1 > h - 2 || over(b, boxes) || (strict && over(b, soft))) continue;
+        ok = { ...it, x, y, box: b }; break;
+      }
+      if (ok) break;
     }
     if (!ok) { dropped++; continue; }
     boxes.push(ok.box); placed.push(ok);
@@ -183,6 +189,36 @@ export const setMapWho = who => { mapWho = who || null; };
 const ok = e => e && e.alive !== false && !e.away && !e.out && !e.dying && isFinite(e.x) && isFinite(e.y);
 const near = (list, p) => list.reduce((a, b) => (!a || Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a), null);
 export function exitSpot() { return { x: plaza.tower.x - 80, y: plaza.tower.y }; }
+// The clock face on the map (drawCity) is this wide, in map units: a ring or a word drawn on it hid the face (Batch E QA:
+// "way out" sat over the clock). On the map, a way-out ring that would touch the face is moved out past its rim, the
+// same way from the tower; the face itself is a box the words keep off.
+export const FACE_R = 58;
+export function offFace(m, s, r) {
+  const tw = plaza.tower, dx = m.x - tw.x, dy = m.y - tw.y, d = Math.hypot(dx, dy) || 1, need = FACE_R + (r + 3) / s;
+  if (d >= need) return m;
+  const ux = d > 1 ? dx / d : -1, uy = d > 1 ? dy / d : 0;
+  return { ...m, x: tw.x + ux * need, y: tw.y + uy * need };
+}
+const wordW = (c, str, k) => { font(c, Math.round(limit(11 * k, 10, 12)), 600); return c.measureText(str).width + 4; };
+const ringR = (m, full) => (m.kind === 'person' ? 4.5 : 6) * (full ? 1.6 : 1);
+const clearFace = (list, s, full) => list.map(m => m.kind === 'exit' || m.kind === 'exitPlain' ? offFace(m, s, ringR(m, full)) : m);
+// The boxes the words keep off besides the markers: the clock face always; the shops' marks for the people's names.
+export function landmarkBoxes(s) {
+  const tw = plaza.tower, r = FACE_R * s + 2;
+  const face = [{ x0: tw.x * s - r, x1: tw.x * s + r, y0: tw.y * s - r, y1: tw.y * s + r }];
+  const shops = buildings.filter(b => b.type !== 'home').map(b => {
+    const g = Math.min(b.pw, b.ph) * .28 * s + 2, x = (b.x + b.pw / 2) * s, y = (b.y + b.ph / 2 - 4) * s;
+    return { x0: x - g, x1: x + g, y0: y - g, y1: y + g };
+  });
+  return { face, shops };
+}
+// The full map's heading: where she is, and what is next, in plain words (Batch E QA: "You are in West Side · Ines"
+// did not say who Ines was to her).
+export function mapHeading(here, g) {
+  const at = here ? 'You are in ' + here : '';
+  const next = g && g.label ? (g.kind === 'place' ? 'Try: ' : g.kind === 'exit' ? 'Head for: ' : 'Next: ') + g.label : '';
+  return at && next ? at + '  ·  ' + next : at || next;
+}
 export function goal() {
   const p = G.player;
   if (!p || G.realm === 'real') return null;
@@ -393,7 +429,7 @@ export function miniMap(c, w, h, mini, d, scale, create) {
   if (!d.touch && hudMore()) { label(c, '↑ NORTH', 0, -20, BONE); label(c, G.story?.met411 ? '04:11 PM' : '04:10 PM', mw, -20, BONE, 'right'); }
   // Clipped to its frame: a marker by the edge never spills over the HUD beside it.
   c.save(); c.beginPath(); c.rect(-6, -6, mw + 12, mh + 12); c.clip();
-  for (const m of marks(false)) marker(c, m, s, false);
+  for (const m of clearFace(marks(false), s, false)) marker(c, m, s, false);
   c.restore();
   // A tap (or click) on it opens the full map.
   if (!G.help) zone(c, -4, -4, mw + 8, mh + 8, { key: 'minimap', tap: () => openMap() });
@@ -442,7 +478,7 @@ export function drawMapPanel(c, w, h, scale, create) {
   const x0 = pad + (availW - mw) / 2, y0 = top + (availH - mh) / 2;
   const bw = side ? Math.min(colW, 110) : small ? 84 : 96, bh = small ? 34 : 36, bx = w - pad - bw;
   const here = G.player ? areaName(G.player.x < EDGE[0] ? 0 : G.player.x < EDGE[1] ? 1 : 2) : '';
-  const g = goal(), where = (here ? 'You are in ' + here : '') + (g && g.label ? '  ·  ' + (g.kind === 'place' ? 'try: ' : '') + g.label : '');
+  const g = goal(), where = mapHeading(here, g);
   if (side) {
     const cx = w - pad - colW;
     text(c, Up.district, cx, 70, 15, BONE, 400, 'left', colW);
@@ -457,15 +493,18 @@ export function drawMapPanel(c, w, h, scale, create) {
   c.save(); c.translate(x0, y0);
   if (create) c.drawImage(layer(mw, mh, scale, true, create), 0, 0, mw, mh); else drawCity(c, mw, mh, true);
   c.strokeStyle = '#fff5dc66'; c.lineWidth = 1; c.strokeRect(.5, .5, mw - 1, mh - 1);
-  const k = limit(s * T / 16, 1, 1.6), list = marks(true);
+  const k = limit(s * T / 16, 1, 1.6), list = clearFace(marks(true), s, true);
   for (const m of list) marker(c, m, s, true);
   // The words. Markers keep a box of their own clear; the district names come first (over the map when wide, along
   // its top row inside it when small), then the objective and people, landmarks, shops and streets.
-  const keep = list.filter(m => m.kind !== 'resident').map(m => ({ x0: m.x * s - 7 * k, x1: m.x * s + 7 * k, y0: m.y * s - 7 * k, y1: m.y * s + 7 * k }));
+  const lm = landmarkBoxes(s);
+  const keep = list.filter(m => m.kind !== 'resident').map(m => ({ x0: m.x * s - 7 * k, x1: m.x * s + 7 * k, y0: m.y * s - 7 * k, y1: m.y * s + 7 * k })).concat(lm.face);
   const items = [], xs = [0, EDGE[0], EDGE[1], PW], dsz = small ? 10 : 13;
-  for (const m of list) if (m.label && m.kind !== 'goto') items.push({ s: m.label, x: m.x * s, y: m.y * s + (m.kind === 'landmark' ? 11 : -12) * k, size: Math.round(limit(11 * k, 10, 12)), weight: 600, color: m.color, prio: 0, alt: [[0, 12 * k], [14 * k + 20, 0], [-14 * k - 20, 0]] });
+  // A way out stands west of the clock face: its word goes to its far side first, then above or below, never on the face.
+  for (const m of list) if (m.label && m.kind !== 'goto') items.push({ s: m.label, x: m.x * s, y: m.y * s + (m.kind === 'landmark' ? 11 : -12) * k, size: Math.round(limit(11 * k, 10, 12)), weight: 600, color: m.color, prio: 0,
+    alt: m.kind === 'exit' || m.kind === 'exitPlain' ? [[-wordW(c, m.label, k) / 2 - 10 * k, 12 * k], [-wordW(c, m.label, k) / 2 - 18 * k, 0], [-wordW(c, m.label, k) / 2 - 18 * k, 24 * k], [0, 24 * k], [0, 12 * k]] : [[0, 12 * k], [14 * k + 20, 0], [-14 * k - 20, 0]] });
   items.push(...staticLabels(s));
-  const laid = place(c, items, mw, mh, keep);
+  const laid = place(c, items, mw, mh, keep, lm.shops);
   for (const it of laid.placed) {
     if (it.up) { c.save(); c.translate(it.x, it.y); c.rotate(-Math.PI / 2); text(c, it.s, 0, 0, it.size, it.color, it.weight, 'center'); c.restore(); }
     else text(c, it.s, it.x, it.y, it.size, it.color, it.weight, 'center');

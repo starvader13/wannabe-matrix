@@ -203,6 +203,8 @@ else if (resumeNow && title.save) begin('continue');
 function titleInput() {
   const rows = titleRows(), n = rows.length;
   let pick = takePicked();
+  // V on the title is what its footer says: the calm camera, on or off, before the story starts (Batch E QA).
+  if (hit('KeyV')) { toggleCalm(true); sfx('ui'); }
   if (n > 1) {
     if (hit('ArrowUp', 'KeyW', 'NavUp', 'ArrowDown', 'KeyS', 'NavDown')) { title.sel = (title.sel + 1) % n; sfx('ui'); }
     if (hit('Escape', 'Backspace') && title.ask) { title.ask = false; title.sel = 0; sfx('ui'); }

@@ -29,7 +29,7 @@ const { context, pollPad, resetPad } = await import('../src/pad.js');
 const { keyed, spoken, GLYPH, PROMPTS, onTouch, hasGlyph } = await import('../src/prompts.js');
 const { getSetting, setSetting, range, SETTINGS, forgetSettings } = await import('../src/settings.js');
 const { setQuality, getQuality, QUALITY_LEVELS, onQuality } = await import('../src/quality.js');
-const { openPause, openSettings, updateMenu, drawMenu, menuKeys } = await import('../src/ui/menu.js');
+const { openPause, openSettings, updateMenu, drawMenu, menuKeys, settingsTabs } = await import('../src/ui/menu.js');
 const { zones, zoneAt, clearZones } = await import('../src/ui/zones.js');
 const { takeTurns, turn, latest } = await import('../src/ui/notices.js');
 const { dialog, ending, endingLayout, title: drawTitle } = await import('../src/ui/screens.js');
@@ -744,7 +744,7 @@ test('the ready threads a phone weaves all read as Weft, and say what they add t
 test('settings are kept, each within its range, and older visits are honoured', () => {
   street();
   // Changed on purpose: 'hunger' joined with the camp (src/camp.js), Settings › Progress › Hunger.
-  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead', 'hunger', 'hudMore', 'holdFocus', 'assistTiming'].sort());     // and Batch B's More HUD info, Batch C's Hold Q for Focus, Batch D-1's Wider dodge window
+  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead', 'hunger', 'hudMore', 'holdFocus', 'assistTiming', 'volMaster', 'volMusic', 'volEffects'].sort());     // Batch E: the three volumes     // and Batch B's More HUD info, Batch C's Hold Q for Focus, Batch D-1's Wider dodge window
   assert.equal(getSetting('touchSens'), 1); assert.equal(getSetting('vibrate'), true); assert.equal(getSetting('lefty'), false); assert.equal(getSetting('touchOpacity'), .8);
   setSetting('touchSens', 1.7); setSetting('touchInvert', true); setSetting('lefty', true); setSetting('touchSize', 1.2); setSetting('touchOpacity', .5); setSetting('mouseSens', .6); setSetting('padSens', 2); setSetting('vibrate', false);
   assert.deepEqual([mem.get('lookTouch'), mem.get('touchInvertY'), mem.get('touchLefty'), mem.get('touchSize'), mem.get('touchOpacity'), mem.get('lookMouse'), mem.get('lookPad'), mem.get('padRumble')], ['1.7', '1', '1', '1.2', '0.5', '0.6', '2', '0']);
@@ -821,16 +821,18 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   useDevice('keys'); openPause(); assert.equal(G.menu.sel, 0);
   const key = code => { pressed.add(code); updateMenu(); endFrame(); };
   key('ArrowDown'); key('NavDown'); assert.equal(G.menu.sel, 2); key('Enter');
-  assert.equal(G.menu.screen, 'settings'); assert.equal(G.menu.tab, 1, 'on keys it opens on the camera');
+  // Changed on purpose (Batch E): the tabs follow the device, so on keys CAMERA is the first tab and TOUCH the last.
+  assert.equal(G.menu.screen, 'settings'); assert.equal(G.menu.tab, 0, 'on keys it opens on the camera');
+  assert.deepEqual(settingsTabs(), ['CAMERA', 'GAME', 'PLAY', 'SOUND', 'PROGRESS', 'TOUCH']);
   key('ArrowDown'); assert.equal(G.menu.sel, 2, 'the controller row');
   key('ArrowRight'); key('NavRight'); assert.equal(getSetting('padSens'), 1.2); key('NavLeft'); assert.equal(getSetting('padSens'), 1.1);
   key('NavOk'); assert.equal(getSetting('padInvert'), true); assert.equal(mem.get('padInvertY'), '1', 'the key the pad already reads');
-  key('PageDown'); assert.equal(G.menu.tab, 2); key('PageUp'); key('PageUp'); assert.equal(G.menu.tab, 0);
+  key('PageDown'); assert.equal(G.menu.tab, 1); key('PageUp'); key('PageUp'); assert.equal(G.menu.tab, 5, 'round to TOUCH');
   G.menu.sel = 0; key('ArrowRight'); assert.equal(getSetting('touchSize'), 1.05); key('ArrowLeft');
-  G.menu.sel = -1; key('ArrowRight'); assert.equal(G.menu.tab, 1, 'on the tab row, left and right change tab');
+  G.menu.sel = -1; key('ArrowRight'); assert.equal(G.menu.tab, 0, 'on the tab row, left and right change tab');
   key('Escape'); assert.equal(G.menu.screen, 'pause'); key('Escape'); assert.ok(!G.help);
   // Wiping what Lethe has learned is asked for twice.
-  G.stage = 4; openSettings('notes'); G.menu.tab = 3; G.menu.sel = 0; G.feed.length = 0;   // Changed on purpose: the wipe row now heads the PROGRESS tab
+  G.stage = 4; openSettings('notes'); G.menu.tab = settingsTabs().indexOf('PROGRESS'); G.menu.sel = 0; G.feed.length = 0;   // Changed on purpose: the wipe row now heads the PROGRESS tab
   key('Enter'); assert.equal(G.feed.length, 0, 'once: armed, nothing wiped'); key('Enter'); assert.ok(/forgotten/.test(G.feed[0].text));
   // The row after it deletes the story checkpoint, also asked twice.
   mem.set('bt.story', '{"v":1,"stage":4}');
