@@ -146,7 +146,11 @@ export function updatePlaceGuide(dt, lead, busy = false) {
     if (g.rung === 1 && lead.nudge) think(lead.nudge, 8);
     else if (g.rung === 3) sfx('pip');
   }
-  g.mark = g.rung >= 2 && isFinite(lead.x) && isFinite(lead.y) ? { x: lead.x, y: lead.y, label: lead.label || '', lead: id, faint: g.rung === 2 } : null;
+  if (g.rung >= 2 && isFinite(lead.x) && isFinite(lead.y)) {
+    const m = g.placeMark || (g.placeMark = { x: 0, y: 0, label: '', lead: null, faint: false });       // kept, not made each frame
+    m.x = lead.x; m.y = lead.y; m.label = lead.label || ''; m.lead = id; m.faint = g.rung === 2;
+    g.mark = m;
+  } else g.mark = null;
   return g;
 }
 // The objective for a place lead: nothing until the first rung (the first waking is hers to find), then its line.

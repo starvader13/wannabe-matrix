@@ -110,3 +110,22 @@ test('L4: once Ruth slows it (rung 2+), the Watcher follows a dodge more slowly'
   assert.ok(da > 0, 'it follows her');
   assert.ok(db < da * 0.6, `slowed, it follows more slowly (${db.toFixed(1)} vs ${da.toFixed(1)} px)`);
 });
+
+test('L12 review: held every paused frame, nothing in the fight mind lets the lesson Watcher strike; let go on resume', () => {
+  fresh(); G.stage = 4; G.rank = 1; LS.done.walls = 2;
+  const L = LN.startLesson('focus');
+  const own = G.ushers.find(u => u.lesson && u.lessonOf === 'focus'); own.spawnT = 0;
+  own.x = p.x + 40; own.y = p.y;
+  const real = ag.spawnGuard(p, { quiet: true }); real.spawnT = 0; real.x = p.x + 400;
+  tickFor(0.2);
+  assert.ok(L.paused && own.lessonHeld);
+  // A blow wound up later in the pause (not only on its first frame) is called off too.
+  own.atk.phase = 'windup'; own.atk.t = 0.4; tickFor(0.1);
+  assert.equal(own.atk.phase, 'idle');
+  // Her Focus, a flank, a rethink: each used to clear its hold. Held, it only circles.
+  p.focusOn = true; own.hold = 0; own.cool = -1; own.fm = { tac: 'press', t: 0, rethink: true };
+  for (let i = 0; i < 60; i++) { F.guardMelee(own, p, 1 / 30, { chase: () => {}, circle: () => {} }); assert.equal(own.atk.phase, 'idle', 'no blow while held'); }
+  p.focusOn = false;
+  real.alive = false; tickFor(0.2);
+  assert.ok(!L.paused && !own.lessonHeld, 'let go');
+});

@@ -217,6 +217,8 @@ export function busyRescue(p = G.player) {
     || G.residents.some(r => r.dazed && live(r) && !r.out));
 }
 
+export const cleanBeat = b => (b.kind === 'count' ? !b.seen && !b.warned && b.check <= 0 : b.left > 10);
+
 // Put a set piece back at the front of the queue, untouched, to start again once the defence is over.
 function deferBeat(a, b) {
   if (b.kind === 'run') endRun(b); else G.beat = null;
@@ -238,7 +240,9 @@ export function updateArc(dt) {
   const b = G.beat;
   // A wake turned into a defence while a set piece was on: the defence comes first, and the set piece waits its turn
   // (Batch E QA: the seam's clock ran over a defence, and the one being woken was put back with no "defend" step).
-  if (b && G.stand) { deferBeat(a, b); return; }
+  // (Only one still going her way: a count that has already seen her, or a seam about to close, plays out to its end;
+  // putting it back would wipe what she earned or lost in it.)
+  if (b && G.stand && cleanBeat(b)) { deferBeat(a, b); return; }
   if (b) { if (b.kind === 'count') updateCount(b, dt); else updateRun(b, dt); return; }
   if (!a.queue.length) return;
   // Between rescues only: not while someone is being woken, defended or walked out, and not on a knocked-down Iris.

@@ -576,7 +576,12 @@ function waitStep(a, act, dt) {
       ST.paths--; a.path = findPath(a.x, a.y, w.x, w.y, true);
       if (!a.path) { a.convAt = { x: a.x, y: a.y }; return; }            // nowhere to walk back to: here will do
     }
-    if (followPath(a, dt, a.speed)) a.path = null;
+    if (followPath(a, dt, a.speed)) {
+      a.path = null;
+      // The way ran out short of the spot (it ends at the nearest walkable point): here is the spot now, or it would ask
+      // for a new route every frame.
+      if (dist(a, w) > WAIT.home) a.convAt = { x: a.x, y: a.y };
+    }
     return;
   }
   a.path = null;

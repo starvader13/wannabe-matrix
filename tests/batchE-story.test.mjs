@@ -249,3 +249,53 @@ test('E at the tower: just through a door, the other one does not answer a doubl
   assert.ok(G.fade && G.fade.to === 'sim', 'a moment later, it does');
   G.fade = null; G.realm = 'sim';
 });
+
+/* ---------- review fixes ---------- */
+
+test('review: a set piece already going badly plays out through a defence; a clean one waits', () => {
+  reset(); put(p, plaza);
+  const a = sleeper(10, 3); put(a, { x: p.x + 30, y: p.y });
+  const b = arc.startBeat('count'); b.seen = 1;
+  pe.beginStand(a);
+  arc.updateArc(1 / 30);
+  assert.equal(G.beat, b, 'a count that has seen her is not wiped');
+  assert.match(story.stepFourLine(), /^Defend /, 'the defence is still the line');
+  reset(); put(p, plaza); put(a, { x: p.x + 30, y: p.y }); a.dazed = a.awake = false;
+  const r = arc.startBeat('run'); r.left = 6;
+  pe.beginStand(a); arc.updateArc(1 / 30);
+  assert.equal(G.beat, r, 'a seam about to close plays out');
+  reset();
+});
+
+test('review: the Hall line goes when its lead is done; leads and marks are kept, not made each frame', () => {
+  reset(); G.stage = 2; G.realm = 'real'; G.control = 'wren'; G.campGoal = null; G.story.toldHall = false; guide.resetGuide();
+  for (let i = 0; i < 250; i++) { G.t += 0.1; story.updateStory(0.1); }
+  assert.match(G.objective, /lamp/);
+  const l1 = story.placeLead(), m1 = G.guide.mark;
+  story.updateStory(0.1);
+  assert.equal(story.placeLead(), l1, 'the same lead object'); assert.equal(G.guide.mark, m1, 'the same mark object');
+  G.story.toldHall = true; story.updateStory(0.1);
+  assert.equal(G.objective, '', 'the lamp line is gone at once');
+  G.realm = 'sim'; G.stage = 4;
+});
+
+test('review: past arm\'s length a convinced sleeper does not take E from someone walking with her just behind', () => {
+  reset(); put(p, plaza); p.facing = 0; G.oda.hidden = true;
+  for (const r of G.residents) if (Math.hypot(r.x - p.x, r.y - p.y) < 160) put(r, { x: 40, y: 40 });
+  const a = sleeper(11, 3); put(a, { x: p.x + 80, y: p.y }); a.act = { type: 'wait', phase: 'do', t: 0 };
+  const w = sleeper(12, 0); Object.assign(w, { awake: true, dazed: true, steady: true, follow: true }); put(w, { x: p.x - 40, y: p.y });
+  story.streetHint();
+  assert.equal(G.hint && G.hint.ref, w, 'the one beside her wins: ' + (G.hint && G.hint.text));
+  w.dazed = w.awake = w.steady = w.follow = false; a.doubt = 0; G.oda.hidden = false;
+});
+
+test('review: during the double-tap guard the other door is not offered at all', () => {
+  reset(); G.oda.hidden = true;
+  const ex = { x: world.plaza.tower.x - 80, y: world.plaza.tower.y };
+  put(p, ex); for (const r of G.residents) if (Math.hypot(r.x - p.x, r.y - p.y) < 160) put(r, { x: 40, y: 40 });
+  G.swapAt = G.t; story.streetHint();
+  assert.ok(!G.hint || G.hint.kind !== 'exit', 'no log-out prompt straight after coming in');
+  G.t += story.SWAP_LOCK + 0.01; story.streetHint();
+  assert.equal(G.hint && G.hint.kind, 'exit');
+  G.oda.hidden = false;
+});
