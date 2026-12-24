@@ -107,6 +107,30 @@ test('Iris idle 200 s at a zebra head by a busy junction, seeds 1 2 3 5 7 9 11, 
     assert.equal(r.carOverlap, 0, `${at}: cars overlapped (${r.carOverlapWho})`);
     assert.ok(r.inCar <= 0.2, `${at}: ${r.inCarWho} was ${r.inCar}s inside a car`);
     assert.ok(r.flowMin >= 0.7, `${at}: only ${Math.round(r.flowMin * 100)}% of the cars moved in the worst minute`);
+    // Nobody on their way past her stands held up near her for long (a light's wait and a gap in the cars aside).
+    assert.ok(r.held <= 20, `${at}: ${r.heldWho} stood ${r.held}s getting nowhere near her`);
+  }
+});
+
+// The second browser QA: the same zebra head 2032,1232 with two Watchers kept alive and fighting Iris there. In one run
+// of three a car stood 28.5 s: a Watcher stood at its lane's edge, and the car's patience with it started again from
+// nothing each time the Watcher stepped an inch out of it (src/traffic.js waitW). Twelve seeds, the Watchers topped up.
+test('Iris fighting two Watchers at a zebra head by a busy junction, seeds 1 to 12: no car stands over 20 s', { timeout: 600000 }, async () => {
+  const seeds = Array.from({ length: 12 }, (_, k) => k + 1), out = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: PAR }, async () => {
+    while (next < seeds.length) {
+      const seed = seeds[next++];
+      const { stdout } = await run(process.execPath, [tool, '3.34'], { env: { ...process.env, SEED: String(seed), VARIANT: 'zebraw', SOLIDS: '1', V: '', AT: '2032,1232' }, maxBuffer: 1 << 20 });
+      out.push(JSON.parse(stdout.trim().split('\n').pop()));
+    }
+  }));
+  for (const r of out) {
+    const at = `seed ${r.seed} at ${r.head}`;
+    assert.ok(r.carStill <= 20, `${at}: ${r.carStillWho} stood ${r.carStill}s`);
+    assert.ok(r.onRoad <= 10, `${at}: ${r.onRoadWho} was ${r.onRoad}s out in the road`);
+    assert.equal(r.carOverlap, 0, `${at}: cars overlapped (${r.carOverlapWho})`);
+    assert.ok(r.inCar <= 0.2, `${at}: ${r.inCarWho} was ${r.inCar}s inside a car`);
   }
 });
 

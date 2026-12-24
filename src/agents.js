@@ -505,7 +505,8 @@ function chase(a, o, dt, speed) {
     // and a lamp post, the route and the car push them to and fro, and they are never still for long.
     const cg = a.carGain || (a.carGain = { best: d, t: 0 });
     if (!c || d < cg.best - 8) { cg.best = d; cg.t = 0; } else cg.t += dt;
-    if (c && a.kind === 'usher' && (a.carStill > 0.5 || cg.t > 1.2) && !overBack(a, c)) {
+    // (The Warden too: pressed to a car's flank at a narrow kerb, a post each way along it, it stood there for good.)
+    if (c && (a.kind === 'usher' || a.kind === 'registrar') && (a.carStill > 0.5 || cg.t > 1.2) && !overBack(a, c)) {
       // Never to land further from their quarry (a Watcher waiting its turn by a car went over it, away, and back),
       // unless a second and a half against it has got them no nearer.
       const v = vaultFrom(a, c.dx ? 0 : Math.sign(c.x - a.x) || 1, c.dx ? Math.sign(c.y - a.y) || 1 : 0, 16), shut = cg.t > 1.5;
@@ -519,7 +520,10 @@ function chase(a, o, dt, speed) {
 
 // The time of day in their stride: brisk to work in the morning, slower over lunch, unhurried in the evening.
 // A fight, a run or a grab happens where it happens: nobody walks off to the kerb in the middle of one.
-setBodies(() => G.ents);                           // (src/world.js followPath: a route's point someone stands on)
+// (src/world.js followPath: a route's point someone stands on.) The passers-by too: one walking up to a zebra's head
+// another stood on never got there, and a resident walked through them.
+const both = [null, null];
+setBodies(() => { both[0] = G.ents; both[1] = G.extras; return both; });
 const ROAD_OK = new Set(['fight', 'flee', 'steal']);
 // Waiting longer than a full turn of the lights to cross, an errand given up counts as given up at the kerb (kerbLog).
 const KERB_STARVED = 12;
@@ -1292,6 +1296,11 @@ export function updateKeeper(r, dt) {
   if (r.grip || r.kneel) { r.atk.phase = 'idle'; r.moving = false; return; }
   // Iris is out in the Hall: it cannot find her, so it waits where it is, its swing let go.
   if (G.player.away) { r.atk.phase = 'idle'; r.moving = false; return; }
+  // Over a car it was wedged against (chase): the vault plays out, as a Shade's does.
+  if (r.vault) {
+    if (r.stun > 0) { const v = r.vault, back = v.t < v.total / 2; r.x = v.on.x + (back ? v.ax : v.bx); r.y = v.on.y + (back ? v.ay : v.by); r.vault = null; }
+    else { slide(r, dt); return; }
+  }
   r.moving = false; r.cool -= dt;
   updateAttack(r, dt);
   const o = G.player;

@@ -146,6 +146,15 @@ function land(f, t, A, kind, dx, dy) {
   t.hp -= dmg; t.lastHitBy = f; t.lastHitKind = kind;
   t.kx += dx / d * A.knock * push;
   t.ky += dy / d * A.knock * push;
+  // The blow that frees someone a Watcher holds body to body: the grip breaks there and then, and driven into them
+  // the Watcher bundles them along a step, so it goes back as far as from any blow. (Pressed against the one it held,
+  // who does not give while the grip lasts, it moved 6.5 px for a blow that sends one 13 to 19.)
+  const h = t.grabbing;
+  if (h && h.grab && h.grab.u === t && push > 0.5) {
+    h.grab = null; t.grabbing = null;
+    const hx = h.x - t.x, hy = h.y - t.y, hl = Math.hypot(hx, hy) || 1, into = (dx * hx + dy * hy) / d / hl;
+    if (into > 0) { h.kx = (h.kx || 0) + dx / d * A.knock * push * into; h.ky = (h.ky || 0) + dy / d * A.knock * push * into; h.stun = Math.max(h.stun || 0, 0.3); }
+  }
   G.floaters.push({ x: t.x, y: t.y, up: 16, owner: t, text: String(Math.max(1, Math.round(dmg))), t: 0, life: 0.7, tone: 'dmg' });
   // Enemies shrug off a fourth blow in a row, so mashing one button cannot pin them forever.
   if (t.kind === 'usher') {
@@ -217,7 +226,10 @@ export const pinned = e => !!(e.grab && e.grab.u && e.grab.u.grabbing === e);
 // tile wide, there is no way round her, and they squeeze by as ever. A Watcher's shove still moves her.
 const roadAt = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD;
 const toRoad = (e, o) => { const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy) || 1, r = (e.r || 10) + 12; return !roadAt(e.x, e.y) && roadAt(e.x + dx / d * r, e.y + dy / d * r); };
-export const holds = (e, o) => pinned(e) || (e.kind === 'player' && o.kind === 'resident' && Math.hypot(e.vx || 0, e.vy || 0) < 5 && !(e.kx || e.ky) && toRoad(e, o));
+// And a Shade still flying from a blow, to one of the street walking into it: the one just freed from its grip stepped
+// after Iris straight into it and stopped it dead, 6.5 px from where it was struck.
+const flying = e => Math.abs(e.kx || 0) + Math.abs(e.ky || 0) > 30;
+export const holds = (e, o) => pinned(e) || (e.kind === 'usher' && o.kind === 'resident' && flying(e) && !flying(o)) || (e.kind === 'player' && o.kind === 'resident' && !(o.squeeze > 0) && Math.hypot(e.vx || 0, e.vy || 0) < 5 && !(e.kx || e.ky) && toRoad(e, o));
 export function physics(e, dt) {
   advanceReaction(e,dt);
   if (pinned(e)) e.kx = e.ky = 0;

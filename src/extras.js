@@ -284,7 +284,7 @@ function go(e) {
 function arrive(e, s, t) {
   if (!s.who.includes(e)) s.who.push(e);
   e.act = { type: 'stay', spot: s, t, age: 0 };
-  e.path = null; e.moving = false;
+  e.path = null; e.moving = false; e.squeeze = 0;
   if (s.kind !== 'kerb' && s.kind !== 'window' && e.habit === 'phone' && s.who.length < 2) e.held = 'phone';
   if (s.seat) { e.act.seat = s.seat; e.act.phase = 'do'; e.act.at = { x: s.seat.x, y: s.seat.y }; e.act.face = s.seat.facing; return; }
   ring(s);
@@ -349,7 +349,8 @@ function step(e, dt, bad, seen) {
       // to cross.
       const g = e.act.got || (e.act.got = { x: e.x, y: e.y, t: 0 });
       if (G.wt - (e.kerbAt ?? -9) < .1) Object.assign(g, { x: e.x, y: e.y, t: 0 });
-      else if ((g.t += dt) >= 1) { if (Math.hypot(e.x - g.x, e.y - g.y) < 6) { go(e); return; } Object.assign(g, { x: e.x, y: e.y, t: 0 }); }
+      else if ((g.t += dt) >= 1) { if (Math.hypot(e.x - g.x, e.y - g.y) < 6) { e.squeeze = 2; go(e); return; } Object.assign(g, { x: e.x, y: e.y, t: 0 }); }
+      // (Given up for getting nowhere, the next way may well be the same one: it may squeeze by whoever stood in it.)
       // Near enough is there (off the road): the ring puts each in their place (ring). The very middle of a spot others
       // are standing or settling on is somewhere nobody can get to, and they went round it for good.
       if ((Math.hypot(s.x - e.x, s.y - e.y) > 16 || tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) === ROAD) && !walkTo(e, dt, s, e.speed * paceAt(e.x))) return;
@@ -396,8 +397,19 @@ function step(e, dt, bad, seen) {
       return;
     }
     case 'leave': {
-      e.act.t += dt;
-      walkTo(e, dt, e.act.to, e.act.run ? 95 : e.speed * 1.3);
+      const a = e.act;
+      a.t += dt;
+      // The street calm again (eight seconds without trouble): back to the day, wherever they have got to. (Those who
+      // fled in plain sight stood where they stopped, frozen, until the camera looked away.)
+      if (!bad && EX.calmT <= 0) { go(e); return; }
+      // There, or getting nowhere (under 6 px in 2 s): with the trouble still close, further off; else they stand and
+      // watch it from where they are.
+      const g = a.got || (a.got = { x: e.x, y: e.y, t: 0 });
+      let there = Math.hypot(a.to.x - e.x, a.to.y - e.y) < 16 && tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) !== ROAD;
+      if ((g.t += dt) >= 2) { if (Math.hypot(e.x - g.x, e.y - g.y) < 6) there = true; Object.assign(g, { x: e.x, y: e.y, t: 0 }); }
+      if (there && bad && Math.hypot(e.x - bad.x, e.y - bad.y) < 400) { const to = awayFrom(e, bad); if (Math.hypot(to.x - e.x, to.y - e.y) > 40) { a.to = to; e.path = null; there = false; } }
+      if (there) { if (bad) { e.lookAt = { x: bad.x, y: bad.y }; e.lookUntil = G.t + .5; } return; }
+      walkTo(e, dt, a.to, a.run ? 95 : e.speed * 1.3);
       return;
     }
     case 'home': {
@@ -418,6 +430,11 @@ export function awayFrom(e, bad) {
     if (Math.hypot(x - bad.x, y - bad.y) < from + 100) continue;                    // (always well away from it)
     const clear = [[-12, 0], [12, 0], [0, -12], [0, 12]].every(([ox, oy]) => tileAt(Math.floor((x + ox) / T), Math.floor((y + oy) / T)) !== ROAD);
     if (tx >= 2 && ty >= 2 && tx < W - 2 && ty < H - 2 && (t === PAVE || t === PLAZA || t === GRASS) && clear && roomAt(x, y, 9)) return { x, y };
+  }
+  // Nowhere well away (hemmed in at the edge of town): anywhere round them no nearer to it, closest first.
+  for (const d of [120, 200, 320]) for (let k = 0; k < 16; k++) {
+    const x = e.x + Math.cos(k * Math.PI / 8) * d, y = e.y + Math.sin(k * Math.PI / 8) * d, tx = Math.floor(x / T), ty = Math.floor(y / T), t = tileAt(tx, ty);
+    if (Math.hypot(x - bad.x, y - bad.y) >= from && tx >= 1 && ty >= 1 && tx < W - 1 && ty < H - 1 && (t === PAVE || t === PLAZA || t === GRASS) && roomAt(x, y, 9)) return { x, y };
   }
   return { x: e.x, y: e.y };
 }

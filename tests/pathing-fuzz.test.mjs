@@ -251,3 +251,70 @@ for (const seed of [7, 11]) {
     assert.equal(out.split('\n').pop(), 'ok');
   });
 }
+
+// Stopped cars, for the two tests below: kept off by the planner (src/nav.js carsFor) as if furniture, for a search.
+async function withCars(list, fn) {
+  const tr = await import('../src/traffic.js');
+  const was = G.is3d; G.is3d = true; tr.cars.length = 0;
+  const LEN = 3.05 * world.T, WID = 1.45 * world.T;
+  for (const c of list) tr.cars.push({ id: c.id, kind: 'car_sedan', len: LEN, wid: WID, v: 0, held: 1e9, stopT: 0, roll: 0, hurt: 0, hurtT: -99, dx: 1, dy: 0, ...c });
+  try { return fn(tr, LEN); } finally { tr.cars.length = 0; G.is3d = was; nav.navReset(); }
+}
+
+test('a Watcher on the kerb past a queue of stopped cars, posts by their flanks: it goes round the posts, not over the queue', async () => {
+  // Grok's review, repro'd: its route went round a kerb post the road side, under the queue; slipping along a car's
+  // flank into the post it was turned back, and at last vaulted the queue, away over the road from Iris.
+  const T = world.T, road = 2 * 13 * T + 1.5 * T, m = 2 * 15 * T + 1.5 * T, kerb = road + 1.5 * T;
+  await withCars([0, 1, 2, 3].map(k => ({ id: 'q' + k, x: m + 4 * T + 3.05 * T / 2 + k * (3.05 * T + 8), y: road + 24 })), tr => {
+    const p = G.player; Object.assign(G, { stage: 4, glitchLv: 0 }); G.ushers.length = 0; G.ents = G.ents.filter(e => e.kind !== 'usher' && e.id !== 'tg');
+    p.x = m + 4 * T + 200; p.y = kerb + 14; p.ko = 0; p.hp = p.maxHp = 1e6; p.away = false;
+    seeded(7); const u = ag.spawnGuard(p, { quiet: true }); u.spawnT = 0; u.gun = false; u.x = m + 4 * T + 20; u.y = kerb + world.girth(u); u.path = null;
+    let vaults = 0, reach = Infinity; const dt = 1 / 60, sp = u.speed;
+    for (let i = 0; i < 12 / dt && reach === Infinity; i++) {
+      G.t += dt; if (i * dt < 4) p.x += sp * 0.9 * dt;
+      const was = !!u.vault; ag.updateGuard(u, dt); physics(u, dt); tr.updateTraffic(dt);
+      if (u.vault && !was) vaults++;
+      if (Math.hypot(u.x - p.x, u.y - p.y) < 50) reach = i * dt;
+    }
+    assert.equal(vaults, 0, 'never over the queue');
+    assert.ok(reach < 6.5, `with her in ${reach.toFixed(1)} s`);
+  });
+});
+
+test('the Warden pressed to a stopped car\'s flank at a narrow kerb, Iris across the road: it gets to her (over the car if need be)', async () => {
+  // Grok's review: only the Watchers had the wedged-against-a-car vault. Before, the Warden stood at four of these
+  // spots for good (and at 17 of 42 before the planner kept off standing cars).
+  const T = world.T, road = 13 * T + 1.5 * T;
+  for (const cx of [15 * 0 + 1.5 * T + 4.5 * T, 15 * T + 1.5 * T + 10.5 * T, 30 * T + 1.5 * T + 4.5 * T, 30 * T + 1.5 * T + 10.5 * T]) {
+    await withCars([{ id: 'c', x: cx, y: road + 24 }], tr => {
+      Object.assign(G, { stage: 5, glitchLv: 1 });
+      const p = G.player; p.x = cx; p.y = road - 1.5 * T - 20; p.ko = 0; p.hp = p.maxHp = 1e6; p.away = false;
+      seeded(3); const r = ag.spawnKeeper(); r.spawnT = 0; r.host = null;
+      const g = world.girth(r), ry = road + 1.5 * T + g + 1;
+      for (const dx of [0, 12, -12, 24, -24, 36, -36]) if (world.openAt(cx + dx, ry, g)) { r.x = cx + dx; r.y = ry; break; }
+      let at = Infinity; const dt = 1 / 60;
+      for (let i = 0; i < 15 / dt && at === Infinity; i++) { G.t += dt; ag.updateKeeper(r, dt); physics(r, dt); tr.updateTraffic(dt); if (r.atk.phase === 'windup') at = i * dt; }
+      G.registrar = null; G.ents = G.ents.filter(e => e !== r); G.stage = 4; G.glitchLv = 0;
+      assert.ok(at < 8, `from beside the car at ${Math.round(cx)}: its blow at ${at} s`);
+    });
+  }
+});
+
+// Square on to a tree: one of the street (no bumping round furniture, a lane of her own along the pavement) set off
+// from where she had stood chatting with a tree straight between her and her next point, touching it. She stood there
+// for a minute (the zebra soak, seed 4): no slide off it either way, and her lane's step back to the middle put her
+// straight back behind it. Every small tree with open pavement round it, from each side.
+test('one of the street set off square on to a tree gets round it', () => {
+  const trees = world.solidList.filter(s => s.tree && s.r < 6), g = world.girth({ r: 9.5 });
+  let tried = 0;
+  for (const s of trees) for (const [ux, uy] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+    const d0 = g + s.r + 0.01, x = s.x + ux * d0, y = s.y + uy * d0, gx = s.x - ux * 32, gy = s.y - uy * 32;
+    if (!world.roomAt(x, y, g) || !world.roomAt(gx, gy, g) || !world.walkPx(x - uy * 12, y - ux * 12) || !world.walkPx(x + uy * 12, y + ux * 12)) continue;
+    if (!world.roomAt(x - uy * 10, y - ux * 10, g) && !world.roomAt(x + uy * 10, y + ux * 10, g)) continue;
+    const e = someone(x, y); e.lane = 2; e.path = [{ x: gx, y: gy }]; tried++;
+    let t = 0;
+    for (; t < 5 && e.path.length; t += 1 / 30) world.followPath(e, 1 / 30, 40);
+    assert.ok(!e.path.length, `stood ${t.toFixed(1)} s at ${x.toFixed(0)},${y.toFixed(0)} behind the tree at ${s.x.toFixed(0)},${s.y.toFixed(0)} (got to ${e.x.toFixed(1)},${e.y.toFixed(1)})`);
+  }
+  assert.ok(tried >= 10, `only ${tried} places tried`);
+});

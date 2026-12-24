@@ -65,7 +65,11 @@ export function crowd(dt) {
     const a = xs[i];
     if (!shot(a.x, a.y)) continue;
     for (let j = i + 1; j < xs.length; j++) share(a, xs[j]);
-    for (const b of G.ents) if (b.alive && !b.dying && !b.away && !b.roof && !aloft(b)) giveWay(a, b);
+    // (One that has got nowhere a while squeezes by whoever stands still in the one way through, Iris or a resident at
+    // what they came to do, as residents squeeze by Iris (src/combat.js holds): neither pushes the other. Idle on a
+    // pavement a body wide by a building's corner, she held a passer-by there twenty seconds; four residents at work
+    // across a pavement by a wall held another forty. src/world.js followPath, src/extras.js go.)
+    for (const b of G.ents) if (b.alive && !b.dying && !b.away && !b.roof && !aloft(b) && !(a.squeeze > 0 && (b === p ? !b.moving : b.kind === 'resident' && (!b.moving || b.act && b.act.phase === 'do')))) giveWay(a, b);
   }
   if (p.roof || aloft(p) || p.ko > 0) return;
   const v = Math.hypot(p.vx || 0, p.vy || 0), fx = v > 1 ? p.vx / v : 0, fy = v > 1 ? p.vy / v : 0;

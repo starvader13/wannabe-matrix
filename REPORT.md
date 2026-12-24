@@ -5,6 +5,55 @@ Branch `batchA` (a-story's nav merged with a-traffic's street, `e2fe242`). Commi
 - `0f098bd` Stepping off the road drops route points that lead back into it (the seed 5 Watchers soak failure)
 - `1b69c4d` Watchers round stopped cars, nudge from the box, no mid-game map rebuilds, grabs hold, street fixes
 - the final commit (see `git log`): kerb spots beside a partner, brawls in the road, soak metric, smoke fixes, this report
+- `batchA-fix`: `98f90fa`, `e4f20e1`; `batchA-fix2`: see fix round 2 below
+
+## Results after fix round 2 (branch `batchA-fix2`)
+
+- `node --test tests/`: 813 pass, 0 fail.
+- Soak sweep, seeds 1 to 12, all with the furniture (`SOLIDS=1`): **132/132 within the bar.**
+  - plain, watchers, curfew, road and corner, 15 minutes each (60 runs): flow 1.00 in the worst minute, at most 8.5 s on the road, Watcher standstill 2.4 s, no gain 1.4 s, back and forth 0 s. Median frame cost at most 0.80 ms.
+  - `zebra`, the QA corner and the three busiest heads (48 runs): no car stood over 17.4 s, nobody was out in the road over 8.7 s, and nobody on their way past Iris was held up over 13 s (new `held` measure).
+  - `zebraw`, new: two Watchers kept fighting Iris at 2032,1232 (12 runs). No car stood over 16.3 s.
+  - `behind`: 1,274 trials, all reached her. The slowest took 2.5 s, with at most 1 crossing and 1.2 s without gain.
+- Smokes, seeds 1, 2, 3, 7 and 11: story, resume, `SOLIDS=1` story, and `TRAFFIC=1 SOLIDS=1` story all print `ok` (20/20).
+
+## Fix round 2 (branch `batchA-fix2`)
+
+From Grok's review, the Claude re-review, and the second Chrome QA (`qaA2/`). Each finding got a headless repro under the scratchpad (`fix2/`). Where it reproduced, the root cause is fixed, and a test was added that fails on the old code (`e4f20e1`, checked on a copy of it).
+
+| Finding | Reproduced? | Fixed? | Test (fails on old code) |
+|---|---|---|---|
+| Grok 1: walkers ignore passers-by standing on a route point (`bodies` had no extras) | Yes: an extra stuck at a zebra head another extra stood on; a resident walked through | Yes: `bodies()` returns residents and extras; at a zebra's head someone stands on, the point moves 30 px onto the zebra's middle | `traffic.test` "a passer-by stood on the head of a zebra…" |
+| Grok 2: end-on cars between fighters in fight-mind moves | No: 24 trials, reach at most 1.1 s (2.5 s with hold). An end-on car (97.6 px) plus two bodies cannot fit inside circle or ring range; chase takes over past reach | – | – |
+| Grok 3: `slipCar` "beside" check and a spurious vault | Yes: a Watcher vaulted a queue away from Iris. Root cause: its route ran under stopped cars | Yes: `nav.js` plans round cars stopped within 400 px (falls back to ignoring them if that fails); `slipCar` uses a slab test to the next point, and picks its side from the car's centre | `pathing-fuzz` "a Watcher past a queue…" |
+| Grok 4: the Warden has no wedged vault | Yes: 17 of 42 trials never struck | Yes: the registrar vaults like a Watcher, `updateKeeper` handles the vault, plus the car-aware nav | `pathing-fuzz` "the Warden at narrow kerbs…" |
+| Grok 5: `kerbNear` returns null | Yes: 10 s on the road | Yes: with no free spot, it looks again counting those standing | `traffic.test` crowd two deep |
+| Grok 6: fleeing extras freeze | Yes: 2 frozen after calm, 2 sent to their own spot | Yes: back to their day once the street is calm; from where they stopped, a further spot away (2nd pass, 120 to 320 px) | `lively.test` "fled in plain sight…" |
+| Grok 7: `moveEntity` `out` flag sinks people | No: 298,560 moves, 3,212 centre-ejects, none ended deeper. `out` is set only after `openAt`/`roomAt` passes | – | – |
+| Re-review: a box car ignores walking kerbside people | Yes: shoved 4.2 px | Yes: only those standing are passed | `traffic.test` in-junction car |
+| Re-review: amber-committed car brakes for the far lights | Yes: 198 to 164 | Yes | `traffic.test` committed amber |
+| Re-review: `roundOne` should try the other side | Tried: the back side brings the see-saw back (23 of 286 stuck, against 0). Kept one side | – | – |
+| Re-review: per-frame cost | Profiled: `roundOne` self time 9.6% to 2.6% and `followPath` 11% to 5.9% (bounding-box rejects, `roadPx`) | Yes | – |
+| QA 1: car held 28.5 s by a Watcher fighting at the lane's edge | Yes (`zebraw` soak, old code: 1 of 12 seeds over 20 s, 31.9 s) | Yes: `c.waitW` counts down instead of resetting | `traffic.test` Watcher in and out of the lane; new soak test `zebraw`, 12 seeds |
+| QA 2: the freeing blow knocks the grabber back 6.5 px | Yes: 3.8 px against 4.3 px free in the same set-up (old); the freed resident stepped after Iris straight into it | Yes: the blow breaks the grip at once; a Watcher still flying from a blow is not stopped by a resident walking into it (`holds`); the one it held is carried a little and dazed 0.3 s | `escort.test` "the blow that frees someone…" (20.0 px against 14.3 px free) |
+| QA 3: a passer-by stood 21.5 s by idle Iris, 16 px short of its point | Yes. Found with a new soak measure (`held`: on their way, within 300 px of Iris, under 16 px of progress). Old code: 30 to 140 s at the QA corner | Yes, five causes, below | `traffic.test` "squeezes by them"; `pathing-fuzz` "square on to a tree"; soak bar `held ≤ 20` |
+
+**QA 3, the causes** (the "got nowhere, go elsewhere" fallback did fire, but the next way was the same way):
+- Getting no nearer the point for 2 s, a resident or passer-by squeezes by whoever stands still in the way: Iris idle (`combat.js holds`), or a resident at what they came to do (`crowd.js`). It ends on arrival. Iris idle by a building's corner held one; four residents at work across a pavement held another for 40 s.
+- Their last point, within 48 px and still no nearer after 2 s, counts as reached: a workmate stood by the same desk.
+- Square on to a tree: after half a second of no movement, they step to the side with room, and not straight back to the middle of their lane (that put them behind it again).
+- The zebra point (Grok 1) is moved only where the straight way onto it stays on the zebra, with room all along. Pushed off to the side, they go back to the head. The same rule decides both, so they cannot flip. From one side the way was over the road beside the zebra (one waited 20 s for a gap); another cut a building's corner (40 s).
+- A point with no room to stand on (a tree by a zebra's head) is reached 12 px short of it.
+
+**Found by the reruns, fixed:**
+- Walkers carried their lane offset (up to 7 px) onto the zebra beside a junction. A shoulder in the lane of the cars waiting to go over held cars 26 to 27 s (`zebra` seeds 4, 9, 11). On the road themselves, they now take the middle.
+- Stepping round someone coming the other way on a zebra, one stepped off it onto the road and walked on along the kerb's edge in the cars' lane. `roundOne` never steps off a zebra onto the road beside it.
+- A passer-by squeezed through a resident at a zebra's head came within 15 px. The flip between head and zebra point (two different rules) is gone; the single rule above decides both.
+
+**Test changes made on purpose:**
+- `lively.test`, "leave in sight": sets `EX.calmT = 8`. Those who fled now go back to their day once the street is calm (Grok 6). The test is about what happens while it is not.
+- The soak's new `held` measure skips residents in a fight (they stand and swing).
+- `story.smoke`, `converse`: before trying again to talk to someone, it also waits for Iris to get up. On `TRAFFIC=1` seed 11, Shades Control sent after her knocked her down beside Petra, and there is no prompt while she is down. Shades sent after her are in the design (see the arcade note above). The smoke was waiting out only a stun, for 3 s; it now also waits out a knock-down, for up to 8 s.
 
 ## Results after the fix round (branch `batchA-fix`)
 

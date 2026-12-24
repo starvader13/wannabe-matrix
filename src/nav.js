@@ -15,6 +15,7 @@
 // its own moment. Waiting, they keep to the route they have, or walk straight at the target.
 import { T, PW, PH, tiles, tileAt, BUILD, TOWER, TOWER_HALF, plaza, solidList, solidsStamp, openAt, legClear, moveEntity, clearNode, girth, followPath } from './world.js';
 import { G } from './state.js';
+import { cars } from './traffic.js';
 
 export const CELL = 4, CAP = 24;
 const GW = Math.ceil(PW / CELL), GH = Math.ceil(PH / CELL), N = GW * GH;
@@ -236,10 +237,39 @@ function pop() {
 const WEIGHT = 1.5, NEAR = 3;
 const octile = (a, b) => { const dx = Math.abs(a % GW - b % GW), dy = Math.abs(((a / GW) | 0) - ((b / GW) | 0)); return (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy)) * CELL; };
 
+// Cars standing still near the way (stopped at the lights, in a queue): kept off like the furniture, for this search
+// only (they move on; the next route is worked out afresh). The map knows nothing of cars: a route round a post at the
+// kerb went the road side of it, under a queue of stopped cars, and the Watcher on it, slipping along a car's flank
+// into the post, was turned back and at last vaulted the queue, away over the road. Each as a box grown by a body's
+// width, less a hair (one pressed to its flank is not inside it); not one they or their goal are in.
+function carsFor(j) {
+  const out = [];
+  if (!G.is3d || !cars.length) return out;
+  // (Only those within 400 px of where they set out: the route is worked out again every second or two as they go,
+  // and every car in a long way's box made a search across town dearer, and slower to come.)
+  const g = j.r - 1;
+  for (const c of cars) {
+    if (Math.abs(c.v) >= 5 || Math.abs(c.x - j.sx) > 400 || Math.abs(c.y - j.sy) > 400) continue;
+    const hx = (c.dx ? c.len : c.wid) / 2 + g, hy = (c.dx ? c.wid : c.len) / 2 + g, b = { x0: c.x - hx, x1: c.x + hx, y0: c.y - hy, y1: c.y + hy };
+    if (inBox(b, j.sx, j.sy) || inBox(b, j.gx, j.gy)) continue;
+    out.push(b);
+  }
+  return out;
+}
+const inBox = (b, x, y) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
+const underCar = (j, x, y) => { for (const b of j.cars) if (inBox(b, x, y)) return true; return false; };
+// Does the leg a-b cross one of them? (Looked at every 4 px: a box is never thinner than a body.)
+function legCar(j, a, b) {
+  if (!j.cars.length) return false;
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+  for (let k = 1; k <= n; k++) if (underCar(j, a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n)) return true;
+  return false;
+}
 // A job: someone's route from where they stand to where they are going, in steps: set up, search, then straighten.
 function begin(j) {
   tilesMoved(); fresh();
   if (j.e) { j.sx = j.e.x; j.sy = j.e.y; }                  // (started over: from where they are now)
+  j.cars = j.noCars ? [] : carsFor(j); j.su = 0;
   spent = 20;
   const P = piecesFor(j.r), si = startCell(j.sx, j.sy, j.r, P);
   j.restart = false; j.pts = null;
@@ -255,6 +285,8 @@ function search(j, units) {
   let used = 0;
   while (hn) {
     if (used >= units) return used;
+    // A long search round the cars (three frames' allowance) is taken for no way round them: looked for without.
+    if (j.cars.length && (j.su = (j.su || 0) + 1) > 3 * BUDGET) { j.noCars = true; j.restart = true; return used; }
     const c = pop();
     if (shut[c] === mark) continue;
     shut[c] = mark; used++;
@@ -264,13 +296,16 @@ function search(j, units) {
       if (!dx && !dy) continue;
       const ii = i + dx, j2 = jj + dy; if (ii < 0 || j2 < 0 || ii >= GW || j2 >= GH) continue;
       const m = c + dy * GW + dx;
-      if (shut[m] === mark || !free(m, r) || !step(c, dx, dy * GW, r)) continue;
+      if (shut[m] === mark || !free(m, r) || !step(c, dx, dy * GW, r) || (j.cars.length && underCar(j, cx(m), cy(m)))) continue;
       const ng = gc + (dx && dy ? 1.4142 : 1) * CELL * (clear[m] < rp ? 1.6 : 1);
       if (seen[m] === mark && ng >= g[m]) continue;
       seen[m] = mark; g[m] = ng; from[m] = c; push(ng + octile(m, gi) * WEIGHT, m);
     }
   }
   // Found (the goal is on the same ground, so it always is): the cells back to the start.
+  // (No way at all round the cars standing there: looked for again as if they were not, as it always was; the car in
+  // the way is then for the one following it to deal with, src/traffic.js slipCar.)
+  if (shut[gi] !== mark && j.cars.length) { j.noCars = true; j.restart = true; return used; }
   if (shut[gi] !== mark) { j.pts = null; j.done = true; return used; }
   const cells = [];
   for (let c = gi; c !== -1 && c !== j.si; c = from[c]) cells.push({ x: cx(c), y: cy(c) });
@@ -283,7 +318,7 @@ function search(j, units) {
 function pull(j, units) {
   const c = j.cells, r = j.r;
   let used = 0;
-  const ok = (a, b, first) => { const w = lineWork(a, b, r); used += 1 + w.cost; if (!w.ok || !first) return w.ok; used += WALK; return walks(a.x, a.y, b, r); };
+  const ok = (a, b, first) => { const w = lineWork(a, b, r); used += 1 + w.cost; if (!w.ok || legCar(j, a, b)) return false; if (!first) return true; used += WALK; return walks(a.x, a.y, b, r); };
   while (j.at < c.length) {
     if (used >= units) return used;
     const a = j.from, first = !j.out.length;
@@ -294,7 +329,7 @@ function pull(j, units) {
     j.out.push(c[lo]); j.from = c[lo]; j.at = lo + 1;
   }
   const goal = { x: j.gx, y: j.gy }, end = j.out[j.out.length - 1] || { x: j.sx, y: j.sy };
-  if (Math.hypot(goal.x - end.x, goal.y - end.y) < 8 && openAt(goal.x, goal.y, r) && lineWork(end, goal, r).ok) j.out.push(goal);
+  if (Math.hypot(goal.x - end.x, goal.y - end.y) < 8 && openAt(goal.x, goal.y, r) && lineWork(end, goal, r).ok && !legCar(j, end, goal)) j.out.push(goal);
   j.pts = j.out; j.done = true;
   return used;
 }
@@ -383,7 +418,7 @@ function deliver(j) {
   if (!keep) {
     // Worked out from where they stood a few frames ago: corners already behind them are not walked back to.
     const p = fresh.slice();
-    while (p.length > 1 && lineWork(e, p[1], j.r).ok && Math.hypot(p[0].x - e.x, p[0].y - e.y) < 40) p.shift();
+    while (p.length > 1 && lineWork(e, p[1], j.r).ok && !legCar(j, e, p[1]) && Math.hypot(p[0].x - e.x, p[0].y - e.y) < 40) p.shift();
     e.path = p; n.goal = { x: j.gx, y: j.gy }; e.stall = null;
   }
   n.t = 0; n.force = false; n.none = null;

@@ -557,3 +557,113 @@ test('a car from the other road still out in the junction is let clear before a 
   }
   restore();
 });
+
+test('stood in the road with every near kerb spot taken (a crowd two deep along both kerbs), they step up among them', () => {
+  // Before, no spot to step up to meant offRoad let the rest of their day go on with them out in the road.
+  restore();
+  const y0 = tr.hRoads[2], x0 = tr.vRoads[2] + 7 * T;
+  const e = standing(x0, y0 - 0.6 * T, { extra: true, act: { type: 'idle' }, speed: 40 });
+  const crowd = [];
+  for (const side of [-1, 1]) for (let dx = -130; dx <= 130; dx += 15) for (const deep of [0.25, 0.85])
+    crowd.push(standing(x0 + dx, y0 + side * (1.5 * T + deep * T), { extra: true, act: { type: 'stay' } }));
+  street([], [e]); G.extras.push(...crowd);
+  drive(4, () => tr.offRoad(e, 1 / 30, 40));
+  assert.ok(!onRoad(e), `off the road: ${Math.round(e.x)},${Math.round(e.y)}`);
+  restore();
+});
+
+test('a car committed to an amber (too close to stop) goes over at speed, not braked by the lights past the car ahead', () => {
+  // The 3 s look at the lights further on (exitBlocked) is for a car deciding whether to go in, not one already going.
+  restore();
+  const y = tr.hRoads[1] + 24, m = tr.vRoads[2], stop = m - 2.5 * T - 4;
+  for (const d0 of [4, 10, 16]) {
+    const [c] = street([{ dx: 1, dy: 0, x: stop - d0 - LEN / 2, y, v: MAX }, { dx: 1, dy: 0, x: m + 4 * T + LEN, y, v: MAX }]);
+    G.t = 0.39 * 18 + 0.001;                                    // the east-west lights just gone amber
+    assert.equal(tr.lightFor('h'), 'amber');
+    let slowest = Infinity;
+    drive(1, () => { if (c.x - LEN / 2 < m - 1.5 * T) slowest = Math.min(slowest, c.v); });
+    assert.ok(slowest > MAX - 1, `${d0} px from the line: down to ${Math.round(slowest)} going over`);
+  }
+  restore();
+});
+
+test('out in a junction a car goes on past those standing at its corners, but not into one walking with a shoulder in its lane', () => {
+  restore();
+  const road = tr.hRoads[1], m = tr.vRoads[2], g = 9.5 * 0.8;
+  for (const moving of [true, false]) {
+    // On the pavement just past the junction, 5 px of shoulder over the kerb: walking on east, or stood there.
+    const e = standing(m + 4.1 * T, road + 1.5 * T + g - 5, { extra: true, moving, act: { type: 'go' } });
+    const [c] = street([{ dx: 1, dy: 0, x: m, y: road + 24, v: 0.6 * MAX }]); G.extras.push(e);
+    G.t = LIGHT.h; const y0 = e.y;
+    drive(3, () => { if (moving) e.x += 1; });
+    if (moving) assert.ok(e.y - y0 < 0.5, `not run aside: shoved ${(e.y - y0).toFixed(1)} px`);
+    else assert.ok(c.x > m + 8 * T, `drove on past the one standing: ${Math.round(c.x - m)}`);
+  }
+  restore();
+});
+
+test('a passer-by stood on the head of a zebra: a resident or another passer-by on that route goes over round them, not through or stuck', async () => {
+  // followPath saw only G.ents as standing on a route's point, and never let a point be skipped when the next leg
+  // went over the road, even over a zebra: a passer-by walking up to it never got there; a resident walked through.
+  const { crowd } = await import(S + 'crowd.js');
+  restore(); street([]);
+  const road = tr.hRoads[2], zx = tr.vRoads[2] + 3.5 * T;
+  for (const kind of ['resident', 'extra']) {
+    G.ents.length = 0; G.ents.push(p); G.extras.length = 0;
+    const path = world.findPath(zx, road - 4 * T, zx, road + 4 * T, true);
+    const head = path.filter(q => q.y < road - 1.5 * T).sort((a, b) => b.y - a.y)[0];
+    const s = standing(head.x, head.y, { extra: true, act: { type: 'stay' } });
+    G.extras.push(s);
+    const w = standing(zx, road - 4 * T, { kind, extra: kind === 'extra', moving: true, facing: Math.PI / 2, act: { type: 'go' }, path, lane: 0 });
+    (kind === 'extra' ? G.extras : G.ents).push(w);
+    let done = false, through = 0;
+    for (let i = 0; i < 15 * 30 && !done; i++) {
+      G.t += 1 / 30; w.moving = true; done = world.followPath(w, 1 / 30, 40); s.moving = false; crowd(1 / 30);
+      if (Math.hypot(w.x - s.x, w.y - s.y) < 15) through++;
+    }
+    assert.ok(done, `${kind}: over the road, not stuck at ${Math.round(w.x)},${Math.round(w.y)}`);
+    assert.equal(through, 0, `${kind}: never walked through them`);
+  }
+  restore();
+});
+
+test('a Watcher fighting at the lane\'s edge, in and out of it, does not hold a car for good: the wait is counted down, not wiped', () => {
+  // The second Chrome QA: a car stood 28 s behind a Watcher stepping in and out of its lane while it fought; each step
+  // out started the car's 3 s count over.
+  restore();
+  const x = tr.vRoads[1], at = 650;
+  const u = standing(x - 24, at, { kind: 'usher', id: 'u1' });
+  const [c] = street([{ dx: 0, dy: 1, x: x - 24, y: 480 }], [u]);
+  G.t = LIGHT.v;
+  let k = 0;
+  drive(12, () => { k++; if (c.y - c.len / 2 < at - 30) u.x = k % 39 < 30 ? x - 24 : x - 24 - 70; });     // 1 s in the lane, 0.3 s out
+  assert.ok(c.y - c.len / 2 > at - 30, `crept on past them: front at ${Math.round(front(c).y)}`);
+  restore();
+});
+
+test('one of the street held up by others standing at their work across the way squeezes by them, and one whose last point a workmate stands by counts it reached', async () => {
+  // The browser QA and the zebra soak: a passer-by stood 21.5 s on the pavement by Iris idle at a zebra's head; another
+  // forty, four residents at work across a pavement with a wall at its back; a resident half a minute 35 px short of the
+  // desk a workmate stood by. Getting no nearer for 2 s, they now squeeze by (src/world.js followPath, src/crowd.js).
+  const { crowd } = await import(S + 'crowd.js');
+  restore(); street([]); G.inView = () => true;
+  const x = tr.vRoads[2] + 7 * T, y = tr.hRoads[2] + 100, realm = G.realm, at = { x: p.x, y: p.y };
+  p.away = false; p.x = x - 400; p.y = y; G.realm = 'sim';            // (the crowd moves only round Iris, in the City)
+  const row = []; for (let k = -6; k <= 6; k++) row.push(standing(x, y + k * 17, { id: 'wk' + k, moving: k % 2 === 0, act: { type: 'work', phase: 'do' } }));
+  G.ents.push(...row);
+  const w = standing(x - 60, y, { id: 'px', extra: true, kind: 'extra', moving: true, act: { type: 'go' }, path: [{ x: x + 60, y }], lane: 0 });
+  G.extras.push(w);
+  let t = 0;
+  for (; t < 8 && w.path.length; t += 1 / 30) { G.t += 1 / 30; world.followPath(w, 1 / 30, 40); for (const o of row) o.x = x; crowd(1 / 30); }
+  assert.ok(!w.path.length, `still behind them after ${t.toFixed(1)} s, at ${Math.round(w.x - x)},${Math.round(w.y - y)}`);
+  // A workmate stood between them and their desk, 18 px from it.
+  street([]); p.away = false;
+  const mate = standing(x + 18, y, { id: 'mate', moving: true, act: { type: 'work', phase: 'do' } });
+  const r = standing(x + 35, y, { id: 'res', moving: true, act: { type: 'work', phase: 'travel' }, path: [{ x, y }], lane: -2 });
+  G.ents.push(mate, r);
+  let done = false; t = 0;
+  const apart = () => { const dx = r.x - mate.x, dy = r.y - mate.y, d = Math.hypot(dx, dy) || .01, m = r.r + mate.r - 2; if (d < m) world.moveEntity(r, dx / d * (m - d) / 2, dy / d * (m - d) / 2); };     // (src/main.js separate: half each; the workmate steps back to the desk)
+  for (; t < 8 && !done; t += 1 / 30) { G.t += 1 / 30; done = world.followPath(r, 1 / 30, 40); physics(r, 1 / 30); apart(); mate.x = x + 18; mate.y = y; }
+  assert.ok(done, `never got there: ${Math.round(r.x - x)} px off after ${t.toFixed(1)} s`);
+  p.x = at.x; p.y = at.y; G.realm = realm; restore(); G.inView = null;
+});

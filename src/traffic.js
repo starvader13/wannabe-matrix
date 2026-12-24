@@ -98,8 +98,9 @@ function blockedAhead(c, look) {
     if (c.nudge && pushy(e)) continue;
     // One out in a junction goes on past those on the pavement at its corners, waiting to cross: they wait for it,
     // and it on them, else. (A car stood half a minute across a junction on two at a corner, and the other road's
-    // whole green with it.) Anyone out in the road it waits for, as ever.
-    if (box && e.kerbside) continue;
+    // whole green with it.) Anyone out in the road it waits for, as ever; and anyone walking along the kerb's very
+    // edge with a shoulder in its lane (they are gone in a moment: it was running them aside).
+    if (box && e.kerbside && !e.moving) continue;
     const a = along(c, e.x, e.y), r = e.r || 10;
     if (a > -c.len * 0.4 && a < look + r && inLane(c, e, r, 0)) { c.blockWho = e; return 'someone'; }
   }
@@ -156,7 +157,9 @@ function exitBlocked(c, d) {
     // A slow queue on the far side; or one that soon will be, the lights past it not green in 3 s: all along a road
     // they change together. (One went in at the end of a green behind a car that then stopped at the next red, and
     // stood across the junction for the other road's whole green: 26 s.)
-    else if (o.v < 0.4 * MAX || lightFor(c.dx ? 'h' : 'v', G.t + 3) !== 'green') return o;
+    // (Not for a car already committed to an amber, too close to stop: it is going over, and braking for the lights
+    // ahead only left it crawling through the box as the other road's green came.)
+    else if (o.v < 0.4 * MAX || lightFor(c.dx ? 'h' : 'v', G.t + 3) !== 'green' && !(lightFor(c.dx ? 'h' : 'v') === 'amber' && goAmber(c, d))) return o;
   }
   return null;
 }
@@ -173,9 +176,12 @@ export function updateTraffic(dt) {
     // car leans on the horn and creeps on through, easing them aside (clearCars), until it is past.
     const boxW = c.boxW && c.boxW.alive !== false && !c.boxW.away ? c.boxW : null; c.boxW = null;      // (exitBlocked, last frame)
     const watcher = c.nudge || (block === 'someone' && pushy(c.blockWho)) || boxW || (c.waitW > 0 && c.v < 0.5 * T) ? nudging(c) || boxW : null;
-    c.waitW = watcher ? (c.waitW || 0) + dt : 0;
+    // (Counted down, not wiped, the moment none is in the way: a Watcher fighting at the lane's edge, in and out of
+    // it, started the count over and over, and a car stood 28 s behind one. Kept a little past NUDGE, so a nudge under
+    // way lasts a second after the last sight of one.)
+    c.waitW = watcher ? Math.min(NUDGE + 1, (c.waitW || 0) + dt) : Math.max(0, (c.waitW || 0) - dt);
     if (c.waitW > NUDGE && !c.nudge) { c.nudge = true; if (G.realm === 'sim' && Math.hypot(c.x - G.player.x, c.y - G.player.y) < 330) sfx('horn', c); }
-    if (c.nudge && !watcher) c.nudge = false;
+    if (c.nudge && !watcher && c.waitW < NUDGE) c.nudge = false;
     if (c.nudge) c.block = blockedAhead(c, 1.6 * T + c.v * 0.55);         // anything else in its way still stops it
     let want = c.nudge ? 1.5 * T : MAX;
     if (c.block) want = 0;
@@ -236,13 +242,23 @@ function nudging(c) {
 // Those who give chase (Watchers, the Warden) walk a route that knows nothing of cars. Up against one that stands
 // between them and whoever they are after, they slip along it, round it the side their quarry is (or the nearer),
 // as the street's own people do (clearCars), instead of pressing against it and being pushed back for ever. Returns
-// the car they are up against, in the way or not (src/agents.js has a Watcher getting nowhere against one come over it).
+// the car they are up against and in the way of (src/agents.js has a Watcher getting nowhere against one come over it).
 // Of a car's two sides, the one to go along (+1 or -1 across it): this one, unless it has no room along the car and
 // the other has. (Room: clear of walls and furniture, a body's width out from its flank, at its ends and middle.)
 function sideRoom(c, e, own) {
   const g = girth(e), out = c.wid / 2 + g + 2;
   const room = s => [-.5, 0, .5].every(k => openAt(c.x + c.dx * k * c.len + (c.dx ? 0 : s * out), c.y + c.dy * k * c.len + (c.dx ? s * out : 0), g));
   return room(own) || !room(-own) ? own : -own;
+}
+// Does the straight line from (ax, ay) to (bx, by) pass through the box of half-sizes (hx, hy) round (cx, cy)?
+function segBox(ax, ay, bx, by, cx, cy, hx, hy) {
+  let t0 = 0, t1 = 1;
+  for (const [p, d, lo, hi] of [[ax, bx - ax, cx - hx, cx + hx], [ay, by - ay, cy - hy, cy + hy]]) {
+    if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return false; continue; }
+    let u = (lo - p) / d, v = (hi - p) / d; if (u > v) [u, v] = [v, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false;
+  }
+  return true;
 }
 export function slipCar(e, o, step, far = o) {
   if (!G.is3d || e.roof || e.vault || !(step > 0)) return null;
@@ -252,14 +268,20 @@ export function slipCar(e, o, step, far = o) {
     if (Math.abs(ox) > 60 + g || Math.abs(oy) > 60 + g) continue;
     const hx = (c.dx ? c.len : c.wid) / 2 + g, hy = (c.dx ? c.wid : c.len) / 2 + g;
     if (Math.abs(ox) >= hx || Math.abs(oy) >= hy) continue;
-    if ((o.x - e.x) * -ox + (o.y - e.y) * -oy <= 0) { e.slip = null; return c; }      // beside them, not in their way
+    // Only a car really in the way: the straight line from them to where they are going crosses it (a body's width
+    // round it). One beside them, the way on clear along it, is no business of this: a Watcher walking the kerb past a
+    // queue, Iris ahead, met a post by a car's flank, was turned back along the car, and at last vaulted it, away
+    // over the road. (Their route goes round the post; the planner knows the furniture, src/nav.js.)
+    if (!segBox(e.x, e.y, o.x, o.y, c.x, c.y, hx - 5, hy - 5)) { if (e.slip && e.slip.k.endsWith(c.id)) e.slip = null; continue; }
     // Which way round is settled as they meet it, and kept till they are clear of it (no dithering at its corner).
     const end = hx - Math.abs(ox) < hy - Math.abs(oy), k = (end ? 'y' : 'x') + c.id;
     if (!e.slip || e.slip.k !== k) {
       // Round the end nearer where they are going: the next of their way, or if that is about level with them, the
       // one they are after (far). With both straight ahead of the car or behind it, by whichever of its sides has room
       // all along it (a kerb with lamp posts and planters close by its flank may have none).
-      const tn = end ? o.y - e.y : o.x - e.x, tf = end ? far.y - e.y : far.x - e.x, own = end ? oy : ox, half = end ? hy : hx;
+      // (Which side of the car itself each is on: their route now goes round a car standing still, src/nav.js, and
+      // one at its corner slipped the other way round from the route, the two pulling against each other for seconds.)
+      const tn = end ? o.y - c.y : o.x - c.x, tf = end ? far.y - c.y : far.x - c.x, own = end ? oy : ox, half = end ? hy - g : hx - g;
       const t = Math.abs(tn) > half ? tn : tf;
       e.slip = { k, s: Math.abs(t) > half ? Math.sign(t) : end === !!c.dx ? sideRoom(c, e, Math.sign(own || 1)) : Math.sign(own || 1) };
     }
@@ -450,7 +472,9 @@ const DIR8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -
 // spot to step up onto.
 const stoodAt = (e, x, y, g) => o => o !== e && !o.moving && o.alive !== false && !o.away && !o.roof && Math.hypot(o.x - x, o.y - y) < (o.r || 10) + g;
 const standing = (e, x, y, g) => G.ents.some(stoodAt(e, x, y, g)) || G.extras.some(stoodAt(e, x, y, g));
-function kerbNear(e, not = null) {
+// Every spot near taken (a crowd two deep along both kerbs): the nearest all the same, among them; they make room
+// (src/crowd.js), and anything is better than the rest of the day out in the road (offRoad gave up and let them be).
+function kerbNear(e, not = null, among = false) {
   const tx0 = Math.floor(e.x / T), ty0 = Math.floor(e.y / T), g = girth(e), r = g + 3;
   // With someone (a chat begun in the road), to the kerb they have made for, not the far side from them: of the
   // spots not much further than the nearest (never a walk out across a junction to be beside them).
@@ -465,12 +489,13 @@ function kerbNear(e, not = null) {
     const x0 = dx ? (dx > 0 ? tx * T + r : (tx + 1) * T - r) : e.x, y0 = dy ? (dy > 0 ? ty * T + r : (ty + 1) * T - r) : e.y;
     for (const along of dx && dy ? [0] : [0, 12, -12, 24, -24, 36, -36, 48, -48]) {
       const x = x0 + (dx ? 0 : along), y = y0 + (dx ? along : 0);
-      if (roadAt(x, y) || !roomAt(x, y, g) || (not && Math.hypot(x - not.x, y - not.y) < 4) || standing(e, x, y, g)) continue;
+      if (roadAt(x, y) || !roomAt(x, y, g) || (not && Math.hypot(x - not.x, y - not.y) < 4) || !among && standing(e, x, y, g)) continue;
       spots.push({ x, y, d: Math.hypot(x - e.x, y - e.y) + (carOnWay(e, x, y, g) ? 1e4 : 0) });
       break;
     }
     break;
   }
+  if (!spots.length) return among ? null : kerbNear(e, not, true);
   const near = Math.min(...spots.map(q => q.d)) + 2 * T;
   let best = null, bd = Infinity;
   for (const q of spots) {

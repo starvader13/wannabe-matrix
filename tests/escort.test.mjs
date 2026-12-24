@@ -12,7 +12,7 @@ const world = await import(S + 'world.js');
 const { endFrame, pressed } = await import(S + 'input.js');
 const { makePlayer, updatePlayer, resetAction } = await import(S + 'player.js');
 const ag = await import(S + 'agents.js');
-const { physics, hooks } = await import(S + 'combat.js');
+const CB = await import(S + 'combat.js'), { physics, hooks } = CB;
 const { initStory } = await import(S + 'story.js');
 const rs = await import(S + 'rescues.js');
 const SP = await import(S + 'script/spine.js');
@@ -428,4 +428,40 @@ test('the E prompt says "holding hands" while she holds them', () => {
   const a = walker(); put(a, { x: p.x - 15, y: p.y + 15 }); pe.takeHand(a);
   assert.equal(ag.describe(a), 'steady, holding your hand');
   pe.dropHand(); quiet();
+});
+
+test(`the blow that frees someone knocks the ${Nm.watcher} back as far as any blow, though it was body to body with them`, () => {
+  // The second Chrome QA: struck from the far side, it was driven into the one it held (who does not give while the
+  // grip lasts) and moved 6.5 px, against 13 to 19 for a blow on one standing free.
+  const { holds } = CB;
+  const sep = () => {                              // bodies kept apart, as src/main.js separate does
+    const es = G.ents.filter(e => e.alive && !e.away);
+    for (let i = 0; i < es.length; i++) for (let j = i + 1; j < es.length; j++) {
+      const a = es[i], b = es[j], dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r - 2, d = Math.hypot(dx, dy) || .01;
+      if (d >= min) continue;
+      const pa = holds(a, b), pb = holds(b, a); if (pa && pb) continue;
+      const push = (min - d) / (pa || pb ? 1 : 2);
+      if (!pa) world.moveEntity(a, -dx / d * push, -dy / d * push); if (!pb) world.moveEntity(b, dx / d * push, dy / d * push);
+    }
+  };
+  // A frame in src/main.js's order: bodies kept apart (separate) before the grip is looked at (src/persuade.js).
+  const step = (dt = 1 / 30) => {
+    G.t += dt; updatePlayer(dt); physics(p, dt);
+    for (const r of G.residents) { ag.updateResident(r, dt); physics(r, dt); }
+    for (const u of G.ushers) { ag.updateGuard(u, dt); physics(u, dt); }
+    sep(); pe.updateStand(dt); pe.tryExtract(dt); endFrame();
+  };
+  const knock = held => {
+    const a = walker(), u = usherAt(a, -46); a.follow = a.steady = false;     // (stood where they are, not walking after Iris)
+    if (held) { hooks.onHit(u, a); for (let i = 0; i < 9; i++) { step(); } assert.ok(a.grab && u.grabbing === a); }
+    else put(a, { x: a.x + 200, y: a.y });          // (nobody behind it)
+    put(p, { x: u.x - 24, y: u.y }); p.facing = 0;
+    let at = null, most = 0;
+    for (let i = 0; i < 60 && !(u.stun > 0); i++) { at = { x: u.x, y: u.y }; p.facing = Math.atan2(u.y - p.y, u.x - p.x); if (i % 6 === 0) pressed.add('KeyJ'); step(); }
+    for (let i = 0; i < 21 && u.stun > 0; i++) { step(); most = Math.max(most, dist(u, at)); }      // while it reels from the blow
+    a.away = false; quiet();
+    return most;                                // (the furthest it was sent from where it was struck)
+  };
+  const free = knock(false), freeing = knock(true);
+  assert.ok(freeing >= 0.8 * free && freeing > 12, `knocked ${freeing.toFixed(1)} px off the one it held, ${free.toFixed(1)} px standing free`);
 });

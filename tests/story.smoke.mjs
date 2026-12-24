@@ -229,9 +229,10 @@ class Gone extends Error {}
 const gone = a => !a.alive || a.dying > 0;
 function converse(a, bring = true) {
   G.dialog = null;
+  // (Or Shades Control sent after her knocked her down, TRAFFIC=1 seed 11: she gets up first. No prompt while down.)
   for (let go = 0; go < 6 && !G.dialog; go++) {          // a stand-in she clipped may still be swinging at her
     if (gone(a)) throw new Gone(a.name);
-    if (go) { quiet(); until(() => live(a) && !(p.stun > 0) && !(G.hitstop > 0), 3); }
+    if (go) { quiet(); until(() => live(a) && !(p.stun > 0) && !(p.ko > 0) && !(G.hitstop > 0), 8); }
     if (walkUp(a, bring) === null) continue;
     press('KeyE'); frame();
   }

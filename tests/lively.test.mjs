@@ -329,8 +329,9 @@ test('a kerb wait crosses the way the kerb faces; leaving is let go only out of 
   run(1 / 30);
   assert.equal(e.act.type, 'stroll');
   assert.ok(Math.cos(Math.atan2(e.act.to.y - s.y, e.act.to.x - s.x) - s.f) > .9, 'over the road, not back the way');
-  // Leaving in plain sight: still there after seven seconds.
-  G.inView = () => true;
+  // Leaving in plain sight: still there after seven seconds. (The trouble only just over: once the street has been
+  // calm a while they go back to their day instead, the test below.)
+  G.inView = () => true; ex.EX.calmT = 8;
   const f = G.extras[1];
   f.x = p.x + 60; f.y = p.y; f.path = null; f.act = { type: 'leave', t: 8, to: { x: f.x, y: f.y }, run: false };
   run(1 / 30);
@@ -342,4 +343,23 @@ test('a kerb wait crosses the way the kerb faces; leaving is let go only out of 
   for (let i = 0; i < 30 && G.extras.includes(f); i++) run(1 / 30);
   assert.ok(!G.extras.includes(f));
   assert.ok(!G.floaters.some(o => o.owner === f), 'the line went with them');
+});
+
+test('fled in plain sight: they watch from further off while it lasts, and go back to their day once it is calm', () => {
+  reset({ x: cafe.x, y: cafe.y + 60 }); run(4);
+  G.inView = (x, y) => Math.abs(x - p.x) < 520 && Math.abs(y - p.y) < 340;
+  G.ushers.push({ alive: true, leaving: false, away: false, x: p.x + 50, y: p.y, kind: 'usher' });
+  run(0.2);
+  const fled = G.extras.filter(e => e.act.type === 'leave');
+  assert.ok(fled.length > 0);
+  // One whose way out is no use (where they stand): they find another, not stand there.
+  const f = fled[0]; f.act.to = { x: f.x, y: f.y }; f.path = null;
+  run(0.1);
+  assert.ok(Math.hypot(f.act.to.x - f.x, f.act.to.y - f.y) > 40, 'somewhere further off');
+  run(12);
+  G.ushers.length = 0;
+  run(10);                                       // calm for two seconds past the eight
+  const left = G.extras.filter(e => e.act.type === 'leave' && G.inView(e.x, e.y));
+  assert.equal(left.length, 0, left.length + ' still fleeing in shot, the street long calm');
+  G.inView = () => false;
 });
