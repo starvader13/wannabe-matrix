@@ -1,13 +1,13 @@
 import { G } from '../state.js';
-import { PW, PH, T, buildings, parks, plaza } from '../world.js';
-import { BONE, INK, RED, ICE, DARK, TAU, limit, text, rect, dot, line, label, tally, marks, font, shadow, plate, safe } from './paint.js';
-import { known } from '../mind/tally.js';
+import { plaza } from '../world.js';
+import { BONE, RED, DARK, TAU, limit, text, rect, dot, line, label, tally, marks, font, shadow, safe } from './paint.js';
 import { turn } from './notices.js';
 import { Nm } from '../names.js';
 import { findPath } from '../world.js';
 import { FOLLOW } from '../agents.js';
 import { ESC } from '../persuade.js';
 import { hudMore } from '../settings.js';
+import { setMapWho } from './map.js';
 
 // THE MARKERS' COLOURS (owner, 2026-12-24: one language, said in the field notes' legend, src/ui/reference.js):
 //   GOAL   green   your goal, and help on your side: the way out, the one to see next, someone following well, ready
@@ -24,101 +24,8 @@ for (let i = 0; i <= 40; i++) {
 }
 const there = e => e && e.alive !== false && !e.away && !e.out && !e.dying && isFinite(e.x) && isFinite(e.y);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const mapPlate = plate();
-
-function survey(c, w, h) {
-  const s = w / PW;
-  rect(c, 0, 0, w, h, '#10130ff0');
-  c.save(); c.scale(s, s);
-  for (let x = 3; x < PW / T; x += 15) for (let y = 3; y < PH / T; y += 13) {
-    rect(c, x * T, y * T, 12 * T, 10 * T, '#57574d');
-  }
-  for (const park of parks) {
-    const x = park.ix * T, y = park.iy * T;
-    for (let i = 1; i < 12; i += 2) for (let j = 1; j < 10; j += 2) {
-      rect(c, x + i * T, y + j * T, 14, 14, '#cdc7ae');
-    }
-  }
-  for (const b of buildings) {
-    rect(c, b.x, b.y, b.pw, b.ph, b.type === 'home' ? '#96927d' : '#d5caae');
-    if (b.type !== 'home') rect(c, b.door.x - 20, b.door.y - 72, 40, 24, INK);
-  }
-  dot(c, plaza.tower.x, plaza.tower.y, 74, BONE, 14);
-  line(c, plaza.tower.x, plaza.tower.y, plaza.tower.x + 44, plaza.tower.y - 25, BONE, 13);
-  c.restore();
-}
-
-// Who the map pins: the sleeper the objective is about (src/persuade.js flow), or none.
-let mapWho = null;
-const mapTarget = () => mapWho;
-export function map(c, w, h, mini, d, scale, create) {
-  if (d.real || G.dialog) return h - 42;
-  const p = G.player, mw = d.touch ? 92 : d.compact ? 108 : d.combat ? 128 : mini?.width || 178, mh = mw * PH / PW, s = mw / PW;
-  // On a phone the bottom corners belong to the thumbs: the map goes up beside the menu button, smaller.
-  const left = d.touch ? (d.lefty ? d.corner + 2 : w - mw - d.corner - 2) : w - mw - 30, top = d.touch ? 18 : h - mh - 30;
-  c.save(); c.translate(left, top);
-  shadow(c, mw * .58, mh * .55, mw * 1.26, mh * 1.24);
-  mapPlate(c, mw, mh, scale, buildings.length, survey, create);
-  for (let i = 0; i <= 40; i++) {
-    const X = mw * i / 40;
-    rect(c, X, mh + 2, 1, i % 5 ? 3 : 7, BONE);
-    rect(c, X, -2, 1, i % 5 ? -3 : -7, BONE);
-  }
-  if (!d.touch && more()) { label(c, 'N ↑', 0, -20, BONE); label(c, G.story?.met411 ? '04:11 PM' : '04:10 PM', mw, -20, BONE, 'right'); }
-  let steady = false;
-  for (const r of G.residents) {
-    if (r.dying || r.away) continue;
-    const x = r.x * s, y = r.y * s;
-    if (r.steady && r.dazed) {
-      steady = true;
-      rect(c, x - 3, y - 3, 6, 6, INK); rect(c, x - 2, y - 2, 4, 4, GOAL);       // with you: an ally
-    } else if (r.dazed) {
-      dot(c, x, y, 3, INK); dot(c, x, y, 2, BONE);                               // awake and lost: not a danger
-    } else if (r.bot) {
-      c.strokeStyle = ICE; c.lineWidth = 1; c.strokeRect(x - 2, y - 2, 4, 4);
-    } else rect(c, x - 1, y - 1, 2.3, 2.3, BONE);
-  }
-  for (const u of G.ushers) {
-    const x = u.x * s, y = u.y * s;
-    line(c, x - 3, y - 3, x + 3, y + 3, RED, 2);
-    line(c, x + 3, y - 3, x - 3, y + 3, RED, 2);
-  }
-  // Where Lethe believes Iris is: what someone last reported. The Shades are sent there, not to her.
-  const told = G.stage >= 4 && more() && known('player', 20);
-  if (told && G.ushers.some(u => u.target === p && !u.leaving && u.alive) && Math.hypot(told.x - p.x, told.y - p.y) > 40) {
-    c.setLineDash([2, 2]); dot(c, told.x * s, told.y * s, 5, RED, 1.2); c.setLineDash([]);
-  }
-  if (G.registrar?.alive) {
-    rect(c, G.registrar.x * s - 4, G.registrar.y * s - 4, 8, 8, RED);
-    rect(c, G.registrar.x * s - 2, G.registrar.y * s - 2, 4, 4, INK);
-  }
-  if (G.oda && !G.oda.hidden) dot(c, G.oda.x * s, G.oda.y * s, 3.5, BONE, 1.7);
-  for (const mark of G.marks) if (there(mark?.ref)) dot(c, mark.ref.x * s, mark.ref.y * s, 5, G.beat?.at === mark.ref ? SEAM : BONE, 1.5);
-  if (G.stage >= 4 && steady) {
-    dot(c, (plaza.tower.x - 80) * s, plaza.tower.y * s, 6, EXIT, 2);
-    if (G.tempExit > 0 && p.home?.door) dot(c, p.home.door.x * s, p.home.door.y * s, 6, EXIT, 2);
-    if (G.exitDoor) dot(c, G.exitDoor.x * s, G.exitDoor.y * s, 6, EXIT, 2);
-  }
-  // The six still asleep, pinned: a diamond, amber once they are ready to wake.
-  // The quiet map pins only the one the objective names, in green; More HUD info pins all six (green once ready).
-  const target = mapTarget();
-  if (G.stage === 4) for (const r of G.residents) {
-    if (!r.authored || r.bot || r.awake || r.dying || r.away) continue;
-    if (!more() && r !== target) continue;
-    const x = r.x * s, y = r.y * s, col = r === target || r.doubt >= 3 ? GOAL : BONE;
-    c.save(); c.translate(x, y); c.rotate(Math.PI / 4); rect(c, -4, -4, 8, 8, INK); rect(c, -2.6, -2.6, 5.2, 5.2, col); c.restore();
-  }
-  c.translate(p.x * s, p.y * s);
-  if (G.is3d) {
-    c.save(); c.rotate(G.camYaw);
-    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 23, -.5, .5); c.closePath();
-    c.fillStyle = '#fff5dc40'; c.fill(); c.strokeStyle = BONE; c.lineWidth = 1; c.stroke();     // Iris is not a danger: white
-    c.restore();
-  }
-  dot(c, 0, 0, 5, INK); dot(c, 0, 0, 3.6, BONE);
-  c.restore();
-  return d.touch ? h : top - 34;
-}
+// The mini-map and the full map live in src/ui/map.js (Batch C); the HUD still asks this file for map().
+export { miniMap as map } from './map.js';
 
 // Projection is always in viewport pixels, even in the flat view.
 let unit, width, height, keepL = 0, keepR = 0;
@@ -368,7 +275,7 @@ function progress(c, x, y, r, f, color) {
 export function field(c, w, h, scale, d, fl) {
   unit = scale; width = w; height = h;
   edgeTags.length = 0;
-  mapWho = fl?.who || null; G.markWho = mapWho;       // the 3D marks over heads read the same target (src/render3d.js)
+  const mapWho = fl?.who || null; G.markWho = mapWho; setMapWho(mapWho);      // the 3D marks over heads and the map read the same target (src/render3d.js, src/ui/map.js)
   const p = G.player, hint = G.hint;
   // On a phone a label in the world keeps out from under the thumbs: clear of the vitals and of the buttons.
   keepL = d.touch ? (d.lefty ? 232 : 196) : 0; keepR = d.touch ? (d.lefty ? 196 : 232) : 0;

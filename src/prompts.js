@@ -31,6 +31,7 @@ export const PROMPTS = {
   page: ['← →', g.LB + g.RB, 'Swipe'], tabs: ['Q E', g.LB + g.RB, 'Tap'], nav: ['↑ ↓', g.DV, 'Tap'], restart: ['R', g.START, 'Tap'], endpage: ['Enter', g.RB, 'Tap'],
   settings: ['S', g.VIEW, 'Settings'],
   camp: ['C', g.Y, g.TCREW],
+  map: ['M', g.START + ' (hold)', 'Tap the map'],
   // Argus's street feed (src/hacks.js).
   watch: ['F', g.X, 'Sit down'], scripts: ['E', g.LT, 'Scripts'], pan: ['WASD or mouse', g.LS, g.TS], hackgo: ['Space or click', g.A, 'Tap'],
   hacks: ['1 to 6', g.DA, 'Tap'], hack1: ['1', g.DU, 'Tap'], hack2: ['2', g.DL, 'Tap'], hack3: ['3', g.DR, 'Tap'], hack4: ['4', g.DD, 'Tap'],

@@ -273,7 +273,7 @@ test('the right stick turns the camera: fine near the centre, quick at the rim, 
 
 test('on the street every button presses the key it stands for', () => {
   const { gp } = street();
-  const expect = { A: 'Space', B: 'KeyE', X: 'KeyJ', Y: 'KeyK', RB: 'KeyL', LB: 'KeyF', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH' };
+  const expect = { A: 'Space', B: 'KeyE', X: 'KeyJ', Y: 'KeyK', RB: 'KeyL', LB: 'KeyF', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4' };
   for (const [name, code] of Object.entries(expect)) {
     G.help = false;
     push(gp, name); let got = poll();
@@ -285,6 +285,12 @@ test('on the street every button presses the key it stands for', () => {
     endFrame(); lift(gp, name); poll(); endFrame();
     assert.ok(!down(code));
   }
+  assert.equal(context(), 'play');
+  // START (Batch C): a tap opens the field notes as it lets go; held, the full map (M) comes up instead.
+  G.help = false; assert.deepEqual([...tap(gp, 'START')], ['KeyH'], 'a tap of START is the notes');
+  G.help = false; push(gp, 'START'); assert.equal(poll().size, 0, 'nothing yet while START is down'); endFrame();
+  const held = []; for (let i = 0; i < 40; i++) { held.push(...poll()); endFrame(); }
+  assert.deepEqual(held, ['KeyM'], 'held, START opens the map'); lift(gp, 'START'); assert.equal(poll().size, 0, 'and its release is not also the notes'); endFrame();
   assert.equal(context(), 'play');
   // Strike is held for the palm, exactly as J is.
   const s = street(); push(s.gp, 'X');
@@ -400,8 +406,8 @@ test('the title, a conversation, its choices and the field notes are all worked 
   assert.deepEqual([...tap(gp, 'START')], ['Escape']);
   assert.equal(tap(gp, 'A').size, 0, 'dodge does nothing under the notes');
   // The button that opened the notes, still held, does not close them again.
-  G.help = false; push(gp, 'START'); assert.deepEqual([...poll()], ['KeyH']); endFrame();
-  G.help = true; assert.equal(poll(10).size, 0); endFrame(); lift(gp, 'START'); poll(); endFrame();
+  G.help = false; push(gp, 'START'); poll(); endFrame(); lift(gp, 'START'); assert.deepEqual([...poll()], ['KeyH']); endFrame();
+  G.help = true; push(gp, 'START'); assert.deepEqual([...poll()], ['Escape'], 'START closes the notes'); endFrame(); lift(gp, 'START'); poll(); endFrame();
   G.help = false;
 
   // The loom and the ending.

@@ -56,7 +56,7 @@ export const CLUES = {
 };
 const NEED = 4;
 // Where to look, in the order the screen suggests them. Any four will do.
-const LEADS = [
+export const LEADS = [
   ['clock', 'the clock tower'],
   ['father', 'your father, at the café'],
   ['hungry', 'eat at the café'],

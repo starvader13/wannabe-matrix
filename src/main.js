@@ -18,6 +18,7 @@ import { updateThings } from './things.js';
 import { inJam } from './hacks.js';
 import { initTraffic, updateTraffic, cars } from './traffic.js';
 import { initModel, toggleModel, MODEL } from './mind/model.js';
+import { openMap } from './ui/map.js';
 import { tickFight } from './mind/fight.js';
 import { initLearning, resetLearning } from './mind/learn.js';
 import { frameDue, frameWait, frameNow, refreshMs, watchBattery } from './quality.js';
@@ -285,8 +286,9 @@ function step(now) {
   else if (G.started && !G.over && !G.dialog && !G.code && !G.help && !wasHelp) {
     if (hit('KeyV')) calm();
     if (hit('Tab')) switchControl();
-    // M: let a model help people think, or not. Everyone has a mind of their own either way.
-    if (hit('KeyM')) { const on = toggleModel(); feed(!MODEL.ready ? `No model is connected. Everyone in ${Nm.city} is thinking for themselves.` : on ? 'Minds: a model is helping people talk and react again.' : 'Minds: everyone is thinking for themselves now. M brings the model back.'); }
+    // M: the full map (src/ui/map.js). N: let a model help people think, or not (it was M before the map).
+    if (hit('KeyM') && openMap()) { /* the map is up: the world waits */ }
+    if (hit('KeyN')) { const on = toggleModel(); feed(!MODEL.ready ? `No model is connected. Everyone in ${Nm.city} is thinking for themselves.` : on ? 'Minds: a model is helping people talk and react again.' : 'Minds: everyone is thinking for themselves now. N brings the model back.'); }
     if (hit('KeyO') && G.op.unlocked) { G.op.auto = !G.op.auto; feed(G.op.auto ? `${poss(Cap.max)} ${Nm.scripts} are running again.` : `${poss(Cap.max)} ${Nm.scripts} are paused. None will run until you press {loom} again.`); }
   }
   if (G.over) { if (hit('KeyR')) location.reload(); else if (hit('Enter', 'PageDown')) G.over.page = (G.over.page | 0) + 1; }     // a long ending turns its pages

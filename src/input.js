@@ -14,6 +14,9 @@ export const locked = () => !!globalThis.document?.pointerLockElement;
 // as players expect (src/ui/menu.js escPause).
 export const lockEsc = (doc = globalThis.document) => !!doc && !doc.hidden && (doc.hasFocus ? doc.hasFocus() : true) &&
   G.started && !G.over && !G.help && !G.code && !G.dialog && !G.watch && (G.control === 'tick' ? G.realm === 'real' : G.control === 'wren');
+// The full map (src/ui/map.js) keeps a captured mouse captured; Esc there lets it go, and that release is the Esc that
+// closes the map.
+export const mapEsc = (doc = globalThis.document) => !!doc && !doc.hidden && (doc.hasFocus ? doc.hasFocus() : true) && G.menu?.screen === 'map';
 // One Esc can reach the page twice (the key itself, and the capture it let go): the second within this many ms is the
 // same press, and must not close the pause the first one opened.
 export const ESC_SAME = 400;
@@ -86,7 +89,7 @@ export function initInput(canvas, onFirst) {
   // Gaining or losing the captured pointer: drop whatever movement was in flight, so the camera does not jump.
   document.addEventListener('pointerlockchange', () => {
     look.dx = look.dy = 0; look.skip = 2;
-    if (!locked()) { forget(); look.lost = performance.now(); look.hint = 8; if (lockEsc()) escOnce('lock'); }   // Esc or a lost window: nothing stays held
+    if (!locked()) { forget(); look.lost = performance.now(); look.hint = 8; if (lockEsc() || mapEsc()) escOnce('lock'); }   // Esc or a lost window: nothing stays held
   });
   // Chrome refuses a new capture for about a second after Esc. A click in that second is remembered and retried.
   document.addEventListener('pointerlockerror', () => { look.retry = look.refused = performance.now(); });

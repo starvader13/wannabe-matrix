@@ -11,6 +11,8 @@ import { addThing } from './things.js';
 import { poseThings, drawJets, carLook, carShade, carDamage, drawBits } from './street3d.js';
 import { facadeMeshes, wallMaterials, CASTS } from './facade3d.js';
 import { Batch, weld } from './batch.js';
+import { areaAt } from './civic.js';
+import { AWNING, ROOF_SIGN } from './wayfind.js';
 
 const S = 1 / T, PPU = 48;                         // texture pixels per unit
 export const GF = { home: 2.5, cafe: 2.8, workshop: 3.0, office: 3.0, arcade: 2.9 };
@@ -66,7 +68,8 @@ export function buildBuildings(scene, M) {
   const stoneOf = c => c;
   const dyed = (geo, c) => { tint.set(c); const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) tint.toArray(a, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
   const signs = {}, batch = new Batch();
-  const stripe = new THREE.MeshStandardMaterial({ map: stripes('#b9502f', '#efe5d2'), side: THREE.DoubleSide, roughness: 0.85 });
+  // A café's awning wears its part of town's colour (src/wayfind3d.js AWNING): the same three accents as the corner signs.
+  const awnings = AWNING.map(col => new THREE.MeshStandardMaterial({ map: stripes(col, '#efe5d2'), side: THREE.DoubleSide, roughness: 0.85 }));
   buildings.forEach((b, i) => {
     const type = b.type, wU = b.pw * S, dU = b.ph * S;
     const ups = UPPER[type], upper = ups[Math.floor(rng() * ups.length)], hU = GF[type] + upper * ST;
@@ -92,8 +95,19 @@ export function buildBuildings(scene, M) {
       add(new THREE.PlaneGeometry(sw, sw * 96 / 512), sm, false).position.set(0, y, front + out2);
     }
     if (type === 'cafe') {                         // a striped awning on its arms, with a valance
+      const stripe = awnings[areaAt(b.x + b.pw / 2)];
       const w2 = wU - 0.5, aw = add(new THREE.PlaneGeometry(w2, 0.92), stripe); aw.position.set(0, GF.cafe - 0.98, front + 0.5); aw.rotation.x = -1.15;
       const va = add(new THREE.PlaneGeometry(w2, 0.14), stripe); va.position.set(0, GF.cafe - 1.235, front + 0.92);
+    }
+    // A sign up on the roof, facing the road behind (the shop fronts face the yards): what the block is, read from the
+    // street and over the rooftops. Thin posts, high enough to walk under up there, so nothing new stands in the way.
+    if (ROOF_SIGN[type]) {
+      const R = ROOF_SIGN[type], sw = Math.min(R.w, wU - 0.6), sh = sw * 96 / 512, z = -dU / 2 + 0.45, y = hU + R.y;
+      add(new THREE.BoxGeometry(sw + 0.18, sh + 0.12, 0.06), stoneOf(R.board)).position.set(0, y, z);
+      for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.05, y - hU - sh / 2, 0.05), stoneOf('#2a2d2e')).position.set(sx * sw * 0.36, hU + (y - hU - sh / 2) / 2, z);
+      const sm = signs['roof ' + type] ||= new THREE.MeshBasicMaterial({ map: signTexture(LABEL[type], R.ink), transparent: true, depthWrite: false });
+      const a = add(new THREE.PlaneGeometry(sw, sh), sm, false); a.position.set(0, y, z - 0.035); a.rotation.y = Math.PI;
+      add(new THREE.PlaneGeometry(sw, sh), sm, false).position.set(0, y, z + 0.035);
     }
     // things on the roof
     const put = (name, x2, z2, rot, sc = 1) => {

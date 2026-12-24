@@ -7,6 +7,7 @@ import { sfx } from './audio.js';
 import { flow } from './persuade.js';
 import { advance, instruments, sectors } from './ui/instruments.js';
 import { field, map } from './ui/field.js';
+import { drawMapPanel } from './ui/map.js';
 import { title, dialog, ending, padLost } from './ui/screens.js';
 import { reference } from './ui/reference.js';
 import { messages, controls, announce, subtitleShade, takeTurns, filingVeil, filingCue, cinema } from './ui/notices.js';
@@ -120,7 +121,7 @@ export function drawHUD(ctx, w, h, mini) {
     if (!G.started) return title(ctx, w, h, now, still, scale, makeCanvas);
     ctx.translate(sl, st); w -= sl + sr; h -= sb + st;
     if (G.over) return ending(ctx, w, h);
-    if (G.help) return G.menu ? drawMenu(ctx, w, h) : reference(ctx, w, h, scale, makeCanvas, currentStep().step);
+    if (G.help) return G.menu?.screen === 'map' ? drawMapPanel(ctx, w, h, scale, makeCanvas) : G.menu ? drawMenu(ctx, w, h) : reference(ctx, w, h, scale, makeCanvas, currentStep().step);
 
     const d = advance(now, still), fl = currentStep();
     d.touch = touch; d.lefty = touch && thumbs.lefty; d.corner = thumbs.corner / unit;

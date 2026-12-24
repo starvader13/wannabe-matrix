@@ -75,7 +75,8 @@ const MAP = {
 // R3: a click re-centres the camera behind her, as in most third-person games (src/camera.js centreStep); held, it
 // calls the fighters. How far back the camera stands is a setting (Settings › Camera › Camera distance).
 // (L3 is the run latch, so the two stick clicks never share a job.)
-const HELD = { VIEW: { tap: 'Tab', hold: 'KeyT', after: PAD.viewHold }, R3: { tap: 'PadCenter', hold: 'KeyG' } };
+// START: a tap is the field notes, as ever; held, the full map comes up (src/ui/map.js). M on the keyboard.
+const HELD = { VIEW: { tap: 'Tab', hold: 'KeyT', after: PAD.viewHold }, R3: { tap: 'PadCenter', hold: 'KeyG' }, START: { tap: 'KeyH', hold: 'KeyM', after: 0.45 } };
 const REPEATS = new Set(['NavUp', 'NavDown', 'NavLeft', 'NavRight', 'PageUp', 'PageDown']);
 const TAPS = new Set(['PadResume', 'PadCenter']);              // pressed and let go at once, never held
 
