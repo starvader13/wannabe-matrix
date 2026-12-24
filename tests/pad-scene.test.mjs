@@ -20,8 +20,9 @@ const tap = name => { set(name, true); step(); set(name, false); step(); };
 test('a whole session on the pad: log in, walk, notes, a conversation, and the pad pulled out', () => {
   assert.ok(!G.started);
   step(); pads = [gp];
+  tap('A'); assert.ok(!G.started, 'A logs in, and asks how to learn first (Batch D-1)');
   tap('A');
-  assert.ok(G.started, 'A logs in');
+  assert.ok(G.started, 'A again: Teach me as I go');
   assert.equal(device.kind, 'pad'); assert.equal(device.style, 'ps');
   for (let i = 0; i < 30; i++) step();                                      // the street and its strip of hints, drawn with buttons
 

@@ -22,7 +22,7 @@ const {physics} = await import('../../src/combat.js');
 const {T,W,tiles,clearSolids,buildings} = await import('../../src/world.js');
 const {things} = await import('../../src/things.js');
 const {cars} = await import('../../src/traffic.js');
-step(); pressed.add('Enter'); step();
+step(); pressed.add('Enter'); step(); pressed.add('ArrowDown'); step(); pressed.add('Enter'); step();      // log in; I've played (no lessons staged)
 const p = G.player, A = _debug.actors.get(p), b = A.body;
 const v = () => new THREE.Vector3();
 const pos = name => b.bones[name].getWorldPosition(v()).sub(b.g.position);

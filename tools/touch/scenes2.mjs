@@ -16,7 +16,7 @@ for (const [w, h, desk] of [[1280, 720, true], [844, 390, false]]) {
     }
     for (let i = 0; i < 120; i++) { await ph.sleep(300); try { if (await run(() => !!(window.G && G.is3d))) break; } catch (e) { /* loading */ } }
     await run(async () => { window.M = {}; for (const m of ['input', 'agents', 'state', 'render3d']) M[m] = await import('/src/' + m + '.js'); localStorage.clear(); return 1; });
-    await run(() => { M.input.pressed.add('Enter'); }); await frames(60);
+    await run(() => { M.input.pressed.add('Enter'); }); await frames(2); await run(() => { M.input.pressed.add('Enter'); }); await frames(60);      // log in; Teach me as I go
     await run(() => { G.dialog = null; G.over = null; G.help = false; });
     await frames(30);
     console.log(tag, 'device', await run(() => M.input.device.kind));

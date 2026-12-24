@@ -13,6 +13,7 @@ const TABLE = {
   hunger: ['campHunger', true],                         // the camp's tins and Iris's body (src/camp.js); off keeps the rest
   lefty: ['touchLefty', false], touchLabels: ['touchLabels', false],      // labels: keep the names under the buttons for good
   holdFocus: ['focusHold', false],                     // Hold Q for Focus (keyboard): off, Q switches it on and off (src/player.js)
+  assistTiming: ['assistTiming', false],              // Wider dodge window: the late-dodge window ×1.6 (src/player.js threatened); a lesson offers it as help
   hudMore: ['hudMore', false],                         // More HUD info: every count, key and label back on screen (src/ui/instruments.js)
 };
 const spare = new Map();                              // where there is no local storage (a private window, a test)

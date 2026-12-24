@@ -26,7 +26,7 @@ if (desk) {
 await send('Page.navigate', { url: base + '/index.html?mind=off' + (desk ? '' : '&safe=47,47,21') });
 for (let i = 0; i < 160; i++) { await ph.sleep(300); try { if (await run(() => !!(window.G && G.is3d && window.__clock))) break; } catch (e) { /* loading */ } }
 await run(async () => { window.M = {}; for (const m of ['input', 'agents', 'state', 'render3d', 'world', 'things', 'player']) M[m] = await import('/src/' + m + '.js'); localStorage.clear(); return 1; });
-await run(() => { M.input.pressed.add('Enter'); });
+await run(() => { M.input.pressed.add('Enter'); }); await run(() => { M.input.pressed.add('Enter'); });      // log in; Teach me as I go
 await ph.sleep(2500);
 await run(() => { __clock.on(); });
 const step = (n = 1) => run(n => { for (let i = 0; i < n; i++) { G.dialog = null; G.help = false; if (window.__move != null) G.moveYaw = __move; if (window.__view) Object.assign(M.render3d._debug.cam, __view); __clock.step(1000 / 60 + .01); } return 1; }, n);

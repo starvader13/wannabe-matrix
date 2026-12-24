@@ -7,6 +7,9 @@ test('title to street, Focus, paused notes, Hall and back all reach the renderer
   assert.ok(step() >= 1);
   pressed.add('Enter');
   assert.equal(step(),1);
+  pressed.add('Enter');                     // New Game asks how to learn (Batch D-1): Teach me as I go
+  assert.equal(step(),1);
+  assert.ok(G.started);
   G.rank = 1;
   G.player.focus = 70;
   pressed.add('KeyQ');

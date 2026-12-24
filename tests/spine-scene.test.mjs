@@ -22,7 +22,7 @@ const last = () => G.dialog.idx === G.dialog.pages.length - 1;
 
 test('the choice at the tower is unskippable on keys, pad and touch, and is taken with the pad', () => {
   step(); pads = [gp];
-  tap('A'); assert.ok(G.started, 'A logs in');
+  tap('A'); tap('A'); assert.ok(G.started, 'A logs in (and A again: Teach me as I go, Batch D-1)');
   for (let i = 0; i < 10; i++) step();
   // The second afternoon, after the dream: Charon at the tower.
   G.stage = 1; G.dreamed = true; G.oda.hidden = false;

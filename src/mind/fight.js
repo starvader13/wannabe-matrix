@@ -354,7 +354,7 @@ function token(u, o) {
 function blow(u, o, kind, extra = 0, track = 0) {
   u.facing = Math.atan2(o.y - u.y, o.x - u.x);
   if (!startAttack(u, kind, u.facing)) return false;
-  if (u.lesson) extra += LESSON.wind;
+  if (u.lesson) extra += LESSON.wind + (u.lessonSlow || 0);      // a lesson's help ladder can slow it more (src/lessons.js)
   u.atk.t += extra; u.atk.total += extra;
   u.fm.committed = true; u.fm.commitSeq = FIGHT.wren.seq; u.fm.track = track; u.fm.dodged = false;
   count(u);

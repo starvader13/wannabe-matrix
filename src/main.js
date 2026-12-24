@@ -11,6 +11,7 @@ import { spawnResidents, spawnOda, updateResident, updateGuard, updateKeeper, up
 import { physics, hooks, interrupt, pinned, apart } from './combat.js';
 import { updateShots } from './guns.js';
 import { initStory, updateStory, tickFade, switchControl } from './story.js';
+import { startLessons, lessonsBack } from './lessons.js';
 import { updateDialog } from './ui.js';
 import { initHall, updateHall } from './hall.js';
 import { initConsole, closeConsole } from './console.js';
@@ -190,8 +191,8 @@ readTitle();
 let resumeNow = false;
 try { resumeNow = sessionStorage.getItem('bt.resume') === '1'; sessionStorage.removeItem('bt.resume'); } catch (e) {}
 function begin(how) {
-  if (how === 'continue' && title.save) G.on.resume(title.save);
-  else forget();                                  // a new story: the old checkpoint goes
+  if (how === 'continue' && title.save) { G.on.resume(title.save); lessonsBack(title.save); }      // the lessons as saved (src/lessons.js)
+  else { forget(); startLessons(title.mode); }    // a new story: the old checkpoint goes; Teach me or I've played
   G.started = true; sfx('ui');
   writeNow(false);
 }
@@ -204,7 +205,8 @@ function titleInput() {
   let pick = takePicked();
   if (n > 1) {
     if (hit('ArrowUp', 'KeyW', 'NavUp', 'ArrowDown', 'KeyS', 'NavDown')) { title.sel = (title.sel + 1) % n; sfx('ui'); }
-    if (hit('Escape', 'Backspace') && title.confirm) { title.confirm = false; title.sel = 1; sfx('ui'); }
+    if (hit('Escape', 'Backspace') && title.ask) { title.ask = false; title.sel = 0; sfx('ui'); }
+    else if (hit('Escape', 'Backspace') && title.confirm) { title.confirm = false; title.sel = 1; sfx('ui'); }
     if (hit('Enter', 'Space', 'NavOk')) pick = title.sel;
   } else if (hit('Enter', 'Space', 'NavOk', 'Mouse0')) pick = 0;
   if (pick == null) return;

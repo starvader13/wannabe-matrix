@@ -38,7 +38,7 @@ for (const [w, h, desk] of SIZES) {
       };
       return 1;
     });
-    await run(() => { M.input.pressed.add('Enter'); }); await frames(60);
+    await run(() => { M.input.pressed.add('Enter'); }); await frames(2); await run(() => { M.input.pressed.add('Enter'); }); await frames(60);      // log in; Teach me as I go
     await run(() => { H.quiet(); H.stage4(); M.civic.initCivic(); window.__calm = setInterval(() => { G.heat.clear(); G.stutter = 0; G.seams = []; for (const u of G.ushers) u.leaving = true; }, 50); });
     await frames(30);
     const scene = async (name, setup, ready, secs = 14, after) => {

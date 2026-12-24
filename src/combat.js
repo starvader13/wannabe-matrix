@@ -1,5 +1,5 @@
 import { react, advanceReaction, knockedDown } from './reactions.js';
-import { G, feed } from './state.js';
+import { G, feed, emit } from './state.js';
 import { angDiff, rand } from './util.js';
 import { moveEntity, lineClear, tileAt, T, ROAD, squeezing, slideRound } from './world.js';
 import { sfx } from './audio.js';
@@ -158,6 +158,7 @@ function land(f, t, A, kind, dx, dy) {
   const protectedRise = t.balanceT > 0;
   const push = (armored || protectedRise ? 0.2 : solid ? 0.35 : 1) * mod(f, 'weight') / mod(t, 'weight');
   t.hp -= dmg; t.lastHitBy = f; t.lastHitKind = kind;
+  if (f.kind === 'player') emit('landed', kind, counter, !!f.focusOn, t);      // lesson events (src/lessons.js)
   t.kx += dx / d * A.knock * push;
   t.ky += dy / d * A.knock * push;
   // The blow that frees someone a Watcher holds body to body: the grip breaks there and then, and driven into them

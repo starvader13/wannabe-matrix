@@ -152,7 +152,10 @@ test('the title: Continue first, saying where; New game asks first, and the safe
   assert.deepEqual(titleRows().map(r => r.name), ['START OVER', 'KEEP MY SAVE']);
   assert.equal(chooseRow(1), null); assert.ok(!title.confirm, 'kept');
   assert.equal(chooseRow(0), 'continue');
-  chooseRow(1); assert.equal(chooseRow(0), 'new');
+  // Start over asks one more thing first (Batch D-1): Teach me as I go (first, the default) or I've played.
+  chooseRow(1); assert.equal(chooseRow(0), null); assert.ok(title.ask && hasChoice());
+  assert.deepEqual(titleRows().map(r => r.go), ['teach', 'prove']); assert.equal(title.sel, 0);
+  assert.equal(chooseRow(1), 'new'); assert.equal(title.mode, 'prove'); assert.ok(!title.ask);
   assert.equal(chooseRow(5), null);
   assert.equal(whereText({ stage: 6, t: 3725, freed: [], goal: 6 }), "Control's cabinet  ·  1 h 2 min played");
   assert.equal(whereText({ stage: 0, t: 5, freed: [], goal: 6 }), 'Four ten  ·  1 min played');
