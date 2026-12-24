@@ -945,6 +945,7 @@ export function updateStory(dt) {
   if (real) {
     if (G.stage === 1 && !G.dreamed && hall.outT > 32) takenBack('');       // half a minute, and Lethe has you again
     if (p.present) updateArc(dt);                // Argus is helping with a set piece: it goes on in the street
+    updateLessons(dt);                           // (Max's chair is taught in the Hall and on his feed: src/lessons.js L14)
     return;
   }
   // Lethe traced Argus's knocking back to her: the Shades come once she is out in the open again.

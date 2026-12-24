@@ -12,6 +12,10 @@
 //            Watcher, once; the walls and Focus run out their windows quietly.
 //   resume   a save taken mid-lesson restarts that lesson (the earlier one stays learned); a save from before lessons
 //            loads with what it proves.
+// Batch D-2 adds the people and Max to teach, prove, skip and ignore: a conversation (L8), a wake and its defence (L9),
+// the walk home (L10), the count (L13), Max's tour (L11), his chair after the meeting (L14) and a walk out together
+// (L15). The bot does each the right way (teach, prove), skips each as it starts (skip), or only plays the story
+// (ignore: the gates pass by the story's own exits, the rest let go without blocking anything).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -40,14 +44,16 @@ const errors = [];
 console.error = (...a) => { errors.push(a.map(x => (x && x.stack) || String(x)).join(' ')); };
 
 const S = new URL('../src/', import.meta.url).href;
-const { G, emit } = await import(S + 'state.js');
+const { G, emit, listen } = await import(S + 'state.js');
 const world = await import(S + 'world.js');
 const { pressed, keys, endFrame } = await import(S + 'input.js');
 const { makePlayer, updatePlayer } = await import(S + 'player.js');
 const ag = await import(S + 'agents.js');
 const { physics, live } = await import(S + 'combat.js');
 const { updateShots } = await import(S + 'guns.js');
-const { initStory, updateStory, tickFade } = await import(S + 'story.js');
+const { initStory, updateStory, tickFade, switchControl } = await import(S + 'story.js');
+const PE = await import(S + 'persuade.js');
+const HK = await import(S + 'hacks.js');
 const { updateDialog } = await import(S + 'ui.js');
 const { initHall, updateHall } = await import(S + 'hall.js');
 const { initConsole } = await import(S + 'console.js');
@@ -288,6 +294,191 @@ if (PASS === 'resume') {
   assert(LN.FIGHT.every(id => LS.done[id]) && LS.done.walls && LS.skipped.has('focus'), 'an old save is read for what it proves');
   assert(!act()); run(8, readAll); assert(!act(), 'and nothing it proves is taught again');
   say(`resume: L5 restarts after a reload, L4 kept · an old save loads as ${LN.lessonsWord()}`);
+}
+
+/* ---------- Batch D-2: the people and Max ---------- */
+
+if (PASS !== 'resume') people(PASS);
+
+function listenOnce(name, fn) { let on = true; listen(name, (...a) => { if (on) { on = false; fn(...a); } }); }
+function people(mode) {
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const exit = PE.exitPoint();
+  const doIt = mode === 'teach' || mode === 'prove';
+  const shown0 = LS.cardShownT;
+  const sleepers = () => G.residents.filter(r => live(r) && !r.bot && !r.kin && !r.authored && !r.awake && !r.out && !r.away && r.doubt !== undefined && !(r.shutT > 0));
+  const opt = re => G.dialog?.options?.find(o => re.test(o.label) && !o.disabled);
+  const skipNow = id => { if (mode === 'skip') { assert(until(() => act() === id, 40, calmly), id + ' starts: ' + why()); skipLesson(); assert(LS.skipped.has(id), id + ' skipped'); } };
+  // Talk to someone, as E beside them would (Control's notice about them, if any, is set aside first).
+  function talk(a) {
+    readAll(); quietStreet();
+    put(a, beside(p, 26)); a.act = { type: 'idle', t: 9 }; a.path = null; a.stun = 0;
+    PE.residentMenu(a);
+    if (opt(/^Talk about something else$/)) opt(/^Talk about something else$/).fn();
+    while (G.dialog && !G.dialog.options) { const d = G.dialog; G.dialog = null; d.onEnd && d.onEnd(); }
+    return G.dialog;
+  }
+  function convince(a) {
+    // (Ignored or skipped: she still talks to them, as the story needs; then they come round some other way.)
+    if (!doIt) { talk(a); if (mode === 'skip' && act() === 'listen') skipLesson(); G.dialog = null; PE.addDoubt(a, 3 - a.doubt, 'was talked round'); return; }
+    a.doubt = 2; a.argued = false; a.patience = 3;
+    talk(a);
+    if (mode === 'teach' && act() === 'listen') assert(G.dialog.card?.lesson && G.dialog.options.some(o => o.lesson), 'Ruth on the card, a row marked');
+    if (mode === 'prove') assert(!G.dialog.card?.lesson, "I've played: the card is the game's own");
+    opt(/^Make your case/).fn();
+    // The line that answers what they just said (what she reads in their greeting): src/persuade.js LINK.
+    const strong = PE.LINK[G.dialog.pages[G.dialog.idx]];
+    const o = G.dialog.options.find(x => x.label === strong) || G.dialog.options.find(x => x.lesson);
+    assert(o, 'the line that answers them: ' + G.dialog.pages.join(' | '));
+    o.fn(); G.dialog = null;
+    assert.equal(a.doubt, 3, a.name + ' convinced');
+  }
+  // (The street is not scripted: a grip can still put them back. Then, as a player would, talk them round again.)
+  function wakeAndDefend(a) {
+    for (let go = 0; go < 3; go++) { if (wakeOnce(a)) return; if (process.env.DEBUG) say('   put back: again', a.name, a.doubt); convince(a); }
+    assert(a.steady, a.name + ' steady');
+  }
+  function wakeOnce(a) {
+    talk(a);
+    const w = opt(/^Wake them/); assert(w, 'a wake on offer: ' + G.dialog?.options.map(o => o.label + ' (' + o.note + ')').join(' | '));
+    w.fn();
+    if (mode === 'skip' && act() === 'stand') skipLesson();
+    assert(until(() => G.stand || !p.channel, 4), 'the wake takes');
+    assert(G.stand && G.stand.who === a, 'a stand: ' + why());
+    assert(until(() => !G.stand, 150, i => {
+      readAll(); p.hp = Math.max(p.hp, 40);
+      const fs = G.ushers.filter(u => live(u) && !u.leaving && (u.target === a || u.target === p));
+      const u = fs.reduce((b, e) => (!b || dist(e, a) < dist(b, a) ? e : b), null);
+      if (u) { if (dist(p, u) > 44) put(p, beside(u, 24)); if (i % 4 === 0) press('KeyJ'); }
+      else if (dist(p, a) > 60) put(p, beside(a, 30));
+    }), 'the wave is beaten');
+    if (process.env.DEBUG && !a.steady) say('   not steady:', JSON.stringify({ awake: a.awake, dazed: a.dazed, alive: a.alive, out: a.out, doubt: a.doubt, steady: a.steady, dying: a.dying, banner: G.banner?.title, feed: fed.slice(-6) }));
+    return a.steady;
+  }
+  function walkOut(a, hand) {
+    readAll(); quietStreet();
+    if (hand) {
+      talk(a); const h = opt(/^(Hold their hand|Take his hand)/); assert(h, 'their hand: ' + G.dialog?.options.map(o => o.label).join(' | '));
+      if (mode === 'teach') assert(h.lesson, 'Ruth marks the hand'); h.fn(); G.dialog = null;
+    }
+    put(p, beside(exit, 24)); put(a, exit);
+    assert(until(() => a.out, 8, () => { readAll(); quietStreet(); }), a.name + ' out');
+  }
+
+  // 1. The first conversation, wake and walk out (L8, L9, L10).
+  put(p, { x: home.door.x, y: home.door.y + 6 });
+  readAll(); quietStreet(); run(1, calmly);
+  const a = sleepers().sort((x, y) => dist(x, p) - dist(y, p))[0];
+  assert(a, 'someone to talk to');
+  convince(a);
+  if (mode !== 'skip') assert(LS.done.listen >= 1, 'Listen passed: ' + JSON.stringify(LS.last));
+  if (mode === 'teach') assert.equal(LS.done.listen, 3, 'the right line first time: three strokes');
+  wakeAndDefend(a);
+  if (mode === 'skip') { assert(LS.skipped.has('listen') && LS.skipped.has('stand')); assert.equal(act(), 'home'); skipLesson(); }
+  else assert(LS.done.stand >= 1 || (mode === 'ignore' && !LS.skipped.has('stand')), 'Stand over them: ' + JSON.stringify(LS.last));
+  if (mode === 'teach' || mode === 'prove') assert(LS.done.stand >= 1, 'stand passed');
+  if (mode === 'teach' || mode === 'ignore') assert.equal(act(), 'home', 'the walk home is on');
+  walkOut(a, doIt);
+  assert.equal(G.freed.length, 1);
+  if (mode !== 'skip') assert(LS.done.home >= 1, 'Walk them home passed (a gate: the first one out)');
+  if (mode === 'teach') assert.equal(LS.done.home, 3, 'hand in hand, no help needed');
+  roundTrip('L10');
+
+  // 2. The count comes after the first one out (L13). Max's tour (L11) waits for it, at the next calm moment.
+  quietStreet();
+  if (mode === 'skip') skipNow('count');
+  else {
+    assert(until(() => act() === 'count', 40, () => { readAll(); quietStreet(); }), 'the count, as a lesson: ' + why());
+    const hide = () => { readAll(); G.heat.clear(); if (doIt) G.scramble = 2; };      // (as Max's ring does: nobody can count her)
+    assert(until(() => !G.beat, 40, hide), 'the count runs out');
+    if (doIt) assert(LS.done.count >= 2, 'unseen: learned (' + JSON.stringify(LS.last) + ')');
+    else assert(!act() || act() !== 'count', 'ignored, it is over with the count');
+  }
+  G.scramble = 0;
+  if (mode === 'skip') skipNow('voice');
+  else {
+    assert(until(() => act() === 'voice', 40, calmly), 'Max\'s tour at a calm moment: ' + why());
+    if (doIt) {
+      run(0.5, calmly);
+      let tries = 0;
+      assert(until(() => LS.active?.id !== 'voice' || LS.active.step === 1, 12, i => {
+        calmly();
+        if (i % 20 === 0) { if (tries++ && HK.CAMS.length) { const c = HK.CAMS.reduce((b, e) => (!b || dist(e, p) < dist(b, p) ? e : b), null); put(p, beside(c, 40)); } press('Digit1'); }
+      }), 'asked Max for hack 1');
+      if (mode === 'prove') { p.hp = p.maxHp * 0.3; G.tick.offerT = 0; }
+      assert(until(() => G.tick.offer, 15, () => { readAll(); G.heat.clear(); if (mode === 'prove') p.hp = Math.min(p.hp, p.maxHp * 0.3); }), 'his offer comes');
+      if (mode === 'teach') assert.equal(G.tick.offer.cost, 0, 'first one on him');
+      press('KeyY'); run(0.2);
+      assert(LS.done.voice >= 1, 'The voice in your ear passed: ' + JSON.stringify(LS.last));
+    } else {
+      assert(until(() => act() !== 'voice', 140, () => { readAll(); quietStreet(); }), 'ignored, the tour lets go');
+      assert(!LS.done.voice);
+    }
+  }
+  quietStreet();
+
+  // 3. Meeting Max at his console: his chair (L14).
+  readAll(); quietStreet(); run(1, calmly);
+  G.fade = { t: 0, dur: 1.2, to: 'real', done: false };
+  assert(until(() => G.realm === 'real' && !G.fade, 4), 'logged out');
+  G.on.meetArgus(); readAll();
+  assert(G.story.metArgus, 'met Max');
+  if (mode === 'skip') { assert.equal(act(), 'chair'); skipLesson(); }
+  if (doIt || mode === 'skip') {
+    run(1.6); G.on.login();
+    assert(until(() => G.realm === 'sim' && !G.fade, 4), 'back in');
+  }
+  if (doIt) {
+    if (mode === 'teach') assert.equal(LS.active?.def.steps[LS.active.step].id, 'switch', 'in again: now Tab');
+    quietStreet(); G.swapCd = 0; run(0.3, calmly);
+    switchControl();
+    assert(G.control === 'tick' && G.watch, 'playing Max, on his line: ' + JSON.stringify(G.nope));
+    if (mode === 'teach') assert(cardUp(), 'the card is on his feed');
+    keys.add('KeyD'); run(0.8); keys.delete('KeyD');
+    until(() => !(G.hacks.cool.cam > 0), 10);             // (the camera her tour froze may still be cooling)
+    press('Digit1'); run(1.2);
+    press('KeyF'); run(0.3);
+    assert(G.control === 'tick' && !G.watch, 'on his feet in the Hall');
+    press('Escape'); run(0.3);
+    assert(G.control === 'wren' && G.realm === 'sim', 'Iris again');
+    if (mode === 'teach') assert(LS.done.chair >= 1, "Max's chair passed: " + JSON.stringify({ last: LS.last, act: act(), step: LS.active?.step }));
+    if (mode === 'prove') assert(LS.done.chair >= 1 || HK.CAMS.every(c => dist(c, p) > HK.HK.reach), "I've played: passed on what she did");
+  } else if (mode === 'ignore') {
+    assert.equal(act(), 'chair');
+    assert(until(() => act() !== 'chair', 320, readAll), 'ignored, the chair lets go');
+    assert(!LS.done.chair); G.on.login(); assert(until(() => G.realm === 'sim' && !G.fade, 4), 'back in');
+  }
+  quietStreet();
+
+  // 4. A walk out after the meeting: together (L15). (Well away from the tower: by the tower they are out at once.)
+  put(p, { x: home.door.x, y: home.door.y + 6 });
+  readAll(); run(1, calmly);
+  const b = sleepers().sort((x, y) => dist(x, p) - dist(y, p))[0];
+  assert(b, 'someone else to free');
+  convince(b);
+  wakeAndDefend(b);
+  if (mode === 'skip') { assert.equal(act(), 'together'); skipLesson(); }
+  else {
+    assert.equal(act(), 'together', 'walk them out, together: ' + why());
+    if (doIt) {
+      G.op.slack = G.op.slackMax; readAll(); quietStreet(); run(0.3, calmly); put(p, beside(b, 30));
+      if (process.env.DEBUG) listenOnce('asked', (n, ask) => say('   asked', n, JSON.stringify({ no: ask.no, id: ask.id })));
+      press('Digit5');
+      assert(until(() => LS.done.together, 3, () => { readAll(); quietStreet(); }), 'MASK on 5: learned ' + JSON.stringify({ act: act(), last: LS.last, feed: fed.slice(-3) }));
+    }
+  }
+  walkOut(b, false);
+  assert.equal(G.freed.length, 2);
+  if (mode === 'ignore') assert(LS.met.has('together'), 'out alone: met, not learned');
+
+  const back = roundTrip('D-2');
+  const word = id => back.ls[1 + LN.ORDER.indexOf(id)];
+  const d2 = ['listen', 'stand', 'home', 'voice', 'count', 'chair', 'together'];
+  say(`${mode}: people · ${d2.map(id => id + ' ' + word(id)).join(' · ')} · card shown ${(LS.cardShownT - shown0).toFixed(1)}s`);
+  if (mode === 'teach') { for (const id of d2) assert(LS.done[id] >= 1, id + ' learned'); assert(LS.cardShownT - shown0 > 5); }
+  if (mode === 'prove') { for (const id of d2) assert(LS.done[id] >= 1 || id === 'chair', id + ' passed on her own play'); assert(LS.cardShownT - shown0 === 0 || Object.values(LS.done).some(g => g === 1), "I've played: no card unless she stalls"); }
+  if (mode === 'skip') for (const id of d2) assert.equal(word(id), 's', id + ' saved as skipped');
+  if (mode === 'ignore') { assert(LS.done.listen >= 1 && LS.done.home >= 1, 'the gates passed by the story'); for (const id of ['voice', 'chair', 'together']) assert(!LS.done[id], id + ' never learned'); }
 }
 
 assert.deepEqual(errors, [], 'no errors: ' + errors.join('\n'));

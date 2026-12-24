@@ -357,8 +357,8 @@ export const DEFS = {
     ],
     start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'chair.intro'); },
     enter(L) {
-      if (L.watchOnly) return;
       const s = L.def.steps[L.step].id;
+      if (L.watchOnly) { if (s === 'cam' && !CAMS.some(inReach)) next(L); return; }      // (no camera near: nothing to show)
       if (s === 'switch' || s === 'pan' || s === 'stand' || s === 'back') say(L, 'chair.' + s);
       if (s === 'cam') {
         // His first freeze in the chair is free, and there is always one to take (else the step is passed over).
