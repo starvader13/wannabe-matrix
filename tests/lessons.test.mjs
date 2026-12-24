@@ -273,7 +273,7 @@ test('review M2: the Focus lesson keeps one Watcher, whoever it fights, and send
   assert.equal(mine().length, 1, 'no second one sent while the first is busy elsewhere');
   const agents = readFileSync(new URL('../src/agents.js', import.meta.url), 'utf8');
   assert.match(agents, /t\.target = t\.lesson \? G\.player : f;/, 'struck by someone else, a lesson Watcher keeps to Iris');
-  assert.match(agents, /if \(f\.lesson \|\| !live\(w\)/, 'woken people do not pile on a lesson Watcher');
+  assert.match(agents, /if \(f\.lesson \|\| (f\.trial \|\| )?!live\(w\)/, 'woken people do not pile on a lesson Watcher');      // (or a Trial's: Batch D-3b)
   LN.skipLesson(); G.ushers.length = 0; LS.on = false;
 });
 

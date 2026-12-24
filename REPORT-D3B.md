@@ -179,3 +179,28 @@ pick it up. One test adds a made-up lesson this way.
   - The bot passed Ruth's Trial on some seeds (best 3) and failed it cleanly on others. Either way the story was
     unchanged.
 - **`tests/lessons-d3b.test.mjs` 20×:** 0 failures.
+
+## Review fixes (Grok review: 4 HIGH, 1 MEDIUM, 1 LOW)
+
+Each fix has a test in `tests/lessons-d3b.test.mjs` that fails before the fix.
+
+- **H1, roofs:**
+  - A run keeps her roof and roof height. A replay started on a roof brings her back onto it.
+  - No replay or Trial starts mid-climb, mid-leap, mid-vault, mid-dodge, while landing or while dropping ("once both
+    feet are down").
+- **H2, what a run puts back:** looped cameras (`frozen`, `spot`), TRACE and a cut line (`deep.trace` / `shut`),
+  Wanted (`heat`), and her exact health (a free patch-up no longer stays).
+  - An upload the run started is dropped, so `land()` can't fire after the restore.
+  - An upload already on its way before the run is left alone.
+- **H3, Trial Watchers are practice everywhere:**
+  - `reinforce()` is not set off by them, woken friends don't join, camp fighters ignore them (`src/agents.js`).
+  - Anything real that arrived during a run is sent off at the end, and its host let go.
+- **H4, Bets:** no Replay or Trial while a Bet is on ("not while Max's bet is on"), so practice can't count toward it.
+- **M1, slower world:** it now also holds while Max watches the street on his feed. Only walking the Hall runs at full
+  speed.
+- **New guard test:** a diff of the whole saveable state before and after a replay and a Trial: sleepers, politics,
+  Wanted, TRACE, cameras, hosts, health, roof.
+- **LOW, not done:** caching the page model. It is about 12 rows, built only while the notes are open (15–30 fps), so
+  there is little to gain. A cache keyed on `masteryKey` would also hide the live why-not reasons, which depend on the
+  street.
+- **Test updated:** `lessons.test.mjs` M2's source pattern now accepts `f.trial`.
