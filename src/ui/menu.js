@@ -50,7 +50,7 @@ export function escPause() {
 }
 export function openSettings(from = 'notes') {
   G.help = true;
-  G.menu = { screen: 'settings', sel: 1, tab: 0, from, armed: 0, preview: 0 };       // the first tab is the device's own
+  G.menu = { screen: 'settings', sel: 0, tab: 0, from, armed: 0, preview: 0 };       // the first tab is the device's own; its first row chosen
 }
 function back() {
   const m = G.menu;

@@ -206,3 +206,10 @@ test('edge labels: an arrow\'s name ("THE WAY OUT · 12m") and its shade stay wh
     }
   }
 });
+
+const menu = await import(S + 'ui/menu.js');
+test('Settings opens with its first row chosen, from the pause menu and from the notes', () => {
+  useDevice('keys');
+  for (const from of ['pause', 'notes']) { menu.openSettings(from); assert.equal(G.menu.sel, 0, from); }
+  G.menu = null; G.help = false;
+});
