@@ -645,7 +645,7 @@ function condensed(c, w, h, flow, floor, boss) {
     c.save(); c.globalAlpha *= 1 - cardCover();          // under a notice card (src/ui/civic.js) it steps back
     shadow(c,mid,y+7,span,82);
     // On a phone it stays clear of Max's button, high in the right-hand arc: one line under the action cue, two without.
-    for (const line of objectiveRows(c,goalText(),span,15,d.more,d.touch ? (active ? 1 : 2) : d.more ? Infinity : 2)) {
+    for (const line of objectiveRows(c,goalText(),span,15,d.more,d.card && !d.more ? 1 : d.touch ? (active ? 1 : 2) : d.more ? Infinity : 2)) {      // one line over a lesson card
       text(c,line,mid,y+9,15,fg,500,'center',span); y += 19;
     }
     if (flow.step && d.more) { label(c,STEPS[flow.step-1],mid,y+10,fg,'center',span); y += 22; }

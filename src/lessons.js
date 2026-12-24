@@ -44,7 +44,7 @@ export { line as lessonLine };
 
 export const LS = {
   on: false, mode: 'teach', done: {}, skipped: new Set(), met: new Set(), active: null, ev: {}, cardShownT: 0, mark: null, assist: false,
-  last: null, holdT: 0, started: [],
+  last: null, holdT: 0, holdArm: false, started: [],
 };
 G.lessons = LS;
 
@@ -366,9 +366,12 @@ export function updateLessons(dt) {
   // A set piece, a conversation or a defence takes the street: the lesson waits (its card too).
   // (I've played shows no card, so its watching goes on through them: a real fight is where it sees her moves.)
   L.paused = !!(G.dialog || G.fade || G.realm !== 'sim' || G.control !== 'wren' || (!L.def.gate && LS.mode === 'teach' && (G.stand || G.beat || G.registrar)));
-  if (L.paused) { LS.mark = null; G.goHere = null; LS.holdT = 0; return; }
+  if (L.paused) { LS.mark = null; G.goHere = null; LS.holdT = 0; LS.holdArm = false; return; }
   // Skip: Backspace held a second (keys; only with the card up). The pad and glass skip from the pause menu.
-  LS.holdT = cardUp() && down('Backspace') ? LS.holdT + dt : 0;
+  // The hold counts only from a press made here, with the card up: a Backspace that closed the pause menu (or a
+  // field) and is still held is not a skip.
+  if (!down('Backspace')) LS.holdArm = false; else if (hit('Backspace') && cardUp()) LS.holdArm = true;
+  LS.holdT = cardUp() && LS.holdArm && down('Backspace') ? LS.holdT + dt : 0;
   if (LS.holdT >= 1) { LS.holdT = 0; skipLesson(); return; }
   L.t += dt; L.st += dt; L.idle += dt;
   if (cardUp()) LS.cardShownT += dt;
@@ -398,7 +401,7 @@ function on(name, ...a) {
 const count = (k, n = 1) => { LS.ev[k] = (LS.ev[k] || 0) + n; };
 let wired = false;
 export function initLessons() {
-  Object.assign(LS, { on: false, mode: 'teach', done: {}, active: null, ev: {}, cardShownT: 0, mark: null, assist: false, last: null, holdT: 0, started: [] });
+  Object.assign(LS, { on: false, mode: 'teach', done: {}, active: null, ev: {}, cardShownT: 0, mark: null, assist: false, last: null, holdT: 0, holdArm: false, started: [] });
   LS.skipped = new Set(); LS.met = new Set();
   G.lessons = LS; calmT = 0;
   G.on.lessonRows = lessonRows; G.on.lessonCard = cardUp;

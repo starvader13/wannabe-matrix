@@ -139,7 +139,7 @@ test('prove it: a lesson whose move is already shown passes at once, quietly (I\
 
 test('skip: Backspace held a second (keys), or the pause menu row (every device); the fight is skipped as one', () => {
   fresh(); LN.startLesson('walls');
-  keys.add('Backspace'); tickFor(0.9); assert.ok(LS.active, 'not yet'); tickFor(0.2); keys.delete('Backspace');
+  keys.add('Backspace'); pressed.add('Backspace'); tickFor(0.1); endFrame(); tickFor(0.8); assert.ok(LS.active, 'not yet'); tickFor(0.2); keys.delete('Backspace');
   assert.ok(!LS.active && LS.skipped.has('walls'));
   fresh(); LN.startLesson('shoulder');
   const row = LN.lessonRows()[0]; assert.equal(row.name, 'Skip this lesson'); row.go();
@@ -287,6 +287,17 @@ test('review M3, L4: in a lesson fight E is the lesson\'s, and the Backspace ski
   LS.on = false;
 });
 
+test('QA: Backspace that closed the pause menu, still held, skips nothing; only a press made with the card up counts', () => {
+  fresh(); LN.startLesson('walls');
+  // Pressed in the menu (the frame that closes it never reaches the street), then held on into play.
+  keys.add('Backspace'); tickFor(1.5);
+  assert.equal(LS.active?.id, 'walls', 'a hold that began elsewhere is not a skip');
+  keys.delete('Backspace'); tickFor(0.1);
+  keys.add('Backspace'); pressed.add('Backspace'); tickFor(0.1); endFrame(); tickFor(1.0); keys.delete('Backspace');
+  assert.ok(!LS.active && LS.skipped.has('walls'), 'a fresh press, held a second, skips');
+  LS.on = false;
+});
+
 test('review L5, L6, L8: Ruth is not left mid-walk; the slow reaches a late Watcher; one lesson at a time', () => {
   fresh(); G.stage = 3;
   const was = G.oda; G.oda = { x: p.x, y: p.y, path: [{ x: 0, y: 0 }], moving: true };
@@ -309,4 +320,10 @@ test('review L7, L9, card: I\'ve played stays hidden; Ruth\'s own words; the obj
   const ins = readFileSync(new URL('../src/ui/instruments.js', import.meta.url), 'utf8');
   assert.match(ins, /d\.card && !d\.more \? 1 : undefined/); assert.match(ins, /d\.cue = d\.card \? null : actionCue\(p\)/);
   G.stage = 4; LS.on = false;
+});
+
+test('QA: the objective is one line over the card in the fight view too (a lesson is always a fight)', () => {
+  const ins = readFileSync(new URL('../src/ui/instruments.js', import.meta.url), 'utf8');
+  const condensed = ins.slice(ins.indexOf('function condensed'), ins.indexOf('export function instruments'));
+  assert.match(condensed, /objectiveRows\(c,goalText\(\),span,15,d\.more,d\.card && !d\.more \? 1 : /, 'the fight view caps it at one line under a card');
 });

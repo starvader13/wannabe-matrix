@@ -232,7 +232,7 @@ if (PASS === 'skip') {
   toStage(3); readAll(); if (!act()) LN.beginFight();
   assert.equal(act(), 'shoulder');
   // Backspace held for a second skips (keys); the whole fight chain goes, the Watcher stays: the fight is still hers.
-  keys.add('Backspace'); run(1.2); keys.delete('Backspace');
+  keys.add('Backspace'); press('Backspace'); run(1.2); keys.delete('Backspace');
   assert(!act(), 'skipped');
   for (const id of LN.FIGHT) assert(LS.skipped.has(id), id + ' skipped');
   assert(until(() => G.stage === 4, 60, fightDumb), 'the story goes on: the Watcher beaten');
