@@ -412,7 +412,8 @@ test('the title, a conversation, its choices and the field notes are all worked 
   assert.deepEqual([...tap(gp, 'X')], ['KeyX']);
   assert.deepEqual([...tap(gp, 'B')], ['Escape']);
   assert.deepEqual([...tap(gp, 'START')], ['Escape']);
-  assert.equal(tap(gp, 'A').size, 0, 'dodge does nothing under the notes');
+  // (Batch D-3b: A is NavOk here, which takes a row on the LESSONS page only once up or down has chosen one: src/mastery.js pageKeys.)
+  assert.deepEqual([...tap(gp, 'A')], ['NavOk'], 'A takes a chosen LESSONS row, and nothing else under the notes');
   // The button that opened the notes, still held, does not close them again.
   G.help = false; push(gp, 'START'); poll(); endFrame(); lift(gp, 'START'); assert.deepEqual([...poll()], ['KeyH']); endFrame();
   G.help = true; push(gp, 'START'); assert.deepEqual([...poll()], ['Escape'], 'START closes the notes'); endFrame(); lift(gp, 'START'); poll(); endFrame();

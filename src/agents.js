@@ -1099,7 +1099,7 @@ hooks.onHit = (f, t) => {
     if (p.hp <= 0) { G.on.playerKO(f); return; }
     for (const w of G.residents) {             // people you woke may come to your side
       // (Not against a lesson's Watcher: Ruth's practice is hers alone.)
-      if (f.lesson || !live(w) || !w.awake || w.dazed || w === f || relOf(w, p) < 30 || dist(w, p) > 280 || w.act.type === 'fight') continue;
+      if (f.lesson || f.trial || !live(w) || !w.awake || w.dazed || w === f || relOf(w, p) < 30 || dist(w, p) > 280 || w.act.type === 'fight') continue;
       begin(w, 'fight', f);
       feed(`${w.name} has your back.`, 'good');
     }
@@ -1532,7 +1532,7 @@ export function updateAlly(a, dt) {
   updateAttack(a, dt);
   let foe = null, bd = 480;
   // The same grid every mind uses: only the Shades filed nearby are considered.
-  near(a.x, a.y, 480, e => { if ((e.kind !== 'usher' && e.kind !== 'registrar') || !targetable(e) || e.leaving || e.lesson) return; const d = dist(a, e); if (d < bd) { bd = d; foe = e; } });
+  near(a.x, a.y, 480, e => { if ((e.kind !== 'usher' && e.kind !== 'registrar') || !targetable(e) || e.leaving || e.lesson || e.trial) return; const d = dist(a, e); if (d < bd) { bd = d; foe = e; } });
   a.target = foe;
   if (a.atk.phase !== 'idle') return;
   if (!foe) { if (live(G.player) && dist(a, G.player) > 60) chase(a, G.player, dt, a.speed); return; }
@@ -1672,7 +1672,7 @@ export function reinforce(dt) {
   const z = zoneNow();
   // (A lesson's Watcher is Ruth's practice, not a fight Control is in: nobody is put on to join it. Batch E: they did,
   // and the real Watchers that came held the lesson paused for good, src/lessons.js realFight.)
-  const on = !!z && G.ushers.some(u => u.alive && !u.leaving && !u.away && !u.lesson && u.target === p && Math.hypot(u.x - p.x, u.y - p.y) < 320);
+  const on = !!z && G.ushers.some(u => u.alive && !u.leaving && !u.away && !u.lesson && !u.trial && u.target === p && Math.hypot(u.x - p.x, u.y - p.y) < 320);
   if (!on) { if (sinceFight() > REINF.reset) { RF.fightT = 0; RF.n = 0; } return; }
   RF.fightT += dt; RF.cd -= dt;
   const heat = G.heat.get('player') || 0;

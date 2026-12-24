@@ -1,0 +1,148 @@
+// Lesson mastery, as data (Batch D-3b; run9/story/lessons-design.md §3.5, §4): how each lesson is replayed, and its
+// optional Trial (Ruth's) or Bet (Max's). src/mastery.js runs them; src/script/mastery.js holds every word.
+//
+// A new lesson adds itself here and nothing else has to change (D-3a's L16-L25 included):
+//
+//   REPLAYS.air = { place: 'yard', foe: true };
+//   addTrial({ id: 'no-street', lesson: 'air', kind: 'trial', place: 'yard', window: 120,
+//     setup(T, api) {...}, update(T, dt, api) {...}, on: { landed(T, kind, counter, focus, api) {...} }, grade: T => 1..3 });
+//   + its words in src/script/mastery.js TRIAL_LINES['no-street'].
+//
+// REPLAYS[lessonId]
+//   place  'yard'    Ruth's: a short fade to the Quiet Yard, the lesson runs there, a fade back to where she stood
+//          'console' Max's: he is put at his console (on his street feed) and the lesson opens from there
+//          'here'    where she stands (Max over the line)
+//   step   the step the replay starts on (a walk to the yard is not walked again)
+//   foe    keep one practice Watcher about while it runs (a fight lesson that does not send its own)
+//   from   for 'console': the step to start on once he is in the chair (else `step`)
+// A lesson with no REPLAYS entry is a story moment (a first conversation, a walk out, the count): it is not replayed,
+// it comes again in the story.
+//
+// TRIALS[id] (one per lesson at most; `lesson` is the lesson's id in src/lessons.js ORDER)
+//   kind   'trial' (Ruth) or 'bet' (Max)
+//   place  'yard' | 'tower' (a fade to the clock tower's foot) | 'here' | 'live' (armed now, settled by later play:
+//          a Bet on the next walk out). Every place but 'live' is a replay: it never changes the story.
+//   window seconds before it lapses (a lapse is not a failure, nothing is graded)
+//   needs  () => '' when it can be armed now, else why not (on top of the replay's safety rules)
+//   setup(T, api), update(T, dt, api), on: { event(T, ...args, api) } (any bus event: src/state.js emit)
+//   grade  (T) => 1..3 chalk strokes; api.pass(T) settles with it, api.fail(T, floater) ends it ungraded
+//   tally  (T) => [have, need] for the card, or omitted; clock: true shows the time.
+import { G } from './state.js';
+import { places, plaza, TOWER_HALF } from './world.js';
+
+export const REPLAYS = {
+  shoulder: { place: 'yard', step: 1, foe: true },
+  gap: { place: 'yard', foe: true },
+  answer: { place: 'yard', foe: true },
+  walls: { place: 'yard' },
+  focus: { place: 'yard' },
+  voice: { place: 'here' },
+  chair: { place: 'console', step: 1, from: 2 },
+};
+
+export const TRIALS = {};
+export function addTrial(def) {
+  if (!def || !def.id || !def.lesson) throw new Error('a trial needs an id and a lesson');
+  TRIALS[def.id] = { kind: 'trial', place: 'yard', window: 180, ...def };
+  return TRIALS[def.id];
+}
+// The Trial or Bet that belongs to a lesson, if it has one.
+export const trialOf = lessonId => Object.values(TRIALS).find(t => t.lesson === lessonId) || null;
+
+const P = () => G.player;
+const hits = T => (T.hits === 0 ? 3 : T.hits <= 1 ? 2 : 1);
+
+// L6 · "Five without a mark": three ordinary Watchers (not the slow lesson kind), finish without taking a hit.
+addTrial({
+  id: 'five-clean', lesson: 'answer', kind: 'trial', place: 'yard', window: 240,
+  setup(T, api) { T.beaten = 0; T.hits = 0; for (let i = 0; i < 3; i++) api.spawn({ ordinary: true }); },
+  tally: T => [T.beaten, 3],
+  on: {
+    hurt(T, by, api) { if (by && by.trial) { T.hits++; api.float('MARKED'); } },
+    guardDown(T, u, by, api) { if (u.trial) { T.beaten++; api.float('|'.repeat(T.beaten)); if (T.beaten >= 3) api.pass(T); } },
+  },
+  grade: hits,
+});
+
+// L7 · "Tower to café": from the foot of the clock tower to the café, roofs only, under 30 s, never touching the street.
+export const TOWER_CAFE = { limit: 30, grace: 0.3, three: 20, two: 25 };
+export function cafeNear(t = plaza.tower) {
+  let best = null, bd = Infinity;
+  for (const b of places.cafe || []) {
+    const cx = b.x + b.pw / 2, cy = b.y + b.ph / 2, d = Math.hypot(cx - t.x, cy - t.y);
+    if (d > 250 && d < bd) { bd = d; best = b; }
+  }
+  return best || (places.cafe || [])[0] || null;
+}
+const onCafe = (b, q) => q.roof && q.x > b.x - 12 && q.x < b.x + b.pw + 12 && q.y > b.y - 12 && q.y < b.y + b.ph + 12;
+// On the street: not on a roof, not on a wall, not in the air.
+export const onStreet = q => !q.roof && !q.climb && !q.overEdge && !q.leapPlan && !q.landing && !q.dropFrom && !q.wallRun;
+addTrial({
+  id: 'tower-cafe', lesson: 'walls', kind: 'trial', place: 'tower', window: TOWER_CAFE.limit + 5, clock: true,
+  needs: () => (cafeNear() ? '' : 'no café in reach'),
+  setup(T, api) {
+    T.cafe = cafeNear(); T.up = false; T.low = 0;
+    if (T.cafe) api.mark({ x: T.cafe.x + T.cafe.pw / 2, y: T.cafe.y + T.cafe.ph / 2, label: 'THE CAFÉ' });
+  },
+  update(T, dt, api) {
+    const q = P(), b = T.cafe;
+    if (!b) { api.fail(T); return; }
+    if (T.t > TOWER_CAFE.limit) { api.fail(T, 'TOO SLOW'); return; }
+    if (q.roof || q.climb) T.up = true;
+    // Up once, she stays up: the street touched (more than a stumble's worth) ends it.
+    if (T.up && onStreet(q)) { T.low += dt; if (T.low > TOWER_CAFE.grace) { api.fail(T, 'THE STREET'); return; } } else T.low = 0;
+    if (onCafe(b, q)) api.pass(T);
+  },
+  grade: T => (T.t < TOWER_CAFE.three ? 3 : T.t < TOWER_CAFE.two ? 2 : 1),
+});
+
+// L12 · "Between two ticks": beat two lesson Watchers without leaving Focus for more than a second, on one meter.
+export const BETWEEN = { off: 1, start: 6 };
+addTrial({
+  id: 'between', lesson: 'focus', kind: 'trial', place: 'yard', window: 180,
+  setup(T, api) { T.beaten = 0; T.hits = 0; T.off = 0; T.on = false; P().focus = 100; api.spawn({}); api.spawn({}); },
+  tally: T => [T.beaten, 2],
+  update(T, dt, api) {
+    const q = P();
+    if (q.focusOn) { T.on = true; T.off = 0; return; }
+    // Before the first press: a few seconds to start it. After: out of the slow for more than a second ends it.
+    if (!T.on) { if (T.t > BETWEEN.start) api.fail(T, 'NO FOCUS'); return; }
+    T.off += dt;
+    if (T.off > BETWEEN.off) api.fail(T, 'OUT OF THE GAP');
+  },
+  on: {
+    hurt(T, by, api) { if (by && by.trial) T.hits++; },
+    guardDown(T, u, by, api) { if (u.trial) { T.beaten++; if (T.beaten >= 2) api.pass(T); } },
+  },
+  grade: hits,
+});
+
+// Max's Bets are settled by the next walk out, for real: hack time he spends is spent. Armed from the Lessons page.
+const leftToFree = () => (G.freed?.length || 0) < (G.goal || 6);
+// L11 · "Shoestring": get the next sleeper out spending under 40 hack time.
+export const SHOESTRING = { budget: 40, three: 20, two: 30 };
+addTrial({
+  id: 'shoestring', lesson: 'voice', kind: 'bet', place: 'live', window: 0,
+  needs: () => (G.stage !== 4 ? 'while there are people to free' : !leftToFree() ? 'nobody left to walk out' : ''),
+  tally: T => [Math.round(T.spent), SHOESTRING.budget],
+  update(T, dt, api) { if (T.spent >= SHOESTRING.budget) api.fail(T, 'OVER BUDGET'); },
+  on: { out(T, a, api) { if (T.spent < SHOESTRING.budget) api.pass(T); else api.fail(T, 'OVER BUDGET'); } },
+  grade: T => (T.spent < SHOESTRING.three ? 3 : T.spent < SHOESTRING.two ? 2 : 1),
+});
+// L14 · "Three blind corners": freeze three cameras on her route out, under 60 hack time.
+export const BLIND = { cams: 3, budget: 60, three: 30, two: 45 };
+addTrial({
+  id: 'blind', lesson: 'chair', kind: 'bet', place: 'live', window: 0,
+  needs: () => (G.stage !== 4 ? 'while there are people to free' : !leftToFree() ? 'nobody left to walk out' : ''),
+  setup(T) { T.cams = new Set(); },
+  tally: T => [T.cams.size, BLIND.cams],
+  update(T, dt, api) { if (T.spent >= BLIND.budget) api.fail(T, 'OVER BUDGET'); },
+  on: {
+    hack(T, id, tg, api) { if (id === 'cam' && !T.cams.has(tg)) { T.cams.add(tg); api.float('BLIND ' + T.cams.size); } },
+    out(T, a, api) { if (T.cams.size >= BLIND.cams && T.spent < BLIND.budget) api.pass(T); else api.fail(T, T.cams.size < BLIND.cams ? 'ONLY ' + T.cams.size : 'OVER BUDGET'); },
+  },
+  grade: T => (T.spent < BLIND.three ? 3 : T.spent < BLIND.two ? 2 : 1),
+});
+
+// Where a 'tower' trial starts: the foot of the clock tower, on its plaza.
+export const towerFoot = () => ({ x: plaza.tower.x, y: plaza.tower.y + TOWER_HALF + 40 });

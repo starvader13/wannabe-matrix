@@ -1,0 +1,505 @@
+// Lesson mastery (Batch D-3b; run9/story/lessons-design.md §3.5, §3.7, §3.8): the LESSONS page's model, replays,
+// Ruth's Trials and Max's Bets, the Assist's slower world, and the field notes' power rows. Data lives in
+// src/trials.js (how each lesson is replayed, each Trial and Bet) and src/script/mastery.js (the words); the page is
+// drawn by src/ui/lessons-page.js; the lessons themselves run in src/lessons.js.
+//
+//   MS = { best: {lessonId: 1-3}, run, bet, sel, msg, last }
+//
+// - A replay or a Trial runs only when it is safe: no stand, no set piece, no Warden, not hunted, in the City as
+//   Iris, past Ruth's fight (stage >= 3, and not mid-fight), nobody following, no lesson on. Ruth's: a short fade to
+//   the Quiet Yard (or the clock tower's foot) and a fade back to where she stood. Max's: he is put at his console.
+// - Neither ever changes the story. What a run could touch (Watchers beaten, hack time, tips, coins, her pistol,
+//   what she has shown for "I've played") is put back when it ends, and a checkpoint written meanwhile saves the
+//   story as it stood. A replay can only raise the lesson's chalk grade; a Trial only its best grade.
+// - A Bet is armed from the page and settled by the next walk out, for real (hack time spent there is spent).
+// - Saved: `lt` in the checkpoint, one character per lesson in ORDER, the best Trial/Bet grade (0 none). Old saves
+//   have none and read as untried. A run in progress is never saved (a reload is back where she stood).
+import { G, feed, listen } from './state.js';
+import { LS, DEFS, ORDER, replayBegin, endReplay, lessonGuard, quietYard, lessonLine } from './lessons.js';
+import { REPLAYS, TRIALS, trialOf, towerFoot } from './trials.js';
+import { spawnGuard } from './agents.js';
+import { CAMS } from './hacks.js';
+import { deep } from './deep.js';
+import { live } from './combat.js';
+import { walkPx } from './world.js';
+import { resetAction } from './player.js';
+import { checkpoint } from './checkpoint.js';
+import { down, hit, device } from './input.js';
+import { sfx } from './audio.js';
+import { getSetting } from './settings.js';
+import { tickSay } from './tick.js';
+import { TEACHER } from './script/lessons.js';
+import { PAGE, WHY, TRIAL_LINES, RUN, POWER } from './script/mastery.js';
+import { Nm } from './names.js';
+
+export const MS = { best: {}, run: null, bet: null, sel: 0, msg: null, last: null, holdT: 0, holdArm: false };
+G.mastery = MS;
+
+const KO_STAND = 1.6;
+const REPLAY_WINDOW = 300;                 // a replay that is left to run lapses after this long (its own window first)
+const HUNT_HEAT = 30;                      // heat at which the street is looking for her (src/civic.js uses the same)
+export const SLOW_WORLD = 0.8;             // Settings › Slower world: the City at four-fifths speed
+
+const p = () => G.player;
+const byDevice = v => (Array.isArray(v) ? (device.kind === 'pad' ? v[1] : device.kind === 'touch' ? v[2] : v[0]) : v || '');
+const teacher = id => TEACHER[DEFS[id]?.teacher] || Nm.ruth;
+
+/* ---------- what she has met, and when a run is safe ---------- */
+
+export const metLesson = id => !!(LS.done[id] || LS.skipped.has(id) || LS.met.has(id) || LS.started.includes(id));
+export function hunted() {
+  const q = p();
+  if (!q) return false;
+  if (G.ushers.some(u => live(u) && !u.leaving && !u.away && !u.dying && u.target === q && !u.trial)) return true;
+  return (G.heat?.get('player') || 0) >= HUNT_HEAT;
+}
+// '' when a replay or a Trial may start now, else why not (shown under the row on the page).
+export function safeWhyNot() {
+  const q = p();
+  if (!LS.on) return WHY.off;
+  if (!q || !G.started || G.over) return WHY.scene;
+  if (G.stage < 4) return WHY.stage;                       // (step 3 is Ruth's fight itself: after it)
+  if (MS.run) return WHY.busy;
+  if (MS.bet) return WHY.betOn;                            // (practice would count toward it)
+  if (LS.active) return WHY.lesson;
+  if (G.realm !== 'sim') return WHY.realm;
+  if (G.control !== 'wren') return WHY.max;
+  if (G.registrar && live(G.registrar) && !G.registrar.leaving) return WHY.warden;
+  if (G.stand) return WHY.stand;
+  if (G.beat) return WHY.beat;
+  if (G.dialog || G.fade || q.ko > 0 || q.channel || q.away || q.auto) return WHY.scene;
+  if (q.climb || q.leapPlan || q.vault || q.landing || q.dropFrom || q.dodge || q.overEdge || q.wallRun) return WHY.moving;
+  if (G.residents.some(r => r.follow && !r.out && r.alive !== false)) return WHY.follow;
+  if (hunted()) return WHY.hunted;
+  return '';
+}
+export function replayWhyNot(id) {
+  if (!LS.on) return WHY.off;
+  const cfg = REPLAYS[id];
+  if (!DEFS[id] || !cfg) return WHY.story;
+  if (!metLesson(id)) return WHY.notMet;
+  const why = safeWhyNot();
+  if (why) return why;
+  if (DEFS[id].teacher === 'max' && !G.op?.unlocked) return WHY.maxLine;
+  return '';
+}
+export function trialWhyNot(id) {
+  const def = trialOf(id);
+  if (!LS.on) return WHY.off;
+  if (!def) return WHY.story;
+  if (!metLesson(id)) return WHY.notMet;
+  if (def.place === 'live') {
+    if (MS.bet && MS.bet.def === def) return WHY.armed;
+    if (MS.bet || MS.run) return WHY.busy;
+    if (def.kind === 'bet' && !G.op?.unlocked) return WHY.maxLine;
+    return def.needs?.() || '';
+  }
+  return safeWhyNot() || def.needs?.() || '';
+}
+
+/* ---------- the page's model (src/ui/lessons-page.js draws it) ---------- */
+
+// Each lesson met so far, in the story's order: its chalk grade, state, Replay, and its Trial or Bet with best grade.
+export function lessonsPage() {
+  const rows = [];
+  for (const id of ORDER) {
+    const def = DEFS[id];
+    if (!def || !metLesson(id)) continue;
+    const state = LS.done[id] ? 'learned' : LS.skipped.has(id) ? 'skipped' : 'notYet';
+    const tr = trialOf(id), tl = tr && TRIAL_LINES[tr.id];
+    rows.push({
+      id, n: def.n, title: lessonLine(id + '.title'), teacher: teacher(id), state, grade: LS.done[id] | 0,
+      word: state === 'learned' ? PAGE.learned(teacher(id)) : state === 'skipped' ? PAGE.skipped : PAGE.notYet,
+      replay: REPLAYS[id] ? { why: replayWhyNot(id) } : null,
+      trial: tr ? { id: tr.id, kind: tr.kind, title: tl?.title || tr.id, best: MS.best[id] | 0, why: trialWhyNot(id), armed: MS.bet?.def === tr } : null,
+    });
+  }
+  return rows;
+}
+// The page's stops, in reading order: each row's Replay, then its Trial.
+export function pageItems(rows = lessonsPage()) {
+  const out = [];
+  for (const r of rows) {
+    if (r.replay) out.push({ row: r, what: 'replay', why: r.replay.why });
+    if (r.trial) out.push({ row: r, what: 'trial', why: r.trial.why });
+  }
+  return out;
+}
+export const pageOn = () => !!(LS.on && G.stage >= 3 && ORDER.some(id => DEFS[id] && metLesson(id)));
+// Choose a stop (keys, pad, a tap): it starts, or says why not under the row.
+export function pageAct(item) {
+  if (!item) return false;
+  const why = item.what === 'replay' ? replayWhyNot(item.row.id) : trialWhyNot(item.row.id);
+  if (why) { MS.msg = { id: item.row.id, what: item.what, text: why, at: now() }; try { sfx('deny'); } catch (e) { /* no sound */ } return false; }
+  MS.msg = null;
+  // The notes close (the world comes back), then the run begins.
+  G.help = false; G.menu = null; G.menuT = G.t;
+  return item.what === 'replay' ? !!startReplay(item.row.id) : !!startTrial(item.row.id);
+}
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+// Keys and the pad on the page (src/main.js, while the notes are up and on this page). True: Enter was used here.
+// Nothing is chosen when the page opens: Enter still closes the notes and a dodge mashed into the pause takes nothing,
+// until up or down has chosen a row (a finger taps the row itself).
+export function pageKeys() {
+  const items = pageItems(), t = now();
+  if (t - (MS.seenAt ?? -1e9) > 250) MS.sel = -1;                // (the page has just come up)
+  MS.seenAt = t;
+  if (!items.length) return false;
+  const was = MS.sel < 0 ? -1 : Math.min(items.length - 1, MS.sel);
+  MS.sel = was;
+  if (hit('ArrowUp', 'NavUp')) { MS.sel = was < 0 ? items.length - 1 : (was + items.length - 1) % items.length; MS.msg = null; try { sfx('ui'); } catch (e) { /* */ } }
+  if (hit('ArrowDown', 'NavDown')) { MS.sel = was < 0 ? 0 : (was + 1) % items.length; MS.msg = null; try { sfx('ui'); } catch (e) { /* */ } }
+  if (was >= 0 && hit('Enter', 'NavOk')) { pageAct(items[was]); return true; }
+  return false;
+}
+
+/* ---------- the field notes' power rows (design §3.8) ---------- */
+
+// Which lessons teach each power row (D-3a's lessons count the moment they exist in src/lessons.js DEFS).
+export const POWER_LESSONS = { Dodge: ['shoulder', 'gap'], Strike: ['answer'], Roofs: ['walls'], 1: ['focus'], 2: ['air', 'wall', 'traffic'], 3: ['palm'], 4: ['hand'], 5: ['touch'] };
+// "Learned with Ruth · |||" (the lowest grade of its lessons) or "Not yet learned"; '' with no lesson for it.
+export function powerNote(key) {
+  if (!LS.on) return '';
+  const ids = (POWER_LESSONS[key] || []).filter(id => DEFS[id]);
+  if (!ids.length) return '';
+  if (!ids.every(id => LS.done[id])) return POWER.notYet;
+  return POWER.learned(teacher(ids[0])) + '|'.repeat(Math.min(...ids.map(id => LS.done[id])));
+}
+// For the notes' cache: anything the page or the power rows show.
+export const masteryKey = () => (LS.on ? lessonsWordish() + '/' + masteryWord() + '/' + (MS.bet ? MS.bet.def.id : '') + '/' + MS.sel + '/' + (MS.msg ? MS.msg.text : '') : '');
+const lessonsWordish = () => ORDER.map(id => (LS.skipped.has(id) ? 's' : LS.done[id] || (LS.met.has(id) ? 'm' : LS.started.includes(id) ? 'b' : '0'))).join('');
+
+/* ---------- runs: replays and Trials ---------- */
+
+// What a run could touch, kept to be put back (and saved as it stood, if a checkpoint is written meanwhile).
+function snap() {
+  const q = p(), o = G.oda;
+  return {
+    kills: G.usherKills, strikes: G.strikes, slack: G.op?.slack, tips: { ...(G.tips || {}) }, ev: { ...LS.ev },
+    coins: q.coins, ammo: q.ammo, hadGun: q.hadGun, hp: q.hp, focus: q.focus, x: q.x, y: q.y, facing: q.facing,
+    roof: !!q.roof, roofHeight: q.roofHeight,
+    cool: G.hacks?.cool ? { ...G.hacks.cool } : null, oda: o ? { x: o.x, y: o.y, hidden: o.hidden } : null,
+    // Max's side of it: the cameras he could loop, TRACE and a cut line, Wanted, an upload already on its way.
+    cams: CAMS.map(c => [c.frozen, c.spot]), trace: deep.trace, shut: deep.shut, heat: G.heat?.get('player'), up: G.hacks?.up || null,
+    ushers: new Set(G.ushers.map(u => u.id)),
+  };
+}
+function restoreStory(s) {
+  const q = p();
+  G.usherKills = s.kills; G.strikes = s.strikes;
+  G.tips = { ...s.tips };
+  LS.ev = { ...s.ev };
+  q.coins = s.coins; q.ammo = s.ammo; q.hadGun = s.hadGun;
+  if (s.cool && G.hacks?.cool) Object.assign(G.hacks.cool, s.cool);
+  CAMS.forEach((c, i) => { if (s.cams[i]) [c.frozen, c.spot] = s.cams[i]; });
+  deep.trace = s.trace; deep.shut = s.shut;
+  if (G.heat) { if (s.heat == null) G.heat.delete('player'); else G.heat.set('player', s.heat); }
+  if (G.hacks && G.hacks.up && G.hacks.up !== s.up) G.hacks.up = null;      // (an upload the run started never lands)
+}
+// Hack time keeps refilling as ever while a run is on; what the run spent comes back, and what a lesson gave
+// (Max's free first ask, his free freeze) goes again. (A jump of more than a refill's worth in a frame is a gift.)
+function slackSeen(r) {
+  const s = G.op?.slack ?? 0;
+  if (s < r.lastSlack) r.spent += r.lastSlack - s; else if (s - r.lastSlack > 1.5) r.gift = (r.gift || 0) + s - r.lastSlack;
+  r.lastSlack = s;
+}
+function settleSlack(r) {
+  if (!G.op) return;
+  slackSeen(r);
+  G.op.slack = Math.max(0, Math.min(G.op.slackMax ?? 100, G.op.slack + r.spent - (r.gift || 0)));
+  r.spent = r.gift = 0; r.lastSlack = G.op.slack;
+}
+function restoreBody(s) {
+  const q = p();
+  q.hp = s.hp; q.focus = s.focus;
+  const o = G.oda;
+  if (o && s.oda) { o.x = s.oda.x; o.y = s.oda.y; o.hidden = s.oda.hidden; o.path = null; o.moving = false; }
+}
+// A checkpoint written while a run is on saves the story as it stood before it (src/story.js G.on.capture).
+export function masteryCapture(save) {
+  const lt = masteryWord();
+  if (lt) save.lt = lt;
+  const r = MS.run;
+  if (!r || !r.snap) return save;
+  const s = r.snap;
+  save.kills = s.kills; save.strikes = s.strikes;
+  if (save.op && s.slack != null) save.op.slack = Math.round(s.slack);
+  save.tips = Object.keys(s.tips).filter(k => s.tips[k]);
+  if (save.wren) save.wren.coins = s.coins;
+  return save;
+}
+
+// Put her somewhere (the yard, the tower, back where she stood): standing, still, the camera with her.
+function putAt(x, y, facing) {
+  const q = p();
+  resetAction(q, true);
+  q.x = x; q.y = y; q.kx = q.ky = 0; q.vx = q.vy = 0; q.path = null; q.roof = false; q.stun = 0;
+  if (q.ko > 0 && q.koStand) { q.ko = 0; q.koStand = false; }      // (down in a run: up again where she is put)
+  if (facing != null) q.facing = facing;
+  if (G.cam && G.view) { G.cam.x = q.x - G.view.w / 2; G.cam.y = q.y - G.view.h / 2; }
+}
+// A walkable spot at or near (x, y).
+function near(at) {
+  if (walkPx(at.x, at.y)) return at;
+  for (let r = 16; r <= 160; r += 16) for (let a = 0; a < 16; a++) {
+    const x = at.x + Math.cos(a / 16 * Math.PI * 2) * r, y = at.y + Math.sin(a / 16 * Math.PI * 2) * r;
+    if (walkPx(x, y)) return { x, y };
+  }
+  return at;
+}
+// The same short fade as the story's (src/story.js go): its middle moves her (src/story.js tickFade calls `then`).
+function fadeThen(then) { G.fade = { t: 0, dur: 1.2, to: 'here', done: false, then }; try { sfx('glitch'); } catch (e) { /* */ } }
+
+function begin(kind, id, def, place) {
+  const r = { kind, id, def, place, cfg: REPLAYS[id] || {}, snap: snap(), phase: 'in', t: 0, L: null, T: null, spent: 0, lastSlack: G.op?.slack ?? 0 };
+  MS.run = r; LS.busy = true; MS.holdT = 0; MS.holdArm = false;
+  const go = () => { if (MS.run === r) on(r); };
+  if (place === 'yard') { const y = quietYard(); fadeThen(() => { if (MS.run !== r) return; putAt(y.x, y.y); const o = G.oda; if (o && y.ruth) { o.x = y.ruth.x; o.y = y.ruth.y; o.hidden = false; o.path = null; } r.yard = y; go(); }); }
+  else if (place === 'tower') { const at = near(towerFoot()); fadeThen(() => { if (MS.run !== r) return; putAt(at.x, at.y); go(); }); }
+  else go();
+  return r;
+}
+// Replay a lesson met before. Returns the run, or null (with why not: replayWhyNot).
+export function startReplay(id) {
+  if (replayWhyNot(id)) return null;
+  return begin('replay', id, DEFS[id], REPLAYS[id].place);
+}
+// Try a lesson's Trial (a run, like a replay) or arm its Bet (settled by the next walk out).
+export function startTrial(id) {
+  if (trialWhyNot(id)) return null;
+  const def = trialOf(id);
+  if (def.place === 'live') { MS.bet = { kind: 'bet', id, def, T: fresh(def), spent: 0, lastSlack: G.op?.slack ?? 0 }; armed(MS.bet); return MS.bet; }
+  return begin('trial', id, def, def.place);
+}
+const fresh = def => ({ id: def.id, t: 0, spent: 0, hits: 0 });
+function armed(b) {
+  wireAll(b.def);
+  b.def.setup?.(b.T, api(b));
+  sayTrial(b, 'intro');
+}
+
+// The run is under way (after its fade).
+function on(r) {
+  r.phase = 'on'; r.t = 0;
+  if (r.leave) { leave(r, 'left'); return; }
+  if (r.kind === 'replay') {
+    const cfg = r.cfg;
+    let step = cfg.step || 0;
+    // Max's: at his console. If he cannot sit down now, the lesson opens on the step that asks her to.
+    if (cfg.place === 'console') { G.on.toMax?.(); if (G.control === 'tick' && cfg.from != null) step = cfg.from; }
+    r.L = replayBegin(r.id, step);
+    if (!r.L) { leave(r, 'off'); return; }
+    if (r.yard) r.L.yard = r.yard;
+    return;
+  }
+  r.T = fresh(r.def);
+  wireAll(r.def);
+  r.def.setup?.(r.T, api(r));
+  sayTrial(r, 'intro');
+}
+
+function sayTrial(r, key) {
+  const text = byDevice(TRIAL_LINES[r.def.id]?.[key]);
+  if (!text) return;
+  r.line = { text, t: G.t };
+  if (r.def.kind === 'bet') { if (!tickSay(text, { dur: 5, log: true })) feed(`${Nm.max}: "${text}"`); }
+  else feed(`${teacher(r.id)}: "${text}"`);
+}
+function float(text) {
+  const q = p();
+  if (q && text) G.floaters.push({ x: q.x, y: q.y, up: 40, owner: q, text, t: 0, life: 0.9 });
+}
+// What a Trial's checks may do (src/trials.js).
+function api(r) {
+  return r.api || (r.api = {
+    pass: T => settle(r, 'pass'),
+    fail: (T, why) => settle(r, 'fail', why),
+    float,
+    mark: at => { r.mark = at; },
+    spawn: (opts = {}) => {
+      const q = p(), u = spawnGuard(q, { quiet: true });
+      u.trial = true; u.gun = false; u.callCd = 1e9; u.replay = true;
+      if (!opts.ordinary) lessonGuard(u, null);
+      if (r.yard && !r.yard.fallback) u.yard = { x: r.yard.x, y: r.yard.y };
+      return u;
+    },
+  });
+}
+
+// One listener per bus event any Trial listens for, wired the first time a Trial that wants it begins. The run's
+// own state and the api come after the event's own arguments.
+const wired = new Set();
+function wireAll(def) {
+  for (const name of Object.keys(def.on || {})) {
+    if (wired.has(name)) continue;
+    wired.add(name);
+    listen(name, (...a) => {
+      for (const r of [MS.run, MS.bet]) {
+        if (!r || !r.T || r.phase === 'in' || r.phase === 'out' || r.kind === 'replay') continue;
+        const h = r.def.on?.[name];
+        if (h) h(r.T, ...a, api(r));
+      }
+    });
+  }
+}
+
+// A Trial (or a Bet) is settled: passed (graded, its best kept), failed (ungraded), lapsed, or left.
+function settle(r, how, why) {
+  if (r.done) return;
+  r.done = true;
+  if (how === 'pass') {
+    const g = Math.max(1, Math.min(3, r.def.grade ? r.def.grade(r.T) | 0 : 2));
+    MS.best[r.id] = Math.max(MS.best[r.id] || 0, g);
+    MS.last = { id: r.id, trial: r.def.id, how, grade: g, t: G.t };
+    sayTrial(r, 'pass'); try { sfx('tick'); } catch (e) { /* */ }
+    checkpoint();
+  } else {
+    MS.last = { id: r.id, trial: r.def.id, how, t: G.t };
+    if (how === 'fail') { float(why); sayTrial(r, 'fail'); }
+    else if (how === 'lapsed') feed(`${teacher(r.id)}: "${RUN.lapsed}"`);
+  }
+  if (r === MS.bet) { MS.bet = null; return; }
+  leave(r, how);
+}
+// The run ends: everything it touched is put back, and (Ruth's) a fade takes her back to where she stood.
+function leave(r, how) {
+  if (MS.run !== r || r.phase === 'out') return;
+  if (LS.active && LS.active === r.L) endReplay('off');
+  for (const u of G.ushers) if (u.trial || u.lesson) u.leaving = true;
+  // Anything real that came in during the run (a story Watcher in someone's hands) is sent off, its host let go.
+  for (const u of G.ushers) if (!r.snap.ushers.has(u.id) && !u.trial && !u.lesson && u.alive) { u.leaving = true; if (u.host) u.dying = u.dying || 0.01; }
+  if (r.mark && G.goHere === r.mark) G.goHere = null;
+  restoreStory(r.snap); settleSlack(r);
+  if (G.control === 'tick') G.on.toIris?.();
+  if (r.place === 'yard' || r.place === 'tower') {
+    r.phase = 'out';
+    fadeThen(() => { putAt(r.snap.x, r.snap.y, r.snap.facing); p().roof = r.snap.roof; p().roofHeight = r.snap.roofHeight; restoreBody(r.snap); restoreStory(r.snap); });
+    return;
+  }
+  restoreBody(r.snap);
+  MS.run = null; LS.busy = false;
+}
+// Leave the run now (the page's row, Backspace held, the pause menu): nothing is graded.
+export function leaveRun() {
+  const r = MS.run;
+  if (r && r.phase === 'in') { r.leave = true; return true; }      // (mid-fade: it turns straight back)
+  if (r && r.phase === 'on') { if (r.kind === 'replay') leave(r, 'left'); else settle(r, 'left'); feed(`${teacher(r.id)}: "${RUN.left}"`); return true; }
+  if (MS.bet) { settle(MS.bet, 'left'); return true; }
+  return false;
+}
+// A knockout in a run costs nothing (src/story.js playerKO): a Trial ends ungraded, a replay goes on.
+export function runSafe(by) {
+  const r = MS.run;
+  return !!(r && r.phase === 'on' && (!by || by.lesson || by.trial));
+}
+export function runKO() {
+  const r = MS.run;
+  feed(`${teacher(r?.id)}: "${RUN.ko}"`);
+  if (r && r.kind === 'trial') settle(r, 'fail', 'DOWN');
+  for (const u of G.ushers) if ((u.lesson || u.trial) && u.target === p()) { u.atk.phase = 'idle'; u.atk.t = 0; u.hold = Math.max(u.hold || 0, 2.5); }
+  return KO_STAND;
+}
+// The story wants the street (a stand, a set piece, the Warden, a real Watcher on her): the run gives way.
+function intruded(r) {
+  if (G.stand || G.beat || (G.registrar && live(G.registrar) && !G.registrar.leaving)) return true;
+  if (r.place !== 'console' && (G.realm !== 'sim' || G.control !== 'wren')) return true;
+  const q = p();
+  return G.ushers.some(u => live(u) && !u.leaving && !u.away && !u.dying && u.target === q && !u.lesson && !u.trial);
+}
+
+export function updateMastery(dt) {
+  const r = MS.run;
+  if (MS.bet) betTick(MS.bet, dt);
+  if (!r) { LS.busy = false; return; }
+  if (r.phase === 'in') { if (!G.fade) leave(r, 'off'); return; }          // (the fade was taken over: nothing began)
+  if (r.phase === 'out') { if (!G.fade) { MS.run = null; LS.busy = false; } return; }
+  if (G.dialog) return;                                                     // (a conversation: the run waits)
+  r.t += dt;
+  slackSeen(r);
+  if (r.kind === 'replay') {
+    if (LS.active !== r.L) { leave(r, LS.last?.how === 'pass' ? 'pass' : 'off'); return; }
+    if (intruded(r)) { leave(r, 'off'); return; }
+    if (r.cfg.foe) keepFoe(r, dt);
+    if (r.t > REPLAY_WINDOW) { feed(`${teacher(r.id)}: "${RUN.lapsed}"`); leave(r, 'lapsed'); }
+    return;
+  }
+  const T = r.T;
+  T.t += dt; T.spent = r.spent;
+  if (intruded(r)) { settle(r, 'off'); return; }
+  if (r.def.window && T.t > r.def.window) { settle(r, 'lapsed'); return; }
+  r.def.update?.(T, dt, api(r));
+  if (MS.run !== r) return;
+  G.goHere = r.mark || null;
+  // Leave: Backspace held a second (keys). The pad and glass leave from the pause menu.
+  if (!down('Backspace')) MS.holdArm = false; else if (hit('Backspace')) MS.holdArm = true;
+  MS.holdT = MS.holdArm && down('Backspace') ? MS.holdT + dt : 0;
+  if (MS.holdT >= 1) { MS.holdT = 0; leaveRun(); }
+}
+function betTick(b, dt) {
+  const s = G.op?.slack ?? 0; if (s < b.lastSlack) b.spent += b.lastSlack - s; b.lastSlack = s;
+  b.T.t += dt; b.T.spent = b.spent;
+  if (G.stage !== 4) { settle(b, 'off'); return; }
+  b.def.update?.(b.T, dt, api(b));
+}
+// A fight lesson replayed keeps one practice Watcher about (beaten early, another steps out a moment later).
+function keepFoe(r, dt) {
+  const q = p();
+  if (G.ushers.some(u => u.lesson && live(u) && !u.leaving && !u.dying && u.target === q)) { r.gone = 0; return; }
+  if ((r.gone = (r.gone || 0) + dt) < 1.5) return;
+  r.gone = 0;
+  const u = lessonGuard(spawnGuard(q, { quiet: true }), null);
+  u.replay = true;
+  if (r.yard && !r.yard.fallback) u.yard = { x: r.yard.x, y: r.yard.y };
+}
+
+// The pause menu's rows while a Trial runs or a Bet is on (src/ui/menu.js).
+export function masteryRows() {
+  const rows = [];
+  if (MS.run && MS.run.kind === 'trial' && MS.run.phase === 'on') rows.push({ name: RUN.leaveTrial, note: TRIAL_LINES[MS.run.def.id]?.title || '', go: leaveRun });
+  if (MS.bet) rows.push({ name: RUN.dropBet, note: TRIAL_LINES[MS.bet.def.id]?.title || '', go: () => settle(MS.bet, 'left') });
+  return rows;
+}
+export const replayRun = () => !!(MS.run && MS.run.kind === 'replay');
+
+// The card while a Trial runs, or the slim strip while a Bet is on (src/ui/lesson.js).
+export function trialCard() {
+  const r = MS.run && MS.run.kind === 'trial' && MS.run.phase === 'on' && MS.run.T ? MS.run : MS.bet;
+  if (!r || !r.T) return null;
+  const tl = TRIAL_LINES[r.def.id] || {};
+  const [have, need] = r.def.tally ? r.def.tally(r.T) : [0, 0];
+  return {
+    bet: r === MS.bet, teacher: (r.def.kind === 'bet' ? Nm.max : teacher(r.id)).toUpperCase(), kind: r.def.kind === 'bet' ? PAGE.bet : PAGE.trial,
+    title: tl.title || r.def.id, goal: byDevice(tl.goal), have, need, clock: r.def.clock ? r.T.t : null,
+    line: r.line && G.t - r.line.t < 6 && r.line.text !== byDevice(tl.goal) ? r.line.text : '', age: r.T.t, spent: Math.round(r.spent),
+  };
+}
+// What just happened to a Trial, for a moment (the card says the grade, or FAILED).
+export function trialWord() {
+  const l = MS.last;
+  if (!l || G.t - l.t > 3.2 || (l.how !== 'pass' && l.how !== 'fail')) return null;
+  return { title: TRIAL_LINES[l.trial]?.title || l.trial, how: l.how, grade: l.grade || 0, age: G.t - l.t };
+}
+
+/* ---------- Settings › Assist: the slower world ---------- */
+
+// The City's speed: four-fifths with Settings › Slower world on (src/main.js scales the game's step by it).
+// (The City runs while she is in it or Max watches it on his feed: only walking the Hall is at full speed.)
+export const worldRate = () => (getSetting('assistSlow') && G.started && !G.over && (G.realm === 'sim' || !!G.watch) ? SLOW_WORLD : 1);
+
+/* ---------- saving ---------- */
+
+// The best Trial/Bet grade of each lesson, one character per lesson in ORDER ('' when none).
+export function masteryWord() { return ORDER.map(id => MS.best[id] | 0).join('').replace(/0+$/, ''); }
+export const cleanMastery = v => (typeof v === 'string' && /^[0-3]{1,40}$/.test(v) ? v : null);
+export function initMastery() {
+  Object.assign(MS, { best: {}, run: null, bet: null, sel: 0, msg: null, last: null, holdT: 0, holdArm: false });
+  LS.busy = false;
+  G.mastery = MS;
+  G.on.masteryRows = masteryRows; G.on.runSafe = runSafe; G.on.runKO = runKO; G.on.masteryCapture = masteryCapture;
+}
+// Continue: the best grades as saved (an older save has none: every Trial untried).
+export function masteryBack(save) {
+  initMastery();
+  const w = cleanMastery(save?.lt);
+  if (w) [...w].forEach((c, i) => { const id = ORDER[i]; if (id && +c > 0) MS.best[id] = +c; });
+}

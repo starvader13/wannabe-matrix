@@ -221,7 +221,8 @@ test('the wider dodge window: ×1.6 on the late dodge, from Settings for good or
   G.lessons.assist = false; e.atk.t = TELL * 1.7; setSetting('assistTiming', true); assert.equal(threatened(p), false, 'only ×' + ASSIST);
   setSetting('assistTiming', false); G.ents.splice(G.ents.indexOf(e), 1);
   const menu = readFileSync(new URL('../src/ui/menu.js', import.meta.url), 'utf8');
-  assert.match(menu, /toggle\('Wider dodge window', 'assistTiming'/);
+  // (Batch D-3b: the wider dodge window is Settings › Play › Timing assist now, beside Slower world.)
+  assert.match(menu, /toggle\(ASSIST_ROWS\.timing\[0\], 'assistTiming'/);
 });
 
 test('lesson events: Focus on and off, and the reason when it will not come on, sent once each', () => {
@@ -277,7 +278,7 @@ test('review M2: the Focus lesson keeps one Watcher, whoever it fights, and send
   assert.equal(mine().length, 1, 'no second one sent while the first is busy elsewhere');
   const agents = readFileSync(new URL('../src/agents.js', import.meta.url), 'utf8');
   assert.match(agents, /t\.target = t\.lesson \? G\.player : f;/, 'struck by someone else, a lesson Watcher keeps to Iris');
-  assert.match(agents, /if \(f\.lesson \|\| !live\(w\)/, 'woken people do not pile on a lesson Watcher');
+  assert.match(agents, /if \(f\.lesson \|\| (f\.trial \|\| )?!live\(w\)/, 'woken people do not pile on a lesson Watcher');      // (or a Trial's: Batch D-3b)
   LN.skipLesson(); G.ushers.length = 0; LS.on = false;
 });
 

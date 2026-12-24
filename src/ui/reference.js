@@ -14,6 +14,8 @@ import { Nm, Cap, Up, poss, up } from '../names.js';
 import { NOTES as CIVIC, NOTES_MORE as CIVIC_MORE } from '../script/civic.js';
 import { ESC } from '../persuade.js';
 import { focusHow, getSetting } from '../settings.js';
+import { pageOn, powerNote, masteryKey } from '../mastery.js';
+import { drawLessonsPage } from './lessons-page.js';
 
 const sheet = plate();
 
@@ -91,7 +93,9 @@ function contents(step) {
   const powers = [['YOUR POWERS'], ...basics, ['Roofs', pick('Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then push the stick past its ring ({run}) into it to climb. Keep it there') + ' and she leaps at the edge when there is a roof to land on: a gold ring shows where she will come down, and the edge she is heading for lights gold (pale white: no roof that way). A roof a storey or two higher, she catches its edge and pulls herself up. {dodge} leaps from anywhere. The parapet stops her: push into it for a moment to step off. ' + pick('Hold C as well (the walk) and she climbs down instead.', 'Push the stick only part way (a walk) and she climbs down instead.', 'Push only part way (a walk) and she climbs down instead.')]];
   const ranks = [focusHow(device.kind) + ' You need more than 15 to start.', 'Strike mid-dodge for a flying kick. Dodge into a wall for a wall kick. ' + pick('{run} carries', '{run} carries', 'A run carries') + ' you over cars.',
     'Hold {strike} until the ticks fill, then release for a palm strike.', `Stop ({stop}) freezes every ${Nm.watcher} for four seconds.`, 'A touch wakes people instantly.'];
-  ranks.forEach((t, i) => powers.push([G.rank > i ? 'Yours' : 'Rank ' + (i + 1), t]));
+  ranks.forEach((t, i) => { powers.push([G.rank > i ? 'Yours' : 'Rank ' + (i + 1), t]); noted(powers, i + 1); });
+  // Each power's row says whether Ruth has taught it (lessons-design §3.8): "Learned with Ruth · |||" or "Not yet learned".
+  for (const k of ['Roofs', 'Strike', 'Dodge']) { const i = powers.findIndex(r => r[0] === k); if (i > 0) noted(powers, k, i); }
   if (tick) {
     const loom = [
       [`${Up.max} & HIS ${Up.scripts}`],
@@ -117,9 +121,16 @@ function contents(step) {
   return [powers, rescue, people];
 }
 
+// The lesson's word under a power's row (src/mastery.js powerNote), when lessons are on and one teaches it.
+function noted(rows, key, at = rows.length - 1) {
+  const n = powerNote(key);
+  if (n) rows.splice(at + 1, 0, ['', n]);
+}
+
 // Flow whole entries into columns at a readable size. Small windows
 // can turn the page instead of shrinking every word to fit.
-let activeStep = 0;
+let activeStep = 0, onLessons = false;
+export const lessonsPageShown = () => onLessons;
 function draw(c, w, h) {
   const real = G.realm === 'real', paper = real ? DARK : '#f7eed9', ink = real ? ICE : INK;
   const red = real ? MUTED : RUST, rule = real ? '#445159' : '#bcb49f';
@@ -147,9 +158,12 @@ function draw(c, w, h) {
       y += height;
     }
   }
-  const pages = Math.ceil(columns.length/count);
+  // The LESSONS page comes first once a lesson has been met (src/ui/lessons-page.js draws it, over this paper).
+  const lp = pageOn() ? 1 : 0;
+  const pages = Math.ceil(columns.length/count) + lp;
   const page = ((G.notesPage || 0)%pages+pages)%pages;
   G.notesPage = page;
+  onLessons = !!lp && page === 0;
   rect(c,0,0,w,h,paper);
   const head = small ? 30 : 43;
   tally(c,margin+3,head,5,5,red,6,28);
@@ -160,8 +174,8 @@ function draw(c, w, h) {
   for (let i=0;i<=120;i++) rect(c,margin+usable*i/120,edge,1,i%5 ? -4 : -10,i%30 ? rule : red);
   rect(c,margin+usable*page/pages,edge-3,usable/pages,3,red);
 
-  for (let i=0;i<count;i++) {
-    const column = columns[page*count+i], x = margin+i*(cw+gap);
+  for (let i=0;i<count && !onLessons;i++) {
+    const column = columns[(page-lp)*count+i], x = margin+i*(cw+gap);
     if (!column) break;
     if (i) line(c,x-gap/2,top-7,x-gap/2,floor-6,rule);
     for (const row of column) {
@@ -180,10 +194,11 @@ function draw(c, w, h) {
 export function reference(c, w, h, scale, create, step) {
   activeStep = step;
   const key = (G.notesPage || 0) + '/' + step + '/' + G.stage + '/' + G.act + '/' + G.rank + '/' + G.realm + '/' + G.woken + '/' +
-    G.clues.length + '/' + G.dreamed + '/' + G.op.unlocked + '/' + G.calm + '/' + G.is3d + '/' + device.epoch + '/' + getSetting('holdFocus') + '/' + !!G.raids + '/' + MODEL.ready + MODEL.on + '/' + HALL.version + '/' + campKey();
+    G.clues.length + '/' + G.dreamed + '/' + G.op.unlocked + '/' + G.calm + '/' + G.is3d + '/' + device.epoch + '/' + getSetting('holdFocus') + '/' + !!G.raids + '/' + MODEL.ready + MODEL.on + '/' + HALL.version + '/' + campKey() + '/' + masteryKey();
   // The page reaches the glass even where a notch keeps the writing in.
   rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, G.realm === 'real' ? DARK : '#f7eed9');
   sheet(c, w, h, scale, key, draw, create);
+  if (onLessons) drawLessonsPage(c, w, h);           // chosen from: drawn every frame, over the cached paper
   if (!onTouch()) return;
   // For a finger: two buttons in the corner, and the edges of the page turn it.
   const real = G.realm === 'real', ink = real ? ICE : INK, margin = Math.round(w * .039), y = h < 540 ? 30 : 43, R = w - margin;

@@ -7,6 +7,7 @@
 // her kick, arms crossing), and the word for it floats up the moment it is revealed, so she can learn to read it.
 // What it never punishes is real skill: a dodge on the glint itself always earns the slow time it always did.
 import { G } from '../state.js';
+import { getSetting } from '../settings.js';
 import { ATK, startAttack, TELL, telling, targetable, hooks } from '../combat.js';
 import { moveEntity } from '../world.js';
 import { compute } from '../state.js';
@@ -336,7 +337,15 @@ function done(u, hold) {
 // The first Watcher, in Ruth's lesson: a breather after each blow, no follow-up burst, and a longer wind-up to read and
 // dodge (the play-test: 100 to 13 health in seven seconds, dodging, backed against a wall by bursts and a learned playbook).
 // Its blows hurt about half as much (src/story.js lessonWatcher sets dmgMul).
-export const LESSON = { hold: [0.7, 1.1], cool: [0.9, 1.3], wind: 0.15, dmg: 0.55, follow: 120 };
+export const LESSON = { hold: [0.7, 1.1], cool: [0.9, 1.3], wind: 0.15, dmg: 0.55, follow: 120, assist: 2 };
+// A lesson Watcher's blow: its wind-up made longer (`base` is the blow's own, `extra` what is added already). A lesson's
+// help ladder slows it more (src/lessons.js); the timing assist (Settings › Play, or taken at a lesson's third rung)
+// doubles the whole wind-up (lessons-design §3.7). Only lesson Watchers: never the Warden, never a real Watcher.
+export function lessonWind(u, base, extra = 0) {
+  let e = extra + LESSON.wind + (u.lessonSlow || 0);
+  if (getSetting('assistTiming') || G.lessons?.assist) e += (base + e) * (LESSON.assist - 1);
+  return e;
+}
 
 /* ---------- carrying it out ---------- */
 
@@ -354,7 +363,7 @@ function token(u, o) {
 function blow(u, o, kind, extra = 0, track = 0) {
   u.facing = Math.atan2(o.y - u.y, o.x - u.x);
   if (!startAttack(u, kind, u.facing)) return false;
-  if (u.lesson) extra += LESSON.wind + (u.lessonSlow || 0);      // a lesson's help ladder can slow it more (src/lessons.js)
+  if (u.lesson) extra = lessonWind(u, u.atk.t, extra);
   u.atk.t += extra; u.atk.total += extra;
   u.fm.committed = true; u.fm.commitSeq = FIGHT.wren.seq; u.fm.track = track; u.fm.dodged = false;
   count(u);
