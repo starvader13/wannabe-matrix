@@ -114,3 +114,19 @@ test('E2-7: on a phone\'s map the way out and Home keep off the shops\' marks, a
     MAP.closeMap();
   }
 });
+
+/* ---------- 8: first-use hitches ---------- */
+
+test('E2-8: the warm frame behind the title also draws what starts hidden: the roof glow, the gold landing ring, seam patches, the gold rules', () => {
+  const s = src('render3d.js');
+  const warm = s.slice(s.indexOf('  if (!warmed) {'), s.indexOf('warmKit();', s.indexOf('  if (!warmed) {')));
+  assert.match(warm, /held = warmHidden\(\)/);
+  assert.match(warm, /for \(const o of held\) o\.visible = true;[\s\S]*renderer\.render\(city, camera\);[\s\S]*held\.forEach\(\(o, i\) => \{ o\.visible = heldWas\[i\]; \}\)/, 'shown for the warm frame, then put back');
+  const fn = s.slice(s.indexOf('function warmHidden('), s.indexOf('}', s.indexOf('return [', s.indexOf('function warmHidden('))));
+  for (const k of ['edges?.glow', 'edges?.mark', 'edges?.box', '...seamPool', 'rules?.lines', 'rules?.halo', 'rules?.veil']) assert.ok(fn.includes(k), k);
+  assert.match(fn, /if \(!rules && city && cityB\.length\) \{[^}]*buildRules\(/, 'the rules are built ahead, behind the title');
+  // Why: the edge marks start hidden, in materials (no fog, no tone mapping) nothing else in the street shares.
+  const e = src('edges3d.js');
+  assert.match(e, /for \(const o of \[glow, mark, box\]\) \{ o\.visible = false; scene\.add\(o\); \}/);
+  assert.match(e, /toneMapped: false, fog: false/);
+});
