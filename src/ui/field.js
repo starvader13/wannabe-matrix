@@ -71,10 +71,14 @@ const thumbBoxes = () => !thumbsOn ? [] : touchPad.buttons.filter(b => b && isFi
   return [b.x / unit - safe.l - hw - 6, b.y / unit - safe.t - hh - 6, b.x / unit - safe.l + hw + 6, b.y / unit - safe.t + hh + under + 6];
 });
 const clash = (bx, list) => list.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]);
+// A name and its shade stay whole on the glass (Batch F: "THE WAY OUT · 12m" was cut at the screen's edge). The words
+// keep TAG_EDGE from it, and the shade behind them is narrowed near it, so its dark middle is never cut off square.
+export const TAG_EDGE = 28;
+export const shadeRx = (x, tw, w = width) => Math.max(tw / 2 + 12, Math.min(tw + 44, Math.min(x, w - x) / 0.82));
 function tag(c, str, x, y, color = BONE, interact = false, fixed = false) {
   font(c, 14, 600);
   const tw = Math.min(c.measureText(str).width, keepL + keepR ? width - keepL - keepR - 70 : width * .5);
-  x = tw ? limit(x, keepL + tw / 2 + (interact ? 48 : 20), width - keepR - tw / 2 - 20) : limit(x, 30, width - 30);     // a bare marker stays over its thing
+  x = tw ? limit(x, keepL + tw / 2 + (interact ? 48 : TAG_EDGE), width - keepR - tw / 2 - TAG_EDGE) : limit(x, 30, width - 30);     // a bare marker stays over its thing
   // Below whatever the top of the HUD drew last frame (the objective, a refusal under it): a world label never sits on it.
   y = limit(y, tagTop(), height - 68);
   if (tw > 0 && !fixed) {
@@ -89,11 +93,11 @@ function tag(c, str, x, y, color = BONE, interact = false, fixed = false) {
   }
   if (interact) {
     const key = tw ? x - tw / 2 - 27 : x;
-    if (tw > 0) shadow(c, x - 14, y, (tw + 64) * .98, 42);
+    if (tw > 0) shadow(c, x - 14, y, shadeRx(x - 14, tw + 20), 42);
     rect(c, key - 12, y - 12, 24, 24, color);
     text(c, '{USE}', key, y + 1, 15, DARK, 700, 'center');
     line(c, key, y + 14, key, y + 28, color);
-  } else shadow(c, x, y, tw + 44, 36);
+  } else shadow(c, x, y, shadeRx(x, tw), 36);
   if (tw > 0) text(c, str, x, y, 14, color, 600, 'center', tw);
 }
 export const edgeTags = [];                         // the names on the screen's edge this frame (arrow)
@@ -150,7 +154,7 @@ function drawArrow(c, dx, dy, color, str) {
 function tagBox(c, str, x, y) {
   font(c, 14, 600);
   const tw = Math.min(c.measureText(str).width, keepL + keepR ? width - keepL - keepR - 70 : width * .5), half = tw / 2 + 14;
-  x = limit(x, keepL + tw / 2 + 20, width - keepR - tw / 2 - 20); y = limit(y, tagTop(), height - 68);
+  x = limit(x, keepL + tw / 2 + TAG_EDGE, width - keepR - tw / 2 - TAG_EDGE); y = limit(y, tagTop(), height - 68);
   return [x - half, y - 15, x + half, y + 15];
 }
 function besideArrow(c, str, ax, ay, tx, ty) {

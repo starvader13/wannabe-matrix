@@ -187,3 +187,22 @@ test('phone LESSONS page: the best-grade chalk on a chosen Trial stays clear of 
   }
   useDevice('keys'); MS.sel = 0;
 });
+
+const F = await import(S + 'ui/field.js');
+test('edge labels: an arrow\'s name ("THE WAY OUT · 12m") and its shade stay whole on the screen, every way it points', () => {
+  for (const [w, h, touch] of [[1440, 900, false], [1280, 720, false], [1000, 600, false], [800, 500, false], [568, 320, true], [667, 375, true], [844, 390, true]]) {
+    for (let a = 0; a < 360; a += 5) {
+      const out = [];
+      const c = new Proxy({ measureText: s => ({ width: String(s).length * 7.6 }) }, { get: (o, k) => (k in o ? o[k] : (...args) => { if (k === 'fillText') out.push({ s: args[0], x: args[1], y: args[2], max: args[3] }); }), set: (o, k, v) => { o[k] = v; return true; } });
+      F.edgeTags.length = 0; F.taken.length = 0;
+      F.placeArrow(c, Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180), 'THE WAY OUT · 12m', w, h, 1, touch);
+      const o = out.find(q => q.s.startsWith('THE WAY OUT'));
+      assert.ok(o, 'the name is drawn');
+      const tw = Math.min(o.s.length * 7.6, o.max ?? Infinity);
+      assert.ok(o.x - tw / 2 >= 24 && o.x + tw / 2 <= w - 24, `${w}x${h} ${a}°: words ${Math.round(o.x - tw / 2)}..${Math.round(o.x + tw / 2)} keep off the edge`);
+      const rx = F.shadeRx(o.x, tw, w);
+      assert.ok(rx >= tw / 2 + 12, 'the shade still backs the words');
+      assert.ok(o.x - 0.82 * rx >= -0.5 && o.x + 0.82 * rx <= w + 0.5, `${w}x${h} ${a}°: the shade's dark middle is not cut by the edge`);
+    }
+  }
+});
