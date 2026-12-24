@@ -304,3 +304,60 @@ test("the count's banner names Max's static as it is now (his offer), not a hack
   assert.doesNotMatch(line, /static \(\d\)/, 'hack 2 is OPEN DOOR now: no number on his static');
   assert.match(line, /static when he offers it/);
 });
+
+// Review fixes (Batch D-2 follow-up).
+test("L14 is never lost: pushed aside by a walk out or the count, kept out at the meeting, or lost to a reload, Max's chair comes back at the next calm moment", () => {
+  const story = { metArgus: true };
+  const calmFor = () => { for (const r of G.residents) r.follow = false; G.ushers.length = 0; G.banner = null; tickFor(5.5); };
+  // (a) the next steady sleeper takes the street for the walk out together: the chair stands aside, and comes back.
+  fresh(); LS.done.home = 3; LS.done.voice = 3; LS.done.walls = 3; G.story = story; emit('metMax'); assert.equal(act(), 'chair');
+  const a = sleeper(1, 3); emit('steady', a); assert.equal(act(), 'together');
+  LN.skipLesson(); calmFor(); assert.equal(act(), 'chair', 'back at a calm moment, from the start');
+  // (b) the count is on when the meeting ends: the chair waits for it.
+  fresh(); LS.done.home = 3; LS.done.voice = 3; LS.done.walls = 3; G.story = story; emit('countStart'); emit('metMax'); assert.equal(act(), 'count');
+  emit('count', true); calmFor(); assert.equal(act(), 'chair', 'after the count');
+  // (c) a reload after the meeting (the save is written before the meeting's end): the chair still comes.
+  fresh(); LS.done.home = 3; LS.done.voice = 3; LS.done.walls = 3; G.story = story; calmFor(); assert.equal(act(), 'chair', 'met Max, chair not taught: it comes');
+  // Learned, skipped, or let go: not again.
+  fresh(); LS.done.voice = 3; LS.done.walls = 3; LS.met.add('chair'); G.story = story; calmFor(); assert.notEqual(act(), 'chair');
+  // Not before the meeting.
+  fresh(); LS.done.voice = 3; LS.done.walls = 3; G.story = {}; calmFor(); assert.notEqual(act(), 'chair');
+});
+
+test("the Tab tip: with the lessons on it stays quiet only while Max's chair teaches it, or once the chair is learned or skipped", async () => {
+  const { initStory } = await import(S + 'story.js');
+  const tip = () => { G.tips = {}; G.think = null; G.on.switchTip(); return !!G.tips.switch; };
+  fresh(); const keep = { ...G.on }; initStory(); const sw = G.on.switchTip; Object.assign(G.on, keep); G.on.switchTip = sw;
+  LN.initLessons(); LS.on = true;
+  assert.equal(tip(), true, 'chair not met yet (say, it was pushed aside): the tip is shown');
+  G.story = { metArgus: true }; LN.startLesson('chair'); assert.equal(act(), 'chair'); assert.equal(tip(), false, 'the chair teaches it');
+  LN.skipLesson(); assert.equal(tip(), false, 'skipped: no tip either');
+  LS.on = false; assert.equal(tip(), true, 'lessons off: the tip as before');
+});
+
+test("a lesson that stands aside (put back to sleep, the walk lost, a story event) does not flash LEARNED", () => {
+  fresh(); const a = sleeper(0, 3);
+  emit('wakeStart', a); assert.equal(act(), 'stand');
+  emit('resettle', a); assert.equal(act(), null);
+  assert.equal(LS.last.how, 'yield'); assert.equal(LN.lastWord(), null, 'nothing flashes for a lesson that only stood aside');
+});
+
+test('L15 lets go after its window (its pinned offers do not hold Max back for ever); the review LOWs', () => {
+  fresh(); G.story = { metArgus: true }; LS.done.home = 3;
+  const a = sleeper(0, 3); a.follow = true;
+  emit('steady', a); assert.equal(act(), 'together'); assert.deepEqual(LN.offerPin(), ['mask', 'exit', 'pull']);
+  tickFor(121); assert.equal(act(), null, 'two minutes: it lets go'); assert.equal(LN.offerPin(), null); assert.ok(LS.met.has('together'));
+  // His offer is the step's button on glass, not his call fan.
+  assert.equal(LN.DEFS.voice.steps[1].spot, 'offer');
+  // The chair's free freeze is given once, not every time she Tabs back into the step.
+  fresh(); G.story = { metArgus: true }; LN.startLesson('chair'); const L = LS.active;
+  L.step = 3; G.op.slack = 0; LN.DEFS.chair.enter(L); const once = G.op.slack;
+  assert.ok(once > 0, 'the first time, on him');
+  L.step = 3; G.op.slack = 0; LN.DEFS.chair.enter(L); assert.equal(G.op.slack, 0, 'once only');
+  // Walk them home follows the one now steady, if the first is gone or not following.
+  fresh(); const b = sleeper(0, 3), c = sleeper(1, 3); b.follow = true;
+  emit('steady', b); assert.equal(act(), 'home'); assert.equal(LS.active.who, b);
+  b.follow = false; b.out = true; emit('steady', c); assert.equal(LS.active.who, c, 'the new one');
+  // The gold mark is kept, not made new every frame.
+  tickFor(0.2); const m = LS.active.mark0; tickFor(0.2); assert.equal(LS.active.mark0, m);
+});

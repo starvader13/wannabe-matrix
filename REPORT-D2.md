@@ -24,6 +24,16 @@ All seven lessons are built and taught by doing it. None were skipped. Each less
 - **Old saves:** a save from before lessons existed is read for what it proves. Someone out → L8–L11 learned. Two out → the count. Met Max → the chair. Both → together.
 - **Hooks added:** events `doubt shut argued wakeStart wakeOff talk gripBroken hand hide asked offerTaken offerGone countStart pulse metMax switch switchNo maxUp`, plus `G.on.talkLesson` (the lesson line on the conversation card) and `G.on.offerPin`. Story's switchTip stays quiet while lessons are on.
 - **Fix:** Max's chair now updates while she is in the Hall (`story.js`: `updateLessons` on the Hall path).
+- **Review fixes:**
+  - L14 can no longer be lost. If a walk out or the count pushes it aside, the count is on at the meeting, or the game is reloaded, the chair comes back at the next calm moment until it is learned, skipped or let go.
+  - A lesson only stands aside if it has a way back.
+  - The Tab tip now stays quiet only while the chair runs or once it is learned or skipped.
+  - Nothing flashes LEARNED for a lesson that only stood aside.
+  - L15 has a 120 s window, so its pinned offers don't hold Max's other offers back for ever.
+  - L11's offer step pulses the offer pill.
+  - The chair's free freeze is given once.
+  - The lesson marks are reused instead of made new every frame, and the way out is looked up once a second.
+  - Walk them home switches to a newly steady sleeper if the first is gone or not following.
 
 ## Tests
 
@@ -33,8 +43,8 @@ All seven lessons are built and taught by doing it. None were skipped. Each less
 
 ## Owner calls
 
-1. **Count banner (src/arc.js:57)** still says "Max's static (2)", but his static is no longer hack 2 on the shared list. I didn't change it because it belongs to the arc text. Suggest "Max's static" with no number.
+1. **Count banner (src/arc.js:57)** used to say "Max's static (2)". It now says "Max's static when he offers it", which matches how his static works now (his RING THE NEXT STREET offer). Covered by a test.
 2. **L11's first offer is free** (Max: "first one on him"), so the lesson can't fail for lack of hack time. Is that OK?
 3. **L14's camera step** is skipped when no camera is in reach of his line. The alternative is to wait for one, which could be never.
 4. **L8 card in the conversation:** Ruth's line sits on the conversation card (gold, italic) and the row to try gets a gold bar. Outside conversations the normal lesson card shows. Check it in the browser for clutter.
-5. **Pre-existing, not mine:** `SOLIDS=1 SEED=3 lessons.smoke` (ignore pass, the walls window) fails on the base the same way. SOLIDS isn't in the required runs for the lessons smoke.
+5. **The SOLIDS=1 seed 3 lessons smoke failure** (since Batch E): it was the smoke's time budget, not a game bug. With 1.7 s left on the walls window, a real Watcher finds Iris. The window stops while it is on her, by design. The ignore bot doesn't fight back, so it takes about 25 s for her to be beaten down before the window runs out, past the smoke's 200 s budget. The budget is now 320 s, and the smoke asserts that a real fight holds the window for less than 120 s, so a lesson stuck paused would still be caught.

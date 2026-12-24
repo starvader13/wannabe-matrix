@@ -29,7 +29,7 @@ import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
 import { updateGuide, stepZeroLine, resetGuide, towerFoot, updatePlaceGuide, placeLine } from './guide.js';
-import { initLessons, updateLessons, beginFight, fightDone, holdSpawn, lessonSafe, lessonFight, lessonKO, lessonsWord, lessonsOn } from './lessons.js';
+import { initLessons, updateLessons, beginFight, fightDone, holdSpawn, lessonSafe, lessonFight, lessonKO, lessonsWord, lessonsOn, chairTeaches } from './lessons.js';
 import { SW, whyNot, whyNotBack, justClosed, onHer, wardenOn, swapFx, seatMax, sitDown, updateSwitching, nobodyYet } from './switching.js';
 
 /* Story stages
@@ -717,8 +717,8 @@ export function initStory() {
   };
   G.on.cabinet = cabinet;
   G.on.meetArgus = meetArgus;
-  // (With the lessons on, Max's chair teaches this by doing it: src/lessons.js L14.)
-  G.on.switchTip = () => { const tips = G.tips || (G.tips = {}); if (!tips.switch && !lessonsOn()) { tips.switch = true; think(SP.TIP_SWITCH, 10); } };
+  // (While Max's chair teaches this by doing it, or once it has: src/lessons.js L14.)
+  G.on.switchTip = () => { const tips = G.tips || (G.tips = {}); if (!tips.switch && !chairTeaches()) { tips.switch = true; think(SP.TIP_SWITCH, 10); } };
   G.on.console = () => openConsole({ readable: G.control === 'tick' });
   G.on.callFighter = callFighter;
   G.on.shotFired = () => { addHeat(G.player, 14); sawShoot(); };

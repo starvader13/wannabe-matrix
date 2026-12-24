@@ -227,7 +227,10 @@ export const DEFS = {
     tally: L => [Math.min(3, L.who?.doubt | 0), 3],
     update(L) {
       const a = L.who;
-      if (a && a.alive && !a.out) L.mark0 = { x: a.x, y: a.y, label: a.name.toUpperCase() };
+      if (a && a.alive && !a.out) {                         // (one mark, moved with them: not a new one every frame)
+        if (!L.mark0 || L.mark0.who !== a) L.mark0 = { x: a.x, y: a.y, label: a.name.toUpperCase(), who: a };
+        else { L.mark0.x = a.x; L.mark0.y = a.y; }
+      }
       // Convinced: hers, or anyone's (a fright in the street, a second sleeper): the story's own way through.
       if (G.residents.some(r => !r.bot && !r.awake && r.doubt >= 3 && r.alive)) pass(L, L.def.grade(L));
     },
@@ -276,8 +279,12 @@ export const DEFS = {
     start(L, ctx) { L.who = ctx?.who || null; L.best = L.who ? dist2(L.who, exitPoint()) : Infinity; say(L, 'home.intro'); },
     tally: L => [L.hand ? 1 : 0, 2],
     update(L) {
-      const a = L.who, ex = exitPoint();
-      L.mark0 = { x: ex.x, y: ex.y, label: 'THE WAY OUT' };
+      // The way out is looked up once a second, and its mark kept (not made new every frame).
+      if (!L.mark0 || L.t - (L.exT || 0) > 1) {
+        const ex = exitPoint(); L.exT = L.t;
+        if (!L.mark0) L.mark0 = { x: ex.x, y: ex.y, label: 'THE WAY OUT' }; else { L.mark0.x = ex.x; L.mark0.y = ex.y; }
+      }
+      const a = L.who, ex = L.mark0;
       if (!a || !a.alive) return;
       const d = dist2(a, ex);
       if (d < L.best - 120) { L.best = d; L.idle = 0; }            // nearer the tower: progress
@@ -289,6 +296,11 @@ export const DEFS = {
     on: {
       hand(L, a) { if (!L.hand) { L.hand = true; L.idle = 0; sfx('tick'); } },
       hide(L) { L.hid = true; L.idle = 0; },
+      // Someone else steady while the first is gone or not following: the walk is with them now.
+      steady(L, a) {
+        const w = L.who;
+        if (a !== w && (!w || !w.alive || w.dying > 0 || w.out || !w.follow)) { L.who = a; L.best = dist2(a, exitPoint()); L.saidHide = L.saidRing = false; }
+      },
       out(L) { pass(L, L.def.grade(L)); },
       resettle(L, a) { if (a === L.who) { say(L, 'home.lost'); end(L, 'yield'); } },
     },
@@ -302,7 +314,7 @@ export const DEFS = {
     n: 11, teacher: 'max', ladder: 'place', window: 120,
     steps: [
       { id: 'ask', goal: 'voice.ask', need: 1, help: ['voice.h1', 'voice.h2', 'voice.h3'], spot: 'tick' },
-      { id: 'offer', goal: 'voice.offer', need: 1, help: ['voice.oh1', 'voice.oh2', 'voice.oh3'], spot: 'tick' },
+      { id: 'offer', goal: 'voice.offer', need: 1, help: ['voice.oh1', 'voice.oh2', 'voice.oh3'], spot: 'offer' },
     ],
     when: () => G.stage === 4 && (G.freed?.length || 0) >= 1 && G.op.unlocked && !(G.op.down > 0),
     start(L) {
@@ -355,6 +367,9 @@ export const DEFS = {
       { id: 'stand', goal: 'chair.stand', need: 1, help: ['chair.h1', 'chair.h2', 'chair.h3'], spot: 'leave' },
       { id: 'back', goal: 'chair.back', need: 1, help: ['chair.h1', 'chair.h2', 'chair.h3'], spot: 'swap' },
     ],
+    // Started by the meeting's end (metMax); pushed aside or missed (the count on, a walk out, a reload), it comes again
+    // at the next calm moment until it is learned, skipped or let go.
+    when: () => G.stage === 4 && !!G.story?.metArgus,
     start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'chair.intro'); },
     enter(L) {
       const s = L.def.steps[L.step].id;
@@ -362,8 +377,8 @@ export const DEFS = {
       if (s === 'switch' || s === 'pan' || s === 'stand' || s === 'back') say(L, 'chair.' + s);
       if (s === 'cam') {
         // His first freeze in the chair is free, and there is always one to take (else the step is passed over).
-        if (G.hacks) G.hacks.cool.cam = 0;
-        G.op.slack = Math.max(G.op.slack, Math.min(G.op.slackMax, 25));
+        // (Once a lesson: Tab back and in again does not refill it.)
+        if (!L.camGiven) { L.camGiven = true; if (G.hacks) G.hacks.cool.cam = 0; G.op.slack = Math.max(G.op.slack, Math.min(G.op.slackMax, 25)); }
         if (!CAMS.some(inReach)) { say(L, 'chair.nocam'); next(L); return; }
         say(L, 'chair.cam');
       }
@@ -397,7 +412,7 @@ export const DEFS = {
   // L15 · Walk them out, together. The first walk out after meeting Max: his offers come sooner and only the escort
   // ones (MASK, DOOR OUT, SEAM PULL), and a missed one comes once more. Any escort hack on this walk learns it.
   together: {
-    n: 15, teacher: 'max', street: true, ladder: 'place',
+    n: 15, teacher: 'max', street: true, ladder: 'place', window: 120,     // (its pinned offers hold his others back)
     pin: ['mask', 'exit', 'pull'],
     steps: [{ id: 'help', goal: 'together.goal', need: 1, help: ['together.h1', 'together.h2', 'together.h3'], spot: 'tick' }],
     start(L, ctx) {
@@ -435,6 +450,8 @@ const STARTS = {
 /* ---------- the runner ---------- */
 
 export const lessonsOn = () => LS.on;
+// Max's chair teaches Tab by doing it: the story's Tab tip stays quiet while it runs, or once it is learned or skipped.
+export const chairTeaches = () => LS.on && (LS.active?.id === 'chair' || resolved('chair'));
 export const resolved = id => !!LS.done[id] || LS.skipped.has(id);
 // Met and let go (its window ran out): not taught again unasked. The Lessons page (Batch D-3) offers the replay.
 const over = id => resolved(id) || LS.met.has(id);
@@ -513,12 +530,14 @@ export function startLesson(id, ctx = null) { return LS.on ? begin(id, ctx) : nu
 // only waited for a calm moment stands aside for it (unmet: it comes again at the next calm moment). A gate the story
 // has already moved past ends with what she showed; any other firm one (the count) keeps the street, and the newcomer
 // waits for its next event.
+// A lesson that stands aside must have a way back: a calm moment, or its story event again (a wake, a steady).
+const comesBack = id => CALM.includes(id) || Object.values(STARTS).some(s => s.id === id) || id === 'together';
 export function trigger(id, ctx = null) {
   if (!LS.on || !DEFS[id] || over(id)) return null;
   const A = LS.active;
   if (A && A.id === id) return A;
   if (A) {
-    if (!A.def.firm) end(A, 'yield');
+    if (!A.def.firm && comesBack(A.id)) end(A, 'yield');
     else if (A.def.gate && ORDER.indexOf(id) > ORDER.indexOf(A.id)) pass(A, 1);
     else return null;
     if (LS.active) return null;                           // (a chain carried on into its next lesson)
@@ -608,7 +627,7 @@ function calm() {
 }
 
 // The lessons that wait for a calm moment, in the order they are offered.
-const CALM = ['walls', 'voice', 'focus'];
+const CALM = ['walls', 'voice', 'chair', 'focus'];
 let calmT = 0;
 export function updateLessons(dt) {
   if (!LS.on || !G.player) return;
@@ -923,6 +942,6 @@ export function cardState() {
 export function lastWord() {
   const l = LS.last;
   // (I've played: nothing flashes up for a lesson whose card never came up: design §3.5.)
-  if (!l || !l.seen || G.t - l.t > 3.2 || l.how === 'later' || l.how === 'off') return null;
+  if (!l || !l.seen || G.t - l.t > 3.2 || l.how === 'later' || l.how === 'off' || l.how === 'yield') return null;
   return { title: line(l.id + '.title'), how: l.how, grade: l.grade || (l.how === 'known' ? 3 : 0), age: G.t - l.t };
 }
