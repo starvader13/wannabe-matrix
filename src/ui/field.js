@@ -149,11 +149,13 @@ function ground(c, x, y, r, color, dashed = false) {
   c.lineWidth = 4; c.strokeStyle = '#101310a6'; c.stroke();
   c.lineWidth = 2; c.strokeStyle = color; c.stroke();
 }
+export const tagTop = () => Math.max(108, (G.hudTop || 0) + 22);
 function tag(c, str, x, y, color = BONE, interact = false) {
   font(c, 14, 600);
   const tw = Math.min(c.measureText(str).width, keepL + keepR ? width - keepL - keepR - 70 : width * .5);
   x = tw ? limit(x, keepL + tw / 2 + (interact ? 48 : 20), width - keepR - tw / 2 - 20) : limit(x, 30, width - 30);     // a bare marker stays over its thing
-  y = limit(y, 108, height - 68);
+  // Below whatever the top of the HUD drew last frame (the objective, a refusal under it): a world label never sits on it.
+  y = limit(y, tagTop(), height - 68);
   if (interact) {
     const key = tw ? x - tw / 2 - 27 : x;
     if (tw > 0) shadow(c, x - 14, y, (tw + 64) * .98, 42);

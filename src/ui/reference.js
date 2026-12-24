@@ -19,10 +19,11 @@ const sheet = plate();
 // The markers' one colour language (src/ui/field.js), said once, at the top of WHO IS WHO.
 export const LEGEND = [
   ['WHAT THE COLOURS MEAN'],
-  ['Green', `Your goal, and help on your side: the one to see next, the way out, someone following you, ${poss(Nm.max)} doors and loops.`],
-  ['Red', `Danger, and only danger: a ${Nm.watcher}, a grip, a blow about to land, a pistol aimed at you.`],
-  ['Gold', 'A seam in the city, or where a leap will land.'],
-  ['White', 'Everything else: names, counts, someone falling behind.'],
+  // Each colour word in its own colour: [the street's own (on the Hall's dark pages), a shade that reads on the paper].
+  ['Green', `Your goal, and help on your side: the one to see next, the way out, someone following you, ${poss(Nm.max)} doors and loops.`, false, ['#7dffb0', '#17834c']],
+  ['Red', `Danger, and only danger: a ${Nm.watcher}, a grip, a blow about to land, a pistol aimed at you.`, false, ['#ff6a4a', '#c23a22']],
+  ['Gold', 'A seam in the city, or where a leap will land.', false, ['#f2c46b', '#a87414']],
+  ['White', 'Everything else: names, counts, someone falling behind.', false, ['#fff5dc', '#8a8070']],
   ['The screen', 'It stays quiet: health and Focus come up in a fight, counts when they change. Settings › Camera › More HUD info keeps everything on screen.'],
 ];
 
@@ -85,7 +86,7 @@ function contents(step) {
     if (who.length) camp.push([who.length + ' ' + role + (who.length > 1 ? 's' : ''),
       (role === 'fixer' && later ? `${poss(Nm.max)} ${Nm.hackTime} refills faster` : ROLE_DOES[role]) + ' · ' + who.map(r => r.name).join(', ')]);
   }
-  const powers = [['YOUR POWERS'], ...basics, ['Roofs', pick('Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then push the stick past its ring ({run}) into it to climb. Keep it there') + ' and she leaps at the edge when there is a roof to land on: a gold ring shows where she will come down, and the edge she is heading for lights gold (red: no roof that way). A roof a storey or two higher, she catches its edge and pulls herself up. {dodge} leaps from anywhere. The parapet stops her: push into it for a moment to step off. ' + pick('Hold C as well (the walk) and she climbs down instead.', 'Push the stick only part way (a walk) and she climbs down instead.', 'Push only part way (a walk) and she climbs down instead.')]];
+  const powers = [['YOUR POWERS'], ...basics, ['Roofs', pick('Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then push the stick past its ring ({run}) into it to climb. Keep it there') + ' and she leaps at the edge when there is a roof to land on: a gold ring shows where she will come down, and the edge she is heading for lights gold (pale white: no roof that way). A roof a storey or two higher, she catches its edge and pulls herself up. {dodge} leaps from anywhere. The parapet stops her: push into it for a moment to step off. ' + pick('Hold C as well (the walk) and she climbs down instead.', 'Push the stick only part way (a walk) and she climbs down instead.', 'Push only part way (a walk) and she climbs down instead.')]];
   const ranks = [pick('Q toggles Focus.', 'Hold {focus} for Focus, let go to end it.', '{focus} opens Focus, and again closes it.') + ' You need more than 15 to start.', 'Strike mid-dodge for a flying kick. Dodge into a wall for a wall kick. ' + pick('{run} carries', '{run} carries', 'A run carries') + ' you over cars.',
     'Hold {strike} until the ticks fill, then release for a palm strike.', `Stop ({stop}) freezes every ${Nm.watcher} for four seconds.`, 'A touch wakes people instantly.'];
   ranks.forEach((t, i) => powers.push([G.rank > i ? 'Yours' : 'Rank ' + (i + 1), t]));
@@ -127,7 +128,7 @@ function draw(c, w, h) {
   let y = top;
   for (const group of contents(activeStep)) {
     let heading = '';
-    for (const [key,body,current] of group) {
+    for (const [key,body,current,hue] of group) {
       if (body === undefined) { heading = key; continue; }
       font(c,size,700);
       const indent = key ? measure(c,key)+11 : 0;
@@ -140,7 +141,7 @@ function draw(c, w, h) {
         columns.at(-1).push({heading,y});
         y += 33; heading = '';
       }
-      columns.at(-1).push({key,lines,indent,y,current});
+      columns.at(-1).push({key,lines,indent,y,current,hue});
       y += height;
     }
   }
@@ -164,7 +165,7 @@ function draw(c, w, h) {
     for (const row of column) {
       if (row.heading) { label(c,row.heading,x,row.y,red,'left',cw,14); continue; }
       if (row.current) rect(c,x-9,row.y-size/2,3,size,red);
-      if (row.key) text(c,row.key,x,row.y,size,row.current || row.key.startsWith('Rank') ? red : ink,700);
+      if (row.key) text(c,row.key,x,row.y,size,row.hue ? row.hue[real ? 0 : 1] : row.current || row.key.startsWith('Rank') ? red : ink,700);
       row.lines.forEach((str,j)=>text(c,str,x+row.indent,row.y+j*lh,size,ink,400,'left',cw-row.indent));
     }
   }

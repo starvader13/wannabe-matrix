@@ -492,7 +492,7 @@ function feed(c, w, top, floor) {
     if (spoken(f)) continue;                                   // Max saying it in the subtitles right now
     if (!d.more && (shown >= QUIET.feedRows || (d.combat && f.tone !== 'bad' && f.tone !== 'warn'))) continue;
     shown++;
-    const rows = wrap(c, marks(f.text), 218, 13);
+    const rows = wrap(c, marks(f.text), 218, 13, 500, undefined, true);
     if (y + 17 * rows.length > floor) break;
     c.globalAlpha = d.still ? 1 : limit((life - age) / 3);
     shadow(c, w - 115, y + 8.5 * (rows.length - 1), 262, 36 + 16 * rows.length);
@@ -543,7 +543,7 @@ function pocket(c, w) {
   // it ends above where the stick rests, and keeps to this column (the middle of the screen is the objective's).
   const f = latest();
   if (f) {
-    const room = Math.max(1, Math.floor(((d.stickTop || 1e9) - 6 - y) / 19)), lines = wrap(c, marks(f.text), wide - 10, 14);
+    const room = Math.max(1, Math.floor(((d.stickTop || 1e9) - 6 - y) / 19)), lines = wrap(c, marks(f.text), wide - 10, 14, 500, undefined, true);
     if (lines.length > room) { lines.length = room; lines[room - 1] = lines[room - 1].replace(/[\s.,;:]*\S*$/, '') + '…'; }
     y += 2;
     for (const str of lines) { text(c, str, x, y, 14, fg, 500, 'left', wide - 10); y += 19; }
@@ -614,7 +614,7 @@ function condensed(c, w, h, flow, floor, boss) {
     if (w >= 920) feed(c,w,row,floor);
     else {
       const f = G.feed.find(f => f.tone !== 'think' && G.t-f.t < 5 && !spoken(f));
-      if (f) for (const line of wrap(c,marks(f.text),144,13)) if (row < floor-16) status(line);
+      if (f) for (const line of wrap(c,marks(f.text),144,13,500,undefined,true)) if (row < floor-16) status(line);
     }
   } else {
     // Leave the desktop vitals fixed as combat opens and closes.

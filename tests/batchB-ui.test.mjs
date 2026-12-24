@@ -575,3 +575,60 @@ test('the field notes and the settings name the tab the switch is really on', as
   const fs = await import('node:fs');
   for (const f of ['ui/reference.js', 'settings.js', 'ui/instruments.js']) assert.doesNotMatch(fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'), /Settings › Game\b.*More HUD|More HUD info \(Settings › Game\)/, f);
 });
+
+/* ---------- Chrome QA lows (2026-12-24, merged Batch B) ---------- */
+
+test('DOOR OUT with no door in the band says it is too far for the walker, with the range', () => {
+  street(); G.story.metArgus = true;
+  const a = G.residents.find(r => !r.bot && !r.kin && !r.authored);
+  Object.assign(a, { dazed: true, steady: true, alive: true, out: false, exitUsed: false, follow: true });
+  // 260 px from the nearest door, far from the tower.
+  const others = G.residents.filter(r => r !== a); for (const r of others) { r.dazed = false; r.steady = false; }
+  // A spot whose nearest door is just past the band (the QA case: 260 px).
+  const why = (() => { for (let y = 64; y < world.PH - 64; y += 24) for (let x = 64; x < world.PW - 64; x += 24) { a.x = x; a.y = y; const near = Math.min(...H.DOORS.map(o => Math.hypot(o.front.x - a.x, o.front.y - a.y))); if (near > H.EXIT_NEAR && near < H.EXIT_NEAR + 60 && H.exitOk(a)) return H.refusal('exit', null); } return null; })();
+  assert.ok(why, 'found a spot');
+  assert.match(why, new RegExp(`too far for ${a.name}`)); assert.match(why, /\d+ to \d+m/); assert.doesNotMatch(why, /nothing in reach/);
+  a.dazed = a.steady = a.follow = false; G.story.metArgus = false;
+});
+
+test("a world label never sits on the top of the HUD (Tab's refusal under the objective)", () => {
+  street(); G.nope = { text: 'Max: not now. You cannot hide with them this close.', t: G.t };
+  hud(2);
+  assert.ok(G.hudTop > 60, 'the top HUD reports how far down it drew: ' + G.hudTop);
+  assert.ok(F.tagTop() >= G.hudTop + 20);
+  G.nope = null;
+});
+
+test('the feed wraps balanced: no lone last word', () => {
+  street(); G.feed.length = 0;
+  feed('Someone set a tin down in the camp crate for the people who walked out', 'good');
+  const r = hud(2), rows = r.said.filter(t => /tin|crate|walked|people/.test(t.s) && t.x > 1000).map(t => t.s);
+  assert.ok(rows.length >= 2, rows.join(' | '));
+  assert.ok(rows.at(-1).trim().split(/\s+/).length > 1, rows.join(' | '));
+});
+
+test('the H legend draws each colour word in its colour; no roof that way is not red', async () => {
+  for (const [k, , , hue] of LEGEND.slice(1, 5)) assert.ok(Array.isArray(hue) && hue.length === 2, k);
+  const src = (await import('node:fs')).readFileSync(new URL('../src/edges3d.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src.match(/glowFor = \{[^}]*\}/)[0], /RED/);
+  assert.doesNotMatch(src, /#e8442a/);
+});
+
+test('"Adrian stands beside you" only when he does', async () => {
+  const { cabinetSub } = await import(S + 'climax.js');
+  const { hall } = await import(S + 'hall.js');
+  const L = await import(S + 'script/climax.js');
+  street(); G.stage = 6; const dad = G.residents.find(r => r.kin); G.freed.push(dad);
+  hall.me.x = hall.cabinet.x - 60; hall.me.y = hall.cabinet.y + 40; assert.equal(cabinetSub(), L.CABINET_SUB);
+  hall.me.x = hall.cabinet.x + 900; assert.equal(cabinetSub(), L.CABINET_SUB_ALONE);
+  G.freed.length = 0; G.stage = 4;
+});
+
+test('two easy followers show one "2 following" tag over Iris', () => {
+  street();
+  const [a, b] = G.residents.filter(r => !r.bot && !r.kin && !r.authored);
+  for (const [r, dx] of [[a, -30], [b, 30]]) Object.assign(r, { x: p.x + dx, y: p.y + 25, dazed: true, steady: true, follow: true, stay: false, hidden: 0, alive: true, out: false, away: false, kx: 0, ky: 0 });
+  G.hint = null;
+  assert.match(words(hud(2)), /2 following/);
+  for (const r of [a, b]) Object.assign(r, { dazed: false, steady: false, follow: false, x: 40, y: 40 });
+});

@@ -25,6 +25,7 @@ import { raised } from './roofs.js';
 import { order, wake, wardenApart, restoreFreed, cafeSeat, seatAdrian, sitDown } from './agents.js';
 import { resetAction, sitIn, standUp } from './player.js';
 import { checkpoint } from './checkpoint.js';
+import { hall, adrianStand } from './hall.js';
 import * as L from './script/climax.js';
 import { lead } from './camp.js';
 import { CABINET_CAMP, END_CAMP } from './script/camp.js';
@@ -333,15 +334,20 @@ const withCamp = (ending, choice) => {
   return { ...ending, lines };
 };
 const campPage = (pages, k) => { if (k) pages.splice(pages.length - 1, 0, CABINET_CAMP[k]); return pages; };
+// "Adrian stands beside you" only when he does: at his place by the cabinet (src/hall.js adrianStand), near her.
+export function cabinetSub() {
+  const ad = adrianStand(), m = hall.me;
+  return ad && m && Math.hypot(ad.x - m.x, ad.y - m.y) < 200 ? L.CABINET_SUB : L.CABINET_SUB_ALONE;
+}
 export function cabinet() {
   if (G.stage === 6 && !isOut()) { think(story().met411 ? L.STEP6.notOut : L.STEP6.notYet, 6); return; }
   const S = story(), promised = S.eliasPromise === true;
   const last = (word, ending) => () => {
-    G.dialog = { speaker: Nm.control, sub: L.CABINET_SUB, pages: [word], idx: 0, options: null, onEnd: () => end(true, ending.title, ending.lines) };
+    G.dialog = { speaker: Nm.control, sub: cabinetSub(), pages: [word], idx: 0, options: null, onEnd: () => end(true, ending.title, ending.lines) };
   };
   const lean = campLean();
   G.dialog = {
-    speaker: Nm.control, sub: L.CABINET_SUB, idx: 0, onEnd: null,
+    speaker: Nm.control, sub: cabinetSub(), idx: 0, onEnd: null,
     pages: campPage(L.cabinetPages({
       n: G.freed.length, clean: !!(G.arc && G.arc.clean), seams: !!(G.arc && G.arc.splinters), stayed: (S.stayed | 0) >= 1, inesLie: S.inesLie === true,
       silent: Array.isArray(S.silent) ? S.silent.filter(x => typeof x === 'string' && x).slice(0, 3) : [],

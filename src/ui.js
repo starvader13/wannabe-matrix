@@ -147,6 +147,7 @@ export function drawHUD(ctx, w, h, mini) {
     const floor = map(ctx, w, h, mini, d, scale, makeCanvas);
     if (d.real && !d.touch && !d.compact) campCorner(ctx, w, h, scale, makeCanvas, d.fg);      // the Hall's corner: DAY N and the camp's leaning
     const top = instruments(ctx, w, h, fl, floor);
+    G.hudTop = top;                                       // labels in the world keep below it next frame (src/ui/field.js tag)
     noticeCard(ctx, w, h, d);                             // standing at one of Control's notices: it comes up to read
     const footer = controls(ctx, w, h, d);
     filingVeil(ctx, w, h);                                // held in the Warden's hand: the HUD sinks into the gold

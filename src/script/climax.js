@@ -88,6 +88,8 @@ export function cabinetPages({ n, clean, seams, stayed, inesLie, silent }) {
   ];
 }
 export const CABINET_SUB = 'for the first time, it speaks out here · Adrian stands beside you';
+// The same, when he is not there with her (src/climax.js cabinetSub): never a line the picture contradicts.
+export const CABINET_SUB_ALONE = 'for the first time, it speaks out here · your father is out, and waiting';
 export const CHOICES = {
   breaker: 'Pull the breaker. Everyone wakes now, ready or not.',
   door: 'Leave it running and open the door. Tell them all, let each choose.',

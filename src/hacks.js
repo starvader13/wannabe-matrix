@@ -106,6 +106,26 @@ export const walkers = () => G.residents.filter(r => r.dazed && r.steady && r.al
 // The escort targets: each walker (mask), and the doors near one (exit). Made fresh each time they are asked for.
 const maskList = () => walkers().map(r => ({ kind: 'mask', id: 'mask' + r.id, name: r.name, x: r.x, y: r.y, who: r }));
 const exitList = () => { const out = []; for (const r of walkers()) if (exitOk(r)) for (const d of DOORS) if (exitBand(r, d)) out.push({ kind: 'exit', id: 'exit' + d.id + r.id, name: d.name, x: d.front.x, y: d.front.y, door: d, who: r }); return out; };
+// No door out to offer: say why, for the walker, with the range (the band is EXIT_MIN to EXIT_NEAR from them).
+const metres = px => Math.round(px / 32);
+export function exitWhy() {
+  const all = walkers();
+  if (!all.length) return 'nobody walking out to open one for';
+  const ok = all.filter(exitOk);
+  if (!ok.length) return all.some(r => r.exitUsed) ? 'their door out is used: once per walk out' : 'they are nearly at the tower: no door needed';
+  // The nearest door past the far end of the band (the usual case), else the one inside its near end.
+  let far = null, near = null;
+  for (const r of ok) for (const d of DOORS) {
+    if (!walkPx(d.front.x, d.front.y)) continue;
+    const k = dist(r, d.front);
+    if (k > EXIT_NEAR) { if (!far || k < far.k) far = { r, k }; } else if (!near) near = { r, k };
+  }
+  const best = far || near;
+  if (!best) return 'no door near them';
+  const range = `${metres(EXIT_MIN)} to ${metres(EXIT_NEAR)}m`;
+  return best.k > EXIT_NEAR ? `too far for ${best.r.name}: the nearest door is ${metres(best.k)}m (a door out is ${range} from them)`
+    : `too close to ${best.r.name}: a door out is ${range} from them`;
+}
 // What each hack can be fired at. Notices: only the ones with something to change, in a list kept between frames.
 const listOf = { cam: () => CAMS, door: () => DOORS, traffic: () => JUNCS, notice: liveNotices, mask: maskList, exit: exitList };
 
@@ -142,7 +162,7 @@ export function refusal(id, tg) {
   if (s.up) return 'uploading';
   if (s.cool[id] > 0) return `cooling ${Math.ceil(s.cool[id])}s`;
   if (G.op.slack < h.cost) return `needs ${h.cost} ${Nm.hackTime}`;
-  if (!tg) return 'nothing in reach';
+  if (!tg) return id === 'exit' ? exitWhy() : 'nothing in reach';
   if (!inReach(tg)) return 'out of reach';
   if (tg.kind === 'cam' && tg.frozen > 0) return 'already looped';
   if (tg.kind === 'door' && tg.open > 0) return 'already open';

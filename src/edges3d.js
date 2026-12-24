@@ -13,8 +13,9 @@ import { EDGE } from './roofs.js';
 import { CLIMB } from './traversal.js';
 
 const S = 1/T;
-const GOLD = '#ffd060', HALO = '#ffb347', AMBER = '#f2a33a', RED = '#e8442a', INK = '#2a1d08';
-const glowFor = { aim: GOLD, edge: AMBER, none: RED };
+// No roof that way is not danger: a plain pale edge, not red (red is danger only, src/ui/field.js).
+const GOLD = '#ffd060', HALO = '#ffb347', AMBER = '#f2a33a', PLAIN = '#d8d2c4', INK = '#2a1d08';
+export const glowFor = { aim: GOLD, edge: AMBER, none: PLAIN };
 
 // Along its length the line fades in and out at the ends, so it reads as light on the stone, not a stripe of paint.
 function fadeTex() {
@@ -79,7 +80,7 @@ export function updateEdges(E, p, info) {
     const y = info.top(e.b)+CLIMB.lip+.006, out = (e.face-e.s*2.6)*S, mid = (a0+a1)/2*S, len = Math.max(.01, (a1-a0)*S);
     strip(E.under, e, .24, y, out, mid, len); strip(E.core, e, .1, y, out, mid, len); strip(E.halo, e, .32, y, out, mid, len);
     E.halo.position.y += .002; E.core.position.y += .004;
-    const c = glowFor[E.kind]; E.core.material.color.set(c); E.halo.material.color.set(E.kind === 'none' ? RED : HALO);
+    const c = glowFor[E.kind]; E.core.material.color.set(c); E.halo.material.color.set(E.kind === 'none' ? PLAIN : HALO);
   }
   E.ga = ease(E.ga, near*(E.kind === 'edge' ? .85 : 1), k);
   E.core.material.opacity = E.ga; E.halo.material.opacity = .55*E.ga; E.under.material.opacity = .45*E.ga;
