@@ -627,14 +627,10 @@ export function updatePlayer(dt) {
     }
   }
 
-  // Iris asks Argus for one of three things. What each number does is up to his threads.
+  // Iris asks Max for a hack by its number on the one list (src/hacks.js ORDER): key n is the hack n he fires from his
+  // console. src/tick.js askMax does it and says what came of it.
   if (G.stage >= 4) {
-    for (let n = 1; n <= 3; n++) {
-      if (!hit('Digit' + n)) continue;
-      emit('call', n);
-      say(p, 'CALL ' + n, 0.8, 'call' + n);
-      sfx('ui');
-    }
+    for (let n = 1; n <= 6; n++) if (hit('Digit' + n)) emit('ask', n);
   }
 
   if (p.channel) {

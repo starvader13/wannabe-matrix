@@ -62,7 +62,7 @@ const MAP = {
   hall: { A: 'KeyE', B: 'KeyE', Y: 'KeyC', START: 'KeyH', VIEW: 'Tab', R3: 'PadCenter' },      // Y: the camp panel (src/ui/camp.js)
   // Max on his feet: B (like View) is the way back to Iris, X sits him down at the console (src/switching.js).
   tick: { A: 'KeyE', B: 'Tab', X: 'KeyF', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO', R3: 'PadCenter' },
-  // Max's street feed: the stick moves the cursor, A takes the lit target, the D-pad picks a hack by number,
+  // Max's street feed: the stick moves the cursor, A takes the lit target, the D-pad picks a hack by number (LIST),
   // B (like View) goes back to Iris, X stands him up in the Hall, LT opens his scripts.
   feed: { A: 'HackGo', B: 'Tab', X: 'FeedLeave', LT: 'KeyE', LB: 'HackPrev', RB: 'HackNext', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
   play: {
@@ -76,7 +76,11 @@ const MAP = {
 // calls the fighters. How far back the camera stands is a setting (Settings › Camera › Camera distance).
 // (L3 is the run latch, so the two stick clicks never share a job.)
 // START: a tap is the field notes, as ever; held, the full map comes up (src/ui/map.js). M on the keyboard.
-const HELD = { VIEW: { tap: 'Tab', hold: 'KeyT', after: PAD.viewHold }, R3: { tap: 'PadCenter', hold: 'KeyG' }, START: { tap: 'KeyH', hold: 'KeyM', after: 0.45 } };
+// The D-pad is the hack list (src/hacks.js ORDER), the same on the street as on Max's feed: up, left, right and down
+// tapped are 1 to 4; left and right held are 5 and 6. On the street, down held takes his offer (Y on the keys).
+const LIST = { DL: { tap: 'Digit2', hold: 'Digit5' }, DR: { tap: 'Digit3', hold: 'Digit6' } };
+const HELD = { VIEW: { tap: 'Tab', hold: 'KeyT', after: PAD.viewHold }, R3: { tap: 'PadCenter', hold: 'KeyG' }, START: { tap: 'KeyH', hold: 'KeyM', after: 0.45 },
+  ...LIST, DD: { tap: 'Digit4', hold: 'KeyY' } };
 const REPEATS = new Set(['NavUp', 'NavDown', 'NavLeft', 'NavRight', 'PageUp', 'PageDown']);
 const TAPS = new Set(['PadResume', 'PadCenter']);              // pressed and let go at once, never held
 
@@ -145,6 +149,7 @@ function press(i, ctx) {
     if (i === L3) { S.latch = !S.latch; S.restT = 0; return; }
     if (HELD[name]) { S.code[i] = HELD[name]; return; }
   }
+  if (ctx === 'feed' && LIST[name]) { S.code[i] = LIST[name]; return; }
   const code = MAP[ctx][name];
   if (!code) return;
   S.code[i] = code;

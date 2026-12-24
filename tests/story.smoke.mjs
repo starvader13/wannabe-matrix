@@ -33,12 +33,13 @@ const { updateDialog } = await import(S + 'ui.js');
 const { hall, initHall, updateHall } = await import(S + 'hall.js');
 const { initConsole, consoleOpen } = await import(S + 'console.js');
 const pe = await import(S + 'persuade.js');
-const { operator } = await import(S + 'weft_host.js');
+const { operator, installSlot } = await import(S + 'weft_host.js');
 const { dist } = await import(S + 'util.js');
 const { capture, clean } = await import(S + 'checkpoint.js');
 const { seatOf } = await import(S + 'climax.js');
 const { SLEEPERS, IDS, THINK } = await import(S + 'script/rescues.js');
 const { CAMS } = await import(S + 'hacks.js');
+const { READY, STARTERS } = await import(S + 'weft_book.js');
 const SP = await import(S + 'script/spine.js');
 const CAMP = await import(S + 'camp.js');
 const { updateMenu } = await import(S + 'ui/menu.js');
@@ -361,20 +362,28 @@ assert(G.objective.endsWith(`(0 of ${GOAL} freed)`), G.objective); assert([1, 2]
   p.hp = 100; assert(until(() => !g.alive || g.leaving, 30, i => strike(g, i)));
   quiet(); run(1.5, calm); G.hold = 0;
 }
-// keys 1 2 3
+// keys 1 to 6: the hack list (src/hacks.js ORDER), shared with his feed. Her 1 is his 1: he loops the camera by her.
+// Slot 2's starter adds a short hold to 1 when she is hunted; a locked number says when it comes.
 {
-  G.op.slack = 100; G.hold = 0;
-  press('Digit1'); frame(); assert(G.hold > 5.9, 'call 1 holds for 6');
-  press('Digit2'); frame(); assert(G.scramble > 29.9, 'call 2 blinds for 30');
-  press('Digit3'); frame(); assert(G.tempExit > 59.9, 'call 3 opens the door for 60');
-  assert.deepEqual(seen.calls, [1, 2, 3]);
-  assert(Math.abs(G.op.slack - (100 - 36 - 15 - 30)) < 2, 'slack after three calls: ' + G.op.slack);
-  assert(floated.includes('CALL 2'));
+  const was = { x: p.x, y: p.y }, cam = CAMS.find(c => clear(c.x + 90, c.y) || clear(c.x - 90, c.y)) || CAMS[0];
+  put(p, clear(cam.x + 90, cam.y) ? { x: cam.x + 90, y: cam.y } : { x: cam.x - 90, y: cam.y });
+  G.op.slack = 100; G.hold = 0; G.hacks.up = null; G.hacks.cool.cam = 0; cam.frozen = 0;
+  let mark = fed.length;
+  press('Digit1'); frame(); assert.equal(G.hacks.up?.id, 'cam', 'her 1 is his camera');
+  assert(until(() => !G.hacks.up, 3)); assert(CAMS.some(c => c.frozen > 0), 'a camera is looped');
+  assert(!said(/answers key|^1 FREEZE CAMERA:/, mark), 'the hack answered: nothing to warn about');
+  mark = fed.length;
+  const door = G.act >= 2 || G.arc.runs > 0;
+  press('Digit2'); frame();
+  assert(door ? G.hacks.up?.id === 'door' || said(/^2 OPEN DOOR: /, mark) : said(/^2 OPEN DOOR: not yet/, mark), 'her 2 is his door: ' + fed.slice(mark).join(' | '));
+  assert.deepEqual(seen.calls, [1, 2], 'his scripts heard the same numbers');
+  assert(floated.includes('1 FREEZE CAMERA') && floated.includes('2 OPEN DOOR'));
+  G.hacks.up = null;
   press('KeyO'); frame(); assert.equal(G.op.auto, false);
-  G.hold = 0; G.op.slack = 100; press('Digit1'); frame(); assert.equal(G.hold, 0, 'a paused loom does nothing');
+  G.hold = 0; G.op.slack = 100; press('Digit1'); frame(); assert.equal(G.hold, 0, 'a paused loom adds nothing');
   press('KeyO'); frame(); assert.equal(G.op.auto, true);
-  G.hold = 0; G.scramble = 0; G.tempExit = 0;
-  say('   calls 1 2 3 worked; O pauses the loom');
+  G.hold = 0; G.scramble = 0; G.tempExit = 0; G.hacks.up = null; put(p, was);
+  say('   keys 1 and 2 asked for his camera and his door; O pauses the loom');
 }
 // Argus feeds her when the body runs low (only while hunger is switched on)
 if (!G.bodyOff) {
@@ -410,7 +419,8 @@ if (!G.bodyOff) {
   press('Tab'); frame(); assert.equal(G.control, 'wren', 'and Tab does not reach him');
   assert(until(() => G.op.down <= 0, 46, calm)); assert(said(/Max is back at the console/, mark));
   until(() => !(p.ko > 0), 5, calm);           // a Shade may have stepped out of Tobiah meanwhile (src/rescues.js)
-  press('Digit1'); frame(); assert(G.hold > 5.9, 'he answers again'); G.hold = 0;
+  const back = fed.length; press('Digit1'); frame();
+  assert(!said(/is down/, back), 'he answers again: ' + fed.slice(back).join(' | ')); G.hold = 0; G.hacks.up = null;
   say('   a Drone caught Max: threads stopped for 45s, then came back');
   quiet();
 }
@@ -518,7 +528,10 @@ function defend(a) {
 function walkOut(a, how) {
   const n = G.freed.length;
   if (how === 'door') {                       // Argus holds the front door open; the way out is there instead
-    G.op.slack = 100; press('Digit3'); assert(until(() => G.tempExit > 50, 0.5), 'call 3 opens the front door, even pressed on the frame a blow lands');
+    // His slip-away calls add her front door to hack 2, whether or not the door hack itself can be done.
+    assert.equal(installSlot(1, READY.find(r => r.id === 'slip').src).ok, true);
+    G.op.slack = 100; press('Digit2'); assert(until(() => G.tempExit > 50, 0.5), 'key 2 adds the front door, even pressed on the frame a blow lands');
+    assert.equal(installSlot(1, STARTERS[1]).ok, true);
     put(p, beside(p.home.door, 24)); put(a, beside(p.home.door, 40));
     assert(until(() => a.out, 3), 'out through the front door');
     G.tempExit = 0;

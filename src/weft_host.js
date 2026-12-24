@@ -3,7 +3,7 @@
 import * as state from './state.js';
 import { clamp, dist } from './util.js';
 import { createMachine, fmt } from './weft.js';
-import { STARTERS, LESSONS } from './weft_book.js';
+import { STARTERS, LESSONS, renewed } from './weft_book.js';
 import * as D from './deep.js';
 import { Nm, poss } from './names.js';
 import { civicQuery } from './civic.js';
@@ -482,9 +482,10 @@ function load() {
     if (!Array.isArray(list)) return false;
     // what goes back on the loom is what was woven, not whatever was left half-typed; older saves only kept the text
     const woven = d && Array.isArray(d.woven) ? d.woven : list;
+    // A shipped call script from before the one hack list comes back as its new version (src/weft_book.js RETIRED).
     operator.slots.forEach((sl, i) => {
-      sl.src = typeof list[i] === 'string' ? list[i] : ''; sl.state = sl.src.trim() ? 'draft' : 'empty'; sl.woven = null;
-      toWeave[i] = typeof woven[i] === 'string' && woven[i].trim() ? woven[i] : null;
+      sl.src = typeof list[i] === 'string' ? renewed(list[i]) : ''; sl.state = sl.src.trim() ? 'draft' : 'empty'; sl.woven = null;
+      toWeave[i] = typeof woven[i] === 'string' && woven[i].trim() ? renewed(woven[i]) : null;
     });
     for (const id of (d && d.done) || []) learn(LESSONS.find(l => l.id === id));
     return operator.slots.some((sl, i) => sl.src.trim() || toWeave[i]);
@@ -547,10 +548,15 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
     pass('resettle', 'lost', thing);
     pass('out', 'out', thing);
     pass('raid', 'raid', thing);
-    state.listen('call', n => {
-      const op = G.op, M = operator.machine;
+    // Iris's number keys (src/tick.js askMax): Max has already tried the hack with that number on the one list, and
+    // hands it here as ask; the scripts then hear "call n" with the same n and may add to it. ask.answered tells him
+    // whether any script did something, and he decides what to tell her. A bare call (a lesson, a test) is answered
+    // and warned about here, as before.
+    state.listen('call', (n, ask) => {
+      const op = G.op, M = operator.machine, hack = ask && typeof ask === 'object' ? ask : null;
       if (!M || !op || !op.unlocked) return;
       if (!loomRuns()) {
+        if (hack) return;                           // the hack is done by hand; scripts paused or him down add nothing
         state.feed(op.down > 0 ? `${Nm.max} cannot answer key ${n}: he is down for ${Math.ceil(op.down)}s.` : `${Nm.max} cannot answer key ${n}: his ${Nm.scripts} are paused (O).`, 'warn');
         return;
       }
@@ -562,7 +568,8 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
       let started = null;
       try { started = M.emit('call', calling); } finally {
         const silent = Array.isArray(started) && verbs === before && started.every(a => a.done);
-        if (silent) state.feed(`${Nm.max}: nothing I am running answers key ${calling}. A ${Nm.script} at my ${Nm.console} can.`, 'warn');
+        if (hack) hack.answered = !silent;
+        else if (silent) state.feed(`${Nm.max}: nothing I am running answers key ${calling}. A ${Nm.script} at my ${Nm.console} can.`, 'warn');
         calling = 0;
       }
     });

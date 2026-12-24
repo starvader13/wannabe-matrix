@@ -332,11 +332,13 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
 
   await t.test('call 1 fires slot 2; the loom rests when paused or down', () => {
     const run = n => { for (let i = 0; i < n; i++) H.updateOperator(0.1); };
-    G.op.slack = 100;
+    // (The hack list, 2026-12-24: slot 2's starter adds a short hold to hack 1 when she is hunted.)
+    G.op.slack = 100; G.ushers = [{ kind: 'usher', id: 'u0', alive: true, x: 40, y: 0, hp: 55, maxHp: 55, target: wren }];
     M.emit('call', 1);
     run(3);
-    assert.equal(G.hold > 5, true, 'hold 6 from slot 2');
-    assert.ok(G.op.slack < 100 - 36 + 2);
+    assert.equal(G.hold > 2, true, 'hold 3 from slot 2');
+    assert.ok(G.op.slack < 100 - 18 + 2);
+    G.ushers = [];
     // slot 1 feeds her every 5s when her body is low: not while the loom is paused or Argus is down
     G.hold = 0; G.op.slack = 100; wren.body = 20;
     G.op.auto = false;
@@ -494,10 +496,10 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
     assert.equal(operator.machine.status().find(s => s.slot === 1).state, 'running');
     H.updateOperator(0.1);
     assert.ok(!G.feed.some(f => f.text === 'Max: kept'));
-    G.op.slack = 100;
+    G.op.slack = 100; G.ushers = [{ kind: 'usher', id: 'u0', alive: true, x: 40, y: 0, hp: 55, maxHp: 55, target: wren }];
     state.emit('call', 1);
-    assert.ok(G.hold > 5, 'the woven starter still answers key 1');
-    G.hold = 0;
+    assert.ok(G.hold > 2, 'the woven starter still adds to key 1');
+    G.hold = 0; G.ushers = [];
   });
 
   await t.test('a cut thread stays cut after a reload', () => {
@@ -533,7 +535,8 @@ test('real loom: init, starters, saving, slack refill, events, practice', async 
   });
 
   await t.test('a refused call reaches Iris; a notes-only thread is not shown running', () => {
-    assert.equal(H.installSlot(1, STARTERS[1]).ok, true);
+    // (The hack list: the starter's lines changed; a script with the old door line still says why it was refused.)
+    assert.equal(H.installSlot(1, 'on call n:\n  if n = 3: !door 60 end\nend').ok, true);
     G.op.slack = 12; G.tempExit = 0; G.feed.length = 0;
     state.emit('call', 3);
     assert.match(G.feed.map(f => f.text).join(' | '), /key 3: not enough hack time: !door wants 30, has 12/);

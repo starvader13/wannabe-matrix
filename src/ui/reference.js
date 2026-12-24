@@ -96,7 +96,7 @@ function contents(step) {
     const loom = [
       [`${Up.max} & HIS ${Up.scripts}`],
       [Nm.max, `Your operator, at the console in the Hall, watching your street. He calls out what you cannot see. Everything he does costs ${Nm.hackTime}, shown under his name, and ${Nm.hackTime} comes back slowly.`],
-      ['{ask}', pick('', '', 'His calls unfold beside the button. ') + `Ask him. As his ${Nm.scripts} stand: {ask1} holds every ${Nm.watcher} still, {ask2} fills ${poss(Nm.control)} eyes with static so nobody can report you, {ask3} opens your front door as a way out. The price of each is on the screen.`],
+      ['{ask}', pick('', '', 'His hacks unfold beside the button. ') + `Ask him for a hack by its number: he does that hack, the one with the same number on his ${Nm.console}, at the best target near you (a camera with you in shot first). The list is below, under ${up(poss(Nm.max))} HACKS. His ${Nm.scripts} can add something to an answer (a freeze, some static), never swap it for another hack. A locked number says when it comes.`],
       ['{offer}', 'Take his offer. When he sees a chance he says so and it appears under his name with its price: ring the next street to send the hunt there, patch you up, hold a seam open, trip the Warden. It lasts nine seconds.'],
       ['Playing him', pick(`{tick} puts you on his line: Iris\'s street from above. {wren} brings you back from anywhere.`, `{tick} puts you on his line: Iris\'s street from above. {wren} brings you back from anywhere.`, `Tap ${Up.max} to be on his line, Iris\'s street from above; tap IRIS to come back.`) + ` Not with a ${Nm.watcher} on her, and not while the ${Nm.warden} is after her. While you are him she hides, but they keep looking, and he pulls you back if one gets close. Once you have met, {feedleave} stands him up in the Hall: carry tins to Iris\'s cot, mind the Drone (caught, he is silent for 45 seconds), and {watch} near the ${Nm.console} sits him back down.`],
       ['The console', pick(null, null, `By the lamp: {use} opens it. ${Cap.scripts} act on ${Nm.city} while you fight. A phone picks what each ${Nm.script} does from ready ones; a tablet or a computer can also write its own. ${Cap.hackTime} refills as you spend it. The menu can pause the ${Nm.scripts}.`)
@@ -196,15 +196,21 @@ export function reference(c, w, h, scale, create, step) {
 
 // Argus's own hacks (src/hacks.js), with the numbers they really use. A hack he does not have yet says when he gets it.
 function hackNotes() {
-  const H = HACKS, has = id => unlocked(id), when = id => has(id) ? '' : ` (${Nm.max} gets this ` + H[id].from + '.)';
+  const H = HACKS, has = id => unlocked(id), when = id => has(id) ? '' : ' Locked: ' + (H[id].herFrom || H[id].from) + '.';
   const price = id => `${H[id].cost} ${Nm.hackTime}, +${H[id].trace} trace, ${H[id].cool}s to cool.`;
+  // One list, one number per hack, the same from either side (src/hacks.js ORDER): {askN} and {hackN} are one key.
+  const row = (id, does) => [`{ask${H[id].n}}   ${up(H[id].label)}`, does + ' ' + price(id) + when(id)];
   return [
     [`${up(poss(Nm.max))} HACKS`],
+    ['One list', `Six hacks, numbered in the order he gets them. The number is the same whoever presses it: as Iris it asks him for that hack, as ${Nm.max} on the street feed it fires it.`],
+    row('cam', `${Nm.control} keeps cameras on the corners. Each sweeps its junction and reports Iris if it holds her for a moment; in a count, it counts her. Looped, it sees nothing for ${H.cam.lasts}s.`),
+    row('door', `Opens a building for Iris alone for ${H.door.lasts}s: {use} at either door and she steps out of the far one. ${poss(Nm.control)} people find it locked.`),
+    row('traffic', `Jams a junction for ${H.traffic.lasts}s: every car near it stops dead and he writes more into the crossing. ${Nm.watchers} climb through at half pace; Iris goes over the bonnets.`),
+    row('notice', `Rewrites one of ${poss(Nm.control)} notices where there is something to change: a curfew lifts, a watched street stops asking.`),
+    row('mask', `Takes someone you woke off ${poss(Nm.control)} cameras for ${H.mask.lasts}s; it looks harder for you instead.`),
+    row('exit', `Turns a door a short walk from someone you woke into a way all the way out, for ${H.exit.lasts}s, once per walk out.`),
     ['Street feed', pick(`{tick} to play ${Nm.max}: he sits down at his console and is straight on the street feed, Iris\'s block from above. `, `{tick} to play ${Nm.max}: he sits down at his console and is straight on the street feed, Iris\'s block from above. `, `Tap ${Up.max}: he sits down at his console and is straight on the street feed, Iris\'s block from above. `)
       + 'Everything within his reach of her is bracketed. {pan} looks along the street, {hackgo} hacks the lit target, {hacks} picks a hack by number, {hackcycle} steps through targets, {scripts} opens his scripts, {feedleave} stands him up ({watch} near the console sits him back down), {wren} goes back to Iris.'],
-    ['Freeze camera', `${Nm.control} keeps cameras on the corners. Each sweeps its junction and reports Iris if it holds her for a moment; in a count, it counts her. Looped, it sees nothing for ${H.cam.lasts}s. ` + price('cam') + when('cam')],
-    ['Open door', `Opens a building for Iris alone for ${H.door.lasts}s: {use} at either door and she steps out of the far one. ${poss(Nm.control)} people find it locked. ` + price('door') + when('door')],
-    ['Stop traffic', `Jams a junction for ${H.traffic.lasts}s: every car near it stops dead and he writes more into the crossing. ${Nm.watchers} climb through at half pace; Iris goes over the bonnets. ` + price('traffic') + when('traffic')],
     ['Trace', `Each hack is a short upload. A ${Nm.watcher} watching the target adds ${HK.noticed} more trace and points ${Nm.control} at it; a ${Nm.watcher} standing on it bounces the upload. At ${HK.hot} trace ${Nm.control} turns to the street he worked in and the Warden comes on faster. At 100 his line is cut and ${Nm.watchers} come for Iris.`],
   ];
 }

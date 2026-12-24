@@ -1,11 +1,12 @@
 // Argus, on the line. He sits at the console in the Hall and watches the street Iris is standing in.
 //   his voice    he calls out what she cannot see: a Shade stepping out of someone, a blow from behind, Lethe's
 //                attention climbing. One line at a time under the picture, and never while he is down.
-//   keys 1 2 3   standing calls. What each one does is written on his loom; the HUD reads the thread and names them.
-//   key 4        his offer. He reads the moment and proposes one hack with a price in slack: ring the next street
+//   keys 1 to 6  the hack list (src/hacks.js ORDER), shared with his street feed: key n asks him for hack n and he does
+//                it at the best target round her. His scripts can add to an answer (on call n), never swap it.
+//   Y            his offer. He reads the moment and proposes one hack with a price in slack: ring the next street
 //                so Lethe hunts her there, patch her up, hold a seam open, trip the Warden. Take it or let it pass.
 // Slack is the one budget for everything he does, so every call is a choice.
-import { G, feed, listen } from './state.js';
+import { G, feed, listen, emit } from './state.js';
 import { hit } from './input.js';
 import { dist } from './util.js';
 import { live } from './combat.js';
@@ -16,7 +17,7 @@ import { MIND, stir } from './mind/senses.js';
 import { tell } from './mind/tally.js';
 import { hunts, ground } from './mind/hunt.js';
 import { Nm, Up } from './names.js';
-import { unlocked, walkers, maskOn, exitNear, doorNear, HACKS } from './hacks.js';
+import { unlocked, walkers, maskOn, exitNear, doorNear, HACKS, askHack, hackAt } from './hacks.js';
 import { seamPull, exitPoint, ESC } from './persuade.js';
 
 const OFFER_FOR = 9, OFFER_GAP = 10;
@@ -45,31 +46,53 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false } = {}
   return true;
 }
 
-/* ---------- keys 1 2 3: named from what the loom is running ---------- */
+/* ---------- keys 1 to 6: the hack list, and what his scripts add ---------- */
 
-const NAME = { hold: 'HOLD', blind: 'STATIC', door: 'DOOR', feed: 'TIN', lamp: 'LAMP', calm: 'CALM', mend: 'MEND', mark: 'MARK', stun: 'STUN', shed: 'SHED', say: 'SAY' };
+const NAME = { hold: 'HOLD', blind: 'STATIC', door: 'FRONT DOOR', feed: 'TIN', lamp: 'LAMP', calm: 'CALM', mend: 'MEND', mark: 'MARK', stun: 'STUN', shed: 'SHED', say: 'SAY' };
 function price(verb, n) {
   if (verb === 'hold') return 6 * (n || 0) * (G.registrar && G.registrar.alive ? 2 : 1);
   if (verb === 'blind') return (n || 0) / 2;
   const v = VERBS.find(x => x.name === verb), c = v && Number(v.cost);
   return Number.isFinite(c) ? c : null;
 }
-// What 1, 2 and 3 do right now: [{ n, label, cost }], or label null where no running thread answers that key.
-export function callNames() {
+// What his running scripts add when she asks for hack n (1 to 6): [{ n, verb, label, cost }], only the keys a line
+// such as "if n = 1: !hold 3 end" answers. A reading of the text for the console and his voice, never what decides
+// whether a key was answered (that is what the scripts did, src/weft_host.js).
+export function scriptAdds() {
   const k = G.tick || (initTick(), G.tick);
   if (k.names && G.t - k.namesT < 0.5) return k.names;
   const src = operator.slots.filter(s => s.state === 'running' && typeof s.woven === 'string').map(s => s.woven).join('\n');
   k.namesT = G.t;
-  k.names = [1, 2, 3].map(n => {
-    const m = new RegExp('\\bn\\s*=\\s*' + n + '\\s*:\\s*!(\\w+)\\s*([\\d.]+)?').exec(src);
-    if (!m) return { n, label: null, cost: null, verb: null };
+  k.names = [];
+  for (let n = 1; n <= 6; n++) {
+    const m = new RegExp('\\bn\\s*=\\s*' + n + '(?![\\d.])[^:\\n]*:\\s*!(\\w+)\\s*([\\d.]+)?').exec(src);
+    if (!m) continue;
     const arg = m[2] ? Number(m[2]) : null;
-    return { n, verb: m[1], label: (NAME[m[1]] || m[1].toUpperCase()) + (arg && m[1] !== 'door' ? ' ' + arg + 's' : ''), cost: price(m[1], arg) };
-  });
+    k.names.push({ n, verb: m[1], label: (NAME[m[1]] || m[1].toUpperCase()) + (arg && m[1] !== 'door' ? ' ' + arg + 's' : ''), cost: price(m[1], arg) });
+  }
   return k.names;
 }
 
-/* ---------- key 4: what Argus can do about this moment ---------- */
+// Iris presses n: Max does hack n (src/hacks.js askHack), then his scripts hear the call with the same n and may add
+// to it. Only when neither the hack nor any script did a thing is she told why (the Batch B rule: a key nothing
+// answered says so); a hack that could not be done but was answered otherwise is a line from him, not a warning.
+export function askMax(n) {
+  const p = G.player;
+  if (!G.op.unlocked || !p || !(n >= 1 && n <= 6)) return null;
+  const k = G.tick || (initTick(), G.tick);
+  k.askedT = G.t;                                   // the quiet HUD shows the list for a moment (src/ui/instruments.js)
+  const ask = askHack(n);
+  G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: n + ' ' + ask.label, t: 0, life: 0.8 });
+  ask.answered = false;
+  emit('call', n, ask);                             // src/weft_host.js: his scripts' on call n, and whether one answered
+  if (ask.no) {
+    if (ask.answered) tickSay(`${ask.label}: ${ask.no}.`, { dur: 3, key: 'askno', gap: 2 });
+    else feed(`${n} ${ask.label}: ${ask.no}.`, 'warn');
+  }
+  return ask;
+}
+
+/* ---------- his offer (Y): what Argus can do about this moment ---------- */
 
 const OFFERS = [
   // The Warden cannot be held for long. It can be tripped.
@@ -149,6 +172,7 @@ function take(k, p) {
 /* ---------- his voice ---------- */
 
 function wire() {
+  listen('ask', n => askMax(Number(n) || 0));      // her number keys (src/player.js)
   listen('guard', u => {
     const p = G.player;
     if (!p || u.target !== p || G.realm !== 'sim') return;
@@ -177,8 +201,9 @@ export function updateTick(dt) {
   if (k.was < 30 && heat >= 30) tickSay('It is looking your way. Break the line: a corner, a roof, anything. They never look up.', { key: 'heat', gap: 45 });
   k.was = heat;
   if (p.roof && us.length) tickSay('Good. Stay high. They path like furniture.', { key: 'roof', gap: 90, dur: 4 });
-  const c1 = callNames()[0];
-  if (p.hp < 35 && us.length && ready() && c1.label && c1.cost <= G.op.slack && !(G.hold > 0)) tickSay(`You are leaking. {ask1} buys you a ${c1.label.toLowerCase()}. I am good for it.`, { key: 'low', gap: 40, dur: 4 });
+  // Hurt and hunted: if a script of his adds a hold to one of her keys, he names the key.
+  const h = scriptAdds().find(a => a.verb === 'hold' && unlocked(hackAt(a.n)));
+  if (p.hp < 35 && us.length && ready() && h && h.cost <= G.op.slack && !(G.hold > 0)) tickSay(`You are leaking. {ask${h.n}} and I hold them while I do it. I am good for it.`, { key: 'low', gap: 40, dur: 4 });
 
   // The offer: one at a time, on the clock, and not while he is down or the loom is paused.
   if (k.offer && (G.t > k.offer.until || !ready())) { k.offer = null; k.offerT = OFFER_GAP; }
@@ -186,5 +211,5 @@ export function updateTick(dt) {
     k.offerT -= dt; k.scanT -= dt;
     if (k.offerT <= 0 && k.scanT <= 0) { k.scanT = 0.5; scanOffers(k, p); }
   }
-  if (hit('Digit4')) take(k, p);
+  if (hit('KeyY')) take(k, p);
 }

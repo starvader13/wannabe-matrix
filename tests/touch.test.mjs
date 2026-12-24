@@ -239,10 +239,10 @@ test('only what she can do yet is on screen', () => {
   G.rank = 4; p.stopCd = 20; frame(); assert.ok(btn('stop').wait > 0 && Math.ceil(btn('stop').secs) === 20, 'rank 4: Stop, and its wait');
   p.roof = true; frame(); assert.equal(btn('dodge').icon, 'TLEAP', 'on a roof the dodge is a leap'); p.roof = false;
   // Help from outside is one button, there only when there is help to be had.
-  G.stage = 4; G.op.unlocked = true; frame(40);
-  assert.ok(!btn('tick'), 'no thread answers a call: no button');
-  operator.slots[0] = { state: 'running', woven: 'on call n:\n  if n = 1: !hold 4 end\n  if n = 2: !blind 8 end\nend' };
-  G.t += 1; frame();
+  // (The hack list, 2026-12-24: once he is on the line the list is there, whatever his scripts say.)
+  G.stage = 3; G.op.unlocked = true; frame(40);
+  assert.ok(!btn('tick'), 'before stage 4 there is nothing to ask him for: no button');
+  G.stage = 4; G.t += 1; frame();
   assert.ok(btn('tick') && !btn('ask1'), "Max's button, folded");
   assert.ok(btn('max') && !btn('max').dim, 'and the MAX button: one tap to play him');
   // Knocked out, or between places: only the menu.
@@ -455,10 +455,14 @@ test("Max's calls and the fighters unfold from one button, and fold away again",
   assert.ok(btn('tick') && !pad.fan);
   press('tick'); lift(); frame();
   assert.ok(pad.fan);
-  assert.deepEqual(pad.buttons.filter(b => b.pill).map(b => b.id + ' ' + b.label), ['ask1 HOLD', 'ask2 STATIC', 'ask3 DOOR', 'crew FIGHTERS']);
+  // The hack list, the same six as on his feed, two to a row; a locked one and one he cannot pay for stand back.
+  assert.deepEqual(pad.buttons.filter(b => b.pill).map(b => b.id + ' ' + b.label), ['ask1 CAMERA', 'ask2 DOOR', 'ask3 TRAFFIC', 'ask4 NOTICE', 'ask5 MASK', 'ask6 DOOR OUT', 'crew FIGHTERS']);
   for (const b of pad.buttons.filter(b => b.pill)) assert.ok(b.h >= 44 && b.y + b.h / 2 <= H && b.y - b.h / 2 >= 0, b.id + ' is thumb-sized and on screen');
-  assert.ok(btn('ask2').dim === false && btn('ask1').dim === true, 'a call he cannot pay for stands back');
-  press('ask2'); assert.ok(hit('Digit2')); lift(); endFrame(); frame();
+  assert.ok(btn('ask1').dim === true && btn('ask2').dim === true, '10 hack time: the camera is past him, the door locked');
+  G.op.slack = 25; frame();
+  assert.ok(btn('ask1').dim === false && btn('ask2').dim === true, 'the camera he can pay for; the door is still locked');
+  assert.equal(btn('ask1').y, btn('ask2').y, '1 and 2 share a row'); assert.ok(btn('ask3').y > btn('ask1').y);
+  press('ask1'); assert.ok(hit('Digit1')); lift(); endFrame(); frame();
   assert.ok(!pad.fan, 'a call made: the list folds away');
   press('tick'); lift(); frame(); press('crew'); assert.ok(hit('KeyG')); lift(); endFrame();
   // Left alone, or a touch anywhere else, folds it too.
@@ -468,15 +472,19 @@ test("Max's calls and the fighters unfold from one button, and fold away again",
   // His offer is on a clock: it is there without being asked for, and one tap takes it.
   G.tick = { offer: { label: 'PATCH HER UP', cost: 8, until: G.t + 6 } }; frame();
   const o = btn('offer'); assert.ok(o && o.pill && o.left > .5 && !o.dim);
-  press('offer'); assert.ok(hit('Digit4')); lift(); endFrame();
+  press('offer'); assert.ok(hit('KeyY')); lift(); endFrame();
   // With the fan open as well, everything still fits.
   press('tick'); lift(); frame();
-  assert.equal(pad.buttons.filter(b => b.pill).length, 5);
+  assert.equal(pad.buttons.filter(b => b.pill).length, 8);
   for (const b of pad.buttons.filter(b => b.pill)) assert.ok(b.y + b.h / 2 <= H && b.y - b.h / 2 >= 90 && b.x - b.w / 2 >= 0, b.id + ' on screen, under the map');
-  // One column of one width: his offer is not a wider button sticking out over the calls (polish round).
-  const col = pad.buttons.filter(b => b.pill);
-  assert.equal(new Set(col.map(b => Math.round(b.w))).size, 1, 'every button in the column is as wide as the others');
-  assert.equal(new Set(col.map(b => Math.round(b.x + b.w / 2))).size, 1, 'and they line up at the edge by his button');
+  // One column of one width: his offer is not a wider button sticking out over the calls (polish round). The hacks
+  // are two to a row inside that width.
+  const full = pad.buttons.filter(b => b.pill && !b.compact), cells = pad.buttons.filter(b => b.compact);
+  assert.equal(new Set(full.map(b => Math.round(b.w))).size, 1, 'the offer and the fighters are as wide as each other');
+  assert.equal(new Set(cells.map(b => Math.round(b.w))).size, 1, 'the hacks are as wide as each other');
+  const right = b => Math.round(b.x + b.w / 2), left = b => Math.round(b.x - b.w / 2);
+  assert.equal(new Set([...full.map(right), ...cells.filter((b, i) => i % 2).map(right)]).size, 1, 'and they line up at the edge by his button');
+  assert.equal(new Set([...full.map(left), ...cells.filter((b, i) => !(i % 2)).map(left)]).size, 1, 'and at the other edge');
 });
 
 /* ---------- several fingers ---------- */
@@ -682,7 +690,7 @@ test('on a phone the voices take turns: a banner, then whoever speaks, then the 
   G.banner = null; G.tallyLine = null; G.thought = null; G.feed = []; takeTurns(d);
 });
 
-test('the ready threads a phone weaves all read as Weft, and say what keys 1 2 3 will do', async () => {
+test('the ready threads a phone weaves all read as Weft, and say what they add to her keys', async () => {
   const W = await import('../src/weft.js'), B = await import('../src/weft_book.js');
   assert.ok(B.READY.length >= 6);
   assert.ok(B.READY.some(r => r.src === B.STARTERS[0]) && B.READY.some(r => r.src === B.STARTERS[1]), "Max's own two are among them");
@@ -692,7 +700,9 @@ test('the ready threads a phone weaves all read as Weft, and say what keys 1 2 3
     assert.ok(res.ok, r.id + ': ' + JSON.stringify(res.error));
     assert.ok(r.title && r.does && /^(watch|calls)$/.test(r.kind));
     for (const m of r.src.matchAll(/!(\w+)/g)) assert.ok(early.has(m[1]), r.id + ' uses !' + m[1] + ', which is not there from the start');
-    if (r.kind === 'calls') for (const n of [1, 2, 3]) assert.ok(new RegExp('\\bn\\s*=\\s*' + n + '\\s*:\\s*!(hold|blind|door)\\s*[\\d.]+').test(r.src), r.id + ' answers key ' + n);
+    // (The hack list, 2026-12-24: a calls script adds to the hacks she asks for, it does not name her keys.)
+    if (r.kind === 'calls') assert.ok(/(?:^|\n)on call n\b/.test(r.src), r.id + ' hears her keys');
+    for (const m of r.src.matchAll(/\bn\s*=\s*(\d+)/g)) assert.ok(+m[1] >= 1 && +m[1] <= 6, r.id + ' adds to a hack on the list');
   }
 });
 

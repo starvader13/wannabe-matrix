@@ -369,6 +369,9 @@ test('every device has its words for the feed, and the pad and the touch screen 
 
 test('the field notes carry the hacks, with their real numbers', async () => {
   const src = await (await import('node:fs/promises')).readFile(new URL('../src/ui/reference.js', import.meta.url), 'utf8');
-  assert(/up\(poss\(Nm\.max\)\)\} HACKS/.test(src) && /Freeze camera/.test(src) && /Open door/.test(src) && /Stop traffic/.test(src));
+  // (The hack list, 2026-12-24: every one of the six is a row named and numbered from the table itself.)
+  assert(/up\(poss\(Nm\.max\)\)\} HACKS/.test(src) && /One list/.test(src));
+  for (const id of ['cam', 'door', 'traffic', 'notice', 'mask', 'exit']) assert(src.includes(`row('${id}'`), id);
+  assert(/\{ask\$\{H\[id\]\.n\}\}/.test(src) && /up\(H\[id\]\.label\)/.test(src), 'the number and the name come from the table');
   assert(/H\.cam\.lasts/.test(src), 'the notes read the table, not copies of it');
 });

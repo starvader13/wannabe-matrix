@@ -13,17 +13,18 @@ every 5:
 end
 on raid: wait 14 !lamp 20 end
 `,
-`~ slot 2: Iris asks from inside with keys 1 2 3
+`~ slot 2: Iris asks for my hacks by number, 1 to 6.
+~ I always do the hack. This adds to it: n is its number.
 on call n:
-  if n = 1: !hold 6 end
-  if n = 2: !blind 30 end
-  if n = 3: !door 60 end
+  if n = 1 and @iris.hunted > 0: !hold 3 end
+  if n = 3 and @iris.hunted > 0: !blind 10 end
 end
 `,
 ];
 
 // Ready scripts: whole scripts that can be run as they are. A phone has no room to write one, so its
-// console offers these instead (src/console.js). `watch` scripts act by themselves; `calls` scripts answer keys 1 2 3.
+// console offers these instead (src/console.js). `watch` scripts act by themselves; `calls` scripts add to her keys:
+// she asks for hack n on the one list (src/hacks.js ORDER), Max always does it, and these add something to it.
 // They use only the verbs Max starts with.
 export const READY = [
   { id: 'stand', kind: 'watch', title: 'Keep her standing', does: `Freezes the ${Nm.watchers} when she is badly hurt and hunted, calls out each ${Nm.watcher} that comes, feeds her body, and puts the camp lamp out in a raid.`, src: STARTERS[0] },
@@ -41,32 +42,61 @@ on hurt:
 end
 on raid: wait 14 !lamp 30 end
 ` },
-  { id: 'calls', kind: 'calls', title: `${poss(Nm.max)} calls`, does: 'A bit of everything: a freeze to get clear, a long blind spot, and her front door as a way out.', src: STARTERS[1] },
-  { id: 'fight', kind: 'calls', title: 'Calls for a fight', does: 'Two freezes, a long one to finish a fight and a short cheap one to break a wind-up, and a short blind spot.',
-    src: `~ calls for a fight
+  { id: 'calls', kind: 'calls', title: `${poss(Nm.max)} calls`, does: `With the camera (1), a short freeze if ${Nm.watchers} are on her; with the jam (3), a few seconds of static.`, src: STARTERS[1] },
+  { id: 'fight', kind: 'calls', title: 'Calls for a fight', does: 'With the camera (1), a long freeze to finish a fight; with the jam (3), a short cheap one to break a wind-up.',
+    src: `~ calls for a fight: a freeze with the camera and the jam
+on call n:
+  if n = 1: !hold 6 end
+  if n = 3: !hold 3 end
+end
+` },
+  { id: 'slip', kind: 'calls', title: 'Calls for slipping away', does: 'With the camera (1), half a minute nobody can report her; with the open door (2), her front door as a second way out.',
+    src: `~ calls for slipping away: static with the camera, a second door with the door
+on call n:
+  if n = 1: !blind 30 end
+  if n = 2: !door 60 end
+end
+` },
+  { id: 'lean', kind: 'calls', title: 'Lean calls', does: `The hacks and nothing added, for when the ${Nm.hackTime} keeps running out.`,
+    src: `~ lean calls: the hacks on their own, nothing added
+on call n: !say "on it" end
+` },
+];
+
+// The call scripts as they shipped before the one hack list (2026-12-24), when her keys 1 2 3 were whatever slot 2
+// said. A save still holding one of these word for word gets its new version (src/weft_host.js load): the player
+// never wrote them. Anything the player wrote is left exactly as it is, and still runs (its lines now add to a hack).
+export const RETIRED = new Map([
+  [`~ slot 2: Iris asks from inside with keys 1 2 3
+on call n:
+  if n = 1: !hold 6 end
+  if n = 2: !blind 30 end
+  if n = 3: !door 60 end
+end
+`, 'calls'],
+  [`~ calls for a fight
 on call n:
   if n = 1: !hold 10 end
   if n = 2: !hold 3 end
   if n = 3: !blind 20 end
 end
-` },
-  { id: 'slip', kind: 'calls', title: 'Calls for slipping away', does: 'A full minute nobody can report her, the longest way out, and a short freeze to get through a doorway.',
-    src: `~ calls for slipping away
+`, 'fight'],
+  [`~ calls for slipping away
 on call n:
   if n = 1: !blind 60 end
   if n = 2: !door 90 end
   if n = 3: !hold 3 end
 end
-` },
-  { id: 'lean', kind: 'calls', title: 'Lean calls', does: `Smaller and cheaper versions of all three, for when the ${Nm.hackTime} keeps running out.`,
-    src: `~ lean calls: less of each, for less
+`, 'slip'],
+  [`~ lean calls: less of each, for less
 on call n:
   if n = 1: !hold 3 end
   if n = 2: !blind 12 end
   if n = 3: !door 30 end
 end
-` },
-];
+`, 'lean'],
+].map(([old, id]) => [old.trim(), id]));
+export const renewed = src => { const id = typeof src === 'string' ? RETIRED.get(src.trim()) : null; return id ? READY.find(r => r.id === id).src : src; };
 
 // A phone can't type the new verb into a script. Offer one use of each
 // earned word, at exactly the point the editor lets Max use it.
@@ -469,5 +499,5 @@ export const WORDS = {
   'on out r': 'a resident got out',
   'on hurt': 'Iris was hit (once a second at most)',
   'on raid': 'a Drone has set off for the camp',
-  'on call n': 'Iris pressed 1, 2 or 3 in the city',
+  'on call n': 'Iris asked for hack n (1 to 6, the numbers on your street feed); you do the hack, this adds to it',
 };

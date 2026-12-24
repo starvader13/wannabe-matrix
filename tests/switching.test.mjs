@@ -468,6 +468,7 @@ test('review #10: the new-hack line names the one key, through names.js', async 
   const src = await (await import('node:fs/promises')).readFile(new URL('../src/hacks.js', import.meta.url), 'utf8');
   assert.ok(!/Play him \(\{tick\}\)/.test(src), 'the old two-step line is gone');
   // (Batch B: several gained at once are one line, so the line names a list of them.)
-  assert.match(src, /\$\{Nm\.max\} can \$\{list\} now\. Press \{tick\} to work her street from his \$\{Nm\.console\}\./);
+  // (The hack list, 2026-12-24: each gained hack carries its number, and asking by number comes first.)
+  assert.match(src, /\$\{Nm\.max\} can \$\{list\} now\. Ask by number, or press \{tick\} to work her street from his \$\{Nm\.console\}\./);
   assert.equal(keyed('Press {tick} to work her street.'), 'Press Tab to work her street.');
 });

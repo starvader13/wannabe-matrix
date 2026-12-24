@@ -91,7 +91,7 @@ export function drawGlyph(c, ch, x, y, size, color, edge = false) {
     const cross = () => { bar(c, cx - arm, y - span, 2 * arm, 2 * span, r, r); bar2(c, cx - span, y - arm, 2 * span, 2 * arm, r); };
     if (edge) { cross(); c.strokeStyle = 'rgba(10,12,12,0.62)'; c.lineWidth = 2.4; c.stroke(); }
     c.globalAlpha = alpha * .26; cross(); c.fillStyle = color; c.fill(); c.globalAlpha = alpha;
-    const lit = { DU: 'u', DD: 'd', DL: 'l', DR: 'r', DA: 'ulr', DV: 'ud' }[name];
+    const lit = { DU: 'u', DD: 'd', DL: 'l', DR: 'r', DA: 'ulr', DV: 'ud', DP: 'udlr' }[name];
     c.fillStyle = color;
     for (const a of lit) {
       const dx = a === 'l' ? -1 : a === 'r' ? 1 : 0, dy = a === 'u' ? -1 : a === 'd' ? 1 : 0;

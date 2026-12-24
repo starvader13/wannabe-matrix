@@ -11,7 +11,6 @@ import { getSetting, lookScale, lookFlip, recall, keep } from './settings.js';
 import { view, onView, watchView } from './view.js';
 import { zoneAt } from './ui/zones.js';
 import { openMap } from './ui/map.js';
-import { callNames } from './tick.js';
 import { hackRows, kindOf } from './hacks.js';
 import { openPause } from './ui/menu.js';
 import { hasChoice } from './checkpoint.js';
@@ -28,6 +27,7 @@ export const TOUCH = {
   tap: 14, tapFor: .4, swipe: 54,             // a tap moves less than this and is shorter than this; a swipe travels this far
   grow: 10,                                   // a thumb is not a point: a near miss still presses
   fanFor: 5,                                  // Argus's calls fold away again after this long untouched
+  listWide: 1.32,                              // the unfolded column, in pills: wide enough for two hacks a row
   again: .32, near: 70,                       // a second tap on the stick side this soon, this close, locks the run on (or lets it go)
   learn: 4, intro: 3,                       // a button's name fades once it has been used this often; a new button is shown off this long
 };
@@ -101,7 +101,7 @@ export const touchState = () => ({ source: src, points, pad });
 // (spot and pill answer in the same scratch object each time, and each button is the same object from frame to
 // frame, wiped and filled again: the layout runs every frame and should leave nothing behind to be swept up.)
 const AT = { x: 0, y: 0, r: 0, w: undefined, h: undefined }, pool = new Map();
-const BLANK = { code: undefined, big: undefined, charge: undefined, label: undefined, lit: undefined, dim: undefined, level: undefined, count: undefined, wait: undefined,
+const BLANK = { compact: undefined, code: undefined, big: undefined, charge: undefined, label: undefined, lit: undefined, dim: undefined, level: undefined, count: undefined, wait: undefined,
   secs: undefined, pill: undefined, n: undefined, cost: undefined, left: undefined, urgent: undefined, name: undefined, fresh: undefined, want: undefined, show: undefined };
 function spot(name) {
   const [ox, oy, r] = SPOT[name], s = pad.place, sf = pad.safe;
@@ -242,26 +242,28 @@ export function layout(ctx = context(), force = false) {
   if (hint) button('use', 'TUSE', spot('use'), { code: 'KeyE', mode: 'tap', label: hint });
   if (p.hadGun) button('shoot', 'TSHOOT', spot('shoot'), { code: 'KeyL', mode: 'tap', count: p.ammo, dim: !(p.ammo > 0) });
   if (G.rank >= 4) button('stop', 'TSTOP', spot('stop'), { code: 'KeyF', mode: 'tap', wait: p.stopCd > 0 ? p.stopCd / 40 : 0, secs: p.stopCd });
-  // Help from outside: one button, and what can be asked for unfolds beside it (Argus's three calls, the fighters
-  // at the camp). Two taps, so nothing costly is spent by a stray thumb. Argus's offer is on a clock, so that one
-  // shows by itself.
-  const op = G.op, late = G.stage >= 4, names = late && op.unlocked ? callNames().filter(k => k.label) : [];
+  // Help from outside: one button, and what can be asked for unfolds beside it (the hack list, the same six numbered
+  // pills as on Max's feed, and the fighters at the camp). Two taps, so nothing costly is spent by a stray thumb.
+  // Argus's offer is on a clock, so that one shows by itself.
+  const op = G.op, late = G.stage >= 4, rows = late && op.unlocked ? hackRows() : [];
   const crew = late && roleCount('fighter') > 0, offer = late && op.unlocked && G.tick && G.tick.offer;
-  if (!names.length && !crew) pad.fan = false;
-  if (names.length || crew) button('tick', 'TTICK', spot('tick'), { mode: 'fn', lit: pad.fan });
-  const n = (offer ? 1 : 0) + (pad.fan ? names.length + (crew ? 1 : 0) : 0);
-  // One column of one width: with his offer up (its label is the longest) every call in the column takes its width,
-  // so the set reads as one stack of equal buttons instead of one wide one sticking out over the rest.
-  const wide = offer ? 1.32 : 1;
+  if (!rows.length && !crew) pad.fan = false;
+  if (rows.length || crew) button('tick', 'TTICK', spot('tick'), { mode: 'fn', lit: pad.fan });
+  // The six go two to a row (1 2 / 3 4 / 5 6), so the whole list takes the room three calls took: one column of one
+  // width, his offer and the fighters full width above and below.
+  const grid = Math.ceil(rows.length / 2), n = (offer ? 1 : 0) + (pad.fan ? grid + (crew ? 1 : 0) : 0), wide = TOUCH.listWide;
   let row = 0;
-  if (offer) button('offer', 'TTICK', pill(row++, n, wide), { code: 'Digit4', mode: 'tap', pill: true, label: offer.label, cost: offer.cost, dim: offer.cost > op.slack, left: Math.max(0, Math.min(1, (offer.until - G.t) / 9)), urgent: true });
+  if (offer) button('offer', 'TTICK', pill(row++, n, wide), { code: 'KeyY', mode: 'tap', pill: true, label: offer.label, cost: offer.cost, dim: offer.cost > op.slack, left: Math.max(0, Math.min(1, (offer.until - G.t) / 9)), urgent: true });
   if (pad.fan) {
-    const can = op.auto && !(op.down > 0), busy = { hold: G.hold, blind: G.scramble, door: G.tempExit };
-    for (const k of names) {
-      const on = busy[k.verb] > 0;
-      button('ask' + k.n, null, pill(row++, n, wide), { code: 'Digit' + k.n, mode: 'tap', pill: true, n: k.n, label: k.label.replace(/ [\d.]+s$/, ''),
-        cost: on ? null : k.cost != null ? Math.ceil(k.cost) : null, secs: on ? busy[k.verb] : 0, dim: !on && !(can && (k.cost ?? 0) <= op.slack) });
-    }
+    // Drawn as his feed draws them (same number and states, the name's noun): a locked one stands back. In a
+    // half-width cell the price gives way to the name; dimmed, he cannot pay for it now.
+    rows.forEach((r, i) => {
+      const at = pill(row + (i >> 1), n, wide), gap = 6 * pad.place, cw = (at.w - gap) / 2;
+      at.x += (i % 2 ? 1 : -1) * (cw + gap) / 2; at.w = cw;
+      button('ask' + r.n, null, at, { code: 'Digit' + r.n, mode: 'tap', pill: true, n: r.n, label: r.short, compact: true,
+        cost: null, secs: r.state === 'cooling' ? r.cool : 0, dim: r.state !== 'ready' });
+    });
+    row += grid;
     if (crew) button('crew', 'TCREW', pill(row++, n, wide), { code: 'KeyG', mode: 'tap', pill: true, label: 'FIGHTERS', secs: G.allyCd > 0 ? G.allyCd : 0, dim: G.allyCd > 0 });
   }
 }

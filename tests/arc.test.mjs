@@ -145,19 +145,20 @@ test('the seam: reach it in time and the Warden arrives lighter', () => {
   assert.equal(G.beat, null); assert.equal(G.arc.splinters, 0); assert.match(G.tallyLine.text, /All mended/);
 });
 
-test('Max: keys 1 2 3 are named and priced from the threads on his loom', () => {
+// (The hack list, 2026-12-24: her keys are the hacks; his scripts only add to them, and that is what is read here.)
+test('Max: what his scripts add to her keys is named and priced from the threads on his loom', () => {
   reset();
-  assert.deepEqual(tk.callNames().map(k => [k.n, k.label, k.cost]), [[1, 'HOLD 6s', 36], [2, 'STATIC 30s', 15], [3, 'DOOR', 30]]);
+  assert.deepEqual(tk.scriptAdds().map(k => [k.n, k.label, k.cost]), [[1, 'HOLD 3s', 18], [3, 'STATIC 10s', 5]]);
   G.registrar = { alive: true }; G.tick.names = null;
-  assert.equal(tk.callNames()[0].cost, 72, 'the hold costs double while the Warden is up');
+  assert.equal(tk.scriptAdds()[0].cost, 36, 'the hold costs double while the Warden is up');
   G.registrar = null;
 });
 
-test('Max: he offers what the moment needs, key 4 takes it, and it costs slack', async () => {
+test('Max: he offers what the moment needs, Y takes it, and it costs slack', async () => {
   reset(); put(p, inView.a);
   p.hp = 30; run(8);
-  assert.equal(G.tick.offer?.id, 'patch'); assert.match((await import(S + 'prompts.js')).keyed(G.tickLine.text), /Press 4/);   // hints name actions; keyed() spells the key
-  pressed.add('Digit4'); run(0.04);
+  assert.equal(G.tick.offer?.id, 'patch'); assert.match((await import(S + 'prompts.js')).keyed(G.tickLine.text), /Press Y/);   // hints name actions; keyed() spells the key
+  pressed.add('KeyY'); run(0.04);
   assert.equal(p.hp, 60); assert.equal(Math.round(G.op.slack), 85); assert.equal(G.tick.offer, null);
   // not enough slack: he does not offer what he cannot pay for
   reset(); put(p, inView.a); p.hp = 30; G.op.slack = 5; run(8, () => { G.op.slack = 5; });
@@ -174,7 +175,7 @@ test('Max: ringing the next street sends the hunt to where she is not', () => {
   run(8, () => { put(g, across.s); g.leaving = false; });
   assert.equal(G.tick.offer?.id, 'ring', 'a Watcher hunting her on reports, not yet on top of her');
   const heat = G.heat.get('player') || 0;
-  pressed.add('Digit4'); run(0.04);
+  pressed.add('KeyY'); run(0.04);
   const k = M.known('player');
   assert(k && k.by === 'tick' && Math.hypot(k.x - p.x, k.y - p.y) > 200, 'Control now believes she is a street away');
   assert(G.scramble > 7, 'and nobody can correct it for a few seconds'); assert.equal(Math.round(G.op.slack), 80);

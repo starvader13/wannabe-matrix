@@ -2,7 +2,7 @@ import { actionCue, drawAction, ACTION_HEIGHT } from './action.js';
 import { G, compute, SKILLS } from '../state.js';
 import { operator } from '../weft_host.js';
 import { active, SHOWN } from '../deep.js';
-import { callNames } from '../tick.js';
+import { hackRows } from '../hacks.js';
 import { latest, spoken } from './notices.js';
 import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow, slab, measure } from './paint.js';
 import { campStamp } from './camp.js';
@@ -24,7 +24,7 @@ import { freedSplit } from '../script/rescues.js';
 //   the keys           while the story is still teaching them (before the first fight), and the mouse-look reminder
 // Settings › Camera › More HUD info (hudMore) brings every count, key and label back. REPORT-B-UI.md has the inventory.
 export { hudMore };
-export const QUIET = { vitalsHold: 4, fade: .45, countsHold: 4, feedLife: 7, feedRows: 2, lowHp: .5 };
+export const QUIET = { vitalsHold: 4, fade: .45, countsHold: 4, feedLife: 7, feedRows: 2, lowHp: .5, listHold: 4 };
 
 // The part of town Iris is in, its level and its mood (src/civic.js), one small line under Wanted:
 // "WEST SIDE  /  CURFEW · stubborn". The words are made again only when one of the three changes.
@@ -372,8 +372,11 @@ function quietRight(c, w, shade) {
   const fx = (G.hold > 0 ? `${Nm.watchers} held ` + Math.ceil(G.hold) + 's   ' : '') + (G.scramble > 0 ? 'blinded ' + Math.ceil(G.scramble) + 's   ' : '') +
     (G.tempExit > 0 ? 'front door open ' + Math.ceil(G.tempExit) + 's' : '');
   const counts = d.counts && G.stage >= 2;
-  if (!raid && !offer && !fx && !counts) return 0;
-  const height = (raid ? 56 : 0) + (counts ? 44 : 0) + (fx ? 22 : 0) + (offer ? 34 : 0);
+  // The hack list comes up for a moment when she asks for one (src/tick.js askMax): which key was which, and what it
+  // cost, then it folds away again. Standing, it is with More HUD info (Batch B's quiet screen).
+  const list = !d.real && G.op.unlocked && G.stage >= 4 && G.tick?.askedT != null && G.t - G.tick.askedT < QUIET.listHold;
+  if (!raid && !offer && !fx && !counts && !list) return 0;
+  const height = (raid ? 56 : 0) + (counts ? 44 : 0) + (fx ? 22 : 0) + (offer ? 34 : 0) + (list ? 60 : 0);
   if (shade) return slab(c, w - 300, 0, 300, height + 90, true);
   let y = 33;
   if (raid) {
@@ -388,6 +391,7 @@ function quietRight(c, w, shade) {
     y += 44;
   }
   if (fx) { text(c, fx.trim(), x, y, 13, fg, 600, 'right', 260); y += 22; }
+  if (list) y = hackList(c, x, y + 4, fg, d.accent);
   if (offer) y = offerRow(c, x, y + 4, offer, fg);
   return y;
 }
@@ -401,7 +405,7 @@ function right(c, w, shade) {
   // Argus's offer is on a clock: it shows even in a fight, when the rest of this column folds away.
   const offer = !d.real && G.tick?.offer, loose = offer && !d.detail;
   if (!d.detail && !raid && !effects && !offer) return 0;
-  const height = (d.detail ? early ? 64 : op.unlocked ? 258 : 88 : 0) + (raid ? 56 : 0) + (effects ? 48 : 0) + calls.length * 17 + (loose ? 40 : 0);
+  const height = (d.detail ? early ? 64 : op.unlocked ? 294 : 88 : 0) + (raid ? 56 : 0) + (effects ? 48 : 0) + calls.length * 17 + (loose ? 40 : 0);
   if (shade) return slab(c, w - (early ? 260 : 390), 0, early ? 260 : 390, height + 110, true);
   let y = 33;
   if (raid) {
@@ -437,21 +441,7 @@ function right(c, w, shade) {
       }
       // What he will do if asked, and what it costs him. Greyed while he cannot pay or cannot answer.
       if (G.stage >= 4 && !d.real) {
-        // A key no running thread answers is left out: the row only ever shows what pressing a key will do.
-        const names = callNames().filter(k => k.label), can = op.auto && !(op.down > 0);
-        const busy = { hold: G.hold, blind: G.scramble, door: G.tempExit };
-        let tx = x - 226;
-        for (const k of names) {
-          // Working right now: the seconds left, underlined. Otherwise its price, dimmed if he cannot pay or answer.
-          const on = busy[k.verb] > 0, name = k.label.replace(/ [\d.]+s$/, '');
-          const str = '{ask' + k.n + '}  ' + name + ' ' + (on ? Math.ceil(busy[k.verb]) + 's' : k.cost != null ? Math.ceil(k.cost) : '');
-          c.globalAlpha = on || (can && (k.cost ?? 0) <= op.slack) ? 1 : .45;
-          text(c, str, tx, y, 12, fg, 600, 'left', 76);
-          if (on) rect(c, tx, y + 9, Math.min(76, measure(c, str)), 2, d.accent);
-          tx += 80;
-        }
-        c.globalAlpha = 1;
-        if (names.length) y += 20;
+        y = hackList(c, x, y, fg, d.accent);
         y = offer ? offerRow(c, x, y, offer, fg) : (text(c, '{offer}   take his offer, when he makes one', x, y, 12, fg, 400, 'right', 236), y + 22);
       }
       const rows = wrap(c, 'CAMP   /   ' + camp, 236, 13);
@@ -468,6 +458,24 @@ function right(c, w, shade) {
   }
   if (loose) y = offerRow(c, x, y + 4, offer, fg);
   return y;
+}
+
+// The hack list, as Iris sees it: the same six, numbered as on Max's feed (src/hacks.js hackRows) and named by their
+// noun (FREEZE CAMERA is CAMERA), two to a row. The price when he can do it now; its seconds, underlined, while it cools; dim while he cannot pay; a locked one
+// faint and unpriced, as the feed shows it. The keys are hers ({ask1}...), which are his ({hack1}...).
+const LIST_ROWS = 3;
+function hackList(c, x, y, fg, accent) {
+  const rows = hackRows(), cw = 118;
+  rows.forEach((r, i) => {
+    const tx = x - 236 + (i % 2) * cw, ty = y + Math.floor(i / 2) * 18, cooling = r.state === 'cooling' || r.state === 'uploading';
+    const tail = r.state === 'locked' ? '' : r.state === 'cooling' ? Math.ceil(r.cool) + 's' : String(r.cost);
+    const str = '{ask' + r.n + '} ' + r.short + (tail ? ' ' + tail : '');
+    c.globalAlpha = r.state === 'locked' ? .3 : r.state === 'ready' || cooling ? 1 : .45;
+    text(c, str, tx, ty, 12, fg, 600, 'left', cw - 6);
+    if (cooling) rect(c, tx, ty + 9, Math.min(cw - 6, measure(c, str)) * (r.state === 'cooling' ? 1 - r.cool / r.coolOf : 1), 2, accent);
+  });
+  c.globalAlpha = 1;
+  return y + LIST_ROWS * 18 + 2;
 }
 
 // Argus's offer: the key, what it does, what it costs, and how long he will wait.

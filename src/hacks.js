@@ -30,19 +30,25 @@ import { FIX_FROM, MAX_FIX, FIX_BOUNCE } from './script/civic.js';
    slack: what it costs Argus (his pool is 100, 120 after the seventh lesson, refilling at 3 a second plus 1 per fixer).
    trace: what it adds to TRACE (0 to 100; it drains 2.5 a second; at 100 his line is cut for 25 s and two Shades come).
    cool:  seconds before the same hack can be fired again.   up: seconds of upload before it takes.   lasts: seconds it holds.
-   from:  when the story hands it to him.                                                                             */
+   from:  when the story hands it to him.   short: its noun, where two share a row (her HUD's list, her phone's pills). */
 export const HACKS = {
   //        key    name             slack trace cool  up    lasts   from
-  cam:     { n: 1, label: 'FREEZE CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: 'from your first day on the line' },
-  door:    { n: 2, label: 'OPEN DOOR', cost: 35, trace: 16, cool: 14, up: 0.9, lasts: 20, from: 'from the second act, or after the first seam' },
-  traffic: { n: 3, label: 'STOP TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Warden' },
-  notice:  { n: 4, label: Up.changeNotice, cost: 20, trace: 10, cool: 20, up: 0.8, lasts: 0, from: FIX_FROM },
+  cam:     { n: 1, label: 'FREEZE CAMERA', short: 'CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: 'from your first day on the line' },
+  door:    { n: 2, label: 'OPEN DOOR', short: 'DOOR', cost: 35, trace: 16, cool: 14, up: 0.9, lasts: 20, from: 'from the second act, or after the first seam' },
+  traffic: { n: 3, label: 'STOP TRAFFIC', short: 'TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Warden' },
+  notice:  { n: 4, label: Up.changeNotice, short: 'NOTICE', cost: 20, trace: 10, cool: 20, up: 0.8, lasts: 0, from: FIX_FROM },
   // The escort hacks, once Iris has met him: a woken person off Control's cameras, or a door near them as a way out.
   // (The feed is only ever read as Max: "you" is him, so the wait is for Iris to come to him.)
-  mask:    { n: 5, label: Up.mask, cost: 30, trace: 14, cool: 45, up: 0.6, lasts: 20, from: `once ${Nm.iris} has come to meet you` },
-  exit:    { n: 6, label: Up.exitDoor, cost: 30, trace: 16, cool: 20, up: 0.9, lasts: 60, from: `once ${Nm.iris} has come to meet you` },
+  mask:    { n: 5, label: Up.mask, short: Up.mask, cost: 30, trace: 14, cool: 45, up: 0.6, lasts: 20, from: `once ${Nm.iris} has come to meet you`, herFrom: `once you have met ${Nm.max}` },
+  exit:    { n: 6, label: Up.exitDoor, short: Up.exitDoor, cost: 30, trace: 16, cool: 20, up: 0.9, lasts: 60, from: `once ${Nm.iris} has come to meet you`, herFrom: `once you have met ${Nm.max}` },
 };
+// THE HACK LIST (owner, 2026-12-24: Iris and Max share one list). This order is the list: number n is ORDER[n - 1],
+// the same hack whoever presses it. Max fires it from his street feed; Iris's number key asks him for it, and he
+// does that very hack at the best target round her (askHack). Max's scripts can add to an answer (on call n, where n
+// is this number) but never swap it for another. Everything that shows a number (her HUD row and pills, his feed,
+// the field notes, the console, the pad and touch hints) reads it from here, through hackRows.
 export const ORDER = ['cam', 'door', 'traffic', 'notice', 'mask', 'exit'];
+export const hackAt = n => ORDER[n - 1] || null;
 // Masking puts the trace on Iris instead: Control looks harder for her while it cannot count them (35 heat takes her
 // past the 30 at which it acts). A door out has to be a real way off: the walker still far from the tower, the door a
 // short walk away (EXIT_MIN to EXIT_NEAR), once per walk out, and only for the one it was opened for.
@@ -100,7 +106,7 @@ export function initHacks() {
   G.watch = null;
 }
 const GAINED = { cam: 'loop the corner cameras', door: 'open a building for you', traffic: 'jam a junction', notice: `change ${poss(Nm.control)} notices`,
-  mask: `mask someone you woke from ${poss(Nm.control)} cameras ({offer} when he offers)`, exit: 'turn a door near someone you woke into a way out ({offer} when he offers)' };
+  mask: `mask someone you woke from ${poss(Nm.control)} cameras`, exit: 'turn a door near someone you woke into a way out' };
 // Who is awake, steady and still inside: the people the escort hacks are for.
 export const walkers = () => G.residents.filter(r => r.dazed && r.steady && r.alive && !r.out && !r.dying);
 // The escort targets: each walker (mask), and the doors near one (exit). Made fresh each time they are asked for.
@@ -261,7 +267,7 @@ const LINES = {
   exit: ['That door is a way out now. A minute. Walk them through it.', 'Door is open, and it goes all the way out.'],
 };
 
-// The escort hacks' effects, also taken from Iris's side when he offers them (src/tick.js, key 4).
+// The escort hacks' effects, also taken from Iris's side when he offers them (src/tick.js, his offer).
 export function maskOn(a, secs = HACKS.mask.lasts) {
   if (!a) return;
   a.masked = secs;
@@ -469,8 +475,9 @@ export function updateHacks(dt) {
   const gained = ORDER.filter(id => !s.known.has(id) && unlocked(id));
   if (gained.length) {
     for (const id of gained) s.known.add(id);
-    const what = gained.map(id => GAINED[id]), list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what.at(-1) : what[0];
-    feed(`${Nm.max} can ${list} now. Press {tick} to work her street from his ${Nm.console}.`, 'good');      // one key puts him on the line (src/switching.js)
+    // Each with its number on the one list: the key she asks with is the key he hacks with.
+    const what = gained.map(id => `${GAINED[id]} ({ask${HACKS[id].n}})`), list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what.at(-1) : what[0];
+    feed(`${Nm.max} can ${list} now. Ask by number, or press {tick} to work her street from his ${Nm.console}.`, 'good');      // one key puts him on the line (src/switching.js)
   }
   updateCams(dt);
   for (const d of DOORS) if (d.open > 0) d.open = Math.max(0, d.open - dt);
@@ -498,7 +505,23 @@ export function hackRows() {
   return ORDER.map(id => {
     const h = HACKS[id], cool = s ? s.cool[id] : 0;
     const state = !unlocked(id) ? 'locked' : s && s.up && s.up.id === id ? 'uploading' : cool > 0 ? 'cooling' : G.op.slack < h.cost ? 'dry' : 'ready';
-    return { id, n: h.n, label: h.label, cost: h.cost, trace: h.trace, cool, coolOf: h.cool, state, from: h.from };
+    return { id, n: h.n, label: h.label, short: h.short, cost: h.cost, trace: h.trace, cool, coolOf: h.cool, state, from: h.from, herFrom: h.herFrom || h.from };
   });
+}
+
+// Iris asks for hack n from the street. Max does that very hack, the one with the same number on his feed, at the best
+// target in his reach of her: for a camera, one with her in shot first; otherwise the nearest that will take it.
+// Nothing is aimed: the feed is where he aims. Returns { n, id, label, tg, no }: no is why it could not be done (the
+// same words his feed would show), or null once the upload has started.
+export function askHack(n) {
+  const id = hackAt(n);
+  if (!id) return { n, id: null, label: '', tg: null, no: 'no such hack' };
+  const h = HACKS[id], out = { n, id, label: h.label, tg: null, no: null };
+  if (!unlocked(id)) { out.no = 'not yet: ' + (h.herFrom || h.from); sfx('deny'); return out; }
+  const p = G.player, rank = t => (id === 'cam' && camSees(t, p) ? -1e6 : 0) + reachOf(t, p);
+  const all = p ? listOf[id]().filter(inReach).sort((a, b) => rank(a) - rank(b)) : [];
+  out.tg = all.find(t => !refusal(id, t)) || all[0] || null;
+  out.no = fire(id, out.tg);
+  return out;
 }
 export { kindOf };

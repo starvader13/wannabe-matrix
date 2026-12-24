@@ -71,7 +71,9 @@ function pill(c, b, k) {
   c.lineWidth = 1.5; c.strokeStyle = b.urgent ? BLUE : BONE; c.stroke();
   const fg = b.down ? DARK : BONE, size = Math.max(13, 13 * s);
   let tx = x + 12 * s;
-  if (b.n) { rect(c, x + 8 * s, b.y - 11 * s, 22 * s, 22 * s, b.down ? DARK : BONE); text(c, b.n, x + 19 * s, b.y + .5, Math.max(13, 14 * s), b.down ? BONE : DARK, 700, 'center'); tx = x + 38 * s; }
+  // A half-width cell (the hack list, two to a row) keeps a smaller number box so the name has the room.
+  const nb = b.compact ? 18 : 22, off = b.compact ? 6 : 8;
+  if (b.n) { rect(c, x + off * s, b.y - nb / 2 * s, nb * s, nb * s, b.down ? DARK : BONE); text(c, b.n, x + (off + nb / 2) * s, b.y + .5, Math.max(13, (b.compact ? 13 : 14) * s), b.down ? BONE : DARK, 700, 'center'); tx = x + (off + nb + 8) * s; }
   else if (b.icon) { drawIcon(c, b.icon, x + 19 * s, b.y, 11 * s, b.urgent && !b.down ? BLUE : fg); tx = x + 36 * s; }
   const tail = b.secs > 0 ? Math.ceil(b.secs) + 's' : b.cost != null ? String(b.cost) : '';
   const room = x + b.w - 10 * s - tx - (tail ? 30 * s : 0);

@@ -5,7 +5,8 @@ import * as W from './weft.js';
 import * as B from './weft_book.js';
 import * as A from './audio.js';
 import * as D from './deep.js';
-import { callNames } from './tick.js';
+import { scriptAdds } from './tick.js';
+import { hackRows } from './hacks.js';
 import { tapLoom } from './ui/loom.js';
 import { Nm, Cap, Up, poss } from './names.js';
 
@@ -42,7 +43,7 @@ const KEYWORDS = {
 
 let el = null;          // { root, ta, gutter, errbar, status, ... }
 let open = false, readable = true;
-let cur = 1, tab = 'start';      // a first visit opens on the briefing, beside the thread that answers keys 1 2 3
+let cur = 1, tab = 'start';      // a first visit opens on the briefing, beside the thread that adds to her keys 1 to 6
 let dirty = [false, false, false, false, false];
 let drafts = ['', '', '', '', ''];   // unsaved-to-loom text per slot, this sitting
 let err = null;         // { line, msg } shown in the gutter
@@ -156,14 +157,14 @@ let armed = '';          // the ready thread that was tapped once over a thread 
 const same = (a, b) => String(a || '').trim() === String(b || '').trim();
 const readyThreads = () => B.phoneThreads(op().unlocked);
 const readyOn = i => { const text = wovenText(i) ?? slotSrc(i); return readyThreads().find(r => same(r.src, text)) || null; };
-// What keys 1 2 3 would do under this script, and what each costs in hack time.
-const KEYNAME = { hold: 'Hold', blind: 'Static', door: 'Door' };
+// What this script adds when Iris asks for hack n (the one list, src/hacks.js ORDER), and what that costs in hack time.
+const KEYNAME = { hold: 'Hold', blind: 'Static', door: 'Front door', say: 'Says' };
 function keysOf(src) {
-  return [1, 2, 3].map(n => {
-    const m = new RegExp('\\bn\\s*=\\s*' + n + '\\s*:\\s*!(\\w+)\\s*([\\d.]+)?').exec(src);
+  return [1, 2, 3, 4, 5, 6].map(n => {
+    const m = new RegExp('\\bn\\s*=\\s*' + n + '(?![\\d.])[^:\\n]*:\\s*!(\\w+)\\s*([\\d.]+)?').exec(src);
     if (!m) return null;
-    const v = m[1], a = Number(m[2]) || 0, cost = v === 'hold' ? 6 * a : v === 'blind' ? a / 2 : 30;
-    return { n, name: (KEYNAME[v] || v) + (a ? ' ' + a + 's' : ''), cost: Math.ceil(cost) };
+    const v = m[1], a = Number(m[2]) || 0, cost = v === 'hold' ? 6 * a : v === 'blind' ? a / 2 : v === 'door' ? 30 : 0;
+    return { n, name: '+ ' + (KEYNAME[v] || v) + (a && v !== 'door' ? ' ' + a + 's' : ''), cost: Math.ceil(cost) };
   }).filter(Boolean);
 }
 function phoneHtml() {
@@ -178,7 +179,7 @@ function phoneHtml() {
   html += '</div>';
   html += `<div class="lp-ready"><h4>PUT IN SCRIPT ${cur + 1}</h4>`;
   if (mine) html += `<p class="lp-own">Script ${cur + 1} holds one you wrote${st === 'running' ? ', and it is running' : ''}. Picking a ready one replaces it.</p>`;
-  const sections = { calls: `ANSWERS HER CALLS · what she can ask for, and its cost in ${Nm.hackTime}`,
+  const sections = { calls: `ADDS TO HER CALLS · she asks for hack 1 to 6 and you do it; these add something, at its cost in ${Nm.hackTime}`,
     earned: 'FROM THE BOOK · acts by itself', watch: 'WATCHES OVER HER · acts by itself' };
   for (const [kind, title] of Object.entries(sections)) {
     const cards = readyThreads().filter(r => r.kind === kind);
@@ -547,7 +548,7 @@ function bookHtml() {
   } else {
     const all = (B.LESSONS || []).length, done = op().done && op().done.size || 0;
     html += `<h4>BOOK</h4><p>${all && done >= all ? `Every lesson is done. The ${Nm.scripts} are yours.` : 'No lesson waiting. More come as the city opens up.'}</p>`;
-    html += `<p class="dim">${Cap.scripts} keep running after you leave. Iris can call from inside with 1, 2 and 3.</p>`;
+    html += `<p class="dim">${Cap.scripts} keep running after you leave. Iris asks for your hacks from inside by number, 1 to 6, the same numbers as on your street feed.</p>`;
   }
   html += backHtml();
   return html;
@@ -557,6 +558,8 @@ function bookHtml() {
 // and the three things this console is for, simplest first. It is the first pane a new player sees.
 const DOES = { hold: `every ${Nm.watcher} freezes where it stands`, blind: `nobody can tell ${Nm.control} where she is, and stand-ins go blind`, door: 'her own front door becomes a way out, for a minute',
   feed: 'you fetch a tin for her body', lamp: 'the camp lamp goes out', calm: `she is 30 less ${Nm.wanted}`, mend: 'gives back some health' };
+const HACK_DOES = { cam: 'the camera nearest her (one with her in shot first) shows an empty street for a while', door: 'the building nearest her opens for her alone: in one door, out the far one',
+  traffic: 'the junction nearest her jams; cars stop dead', notice: `the notice nearest her is rewritten`, mask: `someone she woke goes off ${poss(Nm.control)} cameras`, exit: 'a door near someone she woke goes all the way out' };
 function startHtml() {
   const p = G.player || {}, o = G.op || {}, max = o.slackMax || 100;
   const on = (G.ushers || []).filter(u => u.target === p && u.alive && !u.leaving).length, heat = Math.round((G.heat && G.heat.get('player')) || 0);
@@ -568,10 +571,15 @@ function startHtml() {
     + two(Nm.control, heat >= 30 ? `looking for her (${heat} of 90) · ${Nm.watchers} are coming` : heat > 0 ? `half an eye on her (${heat} of 90)` : 'not looking for her')
     + two(Cap.city, `act ${G.act || 1} · ${G.freed ? G.freed.length : 0} of ${G.goal || 6} people out` + (G.beat ? (G.beat.kind === 'count' ? ` · ${Nm.control} is counting heads` : ' · a seam is open') : ''))
     + two(Cap.scripts, (running.length ? `${running.length > 1 ? 'scripts' : 'script'} ${running.join(' and ')} running` : 'nothing running') + (o.auto === false ? ' · PAUSED, press O outside' : '') + ` · ${Nm.hackTime} ${Math.floor(o.slack || 0)} of ${max}`);
-  html += `<h4>WHAT SHE CAN ASK FOR · key, cost in ${Nm.hackTime}</h4>`;
-  for (const k of callNames()) html += k.label ? row(`${k.n}  ${k.label}`, k.cost == null ? '?' : String(Math.ceil(k.cost)), DOES[k.verb] || 'whatever your script says') : row(`${k.n}  not set`, '', 'no running script answers this key yet. Script 2, on the left, is where it goes.');
-  html += row('4  your offer', '15+', 'you spot a chance and call it: ring the next street, patch her up, hold a seam open, trip the Warden. She has nine seconds to take it.');
-  html += `<p class="dim">Keys 1 2 3 are three lines in script 2, on the left. Change a number or a verb, press Run, and the key does something else.</p>`;
+  // The one list (src/hacks.js): her key n is your hack n. What a running script adds is shown under it.
+  html += `<h4>WHAT SHE CAN ASK FOR · her key is your hack's number, cost in ${Nm.hackTime}</h4>`;
+  const adds = scriptAdds();
+  for (const r of hackRows()) {
+    const add = adds.find(a => a.n === r.n), more = add ? ` Your ${Nm.script} adds: ${add.label.toLowerCase()}` + (DOES[add.verb] ? ` (${DOES[add.verb]})` : '') + '.' : '';
+    html += row(`${r.n}  ${r.label}`, r.state === 'locked' ? '' : String(r.cost), (r.state === 'locked' ? 'locked: ' + r.from + '.' : HACK_DOES[r.id]) + more);
+  }
+  html += row('Y  your offer', '15+', 'you spot a chance and call it: ring the next street, patch her up, hold a seam open, trip the Warden. She has nine seconds to take it.');
+  html += `<p class="dim">You always do the hack she asks for. Script 2, on the left, can add to it: "on call n" hears her key, and n is the hack's number. Change a line, press Run, and that key does a little more.</p>`;
   html += '<h4>WHAT IT COSTS</h4>'
     + two(Up.hackTime, `Your one budget, bottom left. Every call spends it and it comes back at about 3 a second. A call you cannot pay for is refused, and Iris is told.`)
     + two('TRACE', `Only knocking on ${poss(Nm.control)} walls raises it. If it fills, ${Nm.control} cuts your line and sends ${Nm.watchers} to ask Iris about it.`)

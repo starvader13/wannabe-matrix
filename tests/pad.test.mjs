@@ -273,7 +273,9 @@ test('the right stick turns the camera: fine near the centre, quick at the rim, 
 
 test('on the street every button presses the key it stands for', () => {
   const { gp } = street();
-  const expect = { A: 'Space', B: 'KeyE', X: 'KeyJ', Y: 'KeyK', RB: 'KeyL', LB: 'KeyF', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4' };
+  // (The hack list, 2026-12-24: DL, DR and DD are tapped for 2, 3 and 4 and held for 5, 6 and the offer, so they press
+  // on the way up: tested below with START's kind.)
+  const expect = { A: 'Space', B: 'KeyE', X: 'KeyJ', Y: 'KeyK', RB: 'KeyL', LB: 'KeyF', DU: 'Digit1' };
   for (const [name, code] of Object.entries(expect)) {
     G.help = false;
     push(gp, name); let got = poll();
@@ -292,6 +294,12 @@ test('on the street every button presses the key it stands for', () => {
   const held = []; for (let i = 0; i < 40; i++) { held.push(...poll()); endFrame(); }
   assert.deepEqual(held, ['KeyM'], 'held, START opens the map'); lift(gp, 'START'); assert.equal(poll().size, 0, 'and its release is not also the notes'); endFrame();
   assert.equal(context(), 'play');
+  // The D-pad is the hack list: tapped 2, 3, 4; held left and right 5 and 6; held down, his offer (Y).
+  for (const [name, tapped, heldFor] of [['DL', 'Digit2', 'Digit5'], ['DR', 'Digit3', 'Digit6'], ['DD', 'Digit4', 'KeyY']]) {
+    G.help = false; assert.deepEqual([...tap(gp, name)], [tapped], name + ' tapped');
+    push(gp, name); const got = []; for (let i = 0; i < 40; i++) { got.push(...poll()); endFrame(); }
+    assert.deepEqual(got, [heldFor], name + ' held'); lift(gp, name); assert.equal(poll().size, 0, name + ': its release is nothing more'); endFrame();
+  }
   // Strike is held for the palm, exactly as J is.
   const s = street(); push(s.gp, 'X');
   for (let i = 0; i < 50; i++) { poll(); updatePlayer(1 / 60); endFrame(); }
