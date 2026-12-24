@@ -568,7 +568,7 @@ export const DEFS = {
     steps: [{ id: 'heavy', goal: 'heavy.goal', need: 1, fights: true, help: ['heavy.h1', 'heavy.h2', 'heavy.h3'], spot: 'kick' }],
     start(L, ctx) {
       L.who = ctx?.who || null; say(L, 'heavy.intro');
-      if (unlocked('traffic') && LS.mode === 'teach') tickSay(line('heavy.traffic'), { dur: 6, log: true });
+      if (unlocked('traffic') && LS.mode === 'teach') tickSay(line('heavy.traffic'), { dur: 6, log: true, key: 'lesson:traffic', gap: 120 });
     },
     update(L, dt) { L.none = anyOf('bulwark') ? 0 : (L.none || 0) + dt; if (L.none > 8) end(L, 'yield'); },
     prove: ev => (ev.bulwarkHeavy || 0) >= 1,
@@ -1192,6 +1192,7 @@ export function lessonsBack(save) {
     // The later powers (Batch D-3a): each rank's power works, so its lesson is marked skipped (a replay is offered).
     const rank = save.rank | 0;
     for (const [id, r] of [['air', 2], ['wall', 2], ['traffic', 2], ['palm', 3], ['hand', 4], ['touch', 5]]) if (rank >= r) LS.skipped.add(id);
+    if (st.filed) LS.done.filing = 2;                                             // the Filing already passed
   }
   if (G.story) G.story.lm = LS.mode === 'prove' ? 'p' : 't';
   if (G.stage === 3) beginFight();                                                // a step that is a fight starts over
