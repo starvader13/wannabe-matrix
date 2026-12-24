@@ -9,7 +9,7 @@ import { initPersuade, sleepersWord, sleepersBack, residentMenu, updateStand, tr
 import { initOperator, startLoom, updateOperator } from './weft_host.js';
 import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
-import { hall, enterHall, argusDue, backToCot, lockersWord, lockersBack } from './hall.js';
+import { hall, enterHall, argusDue, backToCot, lockersWord, lockersBack, SWAP_LOCK, swapLocked } from './hall.js';
 import { sfx } from './audio.js';
 import { resetAction, sitIn } from './player.js';
 import { initGrip, updateGrip, look } from './grip.js';
@@ -142,10 +142,9 @@ function setStage(s) {
 
 function go(to) { if (!G.fade) { G.fade = { t: 0, dur: 1.2, to, done: false }; sfx('glitch'); } }
 
-// E is both doors: "Log out" at the tower and "Lie down" at her cot. Just through one, the other does not answer for a
-// moment, so a double tap does not bounce her straight back (Batch E QA). src/hall.js reads it too.
-export const SWAP_LOCK = 1.2;
-export const swapLocked = () => !!G.fade || G.t - (G.swapAt ?? -99) < SWAP_LOCK;
+// E is both doors: "Log out" at the tower and "Lie down" at her cot. Just through one, the other is not offered for a
+// moment (src/hall.js SWAP_LOCK), so a double tap does not bounce her straight back (Batch E QA).
+export { SWAP_LOCK, swapLocked };
 function swap(to) {
   const p = G.player;
   G.swapAt = G.t;
@@ -585,8 +584,14 @@ const LEAD_LINES = {
   lamp: { label: 'THE LAMP', nudge: 'Someone by the far lamp is waving me over.', line: 'Go to the woman by the lamp' },
   cot: { label: 'YOUR COT', nudge: 'My cot. Lie down, and go back in.', line: 'Lie down on your cot to go back in' },
 };
+// (One object per lead, kept and moved: this runs every frame.)
+const LEADS_AT = {};
 export function placeLead() {
-  const lead = (id, at) => (at ? { id, x: at.x, y: at.y, ...LEAD_LINES[id] } : null);
+  const lead = (id, at) => {
+    if (!at) return null;
+    const l = LEADS_AT[id] || (LEADS_AT[id] = { id, x: 0, y: 0, ...LEAD_LINES[id] });
+    l.x = at.x; l.y = at.y; return l;
+  };
   if (G.realm === 'sim') {
     if (G.stage !== 1 || G.control !== 'wren') return null;
     if (!G.dreamed) return lead('seam', exitPoint());
@@ -619,8 +624,8 @@ function findHint() {
   if (errands && !o.hidden && dist(p, o) < 58) { G.hint = { kind: 'oda', ref: o, x: o.x, y: o.y, text: G.stage >= 2 ? `E  Talk to ${Nm.ruth}` : 'E  Talk to the stranger' }; return; }
   const ex = exitPoint();
   if (G.stage === 1 && dist(p, ex) < 42) { G.hint = G.dreamed ? { kind: 'stone', x: ex.x, y: ex.y, text: 'E  Touch the stone' } : { kind: 'seam', x: ex.x, y: ex.y, text: 'E  Touch the seam in the stone' }; return; }
-  if (canExit && dist(p, ex) < 42) { G.hint = { kind: 'exit', x: ex.x, y: ex.y, text: 'E  Log out to the real world' }; return; }
-  if (canExit && G.tempExit > 0 && dist(p, p.home.door) < 36) { G.hint = { kind: 'exit', x: p.home.door.x, y: p.home.door.y, text: `E  Log out here · ${Nm.max} is holding it open (${Math.ceil(G.tempExit)}s)` }; return; }
+  if (canExit && dist(p, ex) < 42 && !swapLocked()) { G.hint = { kind: 'exit', x: ex.x, y: ex.y, text: 'E  Log out to the real world' }; return; }
+  if (canExit && G.tempExit > 0 && dist(p, p.home.door) < 36 && !swapLocked()) { G.hint = { kind: 'exit', x: p.home.door.x, y: p.home.door.y, text: `E  Log out here · ${Nm.max} is holding it open (${Math.ceil(G.tempExit)}s)` }; return; }
   // A building Argus has opened for her: in this door, out of the far one.
   const dr = doorAt(p);
   if (dr) { G.hint = { kind: 'slip', ref: dr.door, x: dr.from.x, y: dr.from.y, text: `E  Slip through · ${poss(Nm.max)} door, ${Math.ceil(dr.door.open)}s` }; return; }
@@ -649,7 +654,9 @@ function findHint() {
     let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${describe(r)}${civicTag(r)}`;
     if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
     // The sleeper Iris is working on wins over a shop door or a passer-by beside them.
-    const focus = G.stage === 4 && !r.bot && !r.awake && (r === fw || r.doubt >= 1) ? 0.6 : 1;
+    // (Out past arm's length, on the wider wake reach, they count for a little less, not more: a convinced sleeper ahead
+    // does not take E from someone walking with her, or a door, just behind.)
+    const focus = d > TALK_REACH ? 1.2 : G.stage === 4 && !r.bot && !r.awake && (r === fw || r.doubt >= 1) ? 0.6 : 1;
     add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, reach, (r.moving ? 1.5 : 1) * focus);
   }
   // The clock: offered from anywhere round the tower's foot (the prompt sits on the side she is on), from further out
@@ -922,9 +929,11 @@ export function updateStory(dt) {
   // the street or in the Hall: the hum under the tower is her own thought. If she does not find it, the help ladder
   // climbs as it did all afternoon (src/guide.js updatePlaceGuide): a thought and a line, a shimmer, then the gold ring.
   if (G.stage === 1 || G.stage === 2) {
-    const lead = placeLead();
+    const lead = placeLead(), was = G.guide?.lead;
     updatePlaceGuide(dt, lead, !!G.dialog || !!G.fade || !!p.auto);
     const line = placeLine(lead);
+    // A lead done (the lamp's speech heard): its line goes with it, not twenty seconds later when the next one's comes.
+    if (G.guide.lead !== was && was) G.objective = '';
     if (line || (G.stage === 1 && !G.dreamed)) G.objective = line;
   }
   if (real) {

@@ -383,6 +383,13 @@ export function guardMelee(u, o, dt, act) {
   const P = FIGHT.play, fm = u.fm || (u.fm = { tac: null, t: 0 });
   const d = dist(u, o), reach = REACH() + o.r - 10;
   fm.t += dt;
+  // A lesson's Watcher held back while a real fight is on (src/lessons.js): no tactic, no turn, no blow; it circles.
+  if (u.lessonHeld) {
+    if (fm.tac || fm.committed || fm.next) done(u, 0);
+    u.parry = u.shell = 0;
+    act.circle(u, o, dt);
+    return;
+  }
   if (fm.next) {                                     // a follow-up queued by a feint, a parry, a guard or a wait
     const n = fm.next;
     if (n.parry !== undefined) {                     // arms crossed, square to her: swing into them and be turned

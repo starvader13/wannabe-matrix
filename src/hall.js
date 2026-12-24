@@ -22,6 +22,11 @@ export const droneRange = () => range();
 const PATH_A = [[150, 265], [1350, 265], [1350, 455], [150, 455]];
 const PATH_B = [[1350, 645], [150, 645], [150, 560], [420, 645], [1350, 835], [1350, 645]];
 
+// Just through between the worlds (src/story.js swap sets G.swapAt), her cot is not offered for SWAP_LOCK seconds (the
+// fade included), and the tower's log-out likewise: a double tap of E does not bounce her straight back.
+export const SWAP_LOCK = 1.2;
+export const swapLocked = () => !!G.fade || G.t - (G.swapAt ?? -99) < SWAP_LOCK;
+
 export const hall = {
   cots: [], lockers: [], wardens: [],
   tap: { x: HW - 70, y: 130 }, camp: { x: 130, y: 810 }, cabinet: { x: 1400, y: 70 }, console: { x: 70, y: 742 },
@@ -129,7 +134,7 @@ function findHint(m) {
     : set('cabinetShut', { x: hall.cabinet.x, y: hall.cabinet.y + 30 }, `${poss(Nm.control)} cabinet · not yet`);
   if (!tick && near(hall.tap, 50)) return set('tap', hall.tap, 'E  Drink');
   if (near(hall.myCot, 52) && !tick && cotDark()) return set('dark', hall.myCot, COT_DARK);
-  if (near(hall.myCot, 52)) return set('cot', hall.myCot, tick ? (op.carrying ? 'E  Feed Iris' : hungerOn() ? 'Iris is under. Bring her a tin' : 'Iris is under') : G.stage < 2 ? 'E  Lie back down' : 'E  Lie down and go back in');
+  if (near(hall.myCot, 52) && (tick || !swapLocked())) return set('cot', hall.myCot, tick ? (op.carrying ? 'E  Feed Iris' : hungerOn() ? 'Iris is under. Bring her a tin' : 'Iris is under') : G.stage < 2 ? 'E  Lie back down' : 'E  Lie down and go back in');
   for (const c of hall.cots) if (c.res && near(c, 44)) {
     const r = c.res, gone = !r.out && (!r.alive || r.dying);
     if (r.kin && !r.out && !gone && !tick) return set('father', c, 'E  Adrian Hale · your father');

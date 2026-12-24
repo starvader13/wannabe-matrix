@@ -301,7 +301,7 @@ function end(L, how) {
   if (how === 'later' && !LS.done[L.id]) { LS.met.add(L.id); checkpoint(); }
   // Its Watcher goes, unless the next lesson in the chain carries on with it.
   if (!(how === 'pass' && L.def.keepFoe && L.def.next)) for (const u of G.ushers) if (u.lesson && u.lessonOf === L.id) u.leaving = true;
-  for (const u of G.ushers) if (u.lesson) u.lessonSlow = 0;
+  for (const u of G.ushers) if (u.lesson) { u.lessonSlow = 0; u.lessonHeld = false; }
   if (how === 'later') feed(`${Nm.ruth}: "${line('any.later')}"`);
 }
 
@@ -378,17 +378,12 @@ export function updateLessons(dt) {
   // A set piece, a conversation or a defence takes the street: the lesson waits (its card too).
   // (I've played shows no card, so its watching goes on through them: a real fight is where it sees her moves.)
   // A real Watcher on her pauses it too: its own Watcher stands off (circling, no blows) until the real one is dealt with.
-  const was = L.paused, real = !L.def.gate && LS.mode === 'teach' && realFight();
+  const real = !L.def.gate && LS.mode === 'teach' && realFight();
   L.paused = !!(G.dialog || G.fade || G.realm !== 'sim' || G.control !== 'wren' || real || (!L.def.gate && LS.mode === 'teach' && (G.stand || G.beat || G.registrar)));
-  if (L.paused) {
-    LS.mark = null; G.goHere = null; LS.holdT = 0; LS.holdArm = false;
-    if (real) for (const u of G.ushers) {
-      if (!u.lesson || u.lessonOf !== L.id || !u.alive || u.dying) continue;
-      if (!was && u.atk.phase === 'windup') { u.atk.phase = 'idle'; u.atk.t = 0; }
-      u.hold = Math.max(u.hold || 0, 0.4);
-    }
-    return;
-  }
+  // Held every paused frame (not only the first): src/mind/fight.js guardMelee checks lessonHeld before any tactic, so
+  // nothing in the fight mind (Focus, a flank, a rethink) can clear the hold and let it strike.
+  holdOwn(L, real);
+  if (L.paused) { LS.mark = null; G.goHere = null; LS.holdT = 0; LS.holdArm = false; return; }
   // Skip: Backspace held a second (keys; only with the card up). The pad and glass skip from the pause menu.
   // The hold counts only from a press made here, with the card up: a Backspace that closed the pause menu (or a
   // field) and is still held is not a skip.
@@ -411,6 +406,17 @@ export function updateLessons(dt) {
   // Ruth walks where she is going.
   const o = G.oda;
   if (o && o.path) { if (followPath(o, dt, 78)) o.path = null; o.moving = !!o.path; }
+}
+
+// A lesson's own Watcher stands off while a real fight is on; let go the moment it is over.
+function holdOwn(L, on) {
+  for (const u of G.ushers) {
+    if (!u.lesson || u.lessonOf !== L.id || !u.alive || u.dying) continue;
+    if (!on) { u.lessonHeld = false; continue; }
+    u.lessonHeld = true;
+    if (u.atk.phase === 'windup') { u.atk.phase = 'idle'; u.atk.t = 0; }
+    u.hold = Math.max(u.hold || 0, 0.4);
+  }
 }
 
 /* ---------- the events ---------- */
