@@ -26,7 +26,6 @@ import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes, campDue } 
 import { freedWords } from './script/rescues.js';
 import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './camp.js';
 import { getSetting } from './settings.js';
-import { device } from './input.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
 import { updateGuide, stepZeroLine, resetGuide, towerFoot } from './guide.js';
@@ -323,10 +322,9 @@ function updateRank() {
   while (G.rank < RANK_AT.length - 1 && G.freed.length >= rankAt(G.rank + 1)) {     // never lost, even if someone is dragged back
     G.rank++; checkpoint();
     const r = RANKS[G.rank];
-    let text = r[1];
-    if (G.rank === 1) text = text.replace(SP.FOCUS_HOW.press, SP.FOCUS_HOW[device.kind === 'pad' || device.kind === 'keys' && getSetting('holdFocus') ? 'hold' : device.kind === 'touch' ? 'tap' : 'press']);
     if (G.rank === 2) { G.story.rank2 = 0; rank2At = G.t; }          // the other two skills follow, one at a time
-    banner({ title: r[0], text, kicker: 'RANK   /   ' + G.rank + ' OF 6' });
+    // (FOCUS: how to work it is worded when it is drawn, for the device in hand then: src/ui/notices.js announce)
+    banner({ title: r[0], text: r[1], kicker: 'RANK   /   ' + G.rank + ' OF 6', focusHow: G.rank === 1 });
   }
   // Rank 2's wall kick and car vault, each at a calm moment: no fight, no scene, no other banner, a while apart.
   const n = G.story.rank2;
@@ -620,7 +618,12 @@ function findHint() {
   }
   // The clock: offered from anywhere round the tower's foot (the prompt sits on the side she is on), from further out
   // once the help ladder has put a marker on it, and it wins over someone walking past (lessons-design L1).
-  if (G.stage === 0) { const f = towerFoot(p); add({ kind: 'clock', ref: 'clock', x: f.x, y: f.y, text: 'E  Look at the clock' }, Math.max(0, dist(p, plaza.tower) - 66), G.guide?.rung >= 3 && G.guide.lead === 'clock' ? CLOCK_REACH * 1.6 : CLOCK_REACH, 0.5); }
+  // Once the clue is found it is only "Still ten past four": the old short reach, and no head start over the people.
+  if (G.stage === 0) {
+    const f = towerFoot(p), found = G.clues.includes('clock');
+    add({ kind: 'clock', ref: 'clock', x: f.x, y: f.y, text: 'E  Look at the clock' }, Math.max(0, dist(p, plaza.tower) - 66),
+      found ? CLOCK_SEEN : G.guide?.rung >= 3 && G.guide.lead === 'clock' ? CLOCK_REACH * 1.6 : CLOCK_REACH, found ? 1 : 0.5);
+  }
   for (const b of errands ? buildings : []) {
     const d = dist(p, b.door);
     if (d > 36) continue;
@@ -635,7 +638,7 @@ function findHint() {
 }
 
 const SIDE = false;
-export const CLOCK_REACH = 90;                // px past the tower's middle less 66: the clock's prompt (was 50)
+export const CLOCK_REACH = 90, CLOCK_SEEN = 50;   // px past the tower's middle less 66: the clock's prompt (was 50), and once read
 let wardenCalled = null;                      // Charon's word before the Warden: the dialog, while it is up
 let edgeCd = 0, autoMark = 0, retryGuard = 0, bleedT = 5, erodeT = 15, warned = false;
 
@@ -894,7 +897,7 @@ export function updateStory(dt) {
     if (G.t > 135 && !p.auto) notice('cloud');
     // Nobody tells Iris what is wrong, but the screen keeps count and says what to do at one more place to look,
     // and help climbs a rung at a time while nothing is found (src/guide.js: a nudge, Control, a gold marker).
-    updateGuide(dt, LEADS, !!p.auto || !!G.fade);
+    updateGuide(dt, LEADS, !!p.auto || !!G.fade || !!G.dialog || G.clues.length >= NEED);     // (not while talking, nor once four are found)
     G.objective = stepZeroLine(LEADS, NEED);
     if (G.crackIn > 0 && !G.dialog) { G.crackIn -= dt; if (G.crackIn <= 0) setStage(1); }
   }

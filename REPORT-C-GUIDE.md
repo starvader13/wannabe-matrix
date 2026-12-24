@@ -125,3 +125,19 @@ broke the deliberate "the first firm touch wakes the pad" behaviour (16 pad test
 3. Space no longer confirms on the pause list (Enter does).
 4. Guard against a pad that reports a button held from the moment it appears (this changes the first-touch wake)?
 5. The map builder can draw `G.guide.mark` as a gold ring on the mini-map and full map.
+
+## Review round (Claude review, no highs)
+
+1. MED, pad Focus: an LT held through a conversation or the pause, then let go, now owes the Q. Focus ends once she is
+   back on the street instead of staying on and draining (`S.oweQ`, src/pad.js).
+2. MED, clock prompt: once the clock clue is found, its reach is back to 50 and it gets no score head start, so it no
+   longer takes E from residents by the tower.
+3. Tower heights: sight lines and the camera treat the tower tiles as 8.6 tall (`TOWER_SIGHT`, the spire), not 7.2.
+4. The help ladder waits during a conversation and once four clues are found.
+5. `ACTION.hands` now reads "let Control play ({tally}), then move", which works on keys, pad and touch.
+6. Clock hands: one merged mesh per hand, one shared material per colour, and the boss rides on the hour hand. That is
+   16 draw calls, the same as before Batch C.
+7. Hold Q: a Q pressed and let go inside one frame is still known to be a key (`keyPressed` in src/input.js). With
+   Hold on, it flashes Focus on and off instead of switching it on.
+8. The rank-1 banner words how to work Focus when it is drawn (`focusWay`, src/ui/notices.js), not when the rank came,
+   so it follows a device change.

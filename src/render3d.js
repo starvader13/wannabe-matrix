@@ -51,7 +51,7 @@ import { surface as strikeSurface } from './anim/contact.js';
 import { loadPeople, Body, hasModel, residentModel, peopleRoots, holdProp, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
 import { minuteHand, FATHER_COT } from './script/spine.js';
-import { buildTower, dialTexture, handAngles, DIAL } from './tower3d.js';
+import { buildTower, dialTexture, handAngles, DIAL, TOWER_SIGHT } from './tower3d.js';
 import { campSpots, dark as campDark, eventSpot, DOOR, RAIL } from './camp.js';
 import { dressBody, flashMaterial, groundPeople, peopleDetail } from './people_material.js';
 import { Nm, Up } from './names.js';
@@ -485,25 +485,28 @@ function buildCity() {
   // Sight lines and shoulder clearance use the same roof and tower heights.
   heightGrid = new Float32Array(W * H);
   for (const c of cityB) for (let ty = c.b.ty; ty < c.b.ty + c.b.h; ty++) for (let tx = c.b.tx; tx < c.b.tx + c.b.w; tx++) heightGrid[ty * W + tx] = c.h + 0.5;
-  for (let i = 0; i < W * H; i++) if (tiles[i] === TOWER) heightGrid[i] = KERB + 7.2 * TOWER_K;
+  for (let i = 0; i < W * H; i++) if (tiles[i] === TOWER) heightGrid[i] = KERB + TOWER_SIGHT * TOWER_K;      // up to the spire (src/tower3d.js)
   // The clock's hands live on the face that looks at the camera.
   // Hands on all four faces, so the clock reads from wherever you stand.
   hands = [];
+  const handMats = new Map(), handMat = c => { if (!handMats.has(c)) handMats.set(c, new THREE.MeshBasicMaterial({ color: c })); return handMats.get(c); };
   for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
     const h = new THREE.Group();
     h.position.set(plaza.tower.x * S + nx * 0.975 * TOWER_K, KERB + DIAL.y * TOWER_K, plaza.tower.y * S + nz * 0.975 * TOWER_K);
     h.rotation.y = Math.atan2(nx, nz); h.scale.setScalar(TOWER_K);
     // A clock's hands, not sticks: a tail past the middle, a shaft, and a spade near the tip (the second hand a
-    // thin needle with a round counterweight). Drawn pointing at three; rotation.z turns them.
-    const hand = (len, wd, c, spade = true) => {
-      const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: c }), tail = len * 0.22;
-      const shaft = new THREE.Mesh(new THREE.BoxGeometry(len + tail, wd, 0.02), mat); shaft.position.x = (len - tail) / 2; g.add(shaft);
-      if (spade) { const d = new THREE.Mesh(new THREE.BoxGeometry(wd * 2.1, wd * 2.1, 0.02), mat); d.rotation.z = Math.PI / 4; d.position.x = len * 0.78; g.add(d); }
-      else { const w = new THREE.Mesh(new THREE.CircleGeometry(wd * 1.6, 12), mat); w.position.x = -tail; g.add(w); }
+    // thin needle with a round counterweight; the hour hand carries the boss in the middle). Drawn pointing at three;
+    // rotation.z turns them. Each hand is one mesh, and hands of one colour share a material: four draws a face.
+    const hand = (len, wd, c, spade = true, boss = false) => {
+      const tail = len * 0.22, parts = [new THREE.BoxGeometry(len + tail, wd, 0.02).translate((len - tail) / 2, 0, 0)];
+      if (spade) parts.push(new THREE.BoxGeometry(wd * 2.1, wd * 2.1, 0.02).rotateZ(Math.PI / 4).translate(len * 0.78, 0, 0));
+      else parts.push(new THREE.CircleGeometry(wd * 1.6, 12).translate(-tail, 0, 0));
+      if (boss) parts.push(new THREE.CircleGeometry(0.055, 16).translate(0, 0, 0.012));
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(mergeGeometries(parts.map(q => q.index ? q.toNonIndexed() : q)), handMat(c)));
       h.add(g); return g;
     };
-    h.hour = hand(DIAL.r * 0.55, 0.06, '#241c19'); h.min = hand(DIAL.r * 0.82, 0.045, '#1d1715'); h.sec = hand(DIAL.r * 0.86, 0.016, '#8a2b1e', false); h.ghost = hand(DIAL.r * 0.86, 0.03, CYAN);
-    const boss = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), new THREE.MeshBasicMaterial({ color: '#8a6a32' })); boss.position.z = 0.02; h.add(boss);
+    h.hour = hand(DIAL.r * 0.55, 0.06, '#241c19', true, true); h.min = hand(DIAL.r * 0.82, 0.045, '#1d1715'); h.sec = hand(DIAL.r * 0.86, 0.016, '#8a2b1e', false); h.ghost = hand(DIAL.r * 0.86, 0.03, CYAN);
     h.min.position.z = 0.006; h.sec.position.z = 0.009;
     h.ghost.position.z = 0.012;
     h.traverse(clipWall);

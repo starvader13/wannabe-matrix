@@ -25,7 +25,8 @@ const { physics } = await import(S + 'combat.js');
 const { initStory, updateStory, tickFade, resumeStory } = await import(S + 'story.js');
 const { initHall } = await import(S + 'hall.js');
 const { initConsole } = await import(S + 'console.js');
-const { setSetting, getSetting, forgetSettings, focusHow } = await import(S + 'settings.js');
+const { setSetting, getSetting, forgetSettings, focusHow, focusWay } = await import(S + 'settings.js');
+const { keyPressed } = await import(S + 'input.js');
 const { openPause, updateMenu, menuKeys, openSettings } = await import(S + 'ui/menu.js');
 const { notesFor } = await import(S + 'ui/reference.js');
 const SP = await import(S + 'script/spine.js');
@@ -56,6 +57,10 @@ test('Focus: Q switches it on and off by default; Settings › Hold Q for Focus 
   keys.add('KeyQ'); pressed.add('KeyQ'); updatePlayer(1 / 60); endFrame(); assert.ok(p.focusOn && G.slow);
   for (let i = 0; i < 10; i++) { updatePlayer(1 / 60); endFrame(); } assert.ok(p.focusOn, 'held: still on');
   keys.delete('KeyQ'); updatePlayer(1 / 60); endFrame(); assert.ok(!p.focusOn && !G.slow, 'let go: off');
+  // A key pressed and let go inside one frame is still a key: with Hold on, it is a flash of Focus, not a switch.
+  keyPressed.add('KeyQ'); pressed.add('KeyQ'); updatePlayer(1 / 60); endFrame(); assert.ok(p.focusOn);
+  updatePlayer(1 / 60); endFrame(); assert.ok(!p.focusOn, 'Q already up: off again');
+  p.focus = 100;
   // The pad's trigger is a tap of Q on the squeeze and on the release (no key held): unchanged by the setting.
   pressed.add('KeyQ'); updatePlayer(1 / 60); endFrame(); assert.ok(p.focusOn, 'a tap (the pad) switches on');
   updatePlayer(1 / 60); endFrame(); assert.ok(p.focusOn, 'and is not ended by Q being up');
@@ -75,7 +80,11 @@ test('every Focus string says how it really works, on every device; the setting 
   for (const f of ['ui/reference.js', 'story.js', 'ui/instruments.js', 'ui/notices.js', 'ui/action.js', 'script/climax.js'])
     assert.doesNotMatch(src(f), /[Hh]old \{focus\}|Q toggles|hold Q/i, f);
   // The FOCUS banner says hold only where it is held: the pad, or the keyboard with the setting on.
-  assert.match(src('story.js'), /SP\.FOCUS_HOW\[device\.kind === 'pad' \|\| device\.kind === 'keys' && getSetting\('holdFocus'\) \? 'hold'/);
+  assert.equal(focusWay('keys'), 'press'); assert.equal(focusWay('pad'), 'hold'); assert.equal(focusWay('touch'), 'tap');
+  setSetting('holdFocus', true); assert.equal(focusWay('keys'), 'hold'); setSetting('holdFocus', false);
+  // Worded when drawn (the device can change while the banner is up), not when the rank came.
+  assert.match(src('ui/notices.js'), /bn\.focusHow \? \(bn\.text \|\| ''\)\.replace\(FOCUS_HOW\.press, FOCUS_HOW\[focusWay\(device\.kind\)\]\)/);
+  assert.match(src('story.js'), /focusHow: G\.rank === 1/);
   // Settings: a switch on the GAME tab, for keys and pads, not on a phone.
   assert.match(src('ui/menu.js'), /toggle\('Hold Q for Focus', 'holdFocus'/);
   assert.match(src('ui/menu.js'), /device\.kind === 'touch' \? \[\] :/);
@@ -184,5 +193,24 @@ test('keys: nothing is held on after the window or the mouse is lost, and a held
   const s = src('input.js');
   assert.match(s, /addEventListener\('blur', forget\)/);
   assert.match(s, /if \(!locked\(\)\) \{ forget\(\);/);
-  assert.match(s, /else if \(!e\.repeat\) pressed\.add\(e\.code\)/);
+  assert.match(s, /else if \(!e\.repeat\) \{ pressed\.add\(e\.code\);/);
+});
+
+test('review fixes: the trigger held through a conversation still ends Focus; the tower reads to its spire; hands are cheap', () => {
+  reset(); resetPad(); G.stage = 4; G.rank = 1; p.focus = 100; p.focusOn = false;
+  const gp = { id: 'Xbox (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  pads = [gp];
+  let clock = 5000; const step = () => { clock += 1000 / 60; pollPad(clock); if (!G.dialog) updatePlayer(1 / 60); endFrame(); };
+  step();
+  gp.buttons[6] = { pressed: true, value: 1 }; step(); assert.ok(p.focusOn, 'squeezed: Focus');
+  G.dialog = { pages: ['x'], idx: 0 }; step(); step();
+  gp.buttons[6] = { pressed: false, value: 0 }; step(); step();        // let go during the conversation
+  G.dialog = null; step(); step();
+  assert.ok(!p.focusOn, 'back on the street: Focus ended, not left on to drain');
+  pads = []; resetPad();
+  // Sight lines and the camera treat the tower's tiles as tall as its spire.
+  assert.ok(TW.TOWER_SIGHT >= 8 && TW.TOWER_SIGHT < TW.TOP);
+  assert.match(src('render3d.js'), /heightGrid\[i\] = KERB \+ TOWER_SIGHT \* TOWER_K/);
+  // One mesh a hand, one material a colour.
+  assert.match(src('render3d.js'), /new THREE\.Mesh\(mergeGeometries\(parts\.map\(q => q\.index \? q\.toNonIndexed\(\) : q\)\), handMat\(c\)\)/);
 });

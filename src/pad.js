@@ -101,7 +101,7 @@ export function radial(x, y, dead, outer = PAD.outer, curve = 1) {
 
 const src = addSource('pad');
 const fresh = () => ({ was: new Array(N + 4).fill(false), code: new Array(N + 4).fill(null), t: new Array(N + 4).fill(0), fired: new Array(N + 4).fill(false),
-  latch: false, winded: false, restT: 0, lookLen: 0, focus: false, ctx: '' });
+  latch: false, winded: false, restT: 0, lookLen: 0, focus: false, ctx: '', oweQ: false });
 let S = fresh(), active = null, activeId = '', lastT = 0, onFirst = null, wired = false;
 export const padState = () => ({ active, id: activeId, latch: S.latch, source: src });
 
@@ -140,7 +140,7 @@ function press(i, ctx) {
   S.t[i] = 0; S.fired[i] = false; S.code[i] = null;
   if (ctx === 'play') {
     // Focus is held, not switched: squeeze to open time, let go to close it.
-    if (i === LT) { if (G.player && !G.player.focusOn) src.tap('KeyQ'); S.focus = true; return; }
+    if (i === LT) { if (G.player && !G.player.focusOn) src.tap('KeyQ'); S.focus = true; S.oweQ = false; return; }
     if (i === L3) { S.latch = !S.latch; S.restT = 0; return; }
     if (HELD[name]) { S.code[i] = HELD[name]; return; }
   }
@@ -152,7 +152,7 @@ function press(i, ctx) {
 function release(i) {
   const code = S.code[i];
   S.code[i] = null;
-  if (i === LT && S.focus) { S.focus = false; if (G.player && G.player.focusOn && context() === 'play') src.tap('KeyQ'); return; }
+  if (i === LT && S.focus) { S.focus = false; if (G.player && G.player.focusOn) { if (context() === 'play') src.tap('KeyQ'); else S.oweQ = true; } return; }
   if (!code) return;
   if (typeof code === 'object') { if (!S.fired[i] && code.tap) src.tap(code.tap); return; }
   src.release(code);
@@ -190,7 +190,9 @@ export function pollPad(now = performance.now()) {
       if (code && typeof code === 'object') S.fired[i] = true;
       else if (code) { src.release(code); S.code[i] = null; }
     }
-    if (ctx !== 'play') S.focus = false;
+    // (Focus on the trigger is the exception: a squeeze that started on the street still ends Focus when it lets go,
+    // even if a conversation or the pause came up in between. Let go off the street, the Q is owed until she is back.)
+    if (ctx === 'play' && S.oweQ) { S.oweQ = false; if (G.player && G.player.focusOn && !S.was[LT]) src.tap('KeyQ'); }
     S.ctx = ctx;
   }
   // Settings › Camera › Stick dead zone moves both sticks' dead zones together, keeping the look stick's extra margin.

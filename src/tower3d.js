@@ -12,6 +12,7 @@ import { mergeGeometries } from '../vendor/three/utils/BufferGeometryUtils.js';
 
 export const DIAL = { y: 4.45, out: 0.957, r: 0.7 };            // where each dial sits, in the tower's units
 export const TOP = 9.35;                                         // the weathervane's tip
+export const TOWER_SIGHT = 8.6;                                  // the height sight lines and the camera treat the tower's tiles as (the spire, less its thin finial)
 
 // The dial's face, drawn once: cream enamel, Roman numerals, sixty minute marks, two rings.
 export function dialTexture(doc = globalThis.document) {

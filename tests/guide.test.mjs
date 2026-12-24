@@ -158,3 +158,21 @@ test('Control playing her pauses the ladder; finding anything resets it', () => 
   G.on.clue('echo'); frame();
   assert.equal(G.guide.rung, 0); assert.equal(G.guide.idle < 1, true);
 });
+
+test('review fixes: once the clock is read its prompt is ordinary; no help climbs while talking or after four', () => {
+  fresh(); frame();
+  const t = world.plaza.tower;
+  G.clues.push('clock'); G.guide.found = 1;
+  p.x = t.x; p.y = t.y - 130; G.hint = null; frame();
+  assert.notEqual(G.hint?.kind, 'clock', 'read already: the long reach is gone');
+  const r = G.residents.find(x => !x.kin && !x.friend), ox = r.x, oy = r.y;
+  p.y = t.y - 100; r.x = p.x + 20; r.y = p.y; r.moving = false; G.hint = null; frame();
+  assert.equal(G.hint?.kind, 'resident', 'and a person beside her wins over it');
+  r.x = ox; r.y = oy;
+  // Talking: the ladder waits (updateStory is not run while a conversation is up; the guard holds if it ever is).
+  fresh(); frame(); G.dialog = { pages: ['x'], idx: 0 }; for (let i = 0; i < 30 * 70; i++) { G.t += 1 / 30; updateStory(1 / 30); }
+  assert.equal(G.guide.rung, 0, 'not while talking'); G.dialog = null;
+  fresh(); frame(); G.clues.push('clock', 'father', 'hungry', 'echo'); G.crackIn = 999; run(70);
+  assert.equal(G.guide.mark, null, 'four found: nothing more to point at');
+  assert.equal(guide.ACTION.hands, 'let Control play ({tally}), then move');
+});

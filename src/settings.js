@@ -61,3 +61,5 @@ export function focusHow(kind, what = 'Focus') {
   if (kind === 'touch') return `Tap {focus} for ${what}, and tap it again to end it.`;
   return getSetting('holdFocus') ? `Hold {focus} for ${what}, let go to end it.` : `Press {focus} for ${what}, and press it again to end it.`;
 }
+// The FOCUS banner's last sentence, for the device in hand now (src/script/spine.js FOCUS_HOW: press, hold, tap).
+export const focusWay = kind => kind === 'pad' || (kind === 'keys' && getSetting('holdFocus')) ? 'hold' : kind === 'touch' ? 'tap' : 'press';

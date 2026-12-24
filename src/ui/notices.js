@@ -1,4 +1,4 @@
-import { look, locked } from '../input.js';
+import { look, locked, device } from '../input.js';
 import { onPad } from '../prompts.js';
 import { G } from '../state.js';
 import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow, measure, safe } from './paint.js';
@@ -6,7 +6,8 @@ import { drawAction } from './action.js';
 import { WON } from '../script/climax.js';
 import { Nm, Up } from '../names.js';
 import { canSit, whyNot, whyNotBack } from '../switching.js';
-import { hudMore } from '../settings.js';
+import { hudMore, focusWay } from '../settings.js';
+import { FOCUS_HOW } from '../script/spine.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
@@ -231,7 +232,7 @@ export function announce(c, w, h, top, d) {
   const max = Math.min(w - (d.touch ? 408 : d.compact || d.combat ? 330 : 570), 670);
   const title = win ? WON.title : bn.title || '';
   const kicker = win ? WON.kicker : bn.kicker || 'YOU ARE STRONGER  /  ' + G.rank + ' OF 6';
-  const body = win ? WON.text : bn.text || '';
+  const body = win ? WON.text : bn.focusHow ? (bn.text || '').replace(FOCUS_HOW.press, FOCUS_HOW[focusWay(device.kind)]) : bn.text || '';
   const rows = wrap(c, body, max, 15);
   shadow(c, x, y + 6, max, 94 + rows.length * 18);
   label(c, kicker, x, y - 30, d.fg, 'center', max);

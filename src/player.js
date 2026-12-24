@@ -4,7 +4,7 @@ import { clearCars } from './traffic.js';
 import { DODGE, LEAP, dodgeDistance, leapDistance, leapAt, descent, dropTime, CLIMB, climbTime, climbHeight, climbOut, KICK_AIR, WALL, wallRise } from './traversal.js';
 import { leapPlan, leapTime, edgesAhead, firstOf, EDGE, AIM, OVER, holds, sound, roofSpot } from './roofs.js';
 import { response } from './anim/velocity.js';
-import { down, hit, anyPressed, mouse, moveAxes, device, keys } from './input.js';
+import { down, hit, anyPressed, mouse, moveAxes, device, keys, keyPressed } from './input.js';
 import { getSetting } from './settings.js';
 import { girth, moveEntity, findPath, followPath, places, parkSpots, roomAt } from './world.js';
 import { ATK, startAttack, updateAttack, newFighter, live, targetable, TELL } from './combat.js';
@@ -667,7 +667,7 @@ export function updatePlayer(dt) {
   if (!p.focusOn) p.focusHold = false;
   if (hit('KeyQ') && G.rank >= 1) {
     if (p.focusOn) p.focusOn = false;
-    else if (p.focus > 15) { p.focusOn = true; p.focusHold = keys.has('KeyQ') && !!getSetting('holdFocus'); sfx('perfect'); }
+    else if (p.focus > 15) { p.focusOn = true; p.focusHold = (keys.has('KeyQ') || keyPressed.has('KeyQ')) && !!getSetting('holdFocus'); sfx('perfect'); }
     else { say(p, 'NEED 16 FOCUS', .8, 'focus'); sfx('deny'); }
     G.slow = p.focusOn || p.perfectT > 0 || !!p.wallRun;
     p.atkSpeed = G.slow ? .55 : 1;

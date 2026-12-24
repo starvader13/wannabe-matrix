@@ -24,7 +24,7 @@ export const ACTION = {
   hungry: 'eat at the café: press {use} at its door',
   echo: 'talk to someone, then talk to them again',
   edge: 'walk to the edge of town',
-  hands: `press {tally} to let ${Nm.control} play, then move`,
+  hands: `let ${Nm.control} play ({tally}), then move`,
   work: 'work three shifts: press {use} at a workshop door',
   cloud: 'stand still and watch the sky',
 };

@@ -3,6 +3,9 @@ import { lookScale, lookFlip } from './settings.js';
 
 export const keys = new Set();
 export const pressed = new Set();
+// The presses this frame that came from the keyboard itself (not a pad or a finger pressing the same code): a key
+// pressed and let go inside one frame is still known to be a key (src/player.js Hold Q for Focus).
+export const keyPressed = new Set();
 export const mouse = { x: 0, y: 0 };
 // Mouse-look while the pointer is captured, and the scroll wheel; the 3D view reads and empties these.
 export const look = { dx: 0, dy: 0, wheel: 0, t: -Infinity, skip: 0, hint: 10 };
@@ -69,14 +72,14 @@ export function initInput(canvas, onFirst) {
     if (tag === 'TEXTAREA' || tag === 'INPUT') return;
     if (BLOCK.includes(e.code)) e.preventDefault();
     if (e.code === 'Escape') { if (!e.repeat) escOnce('key'); }
-    else if (!e.repeat) pressed.add(e.code);
+    else if (!e.repeat) { pressed.add(e.code); keyPressed.add(e.code); }
     keys.add(e.code); useDevice('keys');
     if (onFirst) onFirst();
   });
   addEventListener('keyup', e => keys.delete(e.code));
   // Losing the window (Cmd-Tab, another tab) never delivers the key-ups: forget every held key, or Iris runs on alone.
   const forget = () => {
-    keys.clear(); pressed.clear(); look.dx = look.dy = look.wheel = 0;
+    keys.clear(); pressed.clear(); keyPressed.clear(); look.dx = look.dy = look.wheel = 0;
     for (const s of sources) s.clear();
     for (const fn of forgetters) fn();
     if (G.player) { G.player.vaultQ = null; G.player.holdT = 0; G.player.charging = false; }
@@ -153,7 +156,7 @@ export function initInput(canvas, onFirst) {
 export const down = (...codes) => codes.some(c => keys.has(c) || sources.some(s => s.held.has(c)));
 export const hit = (...codes) => codes.some(c => pressed.has(c));
 export const anyPressed = () => pressed.size > 0;
-export const endFrame = () => pressed.clear();
+export const endFrame = () => { pressed.clear(); keyPressed.clear(); };
 
 // The sticks of every source, added up: where they point on screen, never longer than 1.
 function stick() {
