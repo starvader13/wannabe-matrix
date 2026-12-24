@@ -492,7 +492,7 @@ function feed(c, w, top, floor) {
     if (spoken(f)) continue;                                   // Max saying it in the subtitles right now
     if (!d.more && (shown >= QUIET.feedRows || (d.combat && f.tone !== 'bad' && f.tone !== 'warn'))) continue;
     shown++;
-    const rows = wrap(c, marks(f.text), 218, 13, 500, undefined, true);
+    const rows = wrap(c, marks(f.text) + (f.n > 1 ? '  ×' + f.n : ''), 218, 13, 500, undefined, true);
     if (y + 17 * rows.length > floor) break;
     c.globalAlpha = d.still ? 1 : limit((life - age) / 3);
     shadow(c, w - 115, y + 8.5 * (rows.length - 1), 262, 36 + 16 * rows.length);

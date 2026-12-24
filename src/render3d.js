@@ -9,7 +9,7 @@ import { mergeGeometries } from '../vendor/three/utils/BufferGeometryUtils.js';
 import { G } from './state.js';
 import { view, onView } from './view.js';
 import { writeNow } from './checkpoint.js';
-import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid, solidList, lampPosts, LAMP_R } from './world.js';
+import { TOWER_HALF, T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid, solidList, lampPosts, LAMP_R } from './world.js';
 import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y, shouldRelease, letGo } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, leapDistance, CLIMB, climbHeight, climbSteps, wallRise, WALL, kickHeight } from './traversal.js';
 import { DROP, canSprint } from './player.js';
@@ -52,7 +52,7 @@ import { surface as strikeSurface } from './anim/contact.js';
 import { loadPeople, Body, hasModel, residentModel, peopleRoots, holdProp, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
 import { minuteHand, FATHER_COT } from './script/spine.js';
-import { buildTower, dialTexture, handAngles, DIAL, TOWER_SIGHT } from './tower3d.js';
+import { buildTower, dialTexture, handAngles, DIAL, TOWER_SIGHT, TOP } from './tower3d.js';
 import { campSpots, dark as campDark, eventSpot, DOOR, RAIL } from './camp.js';
 import { dressBody, flashMaterial, groundPeople, peopleDetail } from './people_material.js';
 import { Nm, Up } from './names.js';
@@ -480,8 +480,7 @@ function buildCity() {
   for (const k of ['granite', 'stone', 'brick', 'trim']) if (tmat[k].map) tmat[k].color.multiplyScalar(1.12);
   const tw = buildTower(tmat, TOWER_K, dialTexture());
   tw.position.set(plaza.tower.x * S, KERB, plaza.tower.y * S); tw.scale.setScalar(TOWER_K);
-  tw.traverse(clipWall);
-  city.add(tw);
+  city.add(tw);                                                  // never cut away: the camera stops at it (solidTower)
   towerBox = new THREE.Box3().setFromObject(tw);                // its outline, for the gap between ticks
   // Sight lines and shoulder clearance use the same roof and tower heights.
   heightGrid = new Float32Array(W * H);
@@ -510,8 +509,7 @@ function buildCity() {
     h.hour = hand(DIAL.r * 0.55, 0.06, '#241c19', true, true); h.min = hand(DIAL.r * 0.82, 0.045, '#1d1715'); h.sec = hand(DIAL.r * 0.86, 0.016, '#8a2b1e', false); h.ghost = hand(DIAL.r * 0.86, 0.03, CYAN);
     h.min.position.z = 0.006; h.sec.position.z = 0.009;
     h.ghost.position.z = 0.012;
-    h.traverse(clipWall);
-    hands.push(h); city.add(h);
+    hands.push(h); city.add(h);                                  // (not cut away either: they belong to the tower)
   }
 
   const m4 = () => new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), rng = mulberry(5);
@@ -1835,7 +1833,8 @@ function sceneShot() {
   const p = G.player;
   if (G.realm === 'real') return hallShot();
   if (!p || G.realm !== 'sim') return null;
-  if (G.dialog?.shot === 'clock') {
+  // (Also for a moment when she looks at the clock in the first afternoon, and when it ticks to four eleven: G.clockLook.)
+  if (G.dialog?.shot === 'clock' || G.clockLook > G.t) {
     const tx = plaza.tower.x * S, tz = plaza.tower.y * S, ox = p.x * S - tx, oz = p.y * S - tz;
     const [nx, nz] = [[0, 1], [0, -1], [1, 0], [-1, 0]].reduce((b, n) => n[0] * ox + n[1] * oz > b[0] * ox + b[1] * oz ? n : b);
     const fy = KERB + 4.45 * TOWER_K, fx = tx + nx * 0.975 * TOWER_K, fz = tz + nz * 0.975 * TOWER_K;
@@ -1873,6 +1872,11 @@ function solidCity(x, y, z) {
   const tx = Math.floor(x), tz = Math.floor(z);
   if (tx < 0 || tz < 0 || tx >= W || tz >= H) return y < 70;           // the rest of the city, past the edge
   return y < heightGrid[tz * W + tx];
+}
+// The clock tower alone, a little fatter than it is (the lens is not a point), up to the weathervane.
+export function solidTower(x, y, z) {
+  const tx = plaza.tower.x * S, tz = plaza.tower.y * S, half = TOWER_HALF * S + 0.25;
+  return Math.abs(x - tx) < half && Math.abs(z - tz) < half && y < KERB + TOP * TOWER_K + 0.2;
 }
 function solidHall(x, y, z) {
   return y < 0.15 || y > HALL_H - 0.4 || x < 0.35 || z < 0.35 || x > HW * S - 0.35 || z > HH * S - 0.35;
@@ -2031,7 +2035,9 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   // A wall cannot steer, lift or shorten the city shot. Keep the lens
   // above pavement even when the player looks up at a rooftop.
   cam.armPitch = town ? clamp(pitch,Math.asin(clamp((.28-py)/want,-1,0)),1.3) : pitch;
-  const free = town ? want : clearance(solid,px,py,pz,yawB,pitch,want);
+  // The street's walls are cut away rather than pushing the camera in, but the clock tower is not cut (its quoins and
+  // ledges would float in the air, Batch C QA): the camera stops at the tower like any wall outside town.
+  const free = town ? clearance(solidTower,px,py,pz,yawB,pitch,want) : clearance(solid,px,py,pz,yawB,pitch,want);
   const cp = Math.cos(cam.armPitch), dy = Math.sin(cam.armPitch);
   const dx = -Math.cos(cam.view)*cp, dz = -Math.sin(cam.view)*cp;
   cam.cur = snap ? free : Math.min(free,mix(cam.cur,free,5,dt));

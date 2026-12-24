@@ -214,3 +214,41 @@ test('review fixes: the trigger held through a conversation still ends Focus; th
   // One mesh a hand, one material a colour.
   assert.match(src('render3d.js'), /new THREE\.Mesh\(mergeGeometries\(parts\.map\(q => q\.index \? q\.toNonIndexed\(\) : q\)\), handMat\(c\)\)/);
 });
+
+/* ---------- Round 3: the Chrome QA lows ---------- */
+
+test('QA C: the camera stops at the tower, not cut through it; the clock shot comes when she looks and at four eleven', async () => {
+  const R = src('render3d.js'), C = src('climax.js');
+  // Cut away by the street's wall cut, the brick vanished and the quoins floated (shot 07). The tower is never cut;
+  // the boom is shortened against it instead, as a wall is outside town.
+  assert.doesNotMatch(R, /tw\.traverse\(clipWall\)/);
+  assert.match(R, /const free = town \? clearance\(solidTower,/);
+  assert.match(R, /G\.dialog\?\.shot === 'clock' \|\| G\.clockLook > G\.t/);
+  // The tick turns the camera to the tower, and the objective stops saying "Sit with your father" once she is sitting.
+  assert.match(C, /scene = \{ t: 0, step: 0, a \}; G\.objective = L\.STEP6\.listen;\s*\n\s*G\.clockLook = G\.t \+/);
+  assert.match(C, /if \(scene\) \{ G\.objective = L\.STEP6\.listen;/);
+  const { STEP6 } = await import(S + 'script/climax.js');
+  assert.doesNotMatch(STEP6.listen, /^Sit/);
+});
+
+test('QA C: Control never possesses the one Iris is convincing, waking or walking out; a repeated feed line is one row', () => {
+  reset(); G.stage = 4;
+  const r = G.residents.find(c => !c.kin && !c.authored && !c.bot && !c.tobiah && !c.of && c.alive !== false);
+  r.x = p.x + 200; r.y = p.y; r.dazed = false; r.awake = false; r.roof = false; r.act = { type: 'idle' };
+  r.doubt = 0; r.cracked = false; G.flowWho = null; G.markWho = null;
+  const before = ag.hostable(r, p);
+  G.flowWho = r;
+  assert.equal(ag.hostable(r, p), false, 'the objective\'s one is never taken');
+  assert.notEqual(ag.hostFor(p), r);
+  G.flowWho = null; G.markWho = r;
+  assert.equal(ag.hostable(r, p), false, 'nor the one the marks and the map point at');
+  G.markWho = null; assert.equal(ag.hostable(r, p), before);
+  // "Max: Holding them. Move!" four times in a row in the feed: one row, counted.
+  return import(S + 'state.js').then(({ feed }) => {
+    G.feed.length = 0;
+    for (let i = 0; i < 4; i++) { feed('Max: Holding them. Move!', 'good'); G.t += 1; }
+    assert.equal(G.feed.length, 1); assert.equal(G.feed[0].n, 4);
+    feed('Something else'); feed('Max: Holding them. Move!', 'good');
+    assert.equal(G.feed.length, 3, 'a line said again after another is a new row');
+  });
+});

@@ -529,7 +529,8 @@ function interact() {
   if (!h) return;
   if (climaxInteract(h)) return;
   if (h.kind === 'oda') return talkOda();
-  if (h.kind === 'clock') { if (G.clues.includes('clock') || G.stage !== 0) feed('Still ten past four.'); else notice('clock'); return; }
+  // The camera looks up at the dial with her for a moment (the same shot as the choice at the tower, src/render3d.js).
+  if (h.kind === 'clock') { if (G.clues.includes('clock') || G.stage !== 0) feed('Still ten past four.'); else { G.clockLook = G.t + CLOCK_LOOK; notice('clock'); } return; }
   if (h.kind === 'seam') { p.channel = { t: 0, total: 1.4, label: 'Reaching into the seam', done() { go('real'); } }; return; }
   if (h.kind === 'stone') { think('Smooth stone. No seam. Perhaps it was a dream.', 6); return; }
   if (h.kind === 'resident') return residentMenu(h.ref);
@@ -618,11 +619,11 @@ function findHint() {
   }
   // The clock: offered from anywhere round the tower's foot (the prompt sits on the side she is on), from further out
   // once the help ladder has put a marker on it, and it wins over someone walking past (lessons-design L1).
-  // Once the clue is found it is only "Still ten past four": the old short reach, and no head start over the people.
-  if (G.stage === 0) {
-    const f = towerFoot(p), found = G.clues.includes('clock');
+  // Once the clue is found there is nothing more to look at: no prompt (it would only take E from the people by it).
+  if (G.stage === 0 && !G.clues.includes('clock')) {
+    const f = towerFoot(p);
     add({ kind: 'clock', ref: 'clock', x: f.x, y: f.y, text: 'E  Look at the clock' }, Math.max(0, dist(p, plaza.tower) - 66),
-      found ? CLOCK_SEEN : G.guide?.rung >= 3 && G.guide.lead === 'clock' ? CLOCK_REACH * 1.6 : CLOCK_REACH, found ? 1 : 0.5);
+      G.guide?.rung >= 3 && G.guide.lead === 'clock' ? CLOCK_REACH * 1.6 : CLOCK_REACH, 0.5);
   }
   for (const b of errands ? buildings : []) {
     const d = dist(p, b.door);
@@ -638,7 +639,8 @@ function findHint() {
 }
 
 const SIDE = false;
-export const CLOCK_REACH = 90, CLOCK_SEEN = 50;   // px past the tower's middle less 66: the clock's prompt (was 50), and once read
+export const CLOCK_LOOK = 2.8;                // s the camera holds on the dial when she looks at the clock
+export const CLOCK_REACH = 90;                // px past the tower's middle less 66: the clock's prompt (was 50)
 let wardenCalled = null;                      // Charon's word before the Warden: the dialog, while it is up
 let edgeCd = 0, autoMark = 0, retryGuard = 0, bleedT = 5, erodeT = 15, warned = false;
 
@@ -934,7 +936,8 @@ export function updateStory(dt) {
   } else if (G.stage === 4) {
     // After the first rescue Max would like to meet her at the console: said after the step she is on, never instead
     // of it (nothing waits for the meeting; it gives him his escort hacks).
-    const fl = flow(), meet = argusDue() && fl.step >= 1 && fl.step <= 2 ? ' · ' + SP.ARGUS_DUE + (G.op.down > 0 ? ` (he is down for ${Math.ceil(G.op.down)}s)` : '') : '';
+    const fl = flow(); G.flowWho = fl.who || null;                 // (Control never possesses this one: src/agents.js spared)
+    const meet = argusDue() && fl.step >= 1 && fl.step <= 2 ? ' · ' + SP.ARGUS_DUE + (G.op.down > 0 ? ` (he is down for ${Math.ceil(G.op.down)}s)` : '') : '';
     const text = beatText() || (fl.text ? fl.text + meet : '') || 'Convince someone, wake them, defend them, and walk them to the clock tower';
     G.objective = /\d\s*\/\s*\d|\d of \d+ freed/.test(text) ? text : `${text}  (${freedWords(G.freed, G.goal)})`;
     // All six out: Lethe is losing the district. Charon has one thing to say before the Warden walks in.

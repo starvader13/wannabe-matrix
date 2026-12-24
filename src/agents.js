@@ -1168,10 +1168,13 @@ function release(u) {
   if (u.beaten && !c.bot) { c.cracked = true; feed(`${c.name} staggers, almost themselves. They would wake easily now.`, 'good'); emit('cracked', c); }
 }
 
+// The one Iris is working on (the objective's convince / wake / walk-out target: src/story.js sets G.flowWho, the
+// marks and the map read G.markWho): Control never wears them (Batch C QA: Amara, "convinced, wake them", was taken).
+export const spared = r => !!r && (r === G.flowWho || r === G.markWho);
 export function hostFor(target) {
   let best = null, bd = 300;
   for (const r of G.residents) {
-    if (!live(r) || r === target || r.dazed || r.awake || r.kin || r.authored) continue;      // Lethe does not wear the six
+    if (!live(r) || r === target || r.dazed || r.awake || r.kin || r.authored || spared(r)) continue;      // Lethe does not wear the six
     const d = dist(r, target);
     if (d > 70 && d < bd) { bd = d; best = r; }
   }
@@ -1559,7 +1562,7 @@ export function hostable(c, p = G.player) {
   if (d < REINF.min || d > REINF.max) return false;
   if (c.extra) return c.alive && !c.reaction && !(c.act && c.act.door && c.act.type === 'leave' && Math.hypot(c.act.to.x - c.x, c.act.to.y - c.y) < 30);
   // (Nor a stand-in or Tobiah: Control's own bodies, and the Ines beat needs him, src/rescues.js.)
-  return live(c) && c.kind === 'resident' && !c.bot && !c.tobiah && !c.of && !c.dazed && !c.awake && !c.kin && !c.authored && !directed(c) && !(c.escort > 0) && !c.grab &&
+  return live(c) && c.kind === 'resident' && !c.bot && !c.tobiah && !c.of && !c.dazed && !c.awake && !c.kin && !c.authored && !spared(c) && !directed(c) && !(c.escort > 0) && !c.grab &&
     c.act.other !== p && !(G.dialog && G.dialog.speaker === c.name) && !c.roof && p.channel?.anchor !== c;
 }
 function onIris(p) { return G.ushers.filter(u => u.alive && !u.leaving && u.target === p).length; }

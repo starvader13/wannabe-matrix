@@ -106,6 +106,8 @@ test('a new player who follows the help finds every opening clue inside three mi
   assert.equal(G.hint?.kind, 'clock', 'the prompt is up where the marker stood: ' + (G.hint && G.hint.text));
   press('KeyE');
   assert.ok(G.clues.includes('clock'), 'the clock clue'); order.push(['clock', spent]);
+  assert.ok(G.clockLook > G.t, 'the camera looks up at the dial with her (QA C: the dial was off screen)');
+  frame(); assert.notEqual(G.hint?.kind, 'clock', 'and the prompt goes once the clue is found (QA C shot 02)');
   assert.doesNotMatch(G.objective, /clock tower/, 'the objective moved on: ' + G.objective);
   assert.match(G.objective, /1\/4 .*your father/);
   assert.equal(G.guide.rung, 0, 'the ladder starts again'); assert.equal(G.guide.mark, null);

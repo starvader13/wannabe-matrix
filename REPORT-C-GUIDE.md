@@ -141,3 +141,22 @@ broke the deliberate "the first firm touch wakes the pad" behaviour (16 pad test
    Hold on, it flashes Focus on and off instead of switching it on.
 8. The rank-1 banner words how to work Focus when it is drawn (`focusWay`, src/ui/notices.js), not when the rank came,
    so it follows a device change.
+
+## Chrome QA lows (round 3)
+
+1. Clock clue: pressing E at the tower now gives a 2.8 s look-up at the dial (`G.clockLook`). It reuses `CLOCK_SHOT`
+   in render3d.js `sceneShot`. Once the clue is found, the clock has no prompt at all.
+2. Camera beside the tower: the tower and its hands are no longer cut by the street's wall cut, which was what clipped
+   the brick and left the quoins floating. In town, the boom now shortens against `solidTower`, a box a little wider
+   than the tower and up to the weathervane, the way it does against walls outside town.
+3. Four eleven: the tick sets `G.clockLook` for 2.4 s, so the camera turns to the tower. While the scene plays, the
+   objective reads "Four eleven. Listen to your father" (`STEP6.listen`), not "Sit with your father".
+4. Hitches: measured in the owner's Chrome (one tab, my own muted port, closed afterwards) with the JS self-profiler
+   and `renderer.info`. At the gold ring, at the first Watcher at stage 4 and at "put back under", **no** new shader
+   programs, textures or geometries are created, and the long frames hold only about 30 ms of JS samples. The machine
+   was at load average 31 to 33 (a VM at about 490% CPU plus test runs), and frames ran 500 to 1600 ms with nothing
+   happening at all. No cold resource was found to warm. The QA numbers need re-measuring on a quiet machine before
+   anything more is changed.
+5. Possession: `spared()` in agents.js. `hostable` and `hostFor` never take the objective's convince, wake or walk-out
+   target (`G.flowWho`, set by story.js from `flow().who`) or the map's target (`G.markWho`). Feed: the same line again while it is still the newest (within 20 s) updates that row
+   with a count ("×4") instead of stacking copies (state.js `feed`).

@@ -191,7 +191,7 @@ function step6(dt) {
   const S = story();
   G.heat.clear(); G.op.owed = 0;                                       // Lethe has let go: it sends nobody now
   for (const u of G.ushers) if (u.target === G.player && !u.leaving) u.leaving = true;
-  if (scene) { playScene(dt); return; }
+  if (scene) { G.objective = L.STEP6.listen; playScene(dt); return; }      // not "sit with him" while she is sitting with him
   const a = adrian();
   if (!a) {
     if (isOut()) { if (!G.won) won(); G.objective = L.STEP6.logout; return; }
@@ -226,7 +226,8 @@ function sit(a) {
     for (const r of G.residents) if (live(r) && !r.dazed && r !== a && dist(r, p) < 1400) r.inStep = { from: G.t + Math.random() * 0.25, until: G.t + 4.5, at };
     inStepExtras(at, 1400, 4.5, 0);                           // and the passers-by with them (src/extras.js)
     G.voice = { who: L.STEP6.at, text: L.STEP6.tick, until: G.t + 2.3, t0: G.t, cine: true }; feed(L.STEP6.tick, 'good');
-    scene = { t: 0, step: 0, a };
+    scene = { t: 0, step: 0, a }; G.objective = L.STEP6.listen;
+    G.clockLook = G.t + 2.4;                                   // the camera turns to the tower as it ticks (src/render3d.js sceneShot)
   } };
 }
 

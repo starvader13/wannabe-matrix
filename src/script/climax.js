@@ -50,6 +50,7 @@ export const FINISH = {
 export const STEP6 = {
   sit: 'Sit with your father. The café, the window table',
   walk: 'Walk your father to the clock tower',
+  listen: 'Four eleven. Listen to your father',
   logout: `Log out. ${poss(Nm.control)} cabinet is in the corner of the Hall`,
   prompt: 'E  Sit down across from him',
   going: 'Adrian · going back to the window table',
