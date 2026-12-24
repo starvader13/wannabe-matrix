@@ -305,7 +305,7 @@ function sayTrial(r, key) {
   if (!text) return;
   r.line = { text, t: G.t };
   if (r.def.kind === 'bet') { if (!tickSay(text, { dur: 5, log: true })) feed(`${Nm.max}: "${text}"`); }
-  else feed(`${teacher(r.id)}: "${text}"`);
+  else if (key !== 'intro') feed(`${teacher(r.id)}: "${text}"`);      // (her opening words are on the Trial's card)
 }
 function float(text) {
   const q = p();
