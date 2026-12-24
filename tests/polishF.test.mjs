@@ -158,3 +158,32 @@ test('Max\'s "Tab · see your street" cue is not drawn while a replay or a Trial
   assert.match(hud(), /see your street/, 'back on the street: asked again');
   G.switchPrompt = false; G.tips = { switched: true };
 });
+
+const { drawLessonsPage } = await import(S + 'ui/lessons-page.js');
+test('phone LESSONS page: the best-grade chalk on a chosen Trial stays clear of the gold box', () => {
+  stage5(); G.registrar.alive = false; G.registrar = null; G.stage = 4;
+  MS.best.answer = 3; MS.best.gap = 2;
+  for (const dev of ['touch', 'keys']) {
+    useDevice(dev);
+    for (const [w, h] of [[568, 320], [667, 375], [844, 390], [1000, 600], [1280, 720]]) {
+      const items = MA.pageItems();
+      const k = items.findIndex(it => it.what === 'trial' && it.row.trial.best);
+      assert.ok(k >= 0); MS.sel = k;
+      const rects = [], pts = [];
+      const c = new Proxy({ measureText: s => ({ width: String(s).length * 7 }), getTransform: () => ({ a: 1, d: 1, e: 0, f: 0 }) }, {
+        get: (o, key) => (key in o ? o[key] : (...a) => {
+          if (key === 'strokeRect' && o.strokeStyle === '#ffd27a') rects.push(a);
+          if (key === 'moveTo' || key === 'lineTo') pts.push(a);
+        }), set: (o, key, v) => { o[key] = v; return true; } });
+      drawLessonsPage(c, w, h);
+      assert.equal(rects.length, 1, 'one gold box');
+      const [bx, by, bw, bh] = rects[0];
+      const inside = pts.filter(([x, y]) => x >= bx && x <= bx + 30 && y >= by - 2 && y <= by + bh + 6);
+      assert.ok(inside.length >= 2, `${dev} ${w}x${h}: the chalk is drawn in the box`);
+      const foot = Math.max(...inside.map(q => q[1]));
+      // The box's line is 2 px wide (1 px inside its edge) and pale chalk has a 4.5 px dark edge (2.25 px past it).
+      assert.ok(foot + 2.25 <= by + bh - 1 - 1.5, `${dev} ${w}x${h}: chalk foot ${foot.toFixed(1)} vs box ${by + bh}`);
+    }
+  }
+  useDevice('keys'); MS.sel = 0;
+});

@@ -17,6 +17,7 @@ import { zone } from './zones.js';
 import { BONE, text, label, tally, rect, line } from './paint.js';
 
 const SLATE = '#1d2427', SLATE_EDGE = '#3a4447', DIM = '#e1d6bfaa', FAINT = '#e1d6bf55', GOLD = '#ffd27a';
+const BOX_GAP = 6;            // the gold box's line (2 px) and the chalk's dark edge (2.25 px), and air between
 const byDevice = v => (device.kind === 'pad' ? v[1] : device.kind === 'touch' ? v[2] : v[0]);
 
 // The geometry the notes use (src/ui/reference.js draw): the page's margin, where writing starts and stops.
@@ -78,9 +79,11 @@ function stop(c, items, r, what, x, y, w, hgt, head, sub, best, chosen, off) {
   if (chosen) { c.strokeStyle = GOLD; c.lineWidth = 2; c.strokeRect(x - 6, y, w, hgt); }
   if (!sub) label(c, head, x + w / 2 - 6, y + hgt / 2 + 1, chosen && !off ? GOLD : ink, 'center', w - 12, 11);
   else {
-    label(c, head, x, y + hgt / 2 - 6, chosen && !off ? GOLD : ink, 'left', w - 16, 10);
-    if (best) tally(c, x + 1, y + hgt / 2 + 9, best, 3, ink, 6, 10);
-    text(c, sub, x + (best ? 26 : 0), y + hgt / 2 + 9, 10, DIM, 400, 'left', w - 32);
+    // The chalk sits clear of the gold box: its foot (with its dark edge) at least BOX_GAP inside the box's line.
+    const th = Math.max(6, Math.min(10, hgt * 0.28)), sy = y + hgt - BOX_GAP - th / 2;
+    label(c, head, x, y + Math.min(hgt / 2 - 6, sy - th / 2 - 7), chosen && !off ? GOLD : ink, 'left', w - 16, 10);
+    if (best) tally(c, x + 1, sy, best, 3, ink, 6, th);
+    text(c, sub, x + (best ? 26 : 0), sy, 10, DIM, 400, 'left', w - 32);
   }
   const k = items.findIndex(it => it.row === r && it.what === what);
   zone(c, x - 8, y - 4, w + 4, hgt + 8, { key: 'lesson-' + r.id + '-' + what, tap() { MS.sel = k; pageAct(items[k]); } });
