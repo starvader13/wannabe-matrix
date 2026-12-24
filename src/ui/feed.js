@@ -30,8 +30,9 @@ export function anchor(tg) {
 // big red wedge (Batch E QA); now it reads where it is far enough away to read, and is gone by the bottom edge.
 export const FAN = { from: 0.6, to: 0.97 };
 export function fanInk(c, P, [rgb, a]) {
-  if (!P.fadeY || !c.createLinearGradient) return `rgba(${rgb},${a})`;
-  const h = P.fadeY(), g = c.createLinearGradient(0, h * FAN.from, 0, h * FAN.to);
+  const h = P.fadeY ? P.fadeY() : 0;           // 0 on Max's feed (and the flat view has none): a flat fill there
+  if (!(h > 0) || !c.createLinearGradient) return `rgba(${rgb},${a})`;
+  const g = c.createLinearGradient(0, h * FAN.from, 0, h * FAN.to);
   g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
   return g;
 }

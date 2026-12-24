@@ -31,7 +31,7 @@ export const FIGHT = {
   wren: null,
 };
 const REACH = () => ATK.usher.range + 4;       // centre distance a Shade swings from (as the old exchange did)
-const say = (u, text, life = 0.9) => { if (FIGHT.cues) G.floaters.push({ x: u.x, y: u.y, up: 34, owner: u, text, t: 0, life }); };
+const say = (u, text, life = 0.9) => { if (FIGHT.cues) G.floaters.push({ x: u.x, y: u.y, up: 34, owner: u, text, t: 0, life, tone: 'fight' }); };      // one callout at a time (src/ui/callouts.js)
 const pace = u => compute() * mod(u, 'pace');
 
 /* ---------- watching Iris: every action she takes, counted in its situation ---------- */

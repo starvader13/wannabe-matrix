@@ -1,5 +1,5 @@
 import { G } from './state.js';
-import { arrange } from './ui/callouts.js';
+import { arrange, inChannel } from './ui/callouts.js';
 import { view, onView } from './view.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, PLAZA, buildings, trees, plaza } from './world.js';
 import { clamp, mulberry, TAU } from './util.js';
@@ -346,7 +346,7 @@ export function render() {
   const shown = arrange(G.floaters, { slow: !!G.slow });          // one callout at a time here too (src/ui/callouts.js)
   for (const f of G.floaters) {
     const how = shown.get(f);
-    if (f.tone !== 'say' && !how) continue;
+    if (inChannel(f) && !how) continue;
     ctx.globalAlpha = (1 - f.t / f.life) * (how ? how.alpha : 1); ctx.fillStyle = f.tone === 'dmg' ? CORAL : CYAN;
     ctx.fillText(f.text, f.x, f.y - (f.up || 0) - f.t * 26);   // floaters keep the owner's spot; up lifts them over a head
   }

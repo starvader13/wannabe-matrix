@@ -700,7 +700,7 @@ export function initStory() {
     tally('There. I have tidied that up for you. Shall I take it from here? Press {tally}.', 9);
     feed('You came to on your own doorstep.');
   };
-  // Hunger is a setting now (Settings › Progress › Hunger, on by default): the camp's tins and Iris's body. The old
+  // Hunger is a setting now (Settings › Play › Hunger, on by default): the camp's tins and Iris's body. The old
   // starving rules (the drain, the flashes, three strikes) stay switched off with the other side systems.
   G.bodyOff = !getSetting('hunger');
   initCamp();

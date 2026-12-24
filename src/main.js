@@ -98,7 +98,7 @@ function separate(dt) {
 // A kicked bin finds a Shade.
 function binHit(g, dx, dy) {
   g.hp -= 14; g.kx += dx * 330; g.ky += dy * 330; g.stun = Math.max(g.stun, 0.8); g.hitFlash = 0.15; g.lastHitBy = G.player; g.lastHitKind = 'round'; interrupt(g);
-  G.floaters.push({ x: g.x, y: g.y, up: 24, owner: g, text: 'BIN', t: 0, life: 0.8 }, { x: g.x, y: g.y, up: 10, owner: g, text: '14', t: 0, life: 0.7, tone: 'dmg' });
+  G.floaters.push({ x: g.x, y: g.y, up: 24, owner: g, text: 'BIN', t: 0, life: 0.8, tone: 'fight' }, { x: g.x, y: g.y, up: 10, owner: g, text: '14', t: 0, life: 0.7, tone: 'dmg' });
   G.hitstop = Math.max(G.hitstop, 0.08); G.shake = Math.max(G.shake, 5); G.impact = { t: 0.08, total: 0.08, x: g.x, y: g.y }; sfx('heavy', g); sfx('crunch', g);
   if (hooks.onHit) hooks.onHit(G.player, g);
 }

@@ -12,7 +12,14 @@ export const CALLOUT = {
   leadScale: 1.25,     // the newest word, larger than the old fixed size
 };
 
-const live = f => f && f.t < f.life && f.tone !== 'say';
+import { FLOAT } from '../script/lessons.js';
+
+// Only the fight's own words (tone 'fight': src/mind/fight.js say, src/combat.js), the lessons' marks (their FLOAT words,
+// src/lessons.js) and the blows' numbers (tone 'dmg') are callouts. Everything else over a head (a hack's name, NO OFFER,
+// CAMERA, SEARCHING, BETWEEN TICKS, speech) keeps its own drawing and never takes the lead from a RIPOSTE.
+const LESSON = new Set(Object.values(FLOAT));
+export const inChannel = f => !!f && (f.tone === 'fight' || f.tone === 'dmg' || (f.tone == null && LESSON.has(f.text)));
+const live = f => f && f.t < f.life && inChannel(f);
 const newest = list => list.reduce((a, f) => (!a || f.t < a.t ? f : a), null);
 
 // Returns a Map: floater -> { alpha, scale, row, lead }. A floater not in it is not drawn this frame.

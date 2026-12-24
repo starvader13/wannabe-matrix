@@ -148,7 +148,7 @@ function land(f, t, A, kind, dx, dy) {
   // So is a blow that beats an enemy's own: struck inside its tell, before it lands.
   const counter = f.kind === 'player' && (f.counterT > 0 || telling(t, f));
   if (hooks.parry && hooks.parry(f, t, A)) return;
-  if (counter) { f.counterT = 0; G.floaters.push({ x: t.x, y: t.y, up: 30, owner: t, text: 'COUNTER', t: 0, life: 0.9 }); }
+  if (counter) { f.counterT = 0; G.floaters.push({ x: t.x, y: t.y, up: 30, owner: t, text: 'COUNTER', t: 0, life: 0.9, tone: 'fight' }); }
   // A Shade with its guard up takes a light blow on the arms: a little harm, no stagger. A kick or a counter goes through.
   const shelled = t.shell > 0 && A.dmg < 14 && !counter;
   const dmg = (shelled ? 0.35 : 1) * A.dmg * (f.dmgMul || 1) * (counter ? 2 : 1) * mod(f, 'fist') / mod(t, 'skin'), d = Math.hypot(dx, dy) || 1, armored = t.kind === 'registrar';
@@ -182,7 +182,7 @@ function land(f, t, A, kind, dx, dy) {
   // Enemies shrug off a fourth blow in a row, so mashing one button cannot pin them forever.
   if (t.kind === 'usher') {
     t.poise = (t.poise || 0) + 1; t.poiseT = 1.4;
-    if (t.poise === 4) G.floaters.push({ x: t.x, y: t.y, up: 42, owner: t, text: 'BRACED', t: 0, life: 0.9 });
+    if (t.poise === 4) G.floaters.push({ x: t.x, y: t.y, up: 42, owner: t, text: 'BRACED', t: 0, life: 0.9, tone: 'fight' });
   }
   if (!armored && !solid && !protectedRise && !(t.poise > 3)) {
     t.stun = Math.max(t.stun, 0.24);
@@ -229,7 +229,7 @@ function slam(e, sp, dt) {
   e.kx = -ux * 60; e.ky = -uy * 60; e.hp -= dmg; e.stun = Math.max(e.stun, car ? 0.9 : 0.7); e.hitFlash = 0.15;
   interrupt(e);
   G.fx.push({ type: 'ring', x: e.x, y: e.y, r: 6, t: 0, life: 0.3, color: '#ffffff', owner: e });
-  G.floaters.push({ x: e.x, y: e.y, up: 24, owner: e, text: 'SLAM', t: 0, life: 0.8 }, { x: e.x, y: e.y, up: 10, owner: e, text: String(dmg), t: 0, life: 0.7, tone: 'dmg' });
+  G.floaters.push({ x: e.x, y: e.y, up: 24, owner: e, text: 'SLAM', t: 0, life: 0.8, tone: 'fight' }, { x: e.x, y: e.y, up: 10, owner: e, text: String(dmg), t: 0, life: 0.7, tone: 'dmg' });
   G.shake = Math.max(G.shake, car ? 9 : 6); sfx('heavy', e);
   if (mine) {                                                // a breath of slow time, to watch the glass come out
     G.hitstop = Math.max(G.hitstop || 0, car ? 0.12 : 0.07); G.dip = Math.max(G.dip || 0, car ? 0.55 : 0.3);
@@ -297,7 +297,7 @@ export function physics(e, dt) {
     if (sp > 300 && dt > 0 && e.kind !== 'player' && e.lastHitBy && e.alive && !e.dying && Math.hypot(e.x - bx, e.y - by) < sp * dt * 0.4) {
       e.kx = e.ky = 0; e.hp -= 10; e.stun = Math.max(e.stun, 0.55); e.hitFlash = 0.15; interrupt(e);
       G.fx.push({ type: 'ring', x: e.x, y: e.y, r: 6, t: 0, life: 0.3, color: '#ffffff', owner: e });
-      G.floaters.push({ x: e.x, y: e.y, up: 24, owner: e, text: 'WALL', t: 0, life: 0.7 });
+      G.floaters.push({ x: e.x, y: e.y, up: 24, owner: e, text: 'WALL', t: 0, life: 0.7, tone: 'fight' });
       G.floaters.push({ x: e.x, y: e.y, up: 10, owner: e, text: '10', t: 0, life: 0.7, tone: 'dmg' });
       G.shake = Math.max(G.shake, 6); sfx('heavy');
       if (hooks.onHit) hooks.onHit(e.lastHitBy, e);

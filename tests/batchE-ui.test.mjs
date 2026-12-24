@@ -90,6 +90,37 @@ test('E4: with the Warden out, her 3 jams the crossing nearest the Warden, and t
   } finally { G.ents.splice(G.ents.indexOf(K), 1); G.registrar = null; }
 });
 
+test('E4: with the Warden standing in no crossing in reach, her 3 is refused and costs nothing', () => {
+  street(5); G.act = 3;
+  const a = H.JUNCS[5]; p.x = a.x + 20; p.y = a.y + 20;
+  // Half way between two crossings along a road: farther than a jam's reach from either.
+  const b = H.JUNCS.find(j => j !== a && Math.abs(j.y - a.y) < 1 && dist(j, a) < H.HK.reach);
+  const K = { kind: 'registrar', id: 'reg', alive: true, leaving: false, spawnT: 0, x: (a.x + b.x) / 2, y: a.y + 200, r: 14 };
+  assert.ok(H.JUNCS.every(j => dist(j, K) >= H.HK.jamR), 'the Warden is clear of every crossing');
+  G.registrar = K; G.ents.push(K);
+  try {
+    const slack = G.op.slack, ask = tk.askMax(3);
+    assert.match(ask.no, /no crossing near the Warden/);
+    assert.equal(G.op.slack, slack, 'nothing spent'); assert.equal(G.hacks.up, null, 'no upload');
+  } finally { G.ents.splice(G.ents.indexOf(K), 1); G.registrar = null; }
+});
+
+test('Quit to title with a save that cannot be written: no reload, the pause stays, and later saves still go through', () => {
+  street(4);
+  const real = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null, setItem() { throw new Error('quota'); }, removeItem() {} } });
+  let reloaded = 0;
+  try { assert.equal(CP.quitToTitle(() => { reloaded++; }), false); } finally { Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: real }); }
+  assert.equal(reloaded, 0, 'stays in the game');
+  assert.equal(CP.writeNow(false), true, 'nothing is held: the next save is written');
+  assert.match(src('ui/menu.js'), /if \(quitToTitle\(\)\) resume\(\); else if \(G\.menu\) G\.menu\.saveFail/);
+});
+
+test('the notes send Hunger to Settings › Play', () => {
+  assert.match(src('camp.js'), /Settings › Play\)/);
+  assert.doesNotMatch(src('camp.js') + src('story.js'), /Settings › Progress/);
+});
+
 test('E4: with no Warden, her 3 still jams the crossing nearest her', () => {
   street(5); G.act = 3;
   const a = H.JUNCS[5]; p.x = a.x + 20; p.y = a.y + 20;

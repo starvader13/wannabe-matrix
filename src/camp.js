@@ -804,7 +804,7 @@ export function campNotes(how) {
   const c = G.camp, a = active(c), d = daysLeft(c), sh = balance(c), pct = k => Math.round(sh[k] * 100) + '%';
   const rows = [['THE CAMP'],
     ['Day ' + c.day, `Out here time is real. A day is about eight minutes in the Hall. ${how}: who is out, what they do, how they are.`],
-    ['Food', G.bodyOff ? 'Hunger is off (Settings › Progress). Nobody goes hungry; the camp still argues and votes.' :
+    ['Food', G.bodyOff ? 'Hunger is off (Settings › Play). Nobody goes hungry; the camp still argues and votes.' :
       `${Math.floor(c.tins + 1e-6)} tins, ${C.RATION_NAME[c.ration].toLowerCase()} rations: ` + (d === Infinity ? 'the foragers are keeping up.' : `about ${Math.max(0, Math.floor(d))} days left.`) + ' Foragers go out by the east door in the morning and come back at midday. You have one portion a day like everyone: eat it at the lamp, or give it back. You can ask the camp to think again about the rations there, once a day.'],
     ['Work', `Foragers bring tins. A lookout keeps Drones short-sighted. A fighter answers Iris\'s call. A fixer keeps ${poss(Nm.max)} console running and makes blankets. A medic treats the sick, and you; with no medic, ${Nm.ruth} sits with one of them each dawn. A cook makes the tins go further. Anyone can be moved to other work.`],
     ['The three', `"${C.STANCE_NAME.ret}" means everyone goes back in (${pct('ret')}). "${C.STANCE_NAME.brk}" means every line pulled now (${pct('brk')}). "${C.STANCE_NAME.kee}" means going slowly and looking after who is here (${pct('kee')}). How it leans decides any vote you abstain from, and what the camp does when you are not looking.`],

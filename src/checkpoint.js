@@ -193,11 +193,14 @@ export function initCheckpoint() {
 
 // Quit to title from the pause (Batch E): the story is written now, nothing more is written in this visit, and the
 // page goes back to the title, where Continue picks it up. Returns whether the save was kept.
+// A save that could not be written (a private window, a full disk) does not reload: the caller stays in the pause and
+// says so, and nothing is held, so leaving the page still tries to write.
 export function quitToTitle(reload = () => location.reload()) {
   const ok = writeNow(false);
+  if (!ok) return false;
   held = true;
   try { reload(); } catch (e) { /* not in a page */ }
-  return ok;
+  return true;
 }
 
 // An ending reached (a win) is remembered apart from the save, so the title can say so even after a new story:
