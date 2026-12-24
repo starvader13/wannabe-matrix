@@ -77,3 +77,23 @@ Micro-lessons have no number on the card ("MAX · THE PISTOL").
 - **Results:**
   - Full suite: 1090 / 1090 pass.
   - Smokes: see the reply.
+
+## Merge review fixes (batchD3-merge, efcd2d8)
+
+- HIGH: a Hall-only lesson (camp; Max's book) that is paused outside the Hall now ends as 'yield'. It comes back through HALL/STARTS, and the calm lessons are no longer stuck behind it.
+- Pending/grace: the pending entry now records the lesson it waits on (`waits`), and only that lesson is pushed aside. A lesson that started some other way (seam, count) keeps the street. A firm set piece is never dropped: it takes the place of a waiting non-firm lesson.
+- Fight lessons (shout, heavy) are marked `holds`. A newcomer waits until the fight is over, so a Caller no longer pushes the Bulwark lesson aside.
+- L23 counts only while her own Stop holds (`LS.stopT`, within 4 s). Max's HOLD alone proves nothing.
+- Heavy: a Bulwark counts only when she downs it herself (`by === player`).
+- The pistol re-arms on every `gunTaken`. The short feed line is used only while the pistol lesson is running.
+- The Filing tally is drawn only in Teach me. Saves with `story.filed` mark the Filing done, whatever their `ls` word.
+- Practice-Watcher lessons (air, palm, hand) start at least 30 s apart. The calm scan runs twice a second; it was every frame.
+- No per-frame allocations: `mine()` counts without building an array, and the wall mark is built once.
+- Replays added: air, wall, palm and hand in the Quiet Yard; traffic where she stands.
+- Trials added:
+  - "Never touch the street" (no-street): over two cars, then a flying kick.
+  - "Into the wall" (into-wall): a palm that drives a Watcher into a wall. combat.js now emits `wallHit`.
+  - "One hand, one stand" (one-hand): one Stop, three down, no marks.
+- Lessons page: micro-lessons show no number, and "Between ticks" is listed last.
+- Tests: tests/lessons-d3fix.test.mjs, 7 tests, all failing on 534715f. Two D-3a tests were updated to the new rules. lessons.smoke resets the practice spacing before each calm lesson.
+- Lessons smoke failures on seeds 3/7/11 at 534715f: in a clean worktree, 534715f passes all six of those runs (plain and SOLIDS). The failures came from my edits landing during the coordinator's run (or from my stash during it), not from the merge itself.
