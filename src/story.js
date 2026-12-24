@@ -5,7 +5,7 @@ import { live } from './combat.js';
 import { spawnGuard, spawnKeeper, describe, resettleDazed, takeBackOne, updateStandIns, spawnAlly, addHeat, sawShoot } from './agents.js';
 import { say, scene } from './ui.js';
 import * as SP from './script/spine.js';
-import { initPersuade, sleepersWord, sleepersBack, residentMenu, updateStand, tryExtract, flow, pips, freedCount, ESC, holdName } from './persuade.js';
+import { initPersuade, sleepersWord, sleepersBack, residentMenu, updateStand, tryExtract, flow, pips, freedCount, ESC, holdName, WAKE_REACH } from './persuade.js';
 import { initOperator, startLoom, updateOperator } from './weft_host.js';
 import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
@@ -571,6 +571,12 @@ export function fighting(p = G.player) {
   return false;
 }
 
+// How near Iris must be to speak to someone: arm's length, or further for one convinced and waiting to be woken (Batch E
+// QA: at 52 px the wake prompt flickered off as they shuffled). Not so far that it takes E from the people beside her:
+// the nearest, and the one in front, still win (findHint scores by distance).
+export const TALK_REACH = 52;
+const talkReach = r => (G.stage === 4 && !r.bot && !r.awake && !r.dazed && (r.doubt | 0) >= 3 ? WAKE_REACH : TALK_REACH);
+
 // Work out what the E key would do right now, so the screen can show a prompt.
 let lastHint = null;
 function findHint() {
@@ -609,8 +615,8 @@ function findHint() {
   const fw = G.stage === 4 ? flow().who : null;
   for (const r of G.residents) {
     if (!live(r)) continue;
-    const d = dist(p, r);
-    if (d > 52) continue;
+    const d = dist(p, r), reach = talkReach(r);
+    if (d > reach) continue;
     // Once Iris knows what this place is, every sleeper's label says whose hand is on them, then what they are doing.
     // One wording with the conversation (src/persuade.js subFor): "held by" names what holds them, once Iris has read
     // it; before that they are only asleep.
@@ -619,7 +625,7 @@ function findHint() {
     if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
     // The sleeper Iris is working on wins over a shop door or a passer-by beside them.
     const focus = G.stage === 4 && !r.bot && !r.awake && (r === fw || r.doubt >= 1) ? 0.6 : 1;
-    add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, (r.moving ? 1.5 : 1) * focus);
+    add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, reach, (r.moving ? 1.5 : 1) * focus);
   }
   // The clock: offered from anywhere round the tower's foot (the prompt sits on the side she is on), from further out
   // once the help ladder has put a marker on it, and it wins over someone walking past (lessons-design L1).

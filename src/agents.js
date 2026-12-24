@@ -103,6 +103,7 @@ export function describe(a) {
     case 'flee': return them ? 'running from ' + them : a.act.from ? 'running from ' + a.act.from : 'running';
     case 'scatter': return a.act.phase === 'do' ? (a.act.door ? 'pressed into a doorway, out of the fight' : 'keeping well back from the fight') : 'getting away from the fight';
     case 'avoid': return 'keeping well clear of you';
+    case 'wait': return 'waiting for you';
     case 'goto': return o ? (doing ? 'standing with ' : 'making for ') + them : (doing ? 'waiting at the ' : 'on the way to the ') + a.act.label;
     case 'follow': return 'following ' + them;
     case 'watch': if (steered(a)) return `stopped by ${Nm.control}, watching you`;
@@ -234,6 +235,7 @@ function enemyOf(a) {
 // the day's plan adds a nudge to whatever is next on it, and something worth telling makes company more attractive.
 function decide(a) {
   if (directed(a)) { a.act = { type: 'idle', t: 0.5 }; return; }          // a script has this body: wait for it
+  if (waitsForHer(a)) { beginWait(a); return; }                     // convinced: they wait for Iris to come and wake them
   if (a.seat && !a.awake && !a.dazed) { sitDown(a); return; }     // Adrian goes back to his table
   // Routine trips start a route each; only a couple may start in one frame across the town (the rest wait a beat).
   if (ST.paths <= 0) { a.act = { type: 'idle', t: 0.05 + (a.mind ? a.mind.h : 0.5) * 0.1 }; return; }
@@ -544,6 +546,43 @@ function withHer(a) {
 const DAY_PACE = { morning: 1.1, lunch: 0.92, afternoon: 1, evening: 0.95 };
 const dayPace = a => DAY_PACE[dayPart(a)] || 1;
 
+// Convinced (doubt 3/3) and not yet woken: they stay near where they were convinced, and watch for Iris, rather than
+// drift off into the day and away from her (Batch E QA: a convinced sleeper walked off "keeping well clear of you").
+// Only in step 4, only one of Control's own sleepers (not a stand-in, not Adrian before he can wake), and nothing a
+// script or a scene is doing with them.
+export const WAIT = { home: 40, look: 320 };
+const LEAVING = new Set(['wander', 'eat', 'work', 'play', 'home', 'use', 'avoid', 'meet', 'investigate']);
+export function waitsForHer(a) {
+  return G.stage === 4 && !a.bot && !a.awake && !a.dazed && !a.out && !a.kin && (a.doubt | 0) >= 3 && !directed(a) && !a.seat;
+}
+function beginWait(a) {
+  const act = a.act;
+  if (act && act.spot && act.spot.who === a) act.spot.who = null;          // a work place they had claimed is free again
+  if (act && act.seat && act.thing && act.thing.by === a) act.thing.by = null;
+  if (!a.convAt) a.convAt = { x: a.x, y: a.y };
+  a.act = { type: 'wait', phase: 'do', t: 0, age: 0, other: null };
+  a.path = null; a.target = null;
+}
+function waitStep(a, act, dt) {
+  if (!waitsForHer(a)) { a.convAt = null; decide(a); return; }
+  let w = a.convAt || (a.convAt = { x: a.x, y: a.y });
+  // Convinced while crossing: the kerb they were put on (src/traffic.js offRoad) is where they wait, not the road.
+  if (tileAt(Math.floor(w.x / T), Math.floor(w.y / T)) === ROAD) w = a.convAt = { x: a.x, y: a.y };
+  const p = G.player;
+  // Pushed off their spot (a crowd, a fight's scatter): back to it, along the pavements.
+  if (dist(a, w) > WAIT.home) {
+    if (!a.path) {
+      if (ST.paths <= 0) return;
+      ST.paths--; a.path = findPath(a.x, a.y, w.x, w.y, true);
+      if (!a.path) { a.convAt = { x: a.x, y: a.y }; return; }            // nowhere to walk back to: here will do
+    }
+    if (followPath(a, dt, a.speed)) a.path = null;
+    return;
+  }
+  a.path = null;
+  if (p && !p.away && G.realm === 'sim' && dist(a, p) < WAIT.look) a.facing = Math.atan2(p.y - a.y, p.x - a.x);
+}
+
 export function updateResident(a, dt) {
   if (a.away) return;               // Lethe is driving this body directly right now
   a.cower = false;                  // (set again below while they hide from a fight: the hunch, src/render3d.js)
@@ -571,6 +610,7 @@ export function updateResident(a, dt) {
   else if (offRoad(a, dt, a.speed)) return;
   if (a.bot) watch(a, dt);
   updateAttack(a, dt);
+  if (a.act.type !== 'wait' && waitsForHer(a) && LEAVING.has(a.act.type) && a.act.phase !== 'queue' && a.act.phase !== 'do') beginWait(a);
   const act = a.act;
   act.age = (act.age || 0) + dt;
   const o = act.other;
@@ -686,6 +726,8 @@ export function updateResident(a, dt) {
       }
       break;
 
+    case 'wait': waitStep(a, act, dt); break;
+
     case 'avoid':
       act.t -= dt;
       if (followPath(a, dt, a.speed * 1.15) || act.t <= 0) decide(a);
@@ -774,7 +816,7 @@ function doSteal(a, o) {
 // lost, frightened, and with nobody telling them what to do. They need walking out.
 export function wake(a) {
   if (!live(a) || a.awake || a.bot) return;
-  a.awake = true; a.dazed = true; a.follow = a.steady = a.touched = false; a.stay = false; a.insideT = 0; a.lag = 0;
+  a.awake = true; a.dazed = true; a.follow = a.steady = a.touched = false; a.stay = false; a.insideT = 0; a.lag = 0; a.convAt = null;
   a.act = { type: 'dazed', t: 1.5 }; a.path = null; a.target = null; a.squeeze = 0; a.passT = 0;
   feed(`${a.name} woke up, and has no idea where they are.`, 'warn');
   for (let i = 0; i < 14; i++) {

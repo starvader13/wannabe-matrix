@@ -642,7 +642,7 @@ export function updatePlayer(dt) {
     p.focusOn = false;                       // hands busy: time runs at its own pace again
     // A firm channel (a wake) holds through a blow once it is past halfway; moving off it always breaks it.
     const firm = c.firm && c.t >= c.total / 2;
-    if (moving || (p.stun > 0 && !firm) || (c.anchor && (!live(c.anchor) || dist(c.anchor, p) > 64))) {
+    if (moving || (p.stun > 0 && !firm) || (c.anchor && (!live(c.anchor) || dist(c.anchor, p) > (c.reach || 64)))) {
       breakOff(p, moving ? 'you moved' : p.stun > 0 ? 'you were hit before it took hold' : !live(c.anchor) ? `${c.anchor.name || 'they'} can't be reached now` : `${c.anchor.name || 'they'} moved too far from you`);
     } else {
       c.t += dt;

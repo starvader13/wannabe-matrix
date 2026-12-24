@@ -124,7 +124,7 @@ export function think(a, m = mindOf(a)) {
   }
   // Keep clear of Iris if what you remember of her is bad enough.
   const b = belief(m.mem, 'player');
-  if (b && b.imp < -0.5 && !a.awake && !a.kin && free(a) && p && !p.away && Math.hypot(p.x - a.x, p.y - a.y) < 90 && a.traits.timid > 0.4 && a.act.type !== 'avoid') {
+  if (b && b.imp < -0.5 && !a.awake && !a.kin && (a.doubt | 0) < 3 && free(a) && p && !p.away && Math.hypot(p.x - a.x, p.y - a.y) < 90 && a.traits.timid > 0.4 && a.act.type !== 'avoid') {
     BIND.begin(a, 'avoid', p);
   }
 }

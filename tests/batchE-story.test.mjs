@@ -20,6 +20,7 @@ const grip = await import(S + 'grip.js');
 const arc = await import(S + 'arc.js');
 const tk = await import(S + 'tick.js');
 const pe = await import(S + 'persuade.js');
+const street = await import(S + 'street.js');
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
@@ -112,4 +113,57 @@ test('objective: one clause; the meeting with Max only when nothing more pressin
   assert.match(w, new RegExp(`^Wake ${a.name} · \\d (Watcher|Watchers) will come`), w);
   assert.doesNotMatch(w, /console/, 'the wake wins over the meeting');
   G.freed.pop(); a.doubt = 0;
+});
+
+/* ---------- E6: convinced sleepers wait for Iris; a longer wake reach ---------- */
+
+function day(secs, each) {
+  for (let i = 0; i < secs * 30; i++) {
+    G.t += 1 / 30; M.MIND.now = G.t; street.updateStreet(1 / 30); if (each) each(i);
+    for (const r of G.residents) ag.updateResident(r, 1 / 30);
+    M.tickWorld(1 / 30); endFrame();
+  }
+}
+
+test('E6: convinced, they stay near where they were convinced and face Iris; the unconvinced go on with their day', () => {
+  reset(); put(p, plaza);
+  const a = sleeper(4, 3), b = sleeper(5, 1);
+  put(a, { x: plaza.x + 40, y: plaza.y }); put(b, { x: plaza.x - 40, y: plaza.y });
+  a.act = { type: 'idle', t: 0 }; b.act = { type: 'idle', t: 0 };
+  const at = { x: a.x, y: a.y };
+  let far = 0;
+  day(40, () => { far = Math.max(far, Math.hypot(a.x - at.x, a.y - at.y)); });
+  assert.ok(far < 60, `stayed within reach of where they were convinced (went ${far | 0} px)`);
+  assert.equal(a.act.type, 'wait'); assert.equal(ag.describe(a), 'waiting for you');
+  const face = Math.atan2(p.y - a.y, p.x - a.x);
+  assert.ok(Math.abs(Math.cos(a.facing) - Math.cos(face)) < 0.05 && Math.abs(Math.sin(a.facing) - Math.sin(face)) < 0.05, 'facing her');
+  assert.notEqual(b.act.type, 'wait', 'doubt 1 is not convinced');
+  // Pushed off their spot, they come back to it.
+  const off = world.randomWalkPoint(at.x + 100, at.y, 30) || { x: at.x + 100, y: at.y };
+  put(a, off); a.path = null;
+  day(8);
+  assert.ok(Math.hypot(a.x - at.x, a.y - at.y) <= ag.WAIT.home + 4, 'back to where they waited');
+  // Walking somewhere when convinced: they stop and wait.
+  const c = sleeper(6, 2); put(c, { x: plaza.x, y: plaza.y + 40 }); c.act = { type: 'idle', t: 0 };
+  day(3);
+  c.doubt = 3; const from = { x: c.x, y: c.y };
+  day(6);
+  assert.equal(c.act.type, 'wait', 'convinced mid-errand: they wait');
+  assert.ok(Math.hypot(c.x - from.x, c.y - from.y) < 70);
+  // Woken: no longer waiting.
+  ag.wake(a); assert.equal(a.convAt, null);
+  a.dazed = a.awake = false; a.doubt = 0; c.doubt = 0;
+});
+
+test('E6: the wake prompt reaches further for someone convinced, and the wake channel holds over it', () => {
+  reset(); put(p, plaza);
+  const a = sleeper(7, 3); put(a, { x: plaza.x + 80, y: plaza.y }); a.act = { type: 'wait', phase: 'do', t: 0 };
+  for (const r of G.residents) if (r !== a && Math.hypot(r.x - p.x, r.y - p.y) < 140) put(r, { x: 40, y: 40 });
+  G.oda.hidden = true; p.facing = 0;
+  story.streetHint();
+  assert.ok(G.hint && G.hint.kind === 'resident' && G.hint.ref === a, 'offered at 80 px: ' + (G.hint && G.hint.text));
+  a.doubt = 1; story.streetHint();
+  assert.ok(!G.hint || G.hint.ref !== a, 'not convinced: arm\'s length as before');
+  assert.ok(pe.WAKE_REACH > 52 && pe.WAKE_REACH <= 100);
+  a.doubt = 0; G.oda.hidden = false;
 });

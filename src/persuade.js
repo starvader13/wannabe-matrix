@@ -302,7 +302,7 @@ export function addDoubt(a, n = 1, why = '') {
   if (auth(a)) for (let k = before + 1; k <= a.doubt; k++) if (auth(a).marks?.[k]) (a.marksDue ??= []).push(k);
   float(a, `+${a.doubt - before} doubt`);
   sfx('pip');
-  if (a.doubt >= 3) feed(`${a.name} is convinced ${pips(a)}. They can be woken now.`, 'good');
+  if (a.doubt >= 3) feed(`${a.name} is convinced ${pips(a)}. They will wait for you to wake them.`, 'good');
   else if (why) feed(`${a.name} ${why}. Doubt ${pips(a)}`);
   return true;
 }
@@ -369,6 +369,9 @@ function card(a) {
 // Woken and still inside (not yet walked out): each of them keeps to Iris. WAKE_MAX of them at once, and no more
 // wakes until one is out (the play-test's street had a train of the woken behind her).
 export const WAKE_MAX = 2;
+// How far the wake prompt reaches for someone convinced (src/story.js talkReach), and how far the wake's channel holds
+// (src/player.js breaks a channel whose anchor is further than its reach).
+export const WAKE_REACH = 90;
 export const wokenInside = () => G.residents.filter(r => r.dazed && live(r) && !r.out).length;
 export function wakeBlock(a) {
   if (tooDeep(a)) return TOO_DEEP;
@@ -592,7 +595,7 @@ function sleeperMenu(a, conv, line, lead = '') {
     { label: G.stage === 6 ? `Wake them · ${Nm.control} sends no one now` : free ? `Wake her · ${Nm.control} will send no one` : `Wake them · ${Nm.control} will send ${n} ${Nm.watcher}${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
       G.dialog = null;
       // A blow in the first half breaks it off; past halfway it holds (src/player.js, firm).
-      p.channel = { t: 0, total: a.cracked || G.rank >= 5 ? 0.35 : 1.4, label: 'Waking ' + a.name, anchor: a, firm: true, done() {
+      p.channel = { t: 0, total: a.cracked || G.rank >= 5 ? 0.35 : 1.4, label: 'Waking ' + a.name, anchor: a, reach: WAKE_REACH + 14, firm: true, done() {
         const no = !sleeper(a) || !live(a) ? `${a.name} can't be woken now` : G.stand ? `finish with ${G.stand.who.name} first` : wakeBlock(a);
         if (no) { float(a, 'NOT WOKEN'); feed(`${a.name} was not woken: ${no}.`, 'warn'); sfx('deny'); return; }
         a.cracked = false;
