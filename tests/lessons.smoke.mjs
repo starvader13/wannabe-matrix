@@ -584,6 +584,7 @@ function later(mode, h) {
   // A lesson at a calm moment: wait for it, then do it (or skip, or leave it).
   function calmOne(id, doFn, secs = 60) {
     quietStreet();
+    LS.practiceT = -1e9;          // (the practice fights' spacing is tested in lessons-d3fix; here they come in turn)
     assert(until(() => act() === id || LS.done[id], 40, calmly), id + ' at a calm moment: ' + why());
     if (LS.done[id]) { how[id] = 'known'; return; }
     if (mode === 'skip') { skipLesson(); assert(LS.skipped.has(id)); how[id] = 's'; return; }

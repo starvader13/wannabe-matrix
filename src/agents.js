@@ -1111,10 +1111,10 @@ hooks.onHit = (f, t) => {
       if (f === p) G.usherKills++;
       if (t.gun && (f === p || f.kind === 'ally')) {
         const first = !p.hadGun; p.hadGun = true; p.ammo = Math.min(8, p.ammo + 4);
-        // (Teach me: Max's lesson says how it fires and what it costs, so the feed only says what she has.)
-        const taught = first && G.lessons?.on && G.lessons.mode === 'teach';
+        emit('gunTaken', first);                                   // (src/lessons.js: the pistol, again until it is learned)
+        // (Max's lesson on now says how it fires and what it costs, so the feed only says what she has.)
+        const taught = first && G.lessons?.active?.id === 'pistol' && G.lessons.mode === 'teach';
         feed(taught ? `You took the ${poss(Nm.watcher)} recall pistol. Four shots.` : first ? `You took the ${poss(Nm.watcher)} recall pistol. Four shots. Press {shoot} to fire. It is loud: ${Nm.control} hears every shot.` : `You took its pistol. ${p.ammo} shots.`, 'good');
-        if (first) emit('gunTaken');                               // (src/lessons.js: the pistol)
       }
       emit('guardDown', t, f);
     } else {

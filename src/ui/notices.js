@@ -254,8 +254,9 @@ export function filingVeil(c, w, h) {
 // while she waits, filled the moment the gap opens (for as long as the gap's own banner takes to come up).
 export function filingCue(c, w, h, d) {
   const f = G.filing;
-  const y = h * (d.touch ? 0.42 : 0.6);
+  const y = h * (d.touch ? 0.42 : 0.6), chalk = !!(G.lessons?.on && G.lessons.mode === 'teach');      // (Teach me only)
   if (f && f.phase === 'gap' && f.t < 2.5) {
+    if (!chalk) return;
     c.globalAlpha = d.still ? 1 : limit((2.5 - f.t) / 0.6);
     tally(c, w / 2, y + 52, 1, 1, BONE, 6, 14);
     c.globalAlpha = 1;
@@ -265,6 +266,6 @@ export function filingCue(c, w, h, d) {
   // The first time it is barely there; later it is plain, and (unless the motion is turned down) it breathes.
   c.globalAlpha = f.cue > 1 ? (d.still ? 1 : 0.75 + 0.25 * Math.sin(G.t * 4)) : 0.55;
   drawAction(c, w, y, ['{FOCUS}', 'Between ticks', null, true]);
-  tally(c, w / 2, y + 52, 0, 1, BONE, 6, 14);
+  if (chalk) tally(c, w / 2, y + 52, 0, 1, BONE, 6, 14);
   c.globalAlpha = 1;
 }

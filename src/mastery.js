@@ -102,7 +102,8 @@ export function trialWhyNot(id) {
 // Each lesson met so far, in the story's order: its chalk grade, state, Replay, and its Trial or Bet with best grade.
 export function lessonsPage() {
   const rows = [];
-  for (const id of ORDER) {
+  // (Between ticks, the final exam, is listed last: after the micro-lessons that follow it in the save.)
+  for (const id of [...ORDER.filter(k => k !== 'filing'), 'filing']) {
     const def = DEFS[id];
     if (!def || !metLesson(id)) continue;
     const state = LS.done[id] ? 'learned' : LS.skipped.has(id) ? 'skipped' : 'notYet';

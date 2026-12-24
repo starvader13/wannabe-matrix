@@ -300,6 +300,7 @@ export function physics(e, dt) {
       G.floaters.push({ x: e.x, y: e.y, up: 24, owner: e, text: 'WALL', t: 0, life: 0.7, tone: 'fight' });
       G.floaters.push({ x: e.x, y: e.y, up: 10, owner: e, text: '10', t: 0, life: 0.7, tone: 'dmg' });
       G.shake = Math.max(G.shake, 6); sfx('heavy');
+      emit('wallHit', e, e.lastHitBy, e.lastHitKind);            // (src/trials.js: "Into the wall")
       if (hooks.onHit) hooks.onHit(e.lastHitBy, e);
     }
     const k = Math.exp(-9 * dt);

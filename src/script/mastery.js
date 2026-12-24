@@ -78,6 +78,28 @@ export const TRIAL_LINES = {
     pass: 'Three blind corners. It never saw a thing.',
     fail: 'It saw you. The bet stands for next time.',
   },
+  // Batch D-3a: the later powers.
+  'no-street': {
+    title: 'Never touch the street',
+    intro: 'Over two cars, then kick one off a dodge. One minute.',
+    goal: ['Over two cars ({run}), then a flying kick', 'Over two cars ({run}), then a flying kick', 'Over two cars, then a flying kick'],
+    pass: 'The street never had you. Not once.',
+    fail: 'Too slow. The cars will still be there.',
+  },
+  'into-wall': {
+    title: 'Into the wall',
+    intro: 'Push the coat into the wall behind it.',
+    goal: ['Palm it into a wall: hold {strike}, let go', 'Palm it into a wall: hold {strike}, let go', 'Palm it into a wall: hold {strike}, lift your thumb'],
+    pass: 'The wall felt that one. So did it.',
+    fail: 'Not this time. The walls are still there.',
+  },
+  'one-hand': {
+    title: 'One hand, one stand',
+    intro: 'Three of them. One Stop. Not a mark on you.',
+    goal: [`One Stop ({stop}), three ${Nm.watchers} down, no marks`, `One Stop ({stop}), three ${Nm.watchers} down, no marks`, `One Stop ({stop}), three ${Nm.watchers} down, no marks`],
+    pass: 'One hand. That is all it took.',
+    fail: 'A mark, or a second hand. Again, when you like.',
+  },
 };
 
 // A run's card and the pause menu (src/ui/lesson.js, src/ui/menu.js).

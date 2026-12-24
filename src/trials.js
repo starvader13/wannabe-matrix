@@ -29,6 +29,7 @@
 //   tally  (T) => [have, need] for the card, or omitted; clock: true shows the time.
 import { G } from './state.js';
 import { places, plaza, TOWER_HALF } from './world.js';
+import { cars } from './traffic.js';
 
 export const REPLAYS = {
   shoulder: { place: 'yard', step: 1, foe: true },
@@ -38,6 +39,13 @@ export const REPLAYS = {
   focus: { place: 'yard' },
   voice: { place: 'here' },
   chair: { place: 'console', step: 1, from: 2 },
+  // Batch D-3a: the later powers. Each sends its own practice Watchers (or needs none); the car vault is wherever the
+  // traffic is. The seam, a Caller, a Bulwark, the notice, the touch and the micro-lessons come again in the story.
+  air: { place: 'yard' },
+  wall: { place: 'yard' },
+  traffic: { place: 'here' },
+  palm: { place: 'yard' },
+  hand: { place: 'yard' },
 };
 
 export const TRIALS = {};
@@ -146,3 +154,42 @@ addTrial({
 
 // Where a 'tower' trial starts: the foot of the clock tower, on its plaza.
 export const towerFoot = () => ({ x: plaza.tower.x, y: plaza.tower.y + TOWER_HALF + 40 });
+
+/* ---------- Batch D-3a: the later powers' Trials (design §4 L16-L18, L21, L23) ---------- */
+
+// L16-18 · "Never touch the street": over two cars and a flying kick on a Watcher, inside a minute (where the traffic is).
+export const NO_STREET = { cars: 2, limit: 60, three: 30, two: 45 };
+const noStreetDone = (T, api) => { if (T.cars >= NO_STREET.cars && T.kick) api.pass(T); };
+addTrial({
+  id: 'no-street', lesson: 'air', kind: 'trial', place: 'here', window: NO_STREET.limit + 5, clock: true,
+  needs: () => (cars.length ? '' : 'where the traffic is'),
+  setup(T, api) { T.cars = 0; T.kick = false; api.spawn({}); },
+  tally: T => [Math.min(T.cars, NO_STREET.cars) + (T.kick ? 1 : 0), NO_STREET.cars + 1],
+  update(T, dt, api) { if (T.t > NO_STREET.limit) api.fail(T, 'TOO SLOW'); },
+  on: {
+    vault(T, on, api) { if (on && on.len) { T.cars++; api.float('CAR ' + T.cars); noStreetDone(T, api); } },
+    landed(T, kind, counter, focus, t, api) { if (kind === 'flykick' && t?.trial && !T.kick) { T.kick = true; api.float('OFF THE GROUND'); noStreetDone(T, api); } },
+  },
+  grade: T => (T.t < NO_STREET.three ? 3 : T.t < NO_STREET.two ? 2 : 1),
+});
+// L21 · "Into the wall": a palm that drives a Watcher into a wall (src/combat.js wallHit).
+export const INTO_WALL = { three: 30, two: 60 };
+addTrial({
+  id: 'into-wall', lesson: 'palm', kind: 'trial', place: 'yard', window: 120,
+  setup(T, api) { api.spawn({}); },
+  on: { wallHit(T, e, by, kind, api) { if (e?.trial && kind === 'palm' && by === P()) api.pass(T); } },
+  grade: T => (T.t < INTO_WALL.three ? 3 : T.t < INTO_WALL.two ? 2 : 1),
+});
+// L23 · "One hand, one stand": one Stop, then three Watchers down without a mark. (A second Stop, or a mark, ends it.)
+export const ONE_HAND = { foes: 3, three: 40, two: 70 };
+addTrial({
+  id: 'one-hand', lesson: 'hand', kind: 'trial', place: 'yard', window: 150,
+  setup(T, api) { T.stops = 0; T.beaten = 0; for (let i = 0; i < ONE_HAND.foes; i++) api.spawn({}); },
+  tally: T => [T.beaten, ONE_HAND.foes],
+  on: {
+    stop(T, api) { if (++T.stops > 1) api.fail(T, 'ONE HAND'); },
+    hurt(T, by, api) { if (by && by.trial) api.fail(T, 'MARKED'); },
+    guardDown(T, u, by, api) { if (!u.trial) return; T.beaten++; if (T.beaten >= ONE_HAND.foes) { if (T.stops === 1) api.pass(T); else api.fail(T, 'NO STOP'); } },
+  },
+  grade: T => (T.t < ONE_HAND.three ? 3 : T.t < ONE_HAND.two ? 2 : 1),
+});

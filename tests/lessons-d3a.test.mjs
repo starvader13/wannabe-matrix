@@ -240,7 +240,7 @@ test('L23 Hold up a hand: rank 4, two practice Watchers; Stop with too few near 
   G.hold = 4; emit('stop'); emit('landed', 'jab', false, false, usher); emit('landed', 'cross', false, false, usher);
   assert.ok(LS.done.hand >= 1); assert.equal(act(), null);
   fresh('teach', pre); G.rank = 4; tickFor(6); LN.skipLesson(); assert.ok(LS.skipped.has('hand')); assert.equal(own('hand').length, 0);
-  fresh('prove', pre); G.hold = 3; emit('landed', 'jab', false, false, usher); emit('landed', 'jab', false, false, usher); G.hold = 0; G.rank = 4; tickFor(6);
+  fresh('prove', pre); G.hold = 3; emit('stop'); emit('landed', 'jab', false, false, usher); emit('landed', 'jab', false, false, usher); G.hold = 0; G.rank = 4; tickFor(6);
   assert.equal(LS.done.hand, 3); assert.equal(LS.last.how, 'known');
 });
 
@@ -311,8 +311,8 @@ test('micro-lessons: the pistol, the fighters, the camp (in the Hall) and Max\'s
   fresh(); G.freed = [{ id: 'r1', role: '' }]; const camp0 = G.camp; G.camp = G.camp || { day: 1 };
   G.realm = 'real'; tickFor(3);
   assert.equal(act(), 'camp'); assert.ok(LN.cardUp(), 'the card in the Hall');
-  G.realm = 'sim'; tickFor(0.2); assert.ok(LS.active.paused && !LN.cardUp(), 'out on the street: it waits');
-  G.realm = 'real'; tickFor(0.2); emit('campOpen'); assert.ok(LS.done.camp);
+  G.realm = 'sim'; tickFor(0.2); assert.ok(!LS.active && !LN.cardUp() && !LS.met.has('camp'), 'out on the street: it stands aside (review fix)');
+  G.realm = 'real'; tickFor(3); assert.equal(act(), 'camp', 'back in the Hall'); emit('campOpen'); assert.ok(LS.done.camp);
   G.camp = camp0; G.realm = 'sim';
   // Max's book: his console opened as him. Never pushes another lesson aside.
   fresh(); emit('gunTaken'); G.control = 'tick'; emit('console', true); assert.equal(act(), 'pistol', 'polite: waits its turn');

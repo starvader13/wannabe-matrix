@@ -53,7 +53,7 @@ export function drawLessonsPage(c, w, h) {
     const mine = cur && cur.row === r;
     const msg = MS.msg && MS.msg.id === r.id ? MS.msg : null;
     const why = mine && cur.why ? cur.why : msg ? msg.text : '';
-    label(c, String(r.n), col.n, mid - 6, DIM, 'left', 24, 11);
+    if (r.n) label(c, String(r.n), col.n, mid - 6, DIM, 'left', 24, 11);      // (a micro-lesson has no number)
     text(c, r.title.toUpperCase(), col.title, mid - 7, b.small ? 13 : 14, BONE, 700, 'left', col.grade - col.title - 12);
     text(c, why ? 'Not now: ' + why : r.word, col.title, mid + 9, 11, why ? GOLD : DIM, why ? 'italic 500' : 400, 'left', col.replay - col.title - 12);
     // The lesson's own chalk grade: one to three strokes (none yet: three short feet).
