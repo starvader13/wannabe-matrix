@@ -353,6 +353,8 @@ export function field(c, w, h, scale, d, fl) {
   if (!d.real) guideMark(c, d);
   if (!d.real) lessonMark(c, d);
   if (ht) tag(c, ht.str, ht.x, ht.y, d.fg, ht.key, true);
+  // The fight's callouts keep off these (src/ui/callouts.js, drawn by src/render3d.js in screen pixels, next frame).
+  G.tagBoxes = taken.map(b => [(b[0] + safe.l) * unit, (b[1] + safe.t) * unit, (b[2] + safe.l) * unit, (b[3] + safe.t) * unit]);
   if (d.real || !p.channel) return;
   const q = over(p, .5, 0);
   const x = limit(q.x, 55, w - 55), y = limit(q.y, 156, h - 68);

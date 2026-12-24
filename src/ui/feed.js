@@ -25,6 +25,16 @@ export function anchor(tg) {
 }
 
 // P: { proj(x, y, h) -> { x, y, behind }, poly([[x, y, h], ...]) -> path begun on ctx, or false; px: pixels per world pixel, roughly }
+// A camera's fan on the ground fades out toward the bottom of the picture (P.fadeY: the screen's height, in the follow
+// view). Seen from over her shoulder, a fan she stands in ran under the lens and filled the bottom of the screen with a
+// big red wedge (Batch E QA); now it reads where it is far enough away to read, and is gone by the bottom edge.
+export const FAN = { from: 0.6, to: 0.97 };
+export function fanInk(c, P, [rgb, a]) {
+  if (!P.fadeY || !c.createLinearGradient) return `rgba(${rgb},${a})`;
+  const h = P.fadeY(), g = c.createLinearGradient(0, h * FAN.from, 0, h * FAN.to);
+  g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  return g;
+}
 export function drawHackWorld(c, P) {
   const p = G.player, s = G.hacks, watch = G.watch;
   if (!s || !p || G.stage < 4) return;
@@ -39,10 +49,11 @@ export function drawHackWorld(c, P) {
     for (let i = 0; i <= 10; i++) { const a = cm.look - HK.camCone + 2 * HK.camCone * i / 10, r = sightTo(cm, a); pts.push([cm.x + Math.cos(a) * r, cm.y + Math.sin(a) * r, 0.06]); }
     c.beginPath();
     if (P.poly(pts)) {
-      c.fillStyle = frozen ? `rgba(${G_RGB},0.06)` : hot > 0 ? `rgba(${R_RGB},${0.08 + 0.22 * hot})` : `rgba(255,245,220,${watch ? 0.09 : 0.05})`;
-      c.fill();
+      const fill = frozen ? [G_RGB, 0.06] : hot > 0 ? [R_RGB, 0.06 + 0.14 * hot] : ['255,245,220', watch ? 0.09 : 0.05];
+      const edge = frozen ? [G_RGB, 0.5] : hot > 0 ? [R_RGB, 0.7] : ['255,245,220', watch ? 0.3 : 0.16];
+      c.fillStyle = fanInk(c, P, fill); c.fill();
       c.setLineDash(frozen ? [6, 6] : []); c.lineWidth = 1.2;
-      c.strokeStyle = frozen ? `rgba(${G_RGB},0.5)` : hot > 0 ? `rgba(${R_RGB},0.8)` : `rgba(255,245,220,${watch ? 0.3 : 0.16})`; c.stroke(); c.setLineDash([]);
+      c.strokeStyle = fanInk(c, P, edge); c.stroke(); c.setLineDash([]);
     }
     const q = P.proj(cm.x, cm.y, cm.h + 0.5);
     if (q.behind || (P.seen && !P.seen(cm.x, cm.y, cm.h))) continue;

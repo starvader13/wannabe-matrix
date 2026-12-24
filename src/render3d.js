@@ -30,9 +30,10 @@ import { miniMap } from './render.js';
 import { step } from './audio.js';
 import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, textureMB, SURF } from './pbr.js';
 import { strikes, mix, smooth } from './anim/motion.js';
-import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep, seamWires, wireAway, SEAM3D } from './camera.js';
+import { clearance, roofStop, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep, seamWires, wireAway, SEAM3D } from './camera.js';
 import { getSetting } from './settings.js';
 import { headMark, floatAt } from './marks.js';
+import { arrange, clearOf } from './ui/callouts.js';
 import { ruleLines } from './rules.js';
 import { EDGE } from './roofs.js';
 import { makeEdges, updateEdges } from './edges3d.js';
@@ -1742,14 +1743,13 @@ function overlayCity(list, heights) {
   // What a blow did: a light numeral that jumps out and settles. Words are small and widely spaced.
   // A floater keeps its owner's spot on the map; it stands on the owner's floor and rises on screen, not across the map.
   const plates = [];                                  // the speech plates drawn so far this frame, never one over another
+  // One callout at a time: the newest word large, an older one fading in a blink, one number per person, less in
+  // slow motion; and clear of the prompts and labels (src/ui/callouts.js).
+  const shown = paused ? null : arrange(G.floaters, { slow: !!G.slow });
   if (!paused) for (const f of G.floaters) {
     f.h ??= f.owner ? floorOf(f.owner) : 0;
-    const dmg = f.tone === 'dmg';
-    if (f.row == null) {                                // words that show together take a row each
-      const taken = new Set();
-      for (const o of G.floaters) if (o !== f && o.row != null && (o.tone === 'dmg') === dmg && o.t < o.life && Math.hypot(o.x - f.x, o.y - f.y) < 48) taken.add(o.row);
-      f.row = 0; while (taken.has(f.row)) f.row++;
-    }
+    const dmg = f.tone === 'dmg', how = shown.get(f);
+    if (f.tone !== 'say' && !how) continue;
     // A blow's number rides on whoever took it (it used to stay where the blow landed, and hung in the air, or over a
     // doorway, once they moved). Iris's own hurt is her health on the HUD: no number over her.
     const at = floatAt(f); if (!at) continue;
@@ -1778,12 +1778,14 @@ function overlayCity(list, heights) {
       ctx.fillStyle = `rgb(${BONE_RGB})`; ctx.fillText(f.text, qs.x, y);
       continue;
     }
-    ctx.globalAlpha = Math.min(1, (1 - k) * 2);
-    ctx.font = dmg ? `300 ${Math.round((Number(f.text) >= 14 ? 30 : 21) * u * pop)}px ${SIGN}` : `700 ${Math.round(11 * u)}px ${SIGN}`;
+    ctx.globalAlpha = Math.min(1, (1 - k) * 2) * how.alpha;
+    const sz = (dmg ? (Number(f.text) >= 14 ? 30 : 21) * pop : 11 * (how.lead ? pop * 0.6 + 0.4 : 1)) * how.scale * u;
+    ctx.font = dmg ? `300 ${Math.round(sz)}px ${SIGN}` : `700 ${Math.round(sz)}px ${SIGN}`;
     if ('letterSpacing' in ctx) ctx.letterSpacing = dmg ? '-0.5px' : `${(2.6 * u).toFixed(1)}px`;
     ctx.strokeStyle = 'rgba(20,16,14,0.8)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
     ctx.fillStyle = f.text === 'COUNTER' || f.text === 'BETWEEN TICKS' ? '#ff6a4a' : `rgb(${BONE_RGB})`;
-    const y = q.y - (1 - (1 - k) ** 3) * 26 * u - (dmg ? 44 : 66) * u - f.row * (dmg ? 26 : 17) * u;
+    let y = q.y - (1 - (1 - k) ** 3) * 26 * u - (dmg ? 44 : 66) * u - how.row * (dmg ? 26 : 17) * u;
+    if (how.lead && G.tagBoxes?.length) y = clearOf(q.x, y, ctx.measureText(f.text).width + 8, sz + 6, G.tagBoxes, 70);
     ctx.strokeText(f.text, q.x, y); ctx.fillText(f.text, q.x, y);
   }
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
@@ -2038,9 +2040,10 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   // The street's walls are cut away rather than pushing the camera in, but the clock tower is not cut (its quoins and
   // ledges would float in the air, Batch C QA): the camera stops at the tower like any wall outside town.
   const free = town ? clearance(solidTower,px,py,pz,yawB,pitch,want) : clearance(solid,px,py,pz,yawB,pitch,want);
+  const roofed = town ? roofStop(solid,px,py,pz,yawB,pitch,want,free) : free;     // from a steep angle a roof stops the boom (src/camera.js)
   const cp = Math.cos(cam.armPitch), dy = Math.sin(cam.armPitch);
   const dx = -Math.cos(cam.view)*cp, dz = -Math.sin(cam.view)*cp;
-  cam.cur = snap ? free : Math.min(free,mix(cam.cur,free,5,dt));
+  cam.cur = snap ? roofed : Math.min(roofed,mix(cam.cur,roofed,5,dt));
   // Shake (after Eiserloh, GDC 2016): every jolt adds trauma; what you see is trauma squared, so a jab barely
   // stirs the camera and a finishing blow rocks it. It moves along smooth waves, not a fresh random spot each frame,
   // and rolls a little. A blow also knocks the whole view along its own line, then lets it spring back.
@@ -2527,7 +2530,7 @@ function watchAim() {
   pxPerUnit = 30;
 }
 // seen: from the street a building hides what is behind it; from up on the feed nothing does.
-const HACK_VIEW = { proj: (x, y, h) => project(x, y, h), poly: pts => poly(pts), seen: (x, y, h) => !!G.watch || seen(x, y, h) };
+const HACK_VIEW = { proj: (x, y, h) => project(x, y, h), poly: pts => poly(pts), seen: (x, y, h) => !!G.watch || seen(x, y, h), fadeY: () => G.watch ? 0 : view.h };
 // A finger or the mouse on the feed: the spot on the street under it.
 G.watchPick = (sx, sy) => (camera && G.watch ? unproject(sx, sy) : null);
 

@@ -10,6 +10,18 @@ export function clearance(solid, x, y, z, yaw, pitch, distance) {
   return distance;
 }
 
+// Looking down from high up (Batch E QA): the street's walls are cut away for a level view, but from a steep angle the boom
+// went down through a roof and the cut showed the café's insides. Past `from` radians of pitch the buildings stop the boom
+// as the tower does, fully by `full`; between, the stop blends in so the camera does not jump. Not when the boom starts
+// inside a building (she is indoors): then nothing changes.
+export const STEEP = { from: .62, full: .85 };
+export function roofStop(solid, x, y, z, yaw, pitch, distance, free) {
+  const t = clamp((pitch - STEEP.from) / (STEEP.full - STEEP.from), 0, 1), k = t * t * (3 - 2 * t);
+  if (k <= 0 || solid(x, y, z)) return free;
+  const c = clearance(solid, x, y, z, yaw, pitch, distance);
+  return c >= free ? free : free + (c - free) * k;
+}
+
 // How far back the camera stands, in tiles. The wheel moves it in steps of `step` between `min` and `max`. A pad
 // has no wheel: Settings › Camera › Camera distance picks one of `stops`, three of the wheel's own distances (close,
 // the default, far), and the camera glides there over `glide` seconds, easing out and in (never a cut). A turn of

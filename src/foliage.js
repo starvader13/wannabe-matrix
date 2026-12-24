@@ -70,6 +70,7 @@ function materials() {
         ` float cr = length((cq.xy / max(ck, .02) - uWren.xy) * vec2(1., ${(1 / HOLE.TALL).toFixed(3)}));` +
         ` if (lensB8(gl_FragCoord.xy + vec2(3., 5.)) < CROWN_VEIL * vSee * (1. - smoothstep(${CROWN_REACH.IN.toFixed(3)}, ${CROWN_REACH.OUT.toFixed(3)}, cr))) discard; }`);
   };
+  leafM.userData.crown = true;                  // the near veil when the lens is inside a crown (src/street3d.js inCrown)
   seeThrough(leafM);
   barkM = new THREE.MeshStandardMaterial({ color: '#5b4a3b', roughness: 0.95 });
   seeThrough(barkM);
