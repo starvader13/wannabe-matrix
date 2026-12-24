@@ -209,3 +209,27 @@ test('Trials: "Into the wall" (a palm drives one into a wall), "One hand, one st
   tick(0.2); throughFade(); tick(0.2);
   TR.cars.length = TR.cars.filter(c => c.id !== 'trialcar').length;
 });
+
+// QA (wave 3): her Stop is ready in a run, and its cooldown is the story's again afterwards. A Stop used within forty
+// seconds made "One hand, one stand" (and the Hold up a hand replay) impossible, and a Stop used in practice left her
+// without one on the real street.
+test('Runs: Stop is ready for practice, and her real Stop cooldown comes back after the run', () => {
+  freshM('teach', ['air', 'wall', 'traffic', 'palm', 'hand']);
+  G.rank = 4; p.stopCd = 30;
+  MA.startTrial('hand'); throughFade();
+  assert.ok(MA.MS.run && MA.MS.run.phase === 'on');
+  assert.ok(!(p.stopCd > 0), 'her Stop is ready in the Trial');
+  p.stopCd = 40;                                           // (a Stop used in the run)
+  MA.leaveRun(); tick(0.2); throughFade(); tick(0.2);
+  assert.equal(MA.MS.run, null);
+  assert.ok(Math.abs(p.stopCd - 30) < 1, 'the cooldown she had before the run: ' + p.stopCd);
+  p.stopCd = 0; G.rank = 0;
+});
+
+test('Lessons page: a skipped lesson with no replay (A touch) does not promise a replay', () => {
+  freshM('teach', ['air']); LS.skipped.add('touch'); LS.skipped.add('palm');
+  const rows = MA.lessonsPage(), row = id => rows.find(r => r.id === id);
+  assert.equal(row('touch').replay, null);
+  assert.doesNotMatch(row('touch').word, /replay/i);
+  assert.match(row('palm').word, /replay/i, 'one with a replay still says so');
+});

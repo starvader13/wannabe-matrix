@@ -9,6 +9,7 @@ export const PAGE = {
   empty: `None yet. ${Nm.ruth} counts them as they come.`,
   learned: who => `Learned with ${who}`,
   skipped: 'Skipped: replay any time',
+  skippedStory: 'Skipped',                     // (no replay: the row already says it comes again in the story)
   notYet: 'Not yet',
   replay: 'REPLAY', trial: 'TRIAL', bet: 'BET', best: 'BEST', untried: 'not tried',
   story: 'comes again in the story',

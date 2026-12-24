@@ -110,7 +110,7 @@ export function lessonsPage() {
     const tr = trialOf(id), tl = tr && TRIAL_LINES[tr.id];
     rows.push({
       id, n: def.n, title: lessonLine(id + '.title'), teacher: teacher(id), state, grade: LS.done[id] | 0,
-      word: state === 'learned' ? PAGE.learned(teacher(id)) : state === 'skipped' ? PAGE.skipped : PAGE.notYet,
+      word: state === 'learned' ? PAGE.learned(teacher(id)) : state === 'skipped' ? (REPLAYS[id] ? PAGE.skipped : PAGE.skippedStory) : PAGE.notYet,
       replay: REPLAYS[id] ? { why: replayWhyNot(id) } : null,
       trial: tr ? { id: tr.id, kind: tr.kind, title: tl?.title || tr.id, best: MS.best[id] | 0, why: trialWhyNot(id), armed: MS.bet?.def === tr } : null,
     });
@@ -177,7 +177,7 @@ function snap() {
   const q = p(), o = G.oda;
   return {
     kills: G.usherKills, strikes: G.strikes, slack: G.op?.slack, tips: { ...(G.tips || {}) }, ev: { ...LS.ev },
-    coins: q.coins, ammo: q.ammo, hadGun: q.hadGun, hp: q.hp, focus: q.focus, x: q.x, y: q.y, facing: q.facing,
+    coins: q.coins, ammo: q.ammo, hadGun: q.hadGun, hp: q.hp, focus: q.focus, x: q.x, y: q.y, facing: q.facing, stopCd: q.stopCd || 0,
     roof: !!q.roof, roofHeight: q.roofHeight,
     cool: G.hacks?.cool ? { ...G.hacks.cool } : null, oda: o ? { x: o.x, y: o.y, hidden: o.hidden } : null,
     // Max's side of it: the cameras he could loop, TRACE and a cut line, Wanted, an upload already on its way.
@@ -212,7 +212,7 @@ function settleSlack(r) {
 }
 function restoreBody(s) {
   const q = p();
-  q.hp = s.hp; q.focus = s.focus;
+  q.hp = s.hp; q.focus = s.focus; q.stopCd = s.stopCd;      // (her Stop: ready in practice, its real cooldown back after)
   const o = G.oda;
   if (o && s.oda) { o.x = s.oda.x; o.y = s.oda.y; o.hidden = s.oda.hidden; o.path = null; o.moving = false; }
 }
@@ -254,6 +254,7 @@ function fadeThen(then) { G.fade = { t: 0, dur: 1.2, to: 'here', done: false, th
 function begin(kind, id, def, place) {
   const r = { kind, id, def, place, cfg: REPLAYS[id] || {}, snap: snap(), phase: 'in', t: 0, L: null, T: null, spent: 0, lastSlack: G.op?.slack ?? 0 };
   MS.run = r; LS.busy = true; MS.holdT = 0; MS.holdArm = false;
+  p().stopCd = 0;                                          // practice needs her Stop (Hold up a hand, One hand); restoreBody puts it back
   const go = () => { if (MS.run === r) on(r); };
   if (place === 'yard') { const y = quietYard(); fadeThen(() => { if (MS.run !== r) return; putAt(y.x, y.y); const o = G.oda; if (o && y.ruth) { o.x = y.ruth.x; o.y = y.ruth.y; o.hidden = false; o.path = null; } r.yard = y; go(); }); }
   else if (place === 'tower') { const at = near(towerFoot()); fadeThen(() => { if (MS.run !== r) return; putAt(at.x, at.y); go(); }); }
