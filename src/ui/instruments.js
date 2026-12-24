@@ -96,7 +96,7 @@ export function advance(now, still) {
   d.health = level; d.previous = p;
 
   let danger = slow || G.stand || p.stun > 0 || p.dodge || p.charging ||
-    (p.atk && p.atk.phase !== 'idle') || (G.registrar?.alive && !G.registrar.leaving);
+    (p.atk && p.atk.phase !== 'idle') || (G.registrar?.alive && !G.registrar.leaving && !G.wardenWait);
   if (!danger) {
     for (const e of G.ents) {
       if (e === p || !e.alive || e.leaving || e.away || e.dying) continue;
@@ -661,7 +661,7 @@ function condensed(c, w, h, flow, floor, boss) {
 }
 
 export function instruments(c, w, h, flow, floor) {
-  const boss = !dial.real && G.registrar?.alive && !G.registrar.leaving && !(G.registrar.spawnT > 0) ? G.registrar : null;
+  const boss = !dial.real && G.registrar?.alive && !G.registrar.leaving && !(G.registrar.spawnT > 0) && !G.wardenWait ? G.registrar : null;     // (not in practice: it waits)
   if (dial.combat || dial.compact) return condensed(c,w,h,flow,floor,boss);
   // Lay all the scrims down before lettering so the neighbouring scales
   // cannot darken each other when the viewport narrows.
