@@ -43,11 +43,48 @@ soak in `tests/traffic-soak.test.mjs` (`tools/traffic_soak.mjs VARIANT=fight`). 
   45 s hide cooldown.
 - Item 12: followers match Iris's speed plus a catch-up per pixel over 56 px, between brisk walk and run. While she
   jogs they average under 90 px back (before: 124 px average, 226 px max).
-- QA4 squeeze: `world.js slideRound` never passes anyone through Iris. Wedged with no way round, they are held out of
-  her, and after a few seconds they turn back (`wedgeT`). `combat.js holds`: idle Iris also holds along the pavement
-  against residents walking into her (the 48 px shove).
+- QA4 squeeze: the 48 px shove is fixed. `combat.js holds` now lets the street jostle idle Iris at most 5 px from where
+  she stopped (`p.restAt`, set in `player.js`); after that she holds. The pass-through as a last resort, Batch A's design,
+  is kept: a stricter "never through Iris" version broke Batch A's narrow-kerb test, because the walker could never get
+  by.
 - QA4 Tobiah: trailing someone (`follow`) is "calm" walking: by the pavement and the zebra, never across the lanes.
-- Items 2, 3 (render/anim side), 13, 14, 15 and the camera in a brick wall: see the cam/perf sections below.
+- QA (MEDIUM 3), a wake that fails silently: the person being woken now holds still through the channel whatever the
+  street does. They are never scattered or taken over mid-wake. A broken-off wake now says why in the feed (you moved /
+  hit before it took / they moved away / can't be reached). So does a wake refused at the end ("not woken: …").
+- Traffic: `slipCar` now picks the other way round a car when the Watcher's target is plainly on the other side. A stale
+  slip direction after Iris jumped across town held a Watcher 3 s at a bus nose (soak seed 2, watchers).
 
-## Evidence
-(filled in below)
+## Camera, visuals, health (picked from batchB-cam: 512ca74, 58800ef)
+- Item 14, health 100→70 after a roof climb: Watchers at the foot of the building landed blows and bolts on Iris
+  mid-climb, before her `roof` flag was set. Street blows and bolts now miss her while she is raised (`raised()`).
+- Camera inside a brick wall: the wall cut now also opens when a corner is right against the lens (`lensCrowded`).
+- Roof-drop clip: if the lens is inside a wall, the cut opens on the first frame.
+- Tree crowns now thin only near Iris on screen (`CROWN_REACH`). The Warden fight gets a see-through hole for the foe.
+- Lamp posts, poles, signs and meters close in front of the camera fade out as a whole.
+- Cyan wireframe buildings (plan item 13 and QA HIGH 2): at most 1 building goes cyan (2 late in the story), never near
+  the camera or Iris, never on Max's feed. People go cyan only on a seam actually drawn. Floor patches are limited to
+  open ground, at most 4.
+- QA 4: Ruth's lesson Watcher throws only plain single blows, at 55% damage. Pinned against a wall it now deals 13
+  damage in 7 s (before: 45).
+- QA 6: Warden health is floored at 0 after it kneels.
+- Item 15, grab at 65–70 px: Batch A already closes grabs body to body (its tests pass); no change.
+
+## First-use hitches (picked from batchB-perf: 83d5405, 3da1222)
+- Every body material is warmed at the title, including Figure and Strands with the hit flash and the Watcher wire look
+  (which is now kept, not disposed). So are the shadow pass, the 2D picture-slip, the Hall build and the cabinet. The
+  sound card opens while loading. After the title no shaders compile, against 10 before.
+- Measured in Chrome, worst frame before → after: new game 760 → 26–60 ms; first person taken over 593 → 12–17 ms;
+  first kick 101 → 12–23 ms; first Watcher 73 → 18–37 ms; entering the Hall 104 → 11 ms.
+- The QA's 1.2–2.4 s freezes (Continue, Warden, ending) could not be reproduced on this Mac, on the old code or the new.
+  The likely causes above are fixed. `tools/perf/stages.html` measures those transitions.
+- Item 3, render side: the poses already settle to standing; only the `moving` flag on passers-by was wrong (fixed).
+
+## Design calls for the owner
+1. Reinforcements: step 4 only, at most 1–3 per fight, a 0.8 s tell, and a blow breaks it. Should a bystander being taken
+   show a word ("TAKEN") as well as the ring and flicker? Kept off for now, for the HUD declutter.
+2. The six named sleepers scatter in fights like anyone (they come back), but are never taken over.
+3. A lost follower waits in a doorway and comes only when Iris is within 80 px (or asks them).
+4. Wake cap = 2 woken inside at once.
+5. While climbing, leaping or dropping, Iris can't be hit by street blows or bolts (camera fork side effect).
+6. Narrow kerb: the walker still passes through idle Iris as a last resort (Batch A). The alternative is that they turn
+   back after a few seconds of being wedged.

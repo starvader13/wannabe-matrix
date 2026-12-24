@@ -366,7 +366,6 @@ function step(e, dt, bad, seen) {
       const s = e.act.spot;
       if ((e.act.start -= dt) > 0) { e.lookAt = { x: s.x, y: s.y }; e.lookUntil = G.t + .5; return; }
       if (irisOn(s) && Math.hypot(s.x - e.x, s.y - e.y) < 60) { go(e); return; }        // she has stood on it meanwhile
-      if (e.wedgeT > 1.5) { e.wedgeT = 0; e.squeeze = 0; e.passT = 0; go(e); return; }  // wedged against her, no way round: another way
       // Getting nowhere (Iris, or a knot of people, stood in the one way through, a pavement a body wide beside a
       // shop): under 6 px in a second, they think better of it and go somewhere else. Not while waiting
       // to cross.

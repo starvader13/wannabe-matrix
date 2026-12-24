@@ -287,6 +287,12 @@ export function slipCar(e, o, step, far = o) {
       const tn = end ? o.y - c.y : o.x - c.x, tf = end ? far.y - c.y : far.x - c.x, own = end ? oy : ox, half = end ? hy - g : hx - g;
       const t = Math.abs(tn) > half ? tn : tf;
       e.slip = { k, s: Math.abs(t) > half ? Math.sign(t) : end === !!c.dx ? sideRoom(c, e, Math.sign(own || 1)) : Math.sign(own || 1) };
+    } else if (!e.slip.flip) {
+      // Kept, unless where they are going is now plainly round the other way (their quarry jumped across town and
+      // the route turned with it: a Watcher kept slipping round a bus's nose the old way, the route pulling it back
+      // the new, and stood three seconds getting nowhere while the bus waited on it).
+      const tn = end ? o.y - c.y : o.x - c.x, half = end ? hy - g : hx - g;
+      if (Math.abs(tn) > half + 10 && Math.sign(tn) !== e.slip.s) e.slip.s = Math.sign(tn);
     }
     const bx = e.x, by = e.y;
     if (end) moveEntity(e, 0, e.slip.s * step); else moveEntity(e, e.slip.s * step, 0);         // round its end; along its side

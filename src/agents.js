@@ -569,8 +569,6 @@ export function updateResident(a, dt) {
   // Stood still out in the road: off it to the kerb first, then on with the day (src/traffic.js offRoad).
   if (ROAD_OK.has(a.act.type) || withHer(a)) a.kerbTo = null;
   else if (offRoad(a, dt, a.speed)) return;
-  // Wedged against Iris where there is no way round her (src/world.js slideRound): they turn back, another way.
-  if (a.wedgeT > 3 && !a.dazed) { a.wedgeT = 0; a.squeeze = 0; a.passT = 0; if (a.act.spot && a.act.spot.who === a) a.act.spot.who = null; planMiss(a, a.act.type); decide(a); return; }
   if (a.bot) watch(a, dt);
   updateAttack(a, dt);
   const act = a.act;
