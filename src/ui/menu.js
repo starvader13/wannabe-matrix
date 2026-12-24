@@ -123,6 +123,9 @@ function settingsRows(tab) {
     toggle('Vibration', 'vibrate', 'the phone buzzes and the controller rumbles on a hit'),
     slider('Vibration strength', 'rumble', percent),
     { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
+    // Focus is press-to-switch by default (src/player.js); some hands want it held. Keyboard only: the pad's trigger
+    // always holds, and a phone's button always switches.
+    ...(device.kind === 'touch' ? [] : [toggle('Hold Q for Focus', 'holdFocus', 'keyboard: Focus lasts while Q is held; off, Q switches it on and off')]),
     // 60 is the default whatever the display: a 120 Hz screen would otherwise draw every frame twice for the battery's sake.
     { name: 'Frame rate', kind: 'choice', options: RATES, get: () => RATES[[30, 60, 0].indexOf(getFrameRate())], set: v => setFrameRate([30, 60, 0][RATES.indexOf(v)]),
       get note() { return saverOn() ? 'the battery saver holds 30 for now' : getFrameRate() === 0 ? 'as fast as the display goes: more power' : 'frames a second'; } },
@@ -171,7 +174,10 @@ export function updateMenu() {
     if (m.sel === -1) { m.tab = (m.tab + (right ? 1 : TABS.length - 1)) % TABS.length; click(); }
     else if (settings && nudge(rows[m.sel], right ? 1 : -1)) click();
   }
-  if (hit('NavOk', 'Enter', 'Space') && m.sel >= 0 && rows[m.sel]) { click(); act(rows[m.sel], m); return; }
+  // Space is the street's dodge, the key most often still going when a pause comes up by itself (a hidden tab, the
+  // mouse let go): on the pause list it chooses nothing, or a dodge mashed into it could pick "Let Control play" or
+  // the field notes (Batch C QA). Enter, the pad's A, a click or a tap choose; Space still works the Settings rows.
+  if ((hit('NavOk', 'Enter') || settings && hit('Space')) && m.sel >= 0 && rows[m.sel]) { click(); act(rows[m.sel], m); return; }
   if (hit('Escape', 'Backspace')) { click(); back(); }
 }
 

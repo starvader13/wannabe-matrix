@@ -209,6 +209,7 @@ export function sfx(name, at = null) {
     case 'impactBig': tone(70, 28, 0.9, 'sine', 0.45); hiss(0.6, 0.22, 500, 0.5); tone(1800, 600, 0.25, 'sine', 0.03); break;
     // A bolt stopping in the air: a ripple, like a finger on a wineglass.
     case 'stopBolt': tone(1320, 1240, 0.6, 'sine', 0.05); tone(660, 640, 0.8, 'triangle', 0.04); break;
+    case 'bell': for (let i = 0; i < 4; i++) { const d = i * 1.05; tone(392, 390, 2.2, 'sine', 0.07, d); tone(784, 780, 1.4, 'sine', 0.035, d); tone(1176, 1170, 0.7, 'triangle', 0.02, d); tone(98, 97, 1.6, 'sine', 0.05, d); } break;     // the tower striking four (src/guide.js: the clock calls her over)
     case 'chime': tone(659, 659, 0.55, 'sine', 0.05); tone(523, 523, 0.8, 'sine', 0.05, 0.34); break;     // the loudspeakers: two soft notes, falling (src/civic.js)
     // Someone in the street, frightened: a sharp breath in and a cry cut short (a fight starting near them, src/agents.js scatter).
     case 'gasp': hiss(0.16, 0.1, 1500, 0.8); tone(640, 380, 0.24, 'sawtooth', 0.022); tone(960, 520, 0.18, 'triangle', 0.018, 0.03); break;

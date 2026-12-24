@@ -51,6 +51,7 @@ import { surface as strikeSurface } from './anim/contact.js';
 import { loadPeople, Body, hasModel, residentModel, peopleRoots, holdProp, MODELS as PEOPLE } from './people3d.js';
 import { appearance, nameHash } from './people_look.js';
 import { minuteHand, FATHER_COT } from './script/spine.js';
+import { buildTower, dialTexture, handAngles, DIAL } from './tower3d.js';
 import { campSpots, dark as campDark, eventSpot, DOOR, RAIL } from './camp.js';
 import { dressBody, flashMaterial, groundPeople, peopleDetail } from './people_material.js';
 import { Nm, Up } from './names.js';
@@ -66,7 +67,7 @@ const SIGN = '"Avenir Next", "Futura", "Helvetica Neue", Arial, sans-serif';
 const MONO = 'Menlo, monospace';
 const HALL_H = 6.5;                                  // the Hall's ceiling
 const TOWER_K = 1.6;                                // the clock tower, scaled up to stand over a street-level view
-const MODELS = ['character', 'sleeper', 'tree', 'lamp', 'tower', 'cot', 'hall_props', 'drone'];
+const MODELS = ['character', 'sleeper', 'tree', 'lamp', 'cot', 'hall_props', 'drone'];     // (the clock tower is built: src/tower3d.js)
 // Street furniture and cars: the city is still drawn if any of these is missing.
 const EXTRA = ['car_sedan', 'car_hatch', 'car_van', 'traffic_light', 'hydrant', 'bin', 'bench', 'bus_stop', 'street_sign', 'ac_unit', 'water_tank', 'antenna', 'planter', 'parking_meter'];
 
@@ -464,18 +465,20 @@ function buildCity() {
   street = buildStreet(city, M);
   carView = buildCars(city, M);
 
-  const tw = M.tower.clone(true);
+  // The clock tower is built here, not loaded (src/tower3d.js): granite step, rusticated base, brick shaft, a real dial
+  // on every face, an open belfry and a copper spire. Its photographed surfaces are laid on by the way each face looks.
+  const tmat = {
+    granite: surface('concrete_floor_worn_001', { size: 1.4, color: '#a29c94', normal: 0.8, flat: '#8f8a83' }),
+    stone: surface('concrete_wall_003', { size: 1.8, color: '#eadcc0', normal: 0.8, flat: '#d8c7a6' }),
+    brick: surface('red_brick_03', { size: 1.1, color: '#d9937a', normal: 0.9, flat: '#a65a43' }),
+    trim: surface('painted_plaster_wall', { size: 1.2, color: '#fff3df', normal: 0.6, flat: '#efe2c8' }),
+    copper: new THREE.MeshStandardMaterial({ color: '#5da592', roughness: 0.5, metalness: 0.35 }),
+    dark: new THREE.MeshStandardMaterial({ color: '#221c1a', roughness: 0.8 }),
+    gold: new THREE.MeshStandardMaterial({ color: '#e3ad42', roughness: 0.3, metalness: 0.9 }),
+  };
+  for (const k of ['granite', 'stone', 'brick', 'trim']) if (tmat[k].map) tmat[k].color.multiplyScalar(1.12);
+  const tw = buildTower(tmat, TOWER_K, dialTexture());
   tw.position.set(plaza.tower.x * S, KERB, plaza.tower.y * S); tw.scale.setScalar(TOWER_K);
-  // Its stone and roof are photographed surfaces too, laid on by whichever way each face looks.
-  const clad = { Stone: ['painted_plaster_wall', 1.6, '#f0dcb4'], Trim: ['painted_plaster_wall', 0.9, '#fff0d8'], RoofTile: ['red_brick_03', 0.8, '#ffb09a'] };
-  for (const k in clad) clad[k] = surface(clad[k][0], { size: clad[k][1], color: clad[k][2], normal: 0.8, flat: k === 'RoofTile' ? '#b5563f' : '#dcc596' });
-  for (const k in clad) if (clad[k].map) clad[k].color.multiplyScalar(k === 'RoofTile' ? 2 : 1.15);
-  tw.traverse(o => {
-    const m = o.isMesh && clad[o.material.name]; if (!m) return;
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), P = g.attributes.position, N = g.attributes.normal, uv = new Float32Array(P.count * 2);
-    for (let i = 0; i < P.count; i++) { const ax = Math.abs(N.getX(i)), az = Math.abs(N.getZ(i)), flat = Math.abs(N.getY(i)) > 0.9; uv[i * 2] = (ax > az && !flat ? P.getZ(i) : P.getX(i)) * TOWER_K; uv[i * 2 + 1] = (flat ? P.getZ(i) : P.getY(i)) * TOWER_K; }
-    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); o.geometry = g; o.material = m; o.castShadow = o.receiveShadow = true;
-  });
   tw.traverse(clipWall);
   city.add(tw);
   towerBox = new THREE.Box3().setFromObject(tw);                // its outline, for the gap between ticks
@@ -488,14 +491,20 @@ function buildCity() {
   hands = [];
   for (const [nx, nz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
     const h = new THREE.Group();
-    h.position.set(plaza.tower.x * S + nx * 0.975 * TOWER_K, KERB + 4.45 * TOWER_K, plaza.tower.y * S + nz * 0.975 * TOWER_K);
+    h.position.set(plaza.tower.x * S + nx * 0.975 * TOWER_K, KERB + DIAL.y * TOWER_K, plaza.tower.y * S + nz * 0.975 * TOWER_K);
     h.rotation.y = Math.atan2(nx, nz); h.scale.setScalar(TOWER_K);
-    const hand = (len, wd, c) => {
-      const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(len, wd, 0.02), new THREE.MeshBasicMaterial({ color: c }));
-      m.position.x = len / 2 - 0.05; g.add(m); h.add(g); return g;
+    // A clock's hands, not sticks: a tail past the middle, a shaft, and a spade near the tip (the second hand a
+    // thin needle with a round counterweight). Drawn pointing at three; rotation.z turns them.
+    const hand = (len, wd, c, spade = true) => {
+      const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: c }), tail = len * 0.22;
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(len + tail, wd, 0.02), mat); shaft.position.x = (len - tail) / 2; g.add(shaft);
+      if (spade) { const d = new THREE.Mesh(new THREE.BoxGeometry(wd * 2.1, wd * 2.1, 0.02), mat); d.rotation.z = Math.PI / 4; d.position.x = len * 0.78; g.add(d); }
+      else { const w = new THREE.Mesh(new THREE.CircleGeometry(wd * 1.6, 12), mat); w.position.x = -tail; g.add(w); }
+      h.add(g); return g;
     };
-    h.hour = hand(0.38, 0.07, '#3a2e2a'); h.min = hand(0.55, 0.055, '#2a201d'); h.sec = hand(0.6, 0.04, '#3a2e2a'); h.ghost = hand(0.6, 0.04, CYAN);
-    h.min.position.z = 0.006;
+    h.hour = hand(DIAL.r * 0.55, 0.06, '#241c19'); h.min = hand(DIAL.r * 0.82, 0.045, '#1d1715'); h.sec = hand(DIAL.r * 0.86, 0.016, '#8a2b1e', false); h.ghost = hand(DIAL.r * 0.86, 0.03, CYAN);
+    const boss = new THREE.Mesh(new THREE.CircleGeometry(0.05, 16), new THREE.MeshBasicMaterial({ color: '#8a6a32' })); boss.position.z = 0.02; h.add(boss);
+    h.min.position.z = 0.006; h.sec.position.z = 0.009;
     h.ghost.position.z = 0.012;
     h.traverse(clipWall);
     hands.push(h); city.add(h);
@@ -2414,7 +2423,8 @@ function drawCity(sw, sh) {
   buildNotices(city, KERB); poseNotices();               // Control's notices on the walls (src/civic3d.js)
   const minute = Math.PI / 2 - minuteHand(G, performance.now() / 1000);     // held at ten past; it trembles as Lethe slows
   for (const h of hands) {
-    h.hour.rotation.z = -0.9; h.min.rotation.z = minute; h.sec.rotation.z = -(sec - 1.57);
+    const A = handAngles(Math.PI / 2 - minute, G.wt);     // four o'clock and a bit: the hour hand follows the minute
+    h.hour.rotation.z = A.hour; h.min.rotation.z = minute; h.sec.rotation.z = A.sec;
     h.ghost.visible = G.glitchLv > 0.05 || G.stage >= 1; h.ghost.rotation.z = -(sec * 1.7 + 1 + G.glitchLv * 3);
     if (G.story?.met411 || G.gapStop > 0) h.ghost.visible = false;        // the minute hand is pinned by minuteHand (src/climax.js)
   }

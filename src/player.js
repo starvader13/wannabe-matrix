@@ -4,7 +4,8 @@ import { clearCars } from './traffic.js';
 import { DODGE, LEAP, dodgeDistance, leapDistance, leapAt, descent, dropTime, CLIMB, climbTime, climbHeight, climbOut, KICK_AIR, WALL, wallRise } from './traversal.js';
 import { leapPlan, leapTime, edgesAhead, firstOf, EDGE, AIM, OVER, holds, sound, roofSpot } from './roofs.js';
 import { response } from './anim/velocity.js';
-import { down, hit, anyPressed, mouse, moveAxes, device } from './input.js';
+import { down, hit, anyPressed, mouse, moveAxes, device, keys } from './input.js';
+import { getSetting } from './settings.js';
 import { girth, moveEntity, findPath, followPath, places, parkSpots, roomAt } from './world.js';
 import { ATK, startAttack, updateAttack, newFighter, live, targetable, TELL } from './combat.js';
 import { dist, pick, angDiff, clamp } from './util.js';
@@ -661,11 +662,18 @@ export function updatePlayer(dt) {
 
   // Focus belongs to the time controls. It can be switched during a
   // vault or dodge, and affects this very frame of locomotion.
+  // Q switches it on and off (the default). Settings › Hold Q for Focus: on the keyboard it lasts while Q is held,
+  // and letting go ends it. (The pad's trigger always holds: src/pad.js taps Q on the squeeze and on the release.)
+  if (!p.focusOn) p.focusHold = false;
   if (hit('KeyQ') && G.rank >= 1) {
     if (p.focusOn) p.focusOn = false;
-    else if (p.focus > 15) { p.focusOn = true; sfx('perfect'); }
+    else if (p.focus > 15) { p.focusOn = true; p.focusHold = keys.has('KeyQ') && !!getSetting('holdFocus'); sfx('perfect'); }
     else { say(p, 'NEED 16 FOCUS', .8, 'focus'); sfx('deny'); }
     G.slow = p.focusOn || p.perfectT > 0 || !!p.wallRun;
+    p.atkSpeed = G.slow ? .55 : 1;
+  } else if (p.focusHold && p.focusOn && !keys.has('KeyQ')) {
+    p.focusOn = p.focusHold = false;
+    G.slow = p.perfectT > 0 || !!p.wallRun;
     p.atkSpeed = G.slow ? .55 : 1;
   }
 

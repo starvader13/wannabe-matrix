@@ -201,7 +201,9 @@ export function updateTraffic(dt) {
     const was = c.v;
     // Giving way in a knot (unknot below): it backs out of the others' way, if the road behind it is clear. With
     // nowhere to back into, the others are let past it (the last resort: for a moment they drive through it).
-    if (c.yieldT > 0 && c.knot.some(m => m !== c && m.block === c) && c.backed < 2 * T) {
+    // (A car giving way with no knot on record, seen once in Batch C's Chrome check after Iris was moved by hand: it
+    // just waits out its yield, instead of stopping the frame.)
+    if (c.yieldT > 0 && c.knot && c.knot.some(m => m !== c && m.block === c) && c.backed < 2 * T) {
       if (clearBehind(c)) { c.v = -1.2 * T; c.backed += 1.2 * T * dt; }
       else { if (!(c.knot.some(m => m.passT > 0))) knots.pass++; for (const m of c.knot) if (m !== c) { m.pass = c; m.passT = 2; } c.v = 0; }
     }

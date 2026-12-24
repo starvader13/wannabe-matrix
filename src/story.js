@@ -26,8 +26,10 @@ import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes, campDue } 
 import { freedWords } from './script/rescues.js';
 import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './camp.js';
 import { getSetting } from './settings.js';
+import { device } from './input.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
+import { updateGuide, stepZeroLine, resetGuide, towerFoot } from './guide.js';
 import { SW, whyNot, whyNotBack, justClosed, onHer, wardenOn, swapFx, seatMax, sitDown, updateSwitching, nobodyYet } from './switching.js';
 
 /* Story stages
@@ -102,6 +104,7 @@ function setStage(s) {
   const p = G.player;
   checkpoint();                                   // every step of the story is a checkpoint
   if (s === 0) {
+    resetGuide();
     tally(SP.HELLO_LETHE, 14);
     think(SP.HELLO_IRIS, 9);
   } else if (s === 1) {
@@ -320,9 +323,21 @@ function updateRank() {
   while (G.rank < RANK_AT.length - 1 && G.freed.length >= rankAt(G.rank + 1)) {     // never lost, even if someone is dragged back
     G.rank++; checkpoint();
     const r = RANKS[G.rank];
-    banner({ title: r[0], text: r[1], kicker: 'RANK   /   ' + G.rank + ' OF 6' });
+    let text = r[1];
+    if (G.rank === 1) text = text.replace(SP.FOCUS_HOW.press, SP.FOCUS_HOW[device.kind === 'pad' || device.kind === 'keys' && getSetting('holdFocus') ? 'hold' : device.kind === 'touch' ? 'tap' : 'press']);
+    if (G.rank === 2) { G.story.rank2 = 0; rank2At = G.t; }          // the other two skills follow, one at a time
+    banner({ title: r[0], text, kicker: 'RANK   /   ' + G.rank + ' OF 6' });
+  }
+  // Rank 2's wall kick and car vault, each at a calm moment: no fight, no scene, no other banner, a while apart.
+  const n = G.story.rank2;
+  if (G.rank >= 2 && typeof n === 'number' && n < SP.RANK2_MORE.length && G.t - rank2At > 25 && !bannerQ.length &&
+      !(G.banner && G.t - G.banner.t0 < 8) && !G.dialog && !G.fade && G.realm === 'sim' && !fighting()) {
+    const [title, text] = SP.RANK2_MORE[n];
+    G.story.rank2 = n + 1; rank2At = G.t;
+    banner({ title, text, kicker: 'RANK   /   2 OF 6' });
   }
 }
+let rank2At = -1e9;
 
 // Three acts inside stage 4. Each one brings a new kind of Shade, new lessons and a loom slot.
 function updateActs() {
@@ -603,7 +618,9 @@ function findHint() {
     const focus = G.stage === 4 && !r.bot && !r.awake && (r === fw || r.doubt >= 1) ? 0.6 : 1;
     add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, (r.moving ? 1.5 : 1) * focus);
   }
-  if (G.stage === 0) add({ kind: 'clock', ref: 'clock', x: plaza.tower.x, y: plaza.tower.y + 70, text: 'E  Look at the clock' }, Math.max(0, dist(p, plaza.tower) - 66), 50);
+  // The clock: offered from anywhere round the tower's foot (the prompt sits on the side she is on), from further out
+  // once the help ladder has put a marker on it, and it wins over someone walking past (lessons-design L1).
+  if (G.stage === 0) { const f = towerFoot(p); add({ kind: 'clock', ref: 'clock', x: f.x, y: f.y, text: 'E  Look at the clock' }, Math.max(0, dist(p, plaza.tower) - 66), G.guide?.rung >= 3 && G.guide.lead === 'clock' ? CLOCK_REACH * 1.6 : CLOCK_REACH, 0.5); }
   for (const b of errands ? buildings : []) {
     const d = dist(p, b.door);
     if (d > 36) continue;
@@ -618,6 +635,7 @@ function findHint() {
 }
 
 const SIDE = false;
+export const CLOCK_REACH = 90;                // px past the tower's middle less 66: the clock's prompt (was 50)
 let wardenCalled = null;                      // Charon's word before the Warden: the dialog, while it is up
 let edgeCd = 0, autoMark = 0, retryGuard = 0, bleedT = 5, erodeT = 15, warned = false;
 
@@ -741,6 +759,8 @@ export function resumeStory(s) {
   doubterBack(st.doubter);                                      // the camp's doubter (after the camp: only someone still in it)
   campDue();                                                    // the camp scenes still owed: a list of scene ids, whatever the save held
   G.rank = Math.max(s.rank, 0); G.act = s.act;
+  if (G.rank >= 2 && typeof G.story.rank2 !== 'number') G.story.rank2 = SP.RANK2_MORE.length;     // a save from before the split saw all three
+  rank2At = G.t;
   const a = G.arc;
   Object.assign(a, { counts: s.arc.counts, runs: s.arc.runs, clean: s.arc.clean, splinters: s.arc.splinters, keeper: 0, done: new Set(s.arc.done), queue: s.arc.queue.slice(), wait: 12 });
   hall.visits = Math.max(hall.visits, s.visits);
@@ -755,6 +775,7 @@ export function resumeStory(s) {
     startLoom();
   }
   if (s.stage === 0 && G.clues.length >= NEED) G.crackIn = 3;
+  resetGuide();                                                        // the help ladder starts again at rung 0
   if (s.stage === 1) G.objective = '';                                  // the step-0 "try: …" line must not carry over
   else if (s.stage === 2) { G.objective = ''; swap('real'); }          // she wakes on her cot in the Hall
   else if (s.stage === 3) { G.objective = `Beat the ${Nm.watcher}. Dodge with {dodge} just before it strikes, then hit back with {strike}`; retryGuard = 1; }
@@ -871,10 +892,10 @@ export function updateStory(dt) {
   // The good life, and the things in it that do not add up.
   if (G.stage === 0) {
     if (G.t > 135 && !p.auto) notice('cloud');
-    // Nobody tells Iris what is wrong, but the screen keeps count and points at one more place to look.
-    const next = LEADS.find(([id]) => !G.clues.includes(id));
-    G.objective = G.clues.length >= NEED ? 'Something is about to happen'
-      : `Something is off  ${G.clues.length}/${NEED}` + (next ? `  ·  try: ${next[1]}` : '');
+    // Nobody tells Iris what is wrong, but the screen keeps count and says what to do at one more place to look,
+    // and help climbs a rung at a time while nothing is found (src/guide.js: a nudge, Control, a gold marker).
+    updateGuide(dt, LEADS, !!p.auto || !!G.fade);
+    G.objective = stepZeroLine(LEADS, NEED);
     if (G.crackIn > 0 && !G.dialog) { G.crackIn -= dt; if (G.crackIn <= 0) setStage(1); }
   }
   // The edge of town. You cannot leave: you are simply walking back in.

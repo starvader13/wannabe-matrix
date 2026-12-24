@@ -701,7 +701,7 @@ test('the ready threads a phone weaves all read as Weft, and say what keys 1 2 3
 test('settings are kept, each within its range, and older visits are honoured', () => {
   street();
   // Changed on purpose: 'hunger' joined with the camp (src/camp.js), Settings › Progress › Hunger.
-  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead', 'hunger', 'hudMore'].sort());     // and Batch B's More HUD info
+  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead', 'hunger', 'hudMore', 'holdFocus'].sort());     // and Batch B's More HUD info, Batch C's Hold Q for Focus
   assert.equal(getSetting('touchSens'), 1); assert.equal(getSetting('vibrate'), true); assert.equal(getSetting('lefty'), false); assert.equal(getSetting('touchOpacity'), .8);
   setSetting('touchSens', 1.7); setSetting('touchInvert', true); setSetting('lefty', true); setSetting('touchSize', 1.2); setSetting('touchOpacity', .5); setSetting('mouseSens', .6); setSetting('padSens', 2); setSetting('vibrate', false);
   assert.deepEqual([mem.get('lookTouch'), mem.get('touchInvertY'), mem.get('touchLefty'), mem.get('touchSize'), mem.get('touchOpacity'), mem.get('lookMouse'), mem.get('lookPad'), mem.get('padRumble')], ['1.7', '1', '1', '1.2', '0.5', '0.6', '2', '0']);

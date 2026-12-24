@@ -101,7 +101,7 @@ export function radial(x, y, dead, outer = PAD.outer, curve = 1) {
 
 const src = addSource('pad');
 const fresh = () => ({ was: new Array(N + 4).fill(false), code: new Array(N + 4).fill(null), t: new Array(N + 4).fill(0), fired: new Array(N + 4).fill(false),
-  latch: false, winded: false, restT: 0, lookLen: 0, focus: false });
+  latch: false, winded: false, restT: 0, lookLen: 0, focus: false, ctx: '' });
 let S = fresh(), active = null, activeId = '', lastT = 0, onFirst = null, wired = false;
 export const padState = () => ({ active, id: activeId, latch: S.latch, source: src });
 
@@ -181,6 +181,18 @@ export function pollPad(now = performance.now()) {
   if (!gp) { feel(null); return; }
 
   const ctx = context();
+  // A press belongs to the screen it was made on (as a finger's does, src/touch.js): when the screen changes, what is
+  // held lets go and a View still held never fires (no T into the field notes, no Tab into a menu on its release).
+  // The button has to come up before it presses anything on the new screen.
+  if (ctx !== S.ctx) {
+    if (S.ctx) for (let i = 0; i < N + 4; i++) {
+      const code = S.code[i];
+      if (code && typeof code === 'object') S.fired[i] = true;
+      else if (code) { src.release(code); S.code[i] = null; }
+    }
+    if (ctx !== 'play') S.focus = false;
+    S.ctx = ctx;
+  }
   // Settings › Camera › Stick dead zone moves both sticks' dead zones together, keeping the look stick's extra margin.
   const dz = getSetting('padDead'), ld = PAD.lookDead + (dz - PAD.dead);
   const raw = radial(gp.axes[0] || 0, gp.axes[1] || 0, dz), mv = radial(gp.axes[0] || 0, gp.axes[1] || 0, dz, PAD.outer, PAD.curve);

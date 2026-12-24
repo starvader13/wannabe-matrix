@@ -331,6 +331,22 @@ function residents(c, fl, d) {
   }
 }
 
+// The first afternoon's help ladder, top rung (src/guide.js): a gold "go here". Gold, never green: nobody gave her
+// this goal, the city is showing its stitching. Off screen, a gold arrow on the edge with the place's name; on screen
+// a ring on the ground where to stand. Gone the moment she is there and the prompt is up (the prompt says the rest).
+export function guideMark(c, d) {
+  const g = G.guide, m = g?.mark;
+  if (G.stage !== 0 || !m || !isFinite(m.x) || !isFinite(m.y) || G.dialog) return false;
+  const hint = G.hint;
+  if (hint && (hint.kind === 'clock' && m.lead === 'clock' || Math.hypot(hint.x - m.x, hint.y - m.y) < 30)) return false;
+  if (arrow(c, m, SEAM, m.label)) return true;
+  const pulse = d.still ? 1 : 0.75 + 0.25 * Math.sin(G.t * 4);
+  c.globalAlpha = pulse; ground(c, m.x, m.y, 26, SEAM); c.globalAlpha = 1;
+  const q = over(m, 1.6, 40);
+  if (!q.behind) tag(c, m.label + '  ·  GO HERE', q.x, q.y, SEAM);
+  return true;
+}
+
 const callText = r => `${r.name} is calling for you · ${Math.max(0, Math.ceil(FOLLOW.grace - (r.lostT || 0)))}s`;
 // Someone who has lost Iris and is calling for her, off the screen: the call on the edge of the screen, on the line
 // from Iris towards them, with an arrow, so it is heard wherever the camera is looking. Returns where it was drawn.
@@ -373,6 +389,7 @@ export function field(c, w, h, scale, d, fl) {
   // On a phone a label in the world keeps out from under the thumbs: clear of the vitals and of the buttons.
   keepL = d.touch ? (d.lefty ? 232 : 196) : 0; keepR = d.touch ? (d.lefty ? 196 : 232) : 0;
   if (!d.real && G.stage >= 4) residents(c, fl, d);
+  if (!d.real) guideMark(c, d);
   if (hint && (!p.channel || d.real) && !turn.banner) {
     const text = typeof hint.text === 'string' ? hint.text : '';      // one malformed hint must never stop the frame
     const q = over(hint, 1.25, 0), key = text.startsWith('E  ');

@@ -139,12 +139,26 @@ export const TIP_SWITCH = `Press {tick} and you are ${Nm.max}, on his line, whil
 
 // Ranks are things Iris sees as Lethe slows down. Rank 6 is the Warden fight's (climax).
 export const RANK_TEXT = [null,
-  ['FOCUS', `${Nm.control} is thinking on one fewer mind. Its ticks are further apart. Use {focus} to stand in the gap.`],
-  ['FLYING KICK · WALL KICK · VAULT', 'A wall is only told to be a wall. A car is only told to be in the way. Strike mid-dodge; dodge into a wall; run at a car with {run}.'],
+  ['FOCUS', `${Nm.control} is thinking on one fewer mind. Its ticks are further apart. Press {focus} to stand in the gap, and press it again to step out.`],
+  // Rank 2 is three skills: the banner names one, and the other two follow at the next two calm moments (src/story.js
+  // RANK2_MORE; lessons-design L16-18).
+  ['FLYING KICK', 'You are only told to come down. Dodge with {dodge}, and strike with {strike} before you land.'],
   ['PALM STRIKE', `A ${Nm.watcher} is a coat on someone. Push the coat. Hold {strike}, release.`],
   ['STOP', 'For four seconds they wait for a tick that is not coming. Press {stop}.'],
   ['A TOUCH', 'Waking is only telling the truth faster. You can wake people in an instant now.'],
 ];
+// The rest of rank 2, one banner each, when nothing is going on.
+export const RANK2_MORE = [
+  ['WALL KICK', 'A wall is only told to be a wall. Dodge into one with {dodge} and it throws you back, faster.'],
+  ['CAR VAULT', 'A car is only told to be in the way. Run at one with {run} and you go over it.'],
+];
+// The FOCUS banner, for whatever is in hand: press on the keyboard (or hold, Settings › Hold Q for Focus), hold the
+// pad's trigger, tap the button on glass.
+export const FOCUS_HOW = {
+  press: 'Press {focus} to stand in the gap, and press it again to step out.',
+  hold: 'Hold {focus} to stand in the gap, and let go to step out.',
+  tap: 'Tap {focus} to stand in the gap, and tap it again to step out.',
+};
 export const ACT_TEXT = [null, null,
   { title: 'THE MINUTE HAND TREMBLES', text: `${Nm.control} sends Callers now. A third ${Nm.script} slot opens at ${poss(Nm.max)} ${Nm.console}.`, kicker: 'ACT TWO',
     oda: `${Nm.ruth}: Two out. Callers now. They hang back and shout for more. Drop them first.` },

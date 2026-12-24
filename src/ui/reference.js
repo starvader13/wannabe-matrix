@@ -13,6 +13,7 @@ import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label,
 import { Nm, Cap, Up, poss, up } from '../names.js';
 import { NOTES as CIVIC, NOTES_MORE as CIVIC_MORE } from '../script/civic.js';
 import { ESC } from '../persuade.js';
+import { focusHow, getSetting } from '../settings.js';
 
 const sheet = plate();
 
@@ -87,7 +88,7 @@ function contents(step) {
       (role === 'fixer' && later ? `${poss(Nm.max)} ${Nm.hackTime} refills faster` : ROLE_DOES[role]) + ' · ' + who.map(r => r.name).join(', ')]);
   }
   const powers = [['YOUR POWERS'], ...basics, ['Roofs', pick('Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then hold {run} and move into it to climb. Keep {run} held', 'Stand at a wall, then push the stick past its ring ({run}) into it to climb. Keep it there') + ' and she leaps at the edge when there is a roof to land on: a gold ring shows where she will come down, and the edge she is heading for lights gold (pale white: no roof that way). A roof a storey or two higher, she catches its edge and pulls herself up. {dodge} leaps from anywhere. The parapet stops her: push into it for a moment to step off. ' + pick('Hold C as well (the walk) and she climbs down instead.', 'Push the stick only part way (a walk) and she climbs down instead.', 'Push only part way (a walk) and she climbs down instead.')]];
-  const ranks = [pick('Q toggles Focus.', 'Hold {focus} for Focus, let go to end it.', '{focus} opens Focus, and again closes it.') + ' You need more than 15 to start.', 'Strike mid-dodge for a flying kick. Dodge into a wall for a wall kick. ' + pick('{run} carries', '{run} carries', 'A run carries') + ' you over cars.',
+  const ranks = [focusHow(device.kind) + ' You need more than 15 to start.', 'Strike mid-dodge for a flying kick. Dodge into a wall for a wall kick. ' + pick('{run} carries', '{run} carries', 'A run carries') + ' you over cars.',
     'Hold {strike} until the ticks fill, then release for a palm strike.', `Stop ({stop}) freezes every ${Nm.watcher} for four seconds.`, 'A touch wakes people instantly.'];
   ranks.forEach((t, i) => powers.push([G.rank > i ? 'Yours' : 'Rank ' + (i + 1), t]));
   if (tick) {
@@ -178,7 +179,7 @@ function draw(c, w, h) {
 export function reference(c, w, h, scale, create, step) {
   activeStep = step;
   const key = (G.notesPage || 0) + '/' + step + '/' + G.stage + '/' + G.act + '/' + G.rank + '/' + G.realm + '/' + G.woken + '/' +
-    G.clues.length + '/' + G.dreamed + '/' + G.op.unlocked + '/' + G.calm + '/' + G.is3d + '/' + device.epoch + '/' + !!G.raids + '/' + MODEL.ready + MODEL.on + '/' + HALL.version + '/' + campKey();
+    G.clues.length + '/' + G.dreamed + '/' + G.op.unlocked + '/' + G.calm + '/' + G.is3d + '/' + device.epoch + '/' + getSetting('holdFocus') + '/' + !!G.raids + '/' + MODEL.ready + MODEL.on + '/' + HALL.version + '/' + campKey();
   // The page reaches the glass even where a notch keeps the writing in.
   rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, G.realm === 'real' ? DARK : '#f7eed9');
   sheet(c, w, h, scale, key, draw, create);

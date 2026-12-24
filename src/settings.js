@@ -12,6 +12,7 @@ const TABLE = {
   touchSize: ['touchSize', 1, .9, 1.3], touchOpacity: ['touchOpacity', .8, .3, 1],
   hunger: ['campHunger', true],                         // the camp's tins and Iris's body (src/camp.js); off keeps the rest
   lefty: ['touchLefty', false], touchLabels: ['touchLabels', false],      // labels: keep the names under the buttons for good
+  holdFocus: ['focusHold', false],                     // Hold Q for Focus (keyboard): off, Q switches it on and off (src/player.js)
   hudMore: ['hudMore', false],                         // More HUD info: every count, key and label back on screen (src/ui/instruments.js)
 };
 const spare = new Map();                              // where there is no local storage (a private window, a test)
@@ -53,3 +54,10 @@ export const lookFlip = kind => getSetting(kind + 'Invert') ? -1 : 1;
 export const SETTINGS = Object.keys(TABLE);
 // More HUD info (Settings › Camera): the quiet screen's switch, asked for by every part of the HUD.
 export const hudMore = () => !!getSetting('hudMore');
+// How Focus is worked, in words, for whatever is in hand now: the field notes and the rank-1 banner say the same thing.
+// keys: press (default) or hold (Settings › Hold Q for Focus); pad: the trigger is held; touch: the button switches.
+export function focusHow(kind, what = 'Focus') {
+  if (kind === 'pad') return `Hold {focus} for ${what}, let go to end it.`;
+  if (kind === 'touch') return `Tap {focus} for ${what}, and tap it again to end it.`;
+  return getSetting('holdFocus') ? `Hold {focus} for ${what}, let go to end it.` : `Press {focus} for ${what}, and press it again to end it.`;
+}
