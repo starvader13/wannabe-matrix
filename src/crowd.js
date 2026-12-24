@@ -1,7 +1,7 @@
 // Iris and the people round her on the pavement (residents and passers-by): bumps, stepping aside, a word in passing.
 // Called once a frame from the street's update (src/main.js), after everyone has moved.
 import { G } from './state.js';
-import { moveEntity } from './world.js';
+import { moveEntity, squeezing, slideRound } from './world.js';
 import { react } from './reactions.js';
 import { bubble, LINES } from './street.js';
 import { directed } from './mind/brain.js';
@@ -66,10 +66,8 @@ export function crowd(dt) {
     if (!shot(a.x, a.y)) continue;
     for (let j = i + 1; j < xs.length; j++) share(a, xs[j]);
     // (One that has got nowhere a while squeezes by whoever stands still in the one way through, Iris or a resident at
-    // what they came to do, as residents squeeze by Iris (src/combat.js holds): neither pushes the other. Idle on a
-    // pavement a body wide by a building's corner, she held a passer-by there twenty seconds; four residents at work
-    // across a pavement by a wall held another forty. src/world.js followPath, src/extras.js go.)
-    for (const b of G.ents) if (b.alive && !b.dying && !b.away && !b.roof && !aloft(b) && !(a.squeeze > 0 && (b === p ? !b.moving : b.kind === 'resident' && (!b.moving || b.act && b.act.phase === 'do')))) giveWay(a, b);
+    // what they came to do: it slides round them, and they are not pushed. src/world.js slideRound.)
+    for (const b of G.ents) if (b.alive && !b.dying && !b.away && !b.roof && !aloft(b)) { if (squeezing(a, b)) slideRound(a, b); else giveWay(a, b); }
   }
   if (p.roof || aloft(p) || p.ko > 0) return;
   const v = Math.hypot(p.vx || 0, p.vy || 0), fx = v > 1 ? p.vx / v : 0, fy = v > 1 ? p.vy / v : 0;

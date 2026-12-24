@@ -453,13 +453,15 @@ test(`the blow that frees someone knocks the ${Nm.watcher} back as far as any bl
   };
   const knock = held => {
     const a = walker(), u = usherAt(a, -46); a.follow = a.steady = false;     // (stood where they are, not walking after Iris)
+    // (Nobody else about: the earlier tests leave a knot of the freed round this spot, and it boxed the Watcher in.)
+    const others = G.residents.filter(r => r !== a && !r.away); others.forEach(r => { r.away = true; });
     if (held) { hooks.onHit(u, a); for (let i = 0; i < 9; i++) { step(); } assert.ok(a.grab && u.grabbing === a); }
     else put(a, { x: a.x + 200, y: a.y });          // (nobody behind it)
     put(p, { x: u.x - 24, y: u.y }); p.facing = 0;
     let at = null, most = 0;
     for (let i = 0; i < 60 && !(u.stun > 0); i++) { at = { x: u.x, y: u.y }; p.facing = Math.atan2(u.y - p.y, u.x - p.x); if (i % 6 === 0) pressed.add('KeyJ'); step(); }
     for (let i = 0; i < 21 && u.stun > 0; i++) { step(); most = Math.max(most, dist(u, at)); }      // while it reels from the blow
-    a.away = false; quiet();
+    a.away = false; others.forEach(r => { r.away = false; }); quiet();
     return most;                                // (the furthest it was sent from where it was struck)
   };
   const free = knock(false), freeing = knock(true);

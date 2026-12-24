@@ -1,5 +1,5 @@
 import { G, feed } from './state.js';
-import { gen, places, moveEntity } from './world.js';
+import { gen, places } from './world.js';
 import { initInput, hit, endFrame, anyPressed, pressed } from './input.js';
 import { initPad, pollPad, padState } from './pad.js';
 import { initTouch, pollTouch } from './touch.js';
@@ -8,7 +8,7 @@ import './quality.js';
 import { initAudio, sfx, updateAudio, restAudio } from './audio.js';
 import { makePlayer, updatePlayer } from './player.js';
 import { spawnResidents, spawnOda, updateResident, updateGuard, updateKeeper, updateTally, updateAlly } from './agents.js';
-import { physics, hooks, interrupt, pinned, holds } from './combat.js';
+import { physics, hooks, interrupt, pinned, apart } from './combat.js';
 import { updateShots } from './guns.js';
 import { initStory, updateStory, tickFade, switchControl } from './story.js';
 import { updateDialog } from './ui.js';
@@ -85,12 +85,9 @@ function separate() {
       const d = Math.hypot(dx, dy) || 0.01;
       if (d >= min) continue;
       bowl(a, b); bowl(b, a);
-      // One held in a grip (or holding one) does not give: the other takes the whole of the push.
-      const pa = holds(a, b), pb = holds(b, a);
-      if (pa && pb) continue;
-      const push = (min - d) / (pa || pb ? 1 : 2), ux = dx / d, uy = dy / d;
-      if (!pa) moveEntity(a, -ux * push, -uy * push);
-      if (!pb) moveEntity(b, ux * push, uy * push);
+      // One squeezing by another standing still slides round them; one held in a grip (or holding one) does not give,
+      // and the other takes the whole of the push (src/combat.js apart).
+      apart(a, b);
     }
   }
 }
@@ -159,8 +156,10 @@ function update(dt) {
   const held = G.hold > 0;                       // Argus is holding them still from the console
   // Inside a junction Argus has jammed, they climb through the cars (src/hacks.js): their legs are slowed, never
   // their hands. A Shade who reaches her in a jam hits as hard and as fast as anywhere else.
-  for (const u of G.ushers) { if (!held || u.leaving) inJam(u, updateGuard, wdt); physics(u, wdt); }
-  if (G.registrar) { if (!held || G.registrar.leaving) inJam(G.registrar, updateKeeper, wdt); physics(G.registrar, wdt); if (!G.registrar.alive) G.registrar = null; }
+  // (One halfway over a car when the hold comes lands first: held up in the air, it rode nothing while the car drove
+  // on, and jumped to it when let go.)
+  for (const u of G.ushers) { if (!held || u.leaving || u.vault) inJam(u, updateGuard, wdt); physics(u, wdt); }
+  if (G.registrar) { if (!held || G.registrar.leaving || G.registrar.vault) inJam(G.registrar, updateKeeper, wdt); physics(G.registrar, wdt); if (!G.registrar.alive) G.registrar = null; }
   for (const a of G.allies) { updateAlly(a, wdt); physics(a, wdt); }
   if (G.allies.some(a => !a.alive)) G.allies = G.allies.filter(a => a.alive);
   updateShots(wdt, dt);

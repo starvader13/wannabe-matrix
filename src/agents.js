@@ -465,7 +465,8 @@ function chase(a, o, dt, speed) {
   // by the pavement, over the road at a zebra when the lights say so, never down the middle of it.
   const calm = a.kind === 'resident' && (a.act.type === 'chat' || a.act.type === 'goto');
   const straight = d < 150 && !(a.around > 0) && lineClear(a, o) && !(calm && G.is3d && roadBetween(a, o))
-    && (!bump || d < 34 || legClear(a, { x: a.x + (o.x - a.x) * (d - 30) / d, y: a.y + (o.y - a.y) * (d - 30) / d }, r));
+    && (!bump || d < 34 || legClear(a, { x: a.x + (o.x - a.x) * (d - 30) / d, y: a.y + (o.y - a.y) * (d - 30) / d }, r))
+    && !(a.kind === 'usher' && o.kind === 'resident' && o.dazed && !stepIn(a, o));      // (one to take hold of: right up to them)
   if (straight) {
     const gone = Math.hypot(a.x - (a.wasX ?? a.x), a.y - (a.wasY ?? a.y)); a.wasX = a.x; a.wasY = a.y;
     a.stuckT = dt > 0 && d > 34 && gone < speed * dt * 0.35 ? (a.stuckT || 0) + dt : 0;
@@ -963,7 +964,7 @@ hooks.onHit = (f, t) => {
         t.hp = Math.max(1, t.hp);
         // Hand in hand with Iris, the first touch only knocks the hands apart (they stagger); the next one takes hold.
         if (G.player?.hand === t) { G.player.hand = null; t.stagger = HAND_STAGGER; G.floaters = G.floaters.filter(x => x.owner !== t); G.floaters.push({ x: t.x, y: t.y, up: 34, owner: t, text: 'HANDS KNOCKED APART', t: 0, life: 1.1 }); emit('handsApart', t, f); return; }
-        if (!t.grab && !f.grabbing) { t.grab = { u: f, t: 0, d: dist(t, f) }; f.grabbing = t; emit('grab', t, f); }      // d: at arm's length
+        if (!t.grab && !f.grabbing && stepIn(f, t)) { t.grab = { u: f, t: 0, d: dist(t, f) }; f.grabbing = t; emit('grab', t, f); }      // d: at arm's length
         return;
       }
       if (t.hp < t.maxHp * 0.3) { resettle(t); return; }
@@ -1251,7 +1252,10 @@ export function updateGuard(u, dt) {
   // Anyone else: exchanges, a burst of two or three blows, then a face-off, guard up, circling, before the next.
   if (u.hold > 0) { u.hold -= dt; circle(u, o, dt); return; }
   if (comeOver(u, o, dt)) return;
-  if (d > ATK.usher.range + o.r - 6) chase(u, o, dt, u.speed * compute());
+  // Someone awake it is to take hold of: not across a tree or a bench. It could not step in to them, and held them at
+  // arm's length over it (36 px apart), and Iris's blow that freed them drove it into the furniture, 5 px for a blow
+  // that sends it 19. It comes round first (the way, src/nav.js, goes round).
+  if (d > ATK.usher.range + o.r - 6 || o.kind === 'resident' && o.dazed && !stepIn(u, o)) chase(u, o, dt, u.speed * compute());
   else {
     u.facing = Math.atan2(o.y - u.y, o.x - u.x);
     if (u.cool <= 0) {
@@ -1265,6 +1269,11 @@ export function updateGuard(u, dt) {
   }
 }
 
+// Room for a Watcher to step right in to someone, body to body, from where it stands: nothing in the way.
+function stepIn(u, t) {
+  const d = dist(u, t) || 1, k = Math.max(0, d - (u.r + t.r - 2)) / d;
+  return legClear(u, { x: u.x + (t.x - u.x) * k, y: u.y + (t.y - u.y) * k }, girth(u));
+}
 const ACT = { chase: (a, o, dt, speed) => chase(a, o, dt, speed), circle: (a, o, dt) => circle(a, o, dt) };
 // The face-off: step out to just past reach and circle, square to the target.
 function circle(u, o, dt) {
@@ -1294,13 +1303,15 @@ export function updateKeeper(r, dt) {
   if (r.spawnT > 0) { r.spawnT -= dt; return; }
   // Holding her up in the Filing, or on its knees at the end (src/climax.js): it does nothing else.
   if (r.grip || r.kneel) { r.atk.phase = 'idle'; r.moving = false; return; }
-  // Iris is out in the Hall: it cannot find her, so it waits where it is, its swing let go.
-  if (G.player.away) { r.atk.phase = 'idle'; r.moving = false; return; }
-  // Over a car it was wedged against (chase): the vault plays out, as a Shade's does.
+  // Over a car it was wedged against (chase): the vault plays out, as a Shade's does, wherever Iris is. (Before the
+  // Hall's wait below: with her gone out mid-vault it hung over the car, and when she came back it jumped the 194 px
+  // the car had rolled on meanwhile.)
   if (r.vault) {
     if (r.stun > 0) { const v = r.vault, back = v.t < v.total / 2; r.x = v.on.x + (back ? v.ax : v.bx); r.y = v.on.y + (back ? v.ay : v.by); r.vault = null; }
     else { slide(r, dt); return; }
   }
+  // Iris is out in the Hall: it cannot find her, so it waits where it is, its swing let go.
+  if (G.player.away) { r.atk.phase = 'idle'; r.moving = false; return; }
   r.moving = false; r.cool -= dt;
   updateAttack(r, dt);
   const o = G.player;

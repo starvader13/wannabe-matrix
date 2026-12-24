@@ -667,3 +667,94 @@ test('one of the street held up by others standing at their work across the way 
   assert.ok(done, `never got there: ${Math.round(r.x - x)} px off after ${t.toFixed(1)} s`);
   p.x = at.x; p.y = at.y; G.realm = realm; restore(); G.inView = null;
 });
+
+test('squeezing by idle Iris at a narrow kerb never shoves her over it, and a passer-by squeezing by people slides round them, not through', async () => {
+  // The review of fix round 2: a squeeze turned Iris's "does not give towards the road" off, and she was shoved 13 to
+  // 17 px over the kerb with a car waiting on her; and passers-by squeezing walked through bodies (7 px apart, 4.7 s).
+  const CB = await import(S + 'combat.js'), { crowd } = await import(S + 'crowd.js');
+  // (src/main.js separate for one pair; the code before src/combat.js apart, for the old code.)
+  const apart = CB.apart || ((a, b) => { const dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r - 2, d = Math.hypot(dx, dy) || .01; if (d >= min) return; const pa = CB.holds(a, b), pb = CB.holds(b, a); if (pa && pb) return; const k = (min - d) / (pa || pb ? 1 : 2); if (!pa) world.moveEntity(a, -dx / d * k, -dy / d * k); if (!pb) world.moveEntity(b, dx / d * k, dy / d * k); });
+  restore(); street([]); p.away = false;
+  const realm = G.realm, at0 = { x: p.x, y: p.y }; G.realm = 'sim';
+  // Pavement one tile wide for seven tiles: the road south, room only along it.
+  const spots = [];
+  for (let ty = 3; ty < world.H - 3 && spots.length < 4; ty++) for (let tx = 4; tx < world.W - 4 && spots.length < 4; tx++) {
+    let ok = true;
+    for (let k = -3; k <= 3 && ok; k++) { const x = (tx + k + .5) * T, y = (ty + .5) * T; ok = world.tileAt(tx + k, ty) !== ROAD && world.tileAt(tx + k, ty + 1) === ROAD && world.roomAt(x, y, 12) && world.roomAt(x, y - 22, 12) && !world.crossingAt(tx + k, ty + 1); }
+    if (ok && !spots.some(([a, b]) => Math.abs(a - tx) < 8 && b === ty)) spots.push([tx, ty]);
+  }
+  assert.ok(spots.length >= 2, `only ${spots.length} narrow kerbs`);
+  for (const [tx, ty] of spots) {
+    const x = (tx + .5) * T, y = (ty + 1) * T - 11;
+    const wk = standing(x, y - 21, { id: 'wk', act: { type: 'work', phase: 'do' } });
+    const w = standing(x - 40, y - 10, { id: 'sq', moving: true, act: { type: 'travel' }, path: [{ x: x + 60, y }], lane: 0 });
+    G.ents.length = 0; G.ents.push(p, wk, w);
+    Object.assign(p, { x, y, vx: 0, vy: 0, kx: 0, ky: 0, moving: false });
+    let done = false, over = 0, t = 0;
+    for (; t < 12 && !done; t += 1 / 30) {
+      G.t += 1 / 30; w.moving = true; done = world.followPath(w, 1 / 30, 40); physics(w, 1 / 30);
+      for (const [a, b] of [[p, wk], [p, w], [wk, w]]) apart(a, b);
+      wk.x = x; wk.y = y - 21; over = Math.max(over, Math.hypot(...tr.offKerb2(p)));
+    }
+    assert.ok(done, `at ${x},${y}: never got by (${t.toFixed(1)} s)`);
+    assert.equal(+over.toFixed(1), 0, `at ${x},${y}: Iris shoved ${over.toFixed(1)} px over the kerb`);
+  }
+  // A row of people at work across open ground, Iris idle in the middle of it: round the end of it, bodies touching.
+  street([]); p.away = false; G.inView = () => true;
+  const x = tr.vRoads[2] + 7 * T, y = tr.hRoads[2] + 100;
+  const row = []; for (let k = -6; k <= 6; k++) if (k) row.push(standing(x, y + k * 17, { id: 'rw' + k, act: { type: 'work', phase: 'do' } }));
+  G.ents.push(...row); Object.assign(p, { x, y, vx: 0, vy: 0, moving: false });
+  const w = standing(x - 60, y, { id: 'px', extra: true, kind: 'extra', moving: true, act: { type: 'go' }, path: [{ x: x + 60, y }], lane: 0 });
+  G.extras.push(w);
+  let close = 99, t = 0;
+  for (; t < 12 && w.path.length; t += 1 / 30) { G.t += 1 / 30; w.moving = true; world.followPath(w, 1 / 30, 40); crowd(1 / 30); for (const o of row) o.x = x; p.x = x; p.y = y; close = Math.min(close, ...[p, ...row].map(o => Math.hypot(w.x - o.x, w.y - o.y))); }
+  assert.ok(!w.path.length, `never got by (${t.toFixed(1)} s)`);
+  assert.ok(close > 15, `walked through them: ${close.toFixed(1)} px between centres`);
+  p.x = at0.x; p.y = at0.y; G.realm = realm; G.inView = null; restore();
+});
+
+test('a Watcher or the Warden halfway over a car when Iris goes out to the Hall lands; nothing hangs over the car and jumps', async () => {
+  // The Warden waited for her return before anything else, its vault too: it hung over the car, and when she came back
+  // it jumped the 194 px the car had rolled on meanwhile.
+  const th = await import(S + 'things.js');
+  restore();
+  for (const kind of ['usher', 'registrar']) for (const rolling of [false, true]) {
+    const y = tr.hRoads[2] + 24, x = tr.vRoads[1] + 6 * T;
+    const [c] = street([{ dx: 1, dy: 0, x, y, v: rolling ? 2 * T : 0 }]); p.away = false;
+    G.ushers.length = 0; G.registrar = null;
+    const a = kind === 'usher' ? ag.spawnGuard(p, { quiet: true }) : ag.spawnKeeper();
+    Object.assign(a, { x, y: y - c.wid / 2 - 12, spawnT: 0, stun: 0, path: null });
+    Object.assign(p, { x, y: y + 120 });
+    a.vault = th.vaultFrom(a, 0, 1, 16);
+    assert.ok(a.vault, `${kind}: a vault over the car`);
+    const step = () => { G.t += 1 / 30; G.wt += 1 / 30; (kind === 'usher' ? ag.updateGuard : ag.updateKeeper)(a, 1 / 30); physics(a, 1 / 30); if (rolling) c.x += c.v / 30; };
+    for (let i = 0; i < 6; i++) step();
+    const realm = G.realm; p.away = true; G.realm = 'real';
+    for (let i = 0; i < 90; i++) step();
+    const at = `${kind}${rolling ? ', the car rolling' : ''}`;
+    assert.ok(!a.vault, `${at}: still over the car 3 s after she went out`);
+    p.away = false; G.realm = realm;
+    let jump = 0; for (let i = 0; i < 30; i++) { const ax = a.x, ay = a.y; step(); jump = Math.max(jump, Math.hypot(a.x - ax, a.y - ay)); }
+    assert.ok(jump < 20, `${at}: jumped ${jump.toFixed(1)} px in a frame when she came back`);
+    G.ushers.length = 0; G.registrar = null;
+  }
+  restore();
+});
+
+// The rerun's soak (corner, seed 9): a car stopped past its stop line on the zebra, for someone crossing, crawled on
+// into the junction once they were by, just as a car on the other road came through on its green, into its side.
+// The one on its green only looked for a car inside the box. It looks out to the zebras too.
+test('a car stopped on a zebra past its stop line is let clear of the junction before one on the other road comes through', () => {
+  const jx = tr.vRoads[2], jy = tr.hRoads[2], LANE = 0.75 * T, stop = jx - 2.5 * T - 4;
+  const box = c => [(c.dx ? c.len : c.wid) / 2, (c.dx ? c.wid : c.len) / 2];
+  for (const past of [6, 14, 24]) for (const far of [5, 6, 7, 8, 9, 10]) {
+    const [a, b] = street([{ dx: 1, dy: 0, x: stop + past - LEN / 2, y: jy + LANE, v: 0 }, { dx: 0, dy: 1, x: jx - LANE, y: jy - far * T, v: MAX }]);
+    G.t = LIGHT.v; let worst = 0;
+    drive(4, () => {
+      const [ax, ay] = box(a), [bx, by] = box(b);
+      worst = Math.max(worst, Math.max(0, Math.min(a.x + ax, b.x + bx) - Math.max(a.x - ax, b.x - bx)) * Math.max(0, Math.min(a.y + ay, b.y + by) - Math.max(a.y - ay, b.y - by)));
+    });
+    assert.equal(Math.round(worst), 0, `${past} px past its line, the other ${far} tiles off: they overlapped`);
+  }
+  street();
+});

@@ -242,6 +242,9 @@ const octile = (a, b) => { const dx = Math.abs(a % GW - b % GW), dy = Math.abs((
 // kerb went the road side of it, under a queue of stopped cars, and the Watcher on it, slipping along a car's flank
 // into the post, was turned back and at last vaulted the queue, away over the road. Each as a box grown by a body's
 // width, less a hair (one pressed to its flank is not inside it); not one they or their goal are in.
+// (Dearer, not shut: shut, a car with no way round it short of across town made a search spend three frames' allowance
+// and then start again without the cars, 61 searches in 278, and 14 of those went under a car all the same.)
+const UNDER = 4;
 function carsFor(j) {
   const out = [];
   if (!G.is3d || !cars.length) return out;
@@ -269,7 +272,7 @@ function legCar(j, a, b) {
 function begin(j) {
   tilesMoved(); fresh();
   if (j.e) { j.sx = j.e.x; j.sy = j.e.y; }                  // (started over: from where they are now)
-  j.cars = j.noCars ? [] : carsFor(j); j.su = 0;
+  j.cars = carsFor(j);
   spent = 20;
   const P = piecesFor(j.r), si = startCell(j.sx, j.sy, j.r, P);
   j.restart = false; j.pts = null;
@@ -285,8 +288,6 @@ function search(j, units) {
   let used = 0;
   while (hn) {
     if (used >= units) return used;
-    // A long search round the cars (three frames' allowance) is taken for no way round them: looked for without.
-    if (j.cars.length && (j.su = (j.su || 0) + 1) > 3 * BUDGET) { j.noCars = true; j.restart = true; return used; }
     const c = pop();
     if (shut[c] === mark) continue;
     shut[c] = mark; used++;
@@ -296,16 +297,15 @@ function search(j, units) {
       if (!dx && !dy) continue;
       const ii = i + dx, j2 = jj + dy; if (ii < 0 || j2 < 0 || ii >= GW || j2 >= GH) continue;
       const m = c + dy * GW + dx;
-      if (shut[m] === mark || !free(m, r) || !step(c, dx, dy * GW, r) || (j.cars.length && underCar(j, cx(m), cy(m)))) continue;
-      const ng = gc + (dx && dy ? 1.4142 : 1) * CELL * (clear[m] < rp ? 1.6 : 1);
+      if (shut[m] === mark || !free(m, r) || !step(c, dx, dy * GW, r)) continue;
+      const ng = gc + (dx && dy ? 1.4142 : 1) * CELL * (clear[m] < rp ? 1.6 : 1) * (j.cars.length && underCar(j, cx(m), cy(m)) ? UNDER : 1);
       if (seen[m] === mark && ng >= g[m]) continue;
       seen[m] = mark; g[m] = ng; from[m] = c; push(ng + octile(m, gi) * WEIGHT, m);
     }
   }
-  // Found (the goal is on the same ground, so it always is): the cells back to the start.
-  // (No way at all round the cars standing there: looked for again as if they were not, as it always was; the car in
-  // the way is then for the one following it to deal with, src/traffic.js slipCar.)
-  if (shut[gi] !== mark && j.cars.length) { j.noCars = true; j.restart = true; return used; }
+  // Found (the goal is on the same ground, so it always is): the cells back to the start. (Through a car only where
+  // there is no way round it short of the dearer way under it: the car is then for the one following the route to
+  // deal with, src/traffic.js slipCar.)
   if (shut[gi] !== mark) { j.pts = null; j.done = true; return used; }
   const cells = [];
   for (let c = gi; c !== -1 && c !== j.si; c = from[c]) cells.push({ x: cx(c), y: cy(c) });
@@ -318,7 +318,7 @@ function search(j, units) {
 function pull(j, units) {
   const c = j.cells, r = j.r;
   let used = 0;
-  const ok = (a, b, first) => { const w = lineWork(a, b, r); used += 1 + w.cost; if (!w.ok || legCar(j, a, b)) return false; if (!first) return true; used += WALK; return walks(a.x, a.y, b, r); };
+  const ok = (a, b, first) => { const w = lineWork(a, b, r); used += 1 + w.cost; if (!w.ok || legCar(j, a, b) && !underCar(j, b.x, b.y) && !underCar(j, a.x, a.y)) return false; if (!first) return true; used += WALK; return walks(a.x, a.y, b, r); };
   while (j.at < c.length) {
     if (used >= units) return used;
     const a = j.from, first = !j.out.length;

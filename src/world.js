@@ -253,6 +253,27 @@ export function legClear(a, b, r) {
   return true;
 }
 
+// Squeezing by (followPath: someone of the street who has got no nearer their point for 2 s) past one who stands still
+// in the way: Iris idle, or a resident at what they came to do. The one standing is not pushed (pushed, idle Iris was
+// shoved 13 to 17 px over the kerb, and a car waited on her). The one squeezing slides round them, sideways to their way,
+// the side that is pavement with room first; never back. Only with no room either side do they pass through (a pavement
+// a body wide between a wall and the road). src/main.js separate, src/crowd.js.
+const standsStill = b => b.kind === 'player' ? !b.moving && Math.hypot(b.vx || 0, b.vy || 0) < 5 : b.kind === 'resident' && (!b.moving || !!(b.act && b.act.phase === 'do'));
+export const squeezing = (a, b) => a.squeeze > 0 && a.kind !== 'player' && a.kind !== 'usher' && a.kind !== 'registrar' && standsStill(b);
+export function slideRound(a, b) {
+  const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy) || .01, over = a.r + b.r - 2 - d, nx = dx / d, ny = dy / d;
+  if (over <= 0 || a.ghost > 0) return;
+  const g = girth(a), hx = Math.cos(a.facing || 0), hy = Math.sin(a.facing || 0);
+  // Round them along their edge (the way chosen first is kept while the squeeze lasts, or a row of people turns them
+  // back and forth): the side that is pavement with room first.
+  const ok = s => { const x = a.x - ny * s * 6, y = a.y + nx * s * 6; return roomAt(x, y, g) ? (tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD ? 1 : 2) : 0; };
+  let s = a.slide || (-ny * hx + nx * hy >= 0 ? 1 : -1);
+  if (!a.slide && ok(s) < ok(-s)) s = -s;
+  if (!ok(s)) { if (!ok(-s)) return; s = -s; }      // (no way round either side: through, as the last resort)
+  // Out of them (the whole of the push is theirs), and on round them.
+  const st = 3;
+  a.slide = s; moveEntity(a, nx * over - ny * s * st, ny * over + nx * s * st);
+}
 // People who bump into furniture: Iris and the Shades. Residents keep to paths that are already clear.
 export const bumps = e => !e.roof && (e.kind === 'player' || e.kind === 'usher' || e.kind === 'registrar');
 // The nearest place within reach where someone this wide who bumps into things fits (no wall, no furniture), or null.
@@ -488,7 +509,7 @@ export function followPath(e, dt, speed) {
     // A chase's route (src/nav.js) is told, and finds its own way out; anyone else gives up on this point for a while.
     if (e.nav) { e.nav.stuck = true; return false; }
     const n = p.shift(); e.pathSkip = { x: n.x, y: n.y, t: 3 };
-    if (!p.length) { e.pathSpeed = 0; e.squeeze = 0; return true; }
+    if (!p.length) { e.pathSpeed = 0; e.squeeze = 0; e.ghost = 0; return true; }
   }
   let dx = nx - e.x, dy = ny - e.y; const d = Math.hypot(dx, dy);
   // Someone stood on the head of a zebra they are about to cross: the point moves a body past them, onto the zebra's
@@ -500,7 +521,7 @@ export function followPath(e, dt, speed) {
   // building's corner, and stood pressed into it for forty.)
   if (!bumps(e) && next && !n.past && d < 40 && standingOn(e, n, d) && zebraLeg(n, next)) {
     const l = Math.hypot(next.x - n.x, next.y - n.y) || 1, k = Math.min(1, 30 / l), q = { x: n.x + (next.x - n.x) * k, y: n.y + (next.y - n.y) * k, past: n };
-    if (onZebra(e, q) && legRoom(e, q, girth(e))) { p[0] = q; return followPath(e, dt, speed); }
+    if (onZebra(e, q) && legRoom(e, q, girth(e))) { p[0] = q; n.q = q; return followPath(e, dt, speed); }
   }
   // Pushed off to one side of the zebra before they were on it (a crowd, Iris), the way onto it now over the road
   // beside it or round a corner: back to its head first, the same way.
@@ -517,7 +538,7 @@ export function followPath(e, dt, speed) {
   // head with a tree beside it held a passer-by forty seconds 7 px off it.)
   if (d < 5 || d < 12 && !bumps(e) && !roomAt(n.x, n.y, girth(e)) || standingOn(e, n, d) && (!p[1] ? bumps(e) || !roadPx(e.x, e.y) : bumps(e) ? legClear(e, p[1], girth(e)) : !legRoad(e, p[1]) && legRoom(e, p[1], girth(e)))) {
     p.shift();
-    if (!p.length) { e.pathSpeed = 0; e.squeeze = 0; return true; }
+    if (!p.length) { e.pathSpeed = 0; e.squeeze = 0; e.ghost = 0; return true; }
     return followPath(e, dt, speed);
   }
   // Someone standing still right in the way (Iris waiting at the head of a zebra, two at a word): stepped round, on
@@ -545,8 +566,11 @@ export function followPath(e, dt, speed) {
     // Square on to a post dead ahead (no slide off it either way) for half a second: a step to the side with room, and
     // not straight back to the middle of the way (that put her back behind it). One set off from where she had stood
     // chatting, a tree straight between her and the next point, stood there a minute.
+    // The side that clears it, where there is one: room a step to the side and a step on from there. (Square on to a
+    // building's corner, one took the side with room along its face, 130 px off her way and into the next corner.)
     if (!bumps(e) && e.prog && (e.prog.side || e.prog.t > .5 && Math.hypot(e.x-x0, e.y-y0) < .05)) {
-      const g = girth(e), s = e.prog.side || (e.prog.side = roomAt(e.x - dy/d*6, e.y + dx/d*6, g) ? 1 : -1);
+      const g = girth(e), ux = dx/d, uy = dy/d, sc = k => !roomAt(e.x - uy*6*k, e.y + ux*6*k, g) ? 0 : roomAt(e.x - uy*14*k + ux*10, e.y + ux*14*k + uy*10, g) ? 2 : 1;
+      const s = e.prog.side || (e.prog.side = sc(-1) > sc(1) ? -1 : 1);
       moveEntity(e, -dy/d*st*s, dx/d*st*s);
     }
     else if (e.lane !== undefined) { if (Math.abs(dx) < Math.abs(dy)) moveEntity(e, Math.sign(n.x-e.x)*Math.min(st, Math.abs(n.x-e.x)), 0); else moveEntity(e, 0, Math.sign(n.y-e.y)*Math.min(st, Math.abs(n.y-e.y))); }
@@ -556,12 +580,19 @@ export function followPath(e, dt, speed) {
   // by a building's corner held one wedged between her and the wall for a minute and more).
   if (!bumps(e)) {
     const g = e.prog || (e.prog = { d, t: 0 });
-    if (e.squeeze > 0) e.squeeze -= dt;
-    if (d < g.d - 4 || g.n !== n) { g.d = d; g.t = 0; g.n = n; g.side = 0; } else if ((g.t += dt) > 2) {
+    if (e.squeeze > 0) e.squeeze -= dt; else e.slide = 0;
+    // Sliding round them gets them nowhere (6 px in 1.5 s: wedged between two, a wall and the road): through, for a
+    // moment, the last resort (src/world.js slideRound).
+    if (e.squeeze > 0) { const m = e.sqAt || (e.sqAt = { x: e.x, y: e.y, t: 0 }); if (Math.hypot(e.x - m.x, e.y - m.y) > 6) Object.assign(m, { x: e.x, y: e.y, t: 0 }); else if ((m.t += dt) > 1.5) { e.ghost = 1.5; m.t = 0; } } else e.sqAt = null;
+    if (e.ghost > 0) e.ghost -= dt;
+    // (A zebra's head and the point moved past it onto the zebra are the same point of their way: flipping between
+    // the two, Iris stood at the head, one counted each flip as progress and stood half a minute.)
+    const key = n.past || n, to = key.q || n, dk = to === n ? d : Math.hypot(to.x - e.x, to.y - e.y);     // (measured to the point on the zebra)
+    if (dk < g.d - 4 || g.n !== key) { g.d = dk; g.t = 0; g.n = key; g.side = 0; } else if ((g.t += dt) > 2) {
       // Their last point, near, and someone at it (a workmate stood at the same desk): near enough is there. (One
       // stood half a minute and more 35 px short of it, a workmate between, on a pavement with room all round.)
       if (!next && d < 48 && !roadPx(e.x, e.y)) { p.shift(); e.prog = null; e.squeeze = 0; return true; }
-      e.squeeze = 2; g.d = d; g.t = 0;
+      e.squeeze = 4; g.d = dk; g.t = 0;
     }
   }
   e.moving = true;

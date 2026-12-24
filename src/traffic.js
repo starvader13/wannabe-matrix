@@ -1,7 +1,7 @@
 // Traffic on Elysium's streets. Cars keep to their lane, stop at red lights, and stop for anyone in the road.
 // Nobody is ever run over: Lethe would not allow it. Only the 3D view has cars; the flat view has none.
 import { G } from './state.js';
-import { T, W, H, PW, PH, girth, tileAt, ROAD, crossingAt, roomAt, openAt, moveEntity } from './world.js';
+import { T, W, H, PW, PH, girth, tileAt, ROAD, crossingAt, roomAt, openAt, moveEntity, findPath } from './world.js';
 import { mulberry } from './util.js';
 import { sfx } from './audio.js';
 
@@ -129,8 +129,11 @@ function toStopLine(c) {
 // changed meanwhile): it is let clear before this one goes in on its green. (A soak had one drive into the side of it.)
 function boxTaken(c) {
   const m = c.jm, road = c.dx ? hRoads.reduce((a, b) => Math.abs(b - c.y) < Math.abs(a - c.y) ? b : a) : vRoads.reduce((a, b) => Math.abs(b - c.x) < Math.abs(a - c.x) ? b : a);
-  const jx = c.dx ? m : road, jy = c.dx ? road : m, B = 1.5 * T;
-  return cars.some(o => o !== c && !o.dx !== !c.dx && Math.abs(o.x - jx) < B + (o.dx ? o.len : o.wid) / 2 && Math.abs(o.y - jy) < B + (o.dx ? o.wid : o.len) / 2);
+  // Along its own road, out as far as the zebras: one past its stop line, stopped on a zebra for someone, is in the
+  // way too, and drives on into the box when they are by. (A soak had one crawl off a zebra into the side of a car
+  // that came through on its green, the zebra just outside the box.) One waiting at its line is not.
+  const jx = c.dx ? m : road, jy = c.dx ? road : m, B = 1.5 * T, Z = 2.5 * T;
+  return cars.some(o => o !== c && !o.dx !== !c.dx && Math.abs(o.x - jx) < (o.dx ? Z : B) + (o.dx ? o.len : o.wid) / 2 && Math.abs(o.y - jy) < (o.dx ? B : Z) + (o.dx ? o.wid : o.len) / 2);
 }
 // Keep the box clear: from the stop line, a car goes on only if it can get all the way over, past the zebra on the far
 // side, without stopping. Not while anyone is on the zebras in its way or walking into its lane on them, a car is
@@ -441,6 +444,9 @@ export function offRoad(e, dt, speed) {
     e.roadT = still ? (e.roadT || 0) + dt : lengthwise ? (e.roadT || 0) + dt * ROAD_IDLE / ROAD_ALONG : Math.max(0, (e.roadT || 0) - dt);
     if (e.roadT < ROAD_IDLE || !(e.kerbTo = kerbNear(e))) return false;
   }
+  // (No squeeze on the way to the kerb: it runs down only along a way followed, and one held at 2.9 s slid a passer-by
+  // round a resident standing by the kerb and back, ten seconds out in the road.)
+  e.squeeze = 0; e.ghost = 0;
   const dx = e.kerbTo.x - e.x, dy = e.kerbTo.y - e.y, d = Math.hypot(dx, dy);
   if (d < 2) { offKerb(e); return false; }
   const st = Math.min(d, speed * dt);
@@ -460,10 +466,21 @@ export function offRoad(e, dt, speed) {
 // Stepped off: a route begun out in the road (after a run, a fight) still starts back out there. The points that only
 // lead back into it go when the next one is nearer from here, or they walk straight back into the car that is
 // waiting for them, and round again.
+// (And a way on from here straight over the road, not by a zebra, is planned afresh: put on the far kerb of a junction,
+// one walked straight back over it, corner to corner, to the next point of the old way, ten seconds in the road.)
 function offKerb(e) {
   e.kerbTo = null; e.roadT = 0; e.roadA = null; e.roadNo = false;
   const pa = e.path;
   while (pa && pa.length > 1 && roadAt(pa[0].x, pa[0].y) && Math.hypot(pa[1].x - e.x, pa[1].y - e.y) <= Math.hypot(pa[1].x - pa[0].x, pa[1].y - pa[0].y)) pa.shift();
+  if (pa && pa.length && !e.nav && overRoad(e, pa[0])) { const end = pa[pa.length - 1], q = findPath(e.x, e.y, end.x, end.y, true); if (q) e.path = q; }
+}
+// Does the straight way from someone to a point off the road cross road that is not zebra? (A point out in the road
+// is their business: where they were going.)
+function overRoad(e, b) {
+  if (roadAt(b.x, b.y)) return false;
+  const d = Math.hypot(b.x - e.x, b.y - e.y), n = Math.ceil(d / 8);
+  for (let k = 1; k <= n; k++) { const tx = Math.floor((e.x + (b.x - e.x) * k / n) / T), ty = Math.floor((e.y + (b.y - e.y) * k / n) / T); if (tileAt(tx, ty) === ROAD && !crossingAt(tx, ty)) return true; }
+  return false;
 }
 // The nearest spot just off the road, looking out in eight directions (a junction's middle is road four ways), and
 // not through a car.
@@ -487,12 +504,17 @@ function kerbNear(e, not = null, among = false) {
     // there (the one they are talking to, say): a straight step off the road, not a walk out over a junction for want
     // of that one spot.
     const x0 = dx ? (dx > 0 ? tx * T + r : (tx + 1) * T - r) : e.x, y0 = dy ? (dy > 0 ? ty * T + r : (ty + 1) * T - r) : e.y;
+    // (One taken by someone standing is kept by, a couple of tiles dearer: they will move. Passed over, a resident on a
+    // zebra with someone at its end 17 px off walked 166 px over the junction to its far corner instead.)
+    let alt = null;
     for (const along of dx && dy ? [0] : [0, 12, -12, 24, -24, 36, -36, 48, -48]) {
       const x = x0 + (dx ? 0 : along), y = y0 + (dx ? along : 0);
-      if (roadAt(x, y) || !roomAt(x, y, g) || (not && Math.hypot(x - not.x, y - not.y) < 4) || !among && standing(e, x, y, g)) continue;
-      spots.push({ x, y, d: Math.hypot(x - e.x, y - e.y) + (carOnWay(e, x, y, g) ? 1e4 : 0) });
+      if (roadAt(x, y) || !roomAt(x, y, g) || (not && Math.hypot(x - not.x, y - not.y) < 4)) continue;
+      if (!among && standing(e, x, y, g)) { alt = alt || { x, y }; continue; }
+      spots.push({ x, y, d: Math.hypot(x - e.x, y - e.y) + (carOnWay(e, x, y, g) ? 1e4 : 0) }); alt = null;
       break;
     }
+    if (alt) spots.push({ x: alt.x, y: alt.y, d: Math.hypot(alt.x - e.x, alt.y - e.y) + 2 * T + (carOnWay(e, alt.x, alt.y, g) ? 1e4 : 0) });
     break;
   }
   if (!spots.length) return among ? null : kerbNear(e, not, true);

@@ -284,7 +284,7 @@ function go(e) {
 function arrive(e, s, t) {
   if (!s.who.includes(e)) s.who.push(e);
   e.act = { type: 'stay', spot: s, t, age: 0 };
-  e.path = null; e.moving = false; e.squeeze = 0;
+  e.path = null; e.moving = false; e.squeeze = 0; e.ghost = 0;
   if (s.kind !== 'kerb' && s.kind !== 'window' && e.habit === 'phone' && s.who.length < 2) e.held = 'phone';
   if (s.seat) { e.act.seat = s.seat; e.act.phase = 'do'; e.act.at = { x: s.seat.x, y: s.seat.y }; e.act.face = s.seat.facing; return; }
   ring(s);
@@ -349,7 +349,7 @@ function step(e, dt, bad, seen) {
       // to cross.
       const g = e.act.got || (e.act.got = { x: e.x, y: e.y, t: 0 });
       if (G.wt - (e.kerbAt ?? -9) < .1) Object.assign(g, { x: e.x, y: e.y, t: 0 });
-      else if ((g.t += dt) >= 1) { if (Math.hypot(e.x - g.x, e.y - g.y) < 6) { e.squeeze = 2; go(e); return; } Object.assign(g, { x: e.x, y: e.y, t: 0 }); }
+      else if ((g.t += dt) >= 1) { if (Math.hypot(e.x - g.x, e.y - g.y) < 6) { e.squeeze = 4; go(e); return; } Object.assign(g, { x: e.x, y: e.y, t: 0 }); }
       // (Given up for getting nowhere, the next way may well be the same one: it may squeeze by whoever stood in it.)
       // Near enough is there (off the road): the ring puts each in their place (ring). The very middle of a spot others
       // are standing or settling on is somewhere nobody can get to, and they went round it for good.

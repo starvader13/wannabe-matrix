@@ -19,7 +19,7 @@ const { G } = await import(S + 'state.js');
 const world = await import(S + 'world.js');
 const { makePlayer } = await import(S + 'player.js');
 const ag = await import(S + 'agents.js');
-const { physics, pinned, holds, ATK } = await import(S + 'combat.js');
+const { physics, pinned, holds, apart, ATK } = await import(S + 'combat.js');
 const { initStory } = await import(S + 'story.js');
 const { initHall } = await import(S + 'hall.js');
 const { initConsole } = await import(S + 'console.js');
@@ -61,11 +61,7 @@ function separate() {
       if (Math.abs(dx) > min || Math.abs(dy) > min) continue;
       const d = Math.hypot(dx, dy) || 0.01;
       if (d >= min) continue;
-      const pa = holds(a, b), pb = holds(b, a);
-      if (pa && pb) continue;
-      const push = (min - d) / (pa || pb ? 1 : 2), ux = dx / d, uy = dy / d;
-      if (!pa) world.moveEntity(a, -ux * push, -uy * push);
-      if (!pb) world.moveEntity(b, ux * push, uy * push);
+      apart(a, b);
     }
   }
 }

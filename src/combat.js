@@ -1,7 +1,7 @@
 import { react, advanceReaction, knockedDown } from './reactions.js';
 import { G, feed } from './state.js';
 import { angDiff, rand } from './util.js';
-import { moveEntity, lineClear, tileAt, T, ROAD } from './world.js';
+import { moveEntity, lineClear, tileAt, T, ROAD, squeezing, slideRound } from './world.js';
 import { sfx } from './audio.js';
 import { thingAt, strikeThing, kickBin } from './things.js';
 import { mod } from './deep.js';
@@ -149,11 +149,19 @@ function land(f, t, A, kind, dx, dy) {
   // The blow that frees someone a Watcher holds body to body: the grip breaks there and then, and driven into them
   // the Watcher bundles them along a step, so it goes back as far as from any blow. (Pressed against the one it held,
   // who does not give while the grip lasts, it moved 6.5 px for a blow that sends one 13 to 19.)
+  // The step is at most one (13 px: a palm had thrown them 86 px, into the road), never off the pavement onto it, and
+  // nobody's blow (the Watcher's grip had left its name on them: a car beside them counted as a slam, 16 hp, and the
+  // Watcher took hold again). While it flies from the blow, they and it go past each other (holds, below).
   const h = t.grabbing;
   if (h && h.grab && h.grab.u === t && push > 0.5) {
-    h.grab = null; t.grabbing = null;
-    const hx = h.x - t.x, hy = h.y - t.y, hl = Math.hypot(hx, hy) || 1, into = (dx * hx + dy * hy) / d / hl;
-    if (into > 0) { h.kx = (h.kx || 0) + dx / d * A.knock * push * into; h.ky = (h.ky || 0) + dy / d * A.knock * push * into; h.stun = Math.max(h.stun || 0, 0.3); }
+    h.grab = null; t.grabbing = null; h.lastHitBy = null; h.freedBy = t; h.freedT = (G.t || 0) + 1;
+    const hx = h.x - t.x, hy = h.y - t.y, hl = Math.hypot(hx, hy) || 1, into = (dx * hx + dy * hy) / d / hl, ux = dx / d, uy = dy / d;
+    if (into > 0) {
+      let c = Math.min(CARRY, A.knock * push * into / 9);                 // (a knock k carries about k/9 px, physics)
+      if (!roadAt(h.x, h.y)) { const g = (h.r || 10) * 0.8; while (c > 0 && roadAt(h.x + ux * (c + g), h.y + uy * (c + g))) c -= 1; }
+      if (c > 0) { h.kx = (h.kx || 0) + ux * c * 9; h.ky = (h.ky || 0) + uy * c * 9; }
+      h.stun = Math.max(h.stun || 0, 0.3);
+    }
   }
   G.floaters.push({ x: t.x, y: t.y, up: 16, owner: t, text: String(Math.max(1, Math.round(dmg))), t: 0, life: 0.7, tone: 'dmg' });
   // Enemies shrug off a fourth blow in a row, so mashing one button cannot pin them forever.
@@ -226,10 +234,30 @@ export const pinned = e => !!(e.grab && e.grab.u && e.grab.u.grabbing === e);
 // tile wide, there is no way round her, and they squeeze by as ever. A Watcher's shove still moves her.
 const roadAt = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD;
 const toRoad = (e, o) => { const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy) || 1, r = (e.r || 10) + 12; return !roadAt(e.x, e.y) && roadAt(e.x + dx / d * r, e.y + dy / d * r); };
-// And a Shade still flying from a blow, to one of the street walking into it: the one just freed from its grip stepped
-// after Iris straight into it and stopped it dead, 6.5 px from where it was struck.
+// And a Watcher flying from the blow that freed someone, and the one it freed: neither stops the other. It goes past
+// them as far as from any blow, and they keep to their one step, not ploughed along after it. (The one freed stepped
+// after Iris straight into it and stopped it dead, 6.5 px from where it was struck; carried only their step, they
+// stopped it short, 35 px for a round kick that sends it 51.)
+// (Only those two, and only from that blow: to any other bystander a flying Watcher ploughed them twice as far, into
+// the road.)
 const flying = e => Math.abs(e.kx || 0) + Math.abs(e.ky || 0) > 30;
-export const holds = (e, o) => pinned(e) || (e.kind === 'usher' && o.kind === 'resident' && flying(e) && !flying(o)) || (e.kind === 'player' && o.kind === 'resident' && !(o.squeeze > 0) && Math.hypot(e.vx || 0, e.vy || 0) < 5 && !(e.kx || e.ky) && toRoad(e, o));
+const CARRY = 13;
+const parted = (e, o) => e.freedBy === o && e.freedT > (G.t || 0) && Math.abs(o.kx || 0) + Math.abs(o.ky || 0) > 4;     // (to the last of its slide)
+export const holds = (e, o) => pinned(e) || parted(e, o) || parted(o, e) || (e.kind === 'player' && o.kind === 'resident' && Math.hypot(e.vx || 0, e.vy || 0) < 5 && !(e.kx || e.ky) && toRoad(e, o));
+// Two bodies pressed together, kept apart (src/main.js separate; a and b overlap): one squeezing by the other standing
+// still slides round them, and the one standing is not pushed (src/world.js slideRound); one that holds (above) does
+// not give, and the other takes the whole of the push; else each gives half.
+export function apart(a, b) {
+  if (squeezing(a, b)) return slideRound(a, b);
+  if (squeezing(b, a)) return slideRound(b, a);
+  const dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r - 2, d = Math.hypot(dx, dy) || 0.01;
+  if (d >= min) return;
+  const pa = holds(a, b), pb = holds(b, a);
+  if (pa && pb) return;
+  const push = (min - d) / (pa || pb ? 1 : 2), ux = dx / d, uy = dy / d;
+  if (!pa) moveEntity(a, -ux * push, -uy * push);
+  if (!pb) moveEntity(b, ux * push, uy * push);
+}
 export function physics(e, dt) {
   advanceReaction(e,dt);
   if (pinned(e)) e.kx = e.ky = 0;

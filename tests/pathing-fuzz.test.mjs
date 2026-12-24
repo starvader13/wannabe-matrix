@@ -318,3 +318,25 @@ test('one of the street set off square on to a tree gets round it', () => {
   }
   assert.ok(tried >= 10, `only ${tried} places tried`);
 });
+
+// Square on to a building's corner: one of the street a few pixels below its top edge, her next point along the
+// pavement past its face. She took the side with room (down its side face), 130 px off her way and into the next
+// corner, and stood there half a minute (the zebra soak, seed 4). The sidestep goes the side that clears it.
+test('one of the street square on to a building\'s corner steps the side that clears it', () => {
+  const g = world.girth({ r: 9.5 }), T = world.T, open = (x, y) => world.roomAt(x, y, g);
+  let tried = 0;
+  for (let ty = 2; ty < world.H - 2 && tried < 40; ty++) for (let tx = 2; tx < world.W - 2 && tried < 40; tx++) for (const m of [1, -1]) {
+    // A wall tile with open pavement above it and beside it (m = 1: its top-left corner; -1: its top-right).
+    const cx = m > 0 ? tx * T : (tx + 1) * T, cy = ty * T;
+    if (world.walkPx(cx + m * 2, cy + 2) || !world.walkPx(cx - m * 2, cy + 2) || !world.walkPx(cx + m * 2, cy - 2)) continue;
+    const x = cx - m * (g + 0.5), y = cy + 4, gx = cx + m * 300, gy = cy - g - 3;
+    let clear = open(x, y) && open(gx, gy) && open(x, gy);
+    for (let k = 0; clear && k <= 300; k += 4) clear = open(cx + m * k, gy) && world.tileAt(Math.floor((cx + m * k) / T), Math.floor(gy / T)) !== world.ROAD;
+    if (!clear || !open(x, y + 40)) continue;     // room down the side face too: the wrong way is open
+    const e = someone(x, y); e.path = [{ x: gx, y: gy }]; tried++;
+    let t = 0;
+    for (; t < 12 && e.path.length; t += 1 / 30) world.followPath(e, 1 / 30, 40);
+    assert.ok(!e.path.length, `stood ${t.toFixed(1)} s at the corner ${cx},${cy} (got to ${e.x.toFixed(1)},${e.y.toFixed(1)})`);
+  }
+  assert.ok(tried >= 10, `only ${tried} corners tried`);
+});

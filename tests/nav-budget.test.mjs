@@ -88,3 +88,32 @@ test('and all four get to her, across the map', () => {
   const r = race(60 * 90);                                // they walk it at their hunting pace, about 60 px a second
   for (const d of r.near) assert.ok(d < 70, 'with her: ' + r.near.map(v => v.toFixed(0)));
 });
+
+// Routes set out beside cars stopped in the street (src/nav.js carsFor): kept off them costs a route about what it
+// costs without them. The review of fix round 2: shut out of the map, a car with no way round it short of a long one
+// had a search spend three frames' allowance and start again without the cars (61 of 278 routes; all the routes 27%
+// more work, and 14 of those went under a car all the same). Now dearer to cross, not shut.
+test('routes beside stopped cars cost about what they cost without them, and none starts over', async () => {
+  const tr = await import('../src/traffic.js');
+  let s = 7; const rnd = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const real = Math.random; Math.random = rnd;
+  const is3d = G.is3d, realm = G.realm; Object.assign(G, { is3d: true, realm: 'sim' }); tr.initTraffic(18);
+  const { T, PAVE } = world, starts = [];
+  for (let ty = 3; ty < world.H - 3; ty++) for (let tx = 3; tx < world.W - 3; tx++) if (world.tileAt(tx, ty) === PAVE && world.roomAt((tx + .5) * T, (ty + .5) * T, 14)) starts.push([(tx + .5) * T, (ty + .5) * T]);
+  let n = 0, u0 = 0, u1 = 0, worse = 0;
+  for (let k = 0; k < 150; k++) {
+    for (let i = 0; i < 30; i++) { G.t += 1 / 30; tr.updateTraffic(1 / 30); }
+    const stopped = tr.cars.filter(c => Math.abs(c.v) < 5); if (!stopped.length) continue;
+    const c = stopped[(rnd() * stopped.length) | 0], near = starts.filter(([x, y]) => Math.hypot(x - c.x, y - c.y) < 120);
+    if (!near.length) continue;
+    const [sx, sy] = near[(rnd() * near.length) | 0], [gx, gy] = starts[(rnd() * starts.length) | 0];
+    G.is3d = false; nav.navPlan(sx, sy, gx, gy, 12); const a = nav.navStats.planUnits;
+    G.is3d = true; nav.navPlan(sx, sy, gx, gy, 12); const b = nav.navStats.planUnits;
+    n++; u0 += a; u1 += b; if (b - a > 4500) worse++;
+  }
+  Math.random = real; tr.cars.length = 0; Object.assign(G, { is3d, realm }); nav.navReset();
+  console.log(`# ${n} routes beside stopped cars: ${(100 * (u1 / u0 - 1)).toFixed(1)}% more planning work; ${worse} over 4,500 units more`);
+  assert.ok(n >= 80, `only ${n} routes`);
+  assert.ok(u1 <= u0 * 1.08, `${(100 * (u1 / u0 - 1)).toFixed(1)}% more planning work with the cars`);
+  assert.equal(worse, 0, `${worse} routes cost over 4,500 units more (a search started over)`);
+});

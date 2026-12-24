@@ -5,7 +5,48 @@ Branch `batchA` (a-story's nav merged with a-traffic's street, `e2fe242`). Commi
 - `0f098bd` Stepping off the road drops route points that lead back into it (the seed 5 Watchers soak failure)
 - `1b69c4d` Watchers round stopped cars, nudge from the box, no mid-game map rebuilds, grabs hold, street fixes
 - the final commit (see `git log`): kerb spots beside a partner, brawls in the road, soak metric, smoke fixes, this report
-- `batchA-fix`: `98f90fa`, `e4f20e1`; `batchA-fix2`: see fix round 2 below
+- `batchA-fix`: `98f90fa`, `e4f20e1`; `batchA-fix2`: see fix round 2 below; `batchA-fix3`: fix round 3 below
+
+## Results after fix round 3 (branch `batchA-fix3`)
+
+- Suite: 822 tests, 822 pass, 0 fail (`node --test tests/`).
+- Soak sweep, 132 runs, all ok. Variants base, watchers, curfew, road and corner, seeds 1–12, 15 minutes each, furniture down: flowMin min 1, onRoad max 9.2 s, Watcher still max 2.7 s, noGain max 3.1, dither 0, median frame max 0.85 ms. zebra (4 heads × 12 seeds): carStill max 16.4 s, onRoad max 7.5 s, held max 12.7 s. zebraw: carStill max 14.1 s, onRoad max 6.4 s. behind: 1274 of 1274 reached.
+- Smokes, 20 of 20 exit 0: story, resume, SOLIDS=1 and TRAFFIC=1 SOLIDS=1 on seeds 1, 2, 3, 7 and 11.
+- Frame cost on the watchers soak (seed 1), fix2 against fix3: median 0.354/0.362 ms and 0.348/0.354 ms over two runs (within noise).
+- Reviewer's repros (`rev-final3/`): free-carry 3.9 px (no slam, no re-grab, 0 hp); plow 10.4, 24.7 and 41.8 px (old 19.1, 47.7 and 82.3); nav-cap 39 of 278 plans over 6,000 pops, 0 under a car; ghost goes round, closest 17.1 px; squeeze-iris 0 px over the kerb; squeeze-repeat 0 px over the kerb, 6.4 s a pass; hallvault: the Warden lands, biggest step 4.3 px.
+
+## Fix round 3 (branch `batchA-fix3`)
+
+From the review of `6e3575a` ("fix first"). The reviewer's repros (`rev-final3/`) were rerun against both trees. Every new test fails on `6e3575a`.
+
+| Finding | Reproduced? | Fixed | Test (fails on `6e3575a`) |
+|---|---|---|---|
+| 1. The freeing blow's carry was uncapped: 15 to 86 px, into the road; with a car there, `slam()` fired (16 hp), the Watcher took hold again, and the car complained | Yes (`free-carry.mjs`: SLAM, 16 hp, re-grab for round, flykick and palm) | The carry is one step at most (13 px), cut short so a pavement resident's body stays off the road, and `lastHitBy` is cleared as `pulled()` does. Now 3.9 px at that kerb, no slam, no re-grab | `freeing.test` "carries them a step at most…" |
+| 2. A squeeze turned `holds` off: idle Iris shoved 13 to 17 px over the kerb, and a car waited on her | Yes (`squeeze-iris`: 5.8 px over the kerb; `squeeze-repeat`: 9.9 px, centre on the road) | `holds` is unchanged. The pair rule lives in one place, `combat.js apart` (used by `main.js separate` and the soak): someone squeezing past a person standing still slides round them, and the person standing is not pushed. Now 0 px over the kerb | `traffic.test` "squeezing by idle Iris at a narrow kerb…" |
+| 3. The 3×BUDGET cap on car-aware plans: 61 of 278 plans restarted without cars, 14 still went under a car, +27% planning work | Yes (`nav-cap`, `nav-real`) | Cells under a stopped car cost 4× instead of being blocked. A route always exists, so there is no cap and no restart. Pull accepts a leg across a car only where the cells went under it. Now: 38 plans over 6,000 (the same as with no cars at all), 0 under a car, +1% work | `nav-budget.test` "routes beside stopped cars…" (old: +26.8%) |
+| 4. The `flying` term applied to every resident: any bystander a flying Watcher hit was ploughed twice as far | Yes (`plow.mjs`: 82.3 px at knock 720) | Only the freed resident is tagged (`freedT`), for the 0.3 s daze. Now 41.8 px, the plain half-and-half push | `freeing.test` "a Watcher flying from a blow into a bystander…" |
+| 5. Squeezing passers-by walked through bodies (7.2 px apart for 4.7 s) | Yes (`ghost.mjs`) | They slide round the person along their edge (`world.js slideRound`). They keep the side they first chose, prefer pavement with room, and take the whole of the push. Only if sliding gets them nowhere for 1.5 s (wedged between a wall and the road) do they pass through for a moment. Now round the end of a 12-person row in 7.5 s, closest 17.1 px (touching) | Same `traffic.test` as item 2 (old: 7.2 px) |
+| 6. Iris goes to the Hall mid-vault | Yes, for the Warden (`hallvault.mjs`): it hung over the car for the whole time she was out, then jumped 194 px when she came back (the car had rolled on). Watchers were fine. | The Warden's vault now plays out before its "Iris is out" wait. Also, under Max's hold, a Shade halfway over a car lands first instead of hanging in the air | `traffic.test` "…halfway over a car when Iris goes out to the Hall…" |
+
+**From the Chrome QA of `6e3575a`, added to this round:**
+
+| Finding | Cause | Fixed | Test (fails on `6e3575a`) |
+|---|---|---|---|
+| The freeing blow carried Petra 18 px onto the road at (2410,1142), dazed 3 s; Seren too (2 of 14 freeings) | Item 1 | Item 1's cap and road clip | `freeing.test` (item 1) |
+| The grabber's knock from the freeing blow was weaker than a plain hit on the same Watcher (median 12.7 px against 14.6 to 19.5; Idris 4.8 against 19.5) | Two causes. (a) The Watcher and the freed person stopped each other: with the carry capped at one step, a round kick sent it 35 px instead of 51. (b) Weakest of all: the grip had been taken across a tree, so the blow drove the Watcher into the tree (see the next row). | (a) While the Watcher slides from the freeing blow, it and the person it freed go past each other (`holds`: `freedBy`, until the slide ends, 1 s at most). Every blow kind from every side now sends it as far as a plain hit (jab 15.1/15.1 … palm 85.7/85.7). (b) As in the next row. | `freeing.test` "…at least as far as the same blow on it standing free, every blow, every side" (5 kinds × 5 sides; old: jab from 0.5 rad 14.3 vs 15.2) |
+| One grab started 36.2 px apart (Idris) against the usual 18.5 | The Watcher struck across a tree or a bench (in reach, and the line of sight is clear over furniture) and took hold over it. Its step in went straight into the furniture and stopped there (in node, 25 to 28 px across a street tree). | A Watcher only takes hold where it can step right in to the person (`agents.js stepIn`: a clear line for its girth to body to body). Until then it comes round: the chase no longer goes straight at them across furniture. Now it takes hold in 0.9 s, 18.5 to 18.8 px apart, and the freeing blow sends it as far as a plain hit. | `freeing.test` "a Watcher sent after someone awake with a tree between them…" (old: held 25.4 px apart across the tree) |
+
+**Found by the rerun, fixed:**
+- `zebra` seed 4 at 592,528: a resident stood 28.5 s near Iris, who was on a zebra's head. It flipped between the head and the point moved past it (two different points), so its no-progress count started over every second and it never squeezed by. The count now treats the two as one point, measured to the head.
+- The same run: square on to a building's corner, the "square on to a post" sidestep took the first side with room. That was down the building's side face, 130 px off the way and into the next corner, where she stood 25 s. It now takes the side that clears the obstacle (room a step to the side and a step on from there). A distance cap was tried first and dropped: it broke Bas's walk to the arcade on the story's seeds 3 and 11. Test: `pathing-fuzz.test` "…square on to a building's corner steps the side that clears it" (old code goes down the face and never arrives).
+- `road` seeds 2, 6 and 10: someone walking off the road to the kerb kept a squeeze that was not counting down (it counts down only on a followed way). It slid a passer-by round a resident and back for 10 s out in the road. Walking to the kerb now clears the squeeze.
+- `corner` seed 9: two cars overlapped (car14, car17 at 445,488). car14 had stopped past its stop line on the zebra for someone, then crawled into the box just as car17 came through on its green. `boxTaken` only looked inside the box, so car17 never saw car14. It now also looks out to the zebras along the other car's road (a car waiting at its line is still not counted). This was a latent bug: unrelated changes elsewhere only reshuffle when it shows. Test: `traffic.test` "a car stopped on a zebra past its stop line is let clear…" (old: they overlap).
+- `road` seed 4: Anouk was on the zebra over a junction's arm with someone standing at its end, 17 px off. Pressed against a car there, she was sent to the kerb by `offRoad`. `kerbNear` dropped the near kerb because someone stood on it, and sent her 166 px over the junction to its far corner. Then she walked the old route's next leg straight back over it, corner to corner: 10.5 s in the road. Two changes: a kerb spot someone stands on is kept as a choice, 2 tiles dearer (they will move); and after the step off the road, a way on that crosses road other than by a zebra is planned afresh. Now 8.5 s. No unit test: the soak run is the evidence. The old code passes this seed only by chance; the case depends on where people happen to be.
+- One way in to a zebra-head flip: the point moved onto the zebra is remembered on the head, so the no-progress count measures to it.
+
+**Test changes made on purpose:**
+- `escort.test` "the blow that frees someone…": everyone else is set aside for the measurement. Earlier tests leave a knot of the freed round that spot, and in the full file they boxed the Watcher in: 11 px for the plain blow, on the old code too.
+- `traffic.test` squeeze case: a passer-by squeezing by is given 4 s, not 2 (`e.squeeze = 4`). Sliding round a row of people takes longer than walking through them did. Being pushed through someone (`e.ghost`) is now only the last resort, after 1.5 s of getting nowhere while sliding.
 
 ## Results after fix round 2 (branch `batchA-fix2`)
 
