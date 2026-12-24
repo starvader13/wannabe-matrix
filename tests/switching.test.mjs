@@ -365,7 +365,7 @@ test('review #2: src/main.js spends the closing key on the menu, skipping the ga
   const src = await (await import('node:fs/promises')).readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   assert.match(src, /const wasHelp = !!G\.help;/);
   assert.match(src, /!G\.help && !wasHelp\) \{\s*if \(hit\('KeyV'\)\)/, 'Tab is not read the frame a menu closed');
-  assert.match(src, /else if \(wasHelp\) ageEffects\(dt\);\s*\/\/[^\n]*\n\s*else update\(dt\);/, 'nor is the rest of the game');
+  assert.match(src, /else if \(wasHelp\) ageEffects\(dt\);\s*\/\/[^\n]*\n\s*else update\(w?dt\);/, 'nor is the rest of the game');      // (wdt: Settings › Slower world, Batch D-3b)
 });
 
 test('review #3: a Wanted the story clears while Max is played stays cleared (a clean count, a seam shut, put back under)', () => {

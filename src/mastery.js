@@ -134,13 +134,18 @@ export function pageAct(item) {
 }
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 // Keys and the pad on the page (src/main.js, while the notes are up and on this page). True: Enter was used here.
+// Nothing is chosen when the page opens: Enter still closes the notes and a dodge mashed into the pause takes nothing,
+// until up or down has chosen a row (a finger taps the row itself).
 export function pageKeys() {
-  const items = pageItems();
+  const items = pageItems(), t = now();
+  if (t - (MS.seenAt ?? -1e9) > 250) MS.sel = -1;                // (the page has just come up)
+  MS.seenAt = t;
   if (!items.length) return false;
-  MS.sel = Math.max(0, Math.min(items.length - 1, MS.sel | 0));
-  if (hit('ArrowUp', 'NavUp')) { MS.sel = (MS.sel + items.length - 1) % items.length; MS.msg = null; try { sfx('ui'); } catch (e) { /* */ } }
-  if (hit('ArrowDown', 'NavDown')) { MS.sel = (MS.sel + 1) % items.length; MS.msg = null; try { sfx('ui'); } catch (e) { /* */ } }
-  if (hit('Enter', 'NavOk')) { pageAct(items[MS.sel]); return true; }
+  const was = MS.sel < 0 ? -1 : Math.min(items.length - 1, MS.sel);
+  MS.sel = was;
+  if (hit('ArrowUp', 'NavUp')) { MS.sel = was < 0 ? items.length - 1 : (was + items.length - 1) % items.length; MS.msg = null; try { sfx('ui'); } catch (e) { /* */ } }
+  if (hit('ArrowDown', 'NavDown')) { MS.sel = was < 0 ? 0 : (was + 1) % items.length; MS.msg = null; try { sfx('ui'); } catch (e) { /* */ } }
+  if (was >= 0 && hit('Enter', 'NavOk')) { pageAct(items[was]); return true; }
   return false;
 }
 
@@ -174,11 +179,23 @@ function snap() {
 function restoreStory(s) {
   const q = p();
   G.usherKills = s.kills; G.strikes = s.strikes;
-  if (G.op && s.slack != null) G.op.slack = s.slack;
   G.tips = { ...s.tips };
   LS.ev = { ...s.ev };
   q.coins = s.coins; q.ammo = s.ammo; q.hadGun = s.hadGun;
   if (s.cool && G.hacks?.cool) Object.assign(G.hacks.cool, s.cool);
+}
+// Hack time keeps refilling as ever while a run is on; what the run spent comes back, and what a lesson gave
+// (Max's free first ask, his free freeze) goes again. (A jump of more than a refill's worth in a frame is a gift.)
+function slackSeen(r) {
+  const s = G.op?.slack ?? 0;
+  if (s < r.lastSlack) r.spent += r.lastSlack - s; else if (s - r.lastSlack > 1.5) r.gift = (r.gift || 0) + s - r.lastSlack;
+  r.lastSlack = s;
+}
+function settleSlack(r) {
+  if (!G.op) return;
+  slackSeen(r);
+  G.op.slack = Math.max(0, Math.min(G.op.slackMax ?? 100, G.op.slack + r.spent - (r.gift || 0)));
+  r.spent = r.gift = 0; r.lastSlack = G.op.slack;
 }
 function restoreBody(s) {
   const q = p();
@@ -337,7 +354,8 @@ function leave(r, how) {
   if (MS.run !== r || r.phase === 'out') return;
   if (LS.active && LS.active === r.L) endReplay('off');
   for (const u of G.ushers) if (u.trial || u.lesson) u.leaving = true;
-  restoreStory(r.snap);
+  if (r.mark && G.goHere === r.mark) G.goHere = null;
+  restoreStory(r.snap); settleSlack(r);
   if (G.control === 'tick') G.on.toIris?.();
   if (r.place === 'yard' || r.place === 'tower') {
     r.phase = 'out';
@@ -383,7 +401,7 @@ export function updateMastery(dt) {
   if (r.phase === 'out') { if (!G.fade) { MS.run = null; LS.busy = false; } return; }
   if (G.dialog) return;                                                     // (a conversation: the run waits)
   r.t += dt;
-  const s = G.op?.slack ?? 0; if (s < r.lastSlack) r.spent += r.lastSlack - s; r.lastSlack = s;
+  slackSeen(r);
   if (r.kind === 'replay') {
     if (LS.active !== r.L) { leave(r, LS.last?.how === 'pass' ? 'pass' : 'off'); return; }
     if (intruded(r)) { leave(r, 'off'); return; }

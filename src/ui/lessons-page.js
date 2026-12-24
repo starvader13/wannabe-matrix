@@ -29,7 +29,7 @@ export const rowHeight = (touch, small) => (touch ? 46 : small ? 36 : 42);
 
 export function drawLessonsPage(c, w, h) {
   const b = pageBox(w, h), rows = lessonsPage(), items = pageItems(rows);
-  const sel = items.length ? Math.max(0, Math.min(items.length - 1, MS.sel | 0)) : -1;
+  const sel = items.length && MS.sel >= 0 ? Math.min(items.length - 1, MS.sel) : -1;      // (none chosen yet: -1)
   const cur = items[sel];
   // The slate.
   rect(c, b.x, b.y, b.w, b.h, SLATE);

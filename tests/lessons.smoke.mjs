@@ -14,7 +14,11 @@
 //            loads with what it proves.
 // Batch D-2 adds the people and Max to teach, prove, skip and ignore: a conversation (L8), a wake and its defence (L9),
 // the walk home (L10), the count (L13), Max's tour (L11), his chair after the meeting (L14) and a walk out together
-// (L15). The bot does each the right way (teach, prove), skips each as it starts (skip), or only plays the story
+// (L15).
+// Batch D-3b adds the pass `mastery`: from a step-4 save, the LESSONS page refuses a replay while she is hunted, then
+// replays L5 in the Quiet Yard (the bot dodges late), replays the skipped Focus lesson, tries Ruth's Trial "Five without
+// a mark" (whatever the bot manages, it ends cleanly) and arms Max's Bet; the story is the same before and after each
+// run, she is back where she stood, and the grades survive the save. The bot does each the right way (teach, prove), skips each as it starts (skip), or only plays the story
 // (ignore: the gates pass by the story's own exits, the rest let go without blocking anything).
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -23,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 const SEED = Number(process.env.SEED || 7) | 0;
 const self = fileURLToPath(import.meta.url);
 if (!process.env.PASS) {
-  for (const pass of ['teach', 'prove', 'skip', 'ignore', 'resume']) {
+  for (const pass of ['teach', 'prove', 'skip', 'ignore', 'resume', 'mastery']) {
     let out;
     try { out = execFileSync(process.execPath, [self], { env: { ...process.env, PASS: pass }, stdio: 'pipe' }).toString().trim(); }
     catch (err) { console.log(`${pass} FAILED\n` + String(err.stdout || '') + String(err.stderr || err).trim()); process.exit(1); }
@@ -61,6 +65,8 @@ const { capture, clean } = await import(S + 'checkpoint.js');
 const LN = await import(S + 'lessons.js');
 const { lessonCard } = await import(S + 'ui/lesson.js');
 const { LS, startLessons, lessonsBack, quietYard, skipLesson, cardUp, lessonRows } = LN;
+const MA = await import(S + 'mastery.js');
+const MS = () => MA.MS;
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
 if (process.env.SOLIDS) world.layStreetSolids();
@@ -302,7 +308,74 @@ if (PASS === 'resume') {
 
 /* ---------- Batch D-2: the people and Max ---------- */
 
-if (PASS !== 'resume') people(PASS);
+if (PASS === 'mastery') {
+  startLessons('teach');
+  const s0 = clean(capture());
+  const old = { ...s0, stage: 4, rank: 1, freed: [{ id: 'r3', role: '' }] }; delete old.ls;
+  G.on.resume(old); lessonsBack(old); MA.masteryBack(old);
+  readAll(); calmly(); run(1, calmly);
+  assert(MA.pageOn(), 'the LESSONS page is there');
+  // (Hack time refills as the minutes pass, run or not: what a run spends comes back, so it is left out of the story.)
+  const story = () => { const c = capture(); for (const k of ['at', 't', 'ls', 'lt', 'street', 'camp', 'p', 'sl', 'lk', 'visits']) delete c[k]; delete c.op.slack; return JSON.stringify(c); };
+  const item = (id, what) => MA.pageItems().find(i => i.row.id === id && i.what === what);
+  // Hunted: not now.
+  const real = ag.spawnGuard(p); real.spawnT = 0;
+  G.help = true; assert.equal(MA.pageAct(item('gap', 'replay')), false, 'refused while hunted'); assert(G.help && MS().msg, 'the notes say why');
+  real.leaving = true; real.alive = false; G.help = false; quietStreet(); run(12, calmly);      // (the story's own lines for this step come first)
+  // L5 again, in the yard: late dodges.
+  const before = story(), at = { x: p.x, y: p.y }, kills0 = G.usherKills;
+  assert(MA.pageAct(item('gap', 'replay')), 'a replay of L5: ' + item('gap', 'replay').why);
+  assert(until(() => act() === 'gap', 4), 'after a short fade, L5 runs');
+  if (yardFound) assert(Math.hypot(p.x - yard.x, p.y - yard.y) < 60, 'in the Quiet Yard');
+  assert(until(() => !act(), 120, fightWell), 'L5 replayed: ' + why());
+  assert(until(() => !MS().run, 5), 'and back');
+  assert(Math.hypot(p.x - at.x, p.y - at.y) < 2, 'where she stood');
+  assert.equal(story(), before, 'the story is unchanged by the replay');
+  assert(LS.done.gap >= 2, 'its grade can only rise: ' + LS.done.gap);
+  // Focus, skipped in the old save: replayed, learned.
+  quietStreet(); run(1, calmly);
+  assert(MA.pageAct(item('focus', 'replay')), 'Focus replay: ' + item('focus', 'replay').why);
+  assert(until(() => act() === 'focus', 4));
+  let qd = 0;
+  until(() => !act(), 120, i => {
+    const L = LS.active; if (!L) return;
+    if (L.step === 0 && !p.focusOn && G.t - qd > 0.5) { press('KeyQ'); qd = G.t; return; }
+    if (L.step === 1 && !p.focusOn && p.focus > 20 && G.t - qd > 0.5) { press('KeyQ'); qd = G.t; return; }
+    if (L.step === 3 && G.t - qd > 0.5) { press('KeyQ'); qd = G.t; return; }
+    if (L.step === 1 || L.step === 2) fightWell(i);
+    if (p.focus < 20 && L.step === 3) p.focus = 40;
+  });
+  assert(until(() => !MS().run, 5));
+  assert.equal(story(), before, 'unchanged by the Focus replay');
+  assert(LS.done.focus >= 1 && !LS.skipped.has('focus'), 'Focus learned on replay: ' + JSON.stringify(LS.last));
+  // Ruth's Trial: three ordinary Watchers. However it goes, it ends, and nothing in the story moved.
+  quietStreet(); run(1, calmly);
+  assert(MA.pageAct(item('answer', 'trial')), 'the Trial: ' + item('answer', 'trial').why);
+  assert(until(() => MS().run && MS().run.phase === 'on', 4));
+  assert.equal(G.ushers.filter(u => u.trial && !u.leaving).length, 3, 'three of them');
+  const tfoe = () => G.ushers.find(u => u.trial && u.alive && !u.dying && !u.leaving);
+  until(() => !MS().run || MS().run.phase === 'out', 240, i => {
+    const u = tfoe(); if (!u) return;
+    const d = Math.hypot(u.x - p.x, u.y - p.y);
+    if (d > 70 && u.atk.phase === 'idle') put(p, beside(u, 40));
+    if (u.atk.phase === 'windup' && d < 75 && u.atk.t < 0.3 && G.t - lastSpace > 0.6) { press('Space'); lastSpace = G.t; return; }
+    if (p.counterT > 0 || i % 5 === 0) press('KeyJ');
+  });
+  assert(until(() => !MS().run, 6), 'the Trial ends: ' + JSON.stringify(MS().last));
+  assert(Math.hypot(p.x - at.x, p.y - at.y) < 2, 'back where she stood');
+  assert.equal(story(), before, 'unchanged by the Trial');
+  assert(!G.ushers.some(u => (u.trial || u.lesson) && u.alive && !u.leaving), 'its Watchers go');
+  // Max's Bet: armed, called off from the pause menu.
+  assert(MA.pageAct(item('voice', 'trial')) || !item('voice', 'trial'), 'Shoestring armed');
+  if (MS().bet) { MA.masteryRows()[0].go(); assert(!MS().bet, 'called off'); }
+  const trial = MS().last?.how, best = MS().best.answer || 0;
+  const back = clean(JSON.parse(JSON.stringify(capture())));
+  MA.masteryBack(back);
+  assert.equal(MS().best.answer || 0, best, 'the Trial\'s best survives the save');
+  say(`mastery: gap ${LS.done.gap} · focus ${LS.done.focus} · trial ${trial} best ${best} · lt ${back.lt || '-'} · kills kept ${G.usherKills === kills0}`);
+}
+
+if (PASS !== 'resume' && PASS !== 'mastery') people(PASS);
 
 function listenOnce(name, fn) { let on = true; listen(name, (...a) => { if (on) { on = false; fn(...a); } }); }
 function people(mode) {

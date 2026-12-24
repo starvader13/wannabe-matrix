@@ -117,9 +117,10 @@ test('LESSONS page fits a phone: every word on the glass, rows a thumb can take,
 test('LESSONS page keys and pad: up and down choose a stop, Enter or A takes it; a stop not open now says why', () => {
   fresh(); G.help = true; G.notesPage = 0;
   const press = code => { pressed.add(code); const took = MA.pageKeys(); endFrame(); return took; };
-  assert.equal(MS.sel, 0);
-  press('ArrowDown'); assert.equal(MS.sel, 1); press('ArrowUp'); press('ArrowUp'); assert.equal(MS.sel, MA.pageItems().length - 1, 'wraps round');
-  MS.sel = 0;
+  // Nothing chosen as it opens: Enter closes the notes as ever (main.js), a mashed A takes nothing.
+  MS.seenAt = -1e9; assert.equal(press('Enter'), false); assert.equal(MS.sel, -1); assert.equal(MS.run, null);
+  press('ArrowDown'); assert.equal(MS.sel, 0); press('ArrowDown'); assert.equal(MS.sel, 1); press('ArrowUp'); press('ArrowUp'); assert.equal(MS.sel, MA.pageItems().length - 1, 'wraps round');
+  press('ArrowDown'); assert.equal(MS.sel, 0);
   // Hunted: not now, and why, under the row; the notes stay up.
   G.heat.set('player', 50);
   assert.equal(press('Enter'), true, 'Enter was the page\'s');
