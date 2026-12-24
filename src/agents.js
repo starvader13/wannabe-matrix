@@ -549,6 +549,9 @@ export function updateResident(a, dt) {
   a.cower = false;                  // (set again below while they hide from a fight: the hunch, src/render3d.js)
   // Control is reaching for them (reinforce): they stop dead, and shake, and turn to face her.
   if (a.turning) { a.moving = false; a.path = null; const p = G.player; if (p) a.facing = Math.atan2(p.y - a.y, p.x - a.x); return; }
+  // Being woken (Iris's channel beside them, src/persuade.js): they hold still for it, whatever the street does. (Ines
+  // with a possessed Tobiah about drifted off mid-wake, twice, and the wake came to nothing.)
+  if (G.player?.channel?.anchor === a && !a.dazed) { a.moving = false; a.path = null; a.facing = Math.atan2(G.player.y - a.y, G.player.x - a.x); tickIdle(a, dt); return; }
   tickIdle(a, dt);                  // the squeeze runs down when no route is walked too (src/world.js)
   mindTick(a, dt);                  // a few times a second: look, listen, remember, maybe react
   if (a.raiseT > 0 && a.act.type !== 'report') a.raiseT = 0;
@@ -1460,7 +1463,7 @@ const SCATTER_BUSY = ['fight', 'flee', 'scatter', 'steal', 'report'];
 export function scatters(a) {
   const p = G.player;
   return live(a) && !a.away && !a.dazed && !a.awake && !a.kin && !a.bot && !a.out && !directed(a) && !(a.escort > 0) && !a.turning && !(a.stun > 0) && !a.grab &&
-    !(G.dialog && G.dialog.speaker === a.name) && !SCATTER_BUSY.includes(a.act.type) && a.act.other !== p && !inStep(a);
+    !(G.dialog && G.dialog.speaker === a.name) && !SCATTER_BUSY.includes(a.act.type) && a.act.other !== p && !inStep(a) && p?.channel?.anchor !== a;
 }
 export function scatterStep(dt) {
   SC.paths = 2;                                         // routes a frame for the running (a whole street at once)
@@ -1540,7 +1543,7 @@ export function hostable(c, p = G.player) {
   if (d < REINF.min || d > REINF.max) return false;
   if (c.extra) return c.alive && !c.reaction && !(c.act && c.act.door && c.act.type === 'leave' && Math.hypot(c.act.to.x - c.x, c.act.to.y - c.y) < 30);
   return live(c) && c.kind === 'resident' && !c.dazed && !c.awake && !c.kin && !c.authored && !directed(c) && !(c.escort > 0) && !c.grab &&
-    c.act.other !== p && !(G.dialog && G.dialog.speaker === c.name) && !c.roof;
+    c.act.other !== p && !(G.dialog && G.dialog.speaker === c.name) && !c.roof && p.channel?.anchor !== c;
 }
 function onIris(p) { return G.ushers.filter(u => u.alive && !u.leaving && u.target === p).length; }
 export function reinforce(dt) {

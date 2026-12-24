@@ -590,7 +590,8 @@ function sleeperMenu(a, conv, line, lead = '') {
       G.dialog = null;
       // A blow in the first half breaks it off; past halfway it holds (src/player.js, firm).
       p.channel = { t: 0, total: a.cracked || G.rank >= 5 ? 0.35 : 1.4, label: 'Waking ' + a.name, anchor: a, firm: true, done() {
-        if (!sleeper(a) || !live(a) || G.stand || wakeBlock(a)) return;
+        const no = !sleeper(a) || !live(a) ? `${a.name} can't be woken now` : G.stand ? `finish with ${G.stand.who.name} first` : wakeBlock(a);
+        if (no) { float(a, 'NOT WOKEN'); feed(`${a.name} was not woken: ${no}.`, 'warn'); sfx('deny'); return; }
         a.cracked = false;
         if (free) letGo(a); else beginStand(a);
       } };

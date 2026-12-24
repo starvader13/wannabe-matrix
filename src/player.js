@@ -446,10 +446,11 @@ function autopilot(p, dt) {
 }
 
 // Drop whatever Iris is in the middle of; a wake held beside someone says so out loud.
-function breakOff(p) {
+// (And why, in the feed: a wake that came to nothing with a Watcher about looked like the game ignoring her.)
+function breakOff(p, why = '') {
   const c = p.channel;
   p.channel = null;
-  if (c && c.anchor) { say(p, 'BROKEN OFF', 0.9); sfx('deny'); }
+  if (c && c.anchor) { say(p, 'BROKEN OFF', 0.9); sfx('deny'); if (why) feed(`${c.label} broken off: ${why}.`, 'warn'); }
 }
 
 // Include the run-up when W, Shift and Space go down together.
@@ -601,6 +602,10 @@ export function updatePlayer(dt) {
   if (knockedDown(p)) { standUp(p); return; }
   const { mx, my, amt } = moveAxes();
   const moving = mx !== 0 || my !== 0;
+  // Where she came to a stop (src/combat.js holds: the street may jostle her a few pixels from it, no more). Anything
+  // that moves her on purpose lets it go; put somewhere new (a cut, a jump), it is wherever she is.
+  if (moving || p.auto || p.roof || Math.abs(p.kx || 0) + Math.abs(p.ky || 0) > 4) p.restAt = null;
+  else if (!p.restAt || Math.hypot(p.x - p.restAt.x, p.y - p.restAt.y) > 60) p.restAt = { x: p.x, y: p.y };
   if (p.seated && seatedFrame(p, dt, moving)) return;
 
   if (hit('KeyT') && !p.auto) {
@@ -637,7 +642,7 @@ export function updatePlayer(dt) {
     // A firm channel (a wake) holds through a blow once it is past halfway; moving off it always breaks it.
     const firm = c.firm && c.t >= c.total / 2;
     if (moving || (p.stun > 0 && !firm) || (c.anchor && (!live(c.anchor) || dist(c.anchor, p) > 64))) {
-      breakOff(p);
+      breakOff(p, moving ? 'you moved' : p.stun > 0 ? 'you were hit before it took hold' : !live(c.anchor) ? `${c.anchor.name || 'they'} can't be reached now` : `${c.anchor.name || 'they'} moved too far from you`);
     } else {
       c.t += dt;
       if (c.t >= c.total) { p.channel = null; c.done(); }

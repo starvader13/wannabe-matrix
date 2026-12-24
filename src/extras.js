@@ -424,7 +424,6 @@ function step(e, dt, bad, seen) {
       a.t += dt;
       // The street calm again (eight seconds without trouble): back to the day, wherever they have got to.
       if (!bad && EX.calmT <= 0) { go(e); return; }
-      if ((a.start -= dt) > 0) { if (bad) { e.lookAt = { x: bad.x, y: bad.y }; e.lookUntil = G.t + .3; } return; }
       // Into the doorway, and indoors: gone, even in plain sight (that is what a door is for).
       if (a.door && Math.hypot(a.to.x - e.x, a.to.y - e.y) < 14) { e.out = true; return; }
       // There, or getting nowhere (under 6 px in 2 s): with the trouble still close, further off; else they stand and
@@ -441,6 +440,7 @@ function step(e, dt, bad, seen) {
         return;
       }
       e.cower = false;
+      if ((a.start -= dt) > 0) { if (bad) { e.lookAt = { x: bad.x, y: bad.y }; e.lookUntil = G.t + .3; } return; }      // (the startled look first)
       walkTo(e, dt, a.to, a.run ? 95 : e.speed * 1.3);
       return;
     }

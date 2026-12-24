@@ -200,3 +200,38 @@ test('the passers-by stand, not frozen mid-stride, while Control speaks a line l
   assert.ok(G.extras.every(e => !e.moving), 'nobody walks on the spot through the line');
   G.voice = null;
 });
+
+test('someone being woken holds still for it with a fight going on, and a wake that comes to nothing says why', async () => {
+  const pe = await import(S + 'persuade.js');
+  const { updatePlayer } = await import(S + 'player.js');
+  fresh(); const rs = street(4);
+  const r = rs[0]; put(r, { x: p.x + 30, y: p.y }); r.act = { type: 'idle', t: 99 };
+  pe.addDoubt(r, 3 - (r.doubt | 0), 'test');
+  for (const o of G.residents) if (o.dazed) { o.dazed = o.awake = false; }
+  pe.residentMenu(r);
+  for (let i = 0; i < 10 && G.dialog && !G.dialog.options; i++) { const d = G.dialog; if (d.idx < d.pages.length - 1) d.idx++; else { G.dialog = null; d.onEnd?.(); } }
+  const w = G.dialog.options.find(o => /^Wake/.test(o.label));
+  assert.ok(w && !w.disabled, `wake offered (${w && w.note})`);
+  w.fn();
+  assert.ok(p.channel, 'the wake began');
+  r.act = { type: 'idle', t: 0.05 };                          // (their word with her over: free to react to the street)
+  const at = { x: r.x, y: r.y };
+  // A fight breaks out right beside them (a blow on the bus every half second).
+  let k = 0;
+  run(2, () => { updatePlayer(dt); if (k++ % 15 === 0) stir('fight', p.x + 120, p.y, { who: G.ushers[0] || { kind: 'usher' }, on: p }); });
+  assert.ok(dist(r, at) < 4, `${r.name} drifted ${dist(r, at).toFixed(0)} px off mid-wake`);
+  assert.ok(r.awake, 'and the wake took');
+  // Now one that cannot take: two woken already with her. It says so.
+  const s = rs[1]; put(s, { x: p.x - 30, y: p.y }); pe.addDoubt(s, 3 - (s.doubt | 0), 'test');
+  const t = rs[2]; t.awake = t.dazed = t.steady = true; t.stay = true;
+  G.stand = null;
+  const fed = G.feed.length;
+  p.channel = { t: 0, total: 0.1, label: 'Waking ' + s.name, anchor: s, firm: true, done() {} };
+  pe.residentMenu(s);
+  for (let i = 0; i < 10 && G.dialog && !G.dialog.options; i++) { const d = G.dialog; if (d.idx < d.pages.length - 1) d.idx++; else { G.dialog = null; d.onEnd?.(); } }
+  const w2 = G.dialog.options.find(o => /^Wake/.test(o.label));
+  assert.ok(w2.disabled && /walk out/.test(w2.note), 'the option says why');
+  G.dialog = null; p.channel = null;
+  r.dazed = r.awake = r.steady = false; t.dazed = t.awake = t.steady = t.stay = false; G.stand = null;
+  void fed;
+});

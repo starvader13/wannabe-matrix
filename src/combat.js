@@ -247,9 +247,12 @@ const parted = (e, o) => e.freedBy === o && e.freedT > (G.wt || 0) && Math.abs(o
 // one body wide, between a lamp post and a building's corner, each pushed the other back half the way, and both stood
 // five seconds getting nowhere.)
 const ahead = (e, o) => e.kind === 'usher' && o.kind === 'usher' && !!e.target && e.target === o.target && Math.hypot(e.x - e.target.x, e.y - e.target.y) + 2 < Math.hypot(o.x - o.target.x, o.y - o.target.y);
-// (Iris standing still holds against them along the pavement too, not only towards the road: walking past her at a
-// closed narrow kerb they shoved her 48 px along it, and a hair over its edge. They squeeze round her, or turn back.)
-export const holds = (e, o) => pinned(e) || parted(e, o) || parted(o, e) || ahead(e, o) || (e.kind === 'player' && o.kind === 'resident' && Math.hypot(e.vx || 0, e.vy || 0) < 5 && !(e.kx || e.ky) && (toRoad(e, o) || (o.moving && !o.dazed)));
+// (Iris standing still holds against them along the pavement too once they have edged her 5 px from where she stopped:
+// walking past her at a closed narrow kerb they shoved her 48 px along it, and a hair over its edge.)
+export const holds = (e, o) => pinned(e) || parted(e, o) || parted(o, e) || ahead(e, o) || (e.kind === 'player' && o.kind === 'resident' && Math.hypot(e.vx || 0, e.vy || 0) < 5 && !(e.kx || e.ky) && (toRoad(e, o) || shoved(e)));
+// How far the people walking past have edged her from where she came to a stop (src/player.js restAt): a jostle of a
+// few pixels is a crowded pavement; past that she holds.
+const shoved = e => !!e.restAt && Math.hypot(e.x - e.restAt.x, e.y - e.restAt.y) > 5;
 // Two bodies pressed together, kept apart (src/main.js separate; a and b overlap): one squeezing by the other standing
 // still slides round them, and the one standing is not pushed (src/world.js slideRound); one that holds (above) does
 // not give, and the other takes the whole of the push; else each gives half.
