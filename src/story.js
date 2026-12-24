@@ -29,6 +29,7 @@ import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
 import { updateGuide, stepZeroLine, resetGuide, towerFoot, updatePlaceGuide, placeLine } from './guide.js';
+import { initMastery, updateMastery, runSafe, runKO, masteryCapture } from './mastery.js';
 import { initLessons, updateLessons, beginFight, fightDone, holdSpawn, lessonSafe, lessonFight, lessonKO, lessonsWord, lessonsOn, chairTeaches } from './lessons.js';
 import { SW, whyNot, whyNotBack, justClosed, onHer, wardenOn, swapFx, seatMax, sitDown, updateSwitching, nobodyYet } from './switching.js';
 
@@ -713,6 +714,7 @@ export function initStory() {
     p.koStand = !!(G.stand && G.stage === 4 && G.realm === 'sim');
     // In a lesson Ruth holds her line: a stumble, not a trip home (nothing counts against her).
     if (!p.koStand && lessonSafe(by)) { p.koStand = true; p.ko = lessonKO(); return; }
+    if (!p.koStand && runSafe(by)) { p.koStand = true; p.ko = runKO(); return; }      // (a replay or a Trial: src/mastery.js)
     if (p.koStand) { p.ko = ESC.koGrace; feed(`You are down. Get up in ${ESC.koGrace}s, and keep the ${Nm.watchers} off ${G.stand.who.name}.`, 'bad'); }
   };
   G.on.cabinet = cabinet;
@@ -757,7 +759,8 @@ export function initStory() {
     const lines = OUT_LINES[a.hold] || OUT_LINES.comfort;
     if (!a.authored) feed(`${a.name}: "${lines[G.freed.length % lines.length]}"`, 'good');      // the six have their own (src/rescues.js)
   });
-  initPersuade(); initRescues(); initLessons(); wardenCalled = null;
+  initPersuade(); initRescues(); initLessons(); initMastery(); wardenCalled = null;
+  G.on.toMax = switchControl; G.on.toIris = backToWren;      // (Max's replays open at his console: src/mastery.js)
   initGrip(); initTick(); initArc({ banner }); initClimax();
   initOperator({ hall, sfx, exit: exitPoint, traced: () => {
     G.op.owed = 2; G.stutter = Math.max(G.stutter, 0.8); sfx('glitch');
@@ -775,7 +778,7 @@ export function initStory() {
   // three things: whether a scene is playing, how Max says something, and when to keep a checkpoint.
   initCivic();
   Object.assign(CV, { scenes: streetScenes, max: text => tickSay(text, { dur: 7, log: true }), save: () => checkpoint(), say: streetSay });
-  G.on.capture = snap => { const ls = lessonsWord(); if (ls) snap.ls = ls; snap.visits = hall.visits; snap.sl = sleepersWord(); doubterFlag(snap.story); const lk = lockersWord(); if (lk) snap.lk = lk; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
+  G.on.capture = snap => { const ls = lessonsWord(); if (ls) snap.ls = ls; masteryCapture(snap); snap.visits = hall.visits; snap.sl = sleepersWord(); doubterFlag(snap.story); const lk = lockersWord(); if (lk) snap.lk = lk; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
   G.on.resume = resumeStory;
   setStage(0);
 }
@@ -901,7 +904,7 @@ export function tickFade(dt) {
   const f = G.fade;
   if (!f) return;
   f.t += dt;
-  if (!f.done && f.t >= f.dur / 2) { f.done = true; swap(f.to); }
+  if (!f.done && f.t >= f.dur / 2) { f.done = true; if (f.then) f.then(); else swap(f.to); }      // (then: a replay's move: src/mastery.js)
   if (f.t >= f.dur) G.fade = null;
 }
 
@@ -946,6 +949,7 @@ export function updateStory(dt) {
     if (G.stage === 1 && !G.dreamed && hall.outT > 32) takenBack('');       // half a minute, and Lethe has you again
     if (p.present) updateArc(dt);                // Argus is helping with a set piece: it goes on in the street
     updateLessons(dt);                           // (Max's chair is taught in the Hall and on his feed: src/lessons.js L14)
+    updateMastery(dt);
     return;
   }
   // Lethe traced Argus's knocking back to her: the Shades come once she is out in the open again.
@@ -986,6 +990,7 @@ export function updateStory(dt) {
   if (G.stage >= 4) tryExtract(dt);     // anyone steady who reaches an exit walks out
   updateTips(dt);
   updateLessons(dt);
+  updateMastery(dt);                             // replays, Trials and Bets (src/mastery.js)
   if (G.stage === 3) {
     // Let the finishing blow land and settle before Charon starts talking.
     // (fightDone: with lessons in Teach me, a Watcher beaten before it was read sends one more, once: src/lessons.js.)

@@ -115,6 +115,7 @@ export function clean(d) {
       ...(typeof d.sl === 'string' ? { sl: cleanSleepers(d.sl) } : {}),       // where each sleeper stands (src/persuade.js); none: an older save
       ...(typeof d.lk === 'string' && /^[0-9]{7}$/.test(d.lk) ? { lk: d.lk } : {}),      // the Hall's lockers (src/hall.js); none: full
       ...(typeof d.ls === 'string' && /^[TP][0-3sm]{0,40}$/.test(d.ls) ? { ls: d.ls } : {}),   // the lessons (src/lessons.js lessonsWord); none: from before lessons
+      ...(typeof d.lt === 'string' && /^[0-3]{1,40}$/.test(d.lt) ? { lt: d.lt } : {}),          // best Trial/Bet grades (src/mastery.js masteryWord); none: untried
     };
   } catch (e) { return d && d.salvaged ? null : salvage(d); }
 }

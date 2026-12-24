@@ -12,6 +12,7 @@ import { physics, hooks, interrupt, pinned, apart } from './combat.js';
 import { updateShots } from './guns.js';
 import { initStory, updateStory, tickFade, switchControl } from './story.js';
 import { startLessons, lessonsBack } from './lessons.js';
+import { masteryBack, initMastery, worldRate, pageOn, pageKeys } from './mastery.js';
 import { updateDialog } from './ui.js';
 import { initHall, updateHall } from './hall.js';
 import { initConsole, closeConsole } from './console.js';
@@ -191,8 +192,8 @@ readTitle();
 let resumeNow = false;
 try { resumeNow = sessionStorage.getItem('bt.resume') === '1'; sessionStorage.removeItem('bt.resume'); } catch (e) {}
 function begin(how) {
-  if (how === 'continue' && title.save) { G.on.resume(title.save); lessonsBack(title.save); }      // the lessons as saved (src/lessons.js)
-  else { forget(); startLessons(title.mode); }    // a new story: the old checkpoint goes; Teach me or I've played
+  if (how === 'continue' && title.save) { G.on.resume(title.save); lessonsBack(title.save); masteryBack(title.save); }      // the lessons as saved (src/lessons.js), and the Trials' best (src/mastery.js)
+  else { forget(); startLessons(title.mode); initMastery(); }    // a new story: the old checkpoint goes; Teach me or I've played
   G.started = true; sfx('ui');
   writeNow(false);
 }
@@ -241,6 +242,7 @@ let inMenu = false;
 function step(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  const wdt = dt * worldRate();               // Settings › Slower world: the City's own step (src/mastery.js)
   pollPad(now);                                // the gamepad presses its keys before anything reads them
   pollTouch(now);                              // and so do fingers
   for (const code of menuKeys()) pressed.add(code);   // what a menu row asked for, now that the menu has closed
@@ -253,7 +255,7 @@ function step(now) {
   // The graphics context was taken away (a phone short of memory): hold the world still until the picture is back.
   if (G.gfxLost) { render(); endFrame(); next(); return; }
   // The game clock runs only while the game is being played: not on the title, the help, the loom editor or the ending.
-  if (G.started && !G.code && !G.help && !G.over) G.t += dt;
+  if (G.started && !G.code && !G.help && !G.over) G.t += wdt;
   if (!G.over) tickFade(dt);
   if (G.impact) { G.impact.t -= dt; if (G.impact.t <= 0) G.impact = null; }
   // A blow that lands stops the world for a few frames. Keys pressed in that moment wait for it: they are not lost.
@@ -267,6 +269,7 @@ function step(now) {
   // A menu, a panel or the notes up when this frame began: the key that closes them is spent on closing them, not
   // passed on to the game in the same frame (Esc that resumes would otherwise also send Max back to Iris).
   const wasHelp = !!G.help;
+  let pageTook = false;                        // Enter chose a row on the LESSONS page (src/mastery.js pageKeys)
   if (G.started && !G.over && !G.dialog && !G.code) {
     if (hit('KeyH')) { G.help = !G.help; G.notesPage = 0; G.menu = null; }
     inMenu = !!(G.help && G.menu);
@@ -274,6 +277,7 @@ function step(now) {
     if (inMenu) updateMenu();
     else if (G.help) {
       if (hit('KeyS', 'PadSettings')) openSettings('notes');
+      if (!G.menu && pageOn() && (G.notesPage || 0) === 0) pageTook = pageKeys();      // the LESSONS page: replay, a Trial
       if (hit('ArrowRight','KeyD','PageDown')) G.notesPage++;
       if (hit('ArrowLeft','KeyA','PageUp')) G.notesPage--;
       // X twice: forget what Lethe has learned about how she fights (the save too).
@@ -297,11 +301,11 @@ function step(now) {
   }
   if (G.over) { if (hit('KeyR')) location.reload(); else if (hit('Enter', 'PageDown')) G.over.page = (G.over.page | 0) + 1; }     // a long ending turns its pages
   else if (!G.started) { titleInput(); updateExtras(dt); }      // the street behind the title has its passers-by too
-  else if (G.help) { if (!inMenu && !G.menu && hit('Escape', 'Enter')) G.help = false; ageEffects(dt); }
+  else if (G.help) { if (!inMenu && !G.menu && (hit('Escape') || (!pageTook && hit('Enter')))) G.help = false; ageEffects(dt); }      // (an Enter the LESSONS page used is not also a close)
   else if (G.code) { G.codeT = G.t; if (hit('PadBack')) closeConsole(); ageEffects(dt); }   // codeT: the Esc that closes it is not also a way back to Iris; the loom editor is open: the world waits, its sparks do not
   else if (G.dialog) { updateDialog(); ageEffects(dt); if (extrasGone() && G.extras.length) clearExtras(); }    // a scene: no passers-by
   else if (wasHelp) ageEffects(dt);                // the frame a menu closed: its key is spent
-  else update(dt);
+  else update(wdt);
   updateCheckpoint(dt);
   look(dt);
   updateAudio(dt, cars);

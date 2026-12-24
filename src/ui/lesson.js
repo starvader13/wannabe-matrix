@@ -14,6 +14,8 @@ import { G } from '../state.js';
 import { device } from '../input.js';
 import { cardUp, cardState, lastWord, bannerUp } from '../lessons.js';
 import { SKIP, ASSIST } from '../script/lessons.js';
+import { trialCard, trialWord, replayRun } from '../mastery.js';
+import { RUN } from '../script/mastery.js';
 import { BONE, SERIF, limit, text, label, tally, shadow, measure, font } from './paint.js';
 
 const byDevice = v => (device.kind === 'pad' ? v[1] : device.kind === 'touch' ? v[2] : v[0]);
@@ -25,7 +27,7 @@ export function lessonCard(c, w, h, top, d) {
   // One at a time: a story banner (EVERYONE STOPS, CONTROL HEARD) says what is happening; the card waits under it
   // (QA d2e2). Max's chair rides on his feed, which has no banner.
   const s = cardUp() && !(bannerUp() && !G.watch) ? cardState() : null;
-  if (!s && !word) return top;
+  if (!s && !word) return trialStrip(c, w, h, top, d);
   const X = w / 2, max = Math.min(d.touch ? 400 : 480, w - 120);
   let y = Math.max(top, d.touch ? 30 : 40) + 14;
   c.save();
@@ -45,7 +47,8 @@ export function lessonCard(c, w, h, top, d) {
   const lines = 1 + (s.line ? 1 : 0) + (fine ? 1 : 0);
   shadow(c, X, y + lines * 10, max, 34 + lines * 22);
   // The head: who teaches, which lesson, and the chalk tally of this step.
-  const head = `${s.teacher}  ·  LESSON ${s.n}  ·  ${s.title.toUpperCase()}`;
+  const replay = replayRun();                       // (from the LESSONS page: src/mastery.js)
+  const head = `${s.teacher}  ·  ${replay ? RUN.replay : 'LESSON ' + s.n}  ·  ${s.title.toUpperCase()}`;
   font(c, 11, 700); const hw = Math.min(max - 60, measure(c, head) + 1.6 * head.length);
   label(c, head, X - 20, y, BONE, 'center', max - 60, 11);
   const step = 6, n = Math.max(1, s.need);
@@ -58,9 +61,50 @@ export function lessonCard(c, w, h, top, d) {
   if (s.line) { text(c, `\u201C${s.line}\u201D`, X, y, 13, DIM, 'italic 400', 'center', max, SERIF); y += 19; }
   // The small print: the wider gap when it is on offer, and the skip (always there, quieter until help is wanted).
   if (!fine) { c.restore(); return y - 7; }
-  const small = (s.offer ? byDevice(ASSIST) + '     ' : '') + byDevice(SKIP);
+  const small = (s.offer ? byDevice(ASSIST) + '     ' : '') + byDevice(replay ? RUN.leave : SKIP);
   c.globalAlpha *= s.rung >= 1 || s.offer ? 0.9 : 0.55;
   text(c, small, X, y, 11, BONE, 500, 'center', max);
   c.restore();
   return y + 12;
+}
+
+// A Trial (Ruth's) or a Bet (Max's) from the LESSONS page (src/mastery.js): the same chalk card, its tally or its clock.
+// A Bet is settled by the next walk out, so it keeps to one slim line (what is spent of the budget) under the objective.
+function trialStrip(c, w, h, top, d) {
+  const word = trialWord(), s = !word && !(bannerUp() && !G.watch) ? trialCard() : null;
+  if (!s && !word) return top;
+  const X = w / 2, max = Math.min(d.touch ? 400 : 480, w - 120);
+  let y = Math.max(top, d.touch ? 30 : 40) + 14;
+  c.save();
+  if (word) {
+    c.globalAlpha *= d.still ? 1 : limit(Math.min(word.age / .2, (3.2 - word.age) / .6));
+    const head = (word.how === 'pass' ? 'DONE' : 'NOT THIS TIME') + '  ·  ' + word.title.toUpperCase();
+    shadow(c, X, y + 4, Math.min(max, 360), 34);
+    font(c, 11, 700); const tw = measure(c, head) + 1.6 * head.length;
+    label(c, head, X - (word.grade ? 14 : 0), y + 4, BONE, 'center', max, 11);
+    if (word.grade) tally(c, X + tw / 2 - 4, y + 4, word.grade, 3, BONE, 6, 12);
+    c.restore();
+    return y + 22;
+  }
+  const head = `${s.teacher}  ·  ${s.kind}  ·  ${s.title.toUpperCase()}`;
+  const count = s.clock != null ? s.clock.toFixed(1) + ' s' : s.bet ? `${s.have} / ${s.need}` : '';
+  if (s.bet) {
+    shadow(c, X, y, Math.min(max, 380), 26);
+    label(c, head + (count ? '   ' + count : ''), X, y, BONE, 'center', max, 11);
+    c.restore();
+    return y + 14;
+  }
+  const lines = 2 + (s.line ? 1 : 0) + (s.age < 8 ? 1 : 0);
+  shadow(c, X, y + lines * 10, max, 34 + lines * 22);
+  font(c, 11, 700); const hw = Math.min(max - 60, measure(c, head) + 1.6 * head.length);
+  label(c, head, X - 20, y, BONE, 'center', max - 60, 11);
+  if (s.need) tally(c, X - 20 + hw / 2 + 14, y, Math.min(s.have, s.need), s.need, BONE, 6, 12);
+  else if (count) label(c, count, X - 20 + hw / 2 + 14, y, BONE, 'left', 80, 11);
+  y += 21;
+  text(c, s.goal, X, y, d.touch ? 14 : 15, BONE, 600, 'center', max);
+  y += 20;
+  if (s.line) { text(c, `\u201C${s.line}\u201D`, X, y, 13, DIM, 'italic 400', 'center', max, SERIF); y += 19; }
+  if (s.age < 8) { c.globalAlpha *= 0.55; text(c, byDevice(RUN.leave), X, y, 11, BONE, 500, 'center', max); y += 12; }
+  c.restore();
+  return y - 7;
 }

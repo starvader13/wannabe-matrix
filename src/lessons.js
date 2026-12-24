@@ -458,7 +458,7 @@ export const chairTeaches = () => LS.on && (LS.active?.id === 'chair' || resolve
 export const resolved = id => !!LS.done[id] || LS.skipped.has(id);
 // Met and let go (its window ran out): not taught again unasked. The Lessons page (Batch D-3) offers the replay.
 const over = id => resolved(id) || LS.met.has(id);
-const shown = L => LS.mode === 'teach' || L.rung >= 2;
+const shown = L => LS.mode === 'teach' || L.rung >= 2 || !!L.replay;      // (a replay is asked for: always shown)
 
 // The card is up: a lesson running, in the City, while she is herself, and (I've played) only once she has stalled.
 export function cardUp() {
@@ -540,7 +540,8 @@ export function trigger(id, ctx = null) {
   const A = LS.active;
   if (A && A.id === id) return A;
   if (A) {
-    if (!A.def.firm && comesBack(A.id)) end(A, 'yield');
+    if (A.replay) end(A, 'off');                                  // (a replay gives way to the story at once)
+    else if (!A.def.firm && comesBack(A.id)) end(A, 'yield');
     else if (A.def.gate && ORDER.indexOf(id) > ORDER.indexOf(A.id)) pass(A, 1);
     else return null;
     if (LS.active) return null;                           // (a chain carried on into its next lesson)
@@ -549,6 +550,7 @@ export function trigger(id, ctx = null) {
 }
 
 function pass(L, grade) {
+  if (L.replay) { replayPass(L, grade); return; }                // (Batch D-3b: a replay only raises the grade)
   LS.done[L.id] = Math.max(1, Math.min(3, grade | 0));
   if (L.def.passLine) say(L, L.def.passLine);
   LS.last = { id: L.id, how: 'pass', grade: LS.done[L.id], t: G.t, seen: shown(L) };
@@ -563,7 +565,7 @@ function end(L, how) {
   // Ruth stops where she is, standing (not frozen mid-stride on a walk that no longer runs).
   if (G.oda) { G.oda.path = null; G.oda.moving = false; }
   if (how !== 'pass') LS.last = { id: L.id, how, t: G.t, seen: shown(L) };
-  if (how === 'later' && !LS.done[L.id]) { LS.met.add(L.id); checkpoint(); }
+  if (how === 'later' && !LS.done[L.id] && !L.replay) { LS.met.add(L.id); checkpoint(); }
   // A word said as it ends (Ruth's "Not your fault", Max's "That is the job") has no card left to be quoted on.
   if (L.line && G.t - L.line.t < 0.05 && shown(L) && how !== 'skip') {
     if (!(L.def.teacher === 'max' && G.realm === 'sim' && tickSay(L.line.text, { dur: 5, log: true }))) feed(`${teacherOf(L)}: "${L.line.text}"`);
@@ -578,6 +580,7 @@ function end(L, how) {
 export function skipLesson() {
   const L = LS.active;
   if (!L) return false;
+  if (L.replay) { end(L, 'off'); return true; }                   // (leaving a replay marks nothing)
   const chain = FIGHT.includes(L.id) ? FIGHT.slice(FIGHT.indexOf(L.id)) : [L.id];
   for (const id of chain) if (!LS.done[id]) LS.skipped.add(id);
   feed(`${teacherOf(L)}: "${line('any.skip')}"`);
@@ -622,6 +625,7 @@ function ladder(L) {
 // Calm enough for a lesson to begin: nothing hunting her, no scene, no set piece, nobody on her hands.
 function calm() {
   const q = p();
+  if (LS.busy) return false;                                     // (a Trial or a replay is on: src/mastery.js)
   if (!q || G.realm !== 'sim' || G.control !== 'wren' || q.away || q.auto || q.ko > 0 || q.channel) return false;
   if (G.dialog || G.fade || G.stand || G.beat || G.registrar || G.over || realFight()) return false;
   if (G.banner && G.t - G.banner.t0 < 6) return false;
@@ -645,8 +649,8 @@ export function updateLessons(dt) {
   // The fight's chain belongs to step 3: once the story has moved on, what was not learned stays unlearned (and the
   // Watcher beaten counts as the answer).
   // Any other lesson ends when its moment has gone (Focus is for step 4: the story moved on without it).
-  if (!FIGHT.includes(L.id) && G.stage !== 4) { end(L, 'later'); return; }
-  if (FIGHT.includes(L.id) && G.stage !== 3) { if (!LS.skipped.has('answer')) LS.done.answer = Math.max(LS.done.answer || 0, 1); end(L, 'later'); checkpoint(); return; }
+  if (!L.replay && !FIGHT.includes(L.id) && G.stage !== 4) { end(L, 'later'); return; }      // (a replay is not tied to a step)
+  if (!L.replay && FIGHT.includes(L.id) && G.stage !== 3) { if (!LS.skipped.has('answer')) LS.done.answer = Math.max(LS.done.answer || 0, 1); end(L, 'later'); checkpoint(); return; }
   // A set piece, a conversation or a defence takes the street: the lesson waits (its card too).
   // (I've played shows no card, so its watching goes on through them: a real fight is where it sees her moves.)
   // A real Watcher on her pauses it too: its own Watcher stands off (circling, no blows) until the real one is dealt with.
@@ -962,3 +966,34 @@ export function lastWord() {
   if (!l || !l.seen || G.t - l.t > 3.2 || l.how === 'later' || l.how === 'off' || l.how === 'yield') return null;
   return { title: line(l.id + '.title'), how: l.how, grade: l.grade || (l.how === 'known' ? 3 : 0), age: G.t - l.t };
 }
+
+/* ---------- Batch D-3b: replays (src/mastery.js runs them; src/trials.js says how each lesson is replayed) ---------- */
+
+// Begin a lesson again from the Lessons page, learned, skipped or let go. It runs as itself, from `step`, but marks
+// nothing but its grade: pass raises LS.done (never lowers it); leaving or a lapse marks nothing. Its start runs as in
+// Teach me and blind to what she has shown before (a replay is done again, not proved).
+export function replayBegin(id, step = 0) {
+  const def = DEFS[id];
+  if (!LS.on || !def || LS.active) return null;
+  const L = { id, def, step: 0, n: 0, misses: 0, sm: 0, streak: 0, idle: 0, rung: 0, t: 0, st: 0, items: {}, line: null, rec: null, who: null, replay: true };
+  LS.active = L; LS.assist = false;
+  const mode = LS.mode, ev = LS.ev;
+  LS.mode = 'teach'; LS.ev = {};
+  try {
+    if (step > 0) { L.yard = quietYard(); L.step = Math.min(step, def.steps.length - 1); def.enter?.(L); }
+    else { def.start?.(L, null); if (LS.active === L && L.step === 0) def.enter?.(L); }
+  } finally { LS.mode = mode; LS.ev = ev; }
+  return LS.active === L ? L : null;
+}
+function replayPass(L, grade) {
+  const g = Math.max(1, Math.min(3, grade | 0));
+  LS.done[L.id] = Math.max(LS.done[L.id] || 0, g);
+  LS.skipped.delete(L.id); LS.met.delete(L.id);                  // done again: learned now (the power was hers already)
+  if (L.def.passLine) say(L, L.def.passLine);
+  LS.last = { id: L.id, how: 'pass', grade: g, t: G.t, seen: true };
+  end(L, 'pass');
+  checkpoint();
+}
+// The replay running now is called off (the story wants the street, or she left): nothing is marked.
+export function endReplay(how = 'off') { const L = LS.active; if (!L || !L.replay) return false; end(L, how); return true; }
+export const replaying = () => !!LS.active?.replay;

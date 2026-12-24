@@ -1,0 +1,96 @@
+// Every word of lesson mastery (Batch D-3b): the LESSONS page in the field notes, replays, Ruth's Trials and Max's
+// Bets, the Assist rows. Data only. Lines are twelve words or fewer; names come from names.js. A line is a string, or
+// [keys, pad, touch] where the devices need different words ({tokens} become the right key when drawn).
+import { Nm, poss } from '../names.js';
+
+export const PAGE = {
+  title: 'Lessons',
+  head: 'LESSONS',
+  empty: `None yet. ${Nm.ruth} counts them as they come.`,
+  learned: who => `Learned with ${who}`,
+  skipped: 'Skipped: replay any time',
+  notYet: 'Not yet',
+  replay: 'REPLAY', trial: 'TRIAL', bet: 'BET', best: 'BEST', untried: 'not tried',
+  story: 'comes again in the story',
+  keys: ['↑ ↓  CHOOSE     ENTER  REPLAY OR TRY', '{nav}  CHOOSE     {confirm}  REPLAY OR TRY', 'TAP REPLAY, OR A TRIAL TO TRY IT'],
+  armed: 'ON: settled by your next walk out',
+};
+
+// The power rows of the field notes (design §3.8).
+export const POWER = { learned: who => `Learned with ${who} · `, notYet: 'Not yet learned' };
+
+// Why a replay (or a Trial) cannot start now. Short: it is shown under the row.
+export const WHY = {
+  off: 'lessons are off',
+  story: 'a story moment: it comes again in the story',
+  notMet: 'not met yet',
+  stage: `after ${poss(Nm.ruth)} fight`,
+  realm: `in ${Nm.city} only`,
+  max: `as Iris, not ${Nm.max}`,
+  stand: 'not while you stand over someone',
+  beat: 'not during a count or a seam run',
+  warden: `not while the ${Nm.warden} is here`,
+  hunted: 'not while you are hunted',
+  follow: 'not while someone follows you',
+  lesson: 'finish the lesson you are on first',
+  busy: 'one at a time',
+  scene: 'not now',
+  maxLine: `after ${Nm.max} is on the line`,
+  armed: 'already on',
+};
+
+// Ruth's Trials and Max's Bets. title, intro (said as it starts), goal (the card), pass, fail.
+export const TRIAL_LINES = {
+  'five-clean': {
+    title: 'Five without a mark',
+    intro: 'Three ordinary ones this time. Not one mark on you.',
+    goal: `Beat all three ${Nm.watchers}. Do not get hit`,
+    pass: 'Not a mark. I will count that one twice.',
+    fail: 'A mark. Again, whenever you like.',
+  },
+  'tower-cafe': {
+    title: 'Tower to café',
+    intro: 'Tower to the café. Roofs only. Thirty seconds.',
+    goal: 'Roofs only to the café, under thirty seconds',
+    pass: 'Never touched the street. They never look up.',
+    fail: 'The street had you. Again from the tower.',
+  },
+  between: {
+    title: 'Between two ticks',
+    intro: 'Two of them, one meter. Stay in the gap.',
+    goal: ['Beat both inside Focus ({focus}). Out a second, it ends', 'Beat both inside Focus ({focus}). Out a second, it ends', 'Beat both inside Focus ({focus}). Out a second, it ends'],
+    pass: 'Two, and you never left the gap.',
+    fail: 'You stepped out of the gap. It ticked.',
+  },
+  shoestring: {
+    title: 'Shoestring',
+    intro: `Bet you cannot walk the next one out on forty.`,
+    goal: `Next one out on under 40 ${Nm.hackTime}`,
+    pass: 'On a shoestring. I owe you a hot meal.',
+    fail: 'Over budget. Fine. My treat this time.',
+  },
+  blind: {
+    title: 'Three blind corners',
+    intro: 'Next walk out: three cameras frozen, under sixty. Bet?',
+    goal: [`Freeze three cameras ({ask1}), next one out, under 60`, `Freeze three cameras ({ask1}), next one out, under 60`, `Freeze three cameras, next one out, under 60`],
+    pass: 'Three blind corners. It never saw a thing.',
+    fail: 'It saw you. The bet stands for next time.',
+  },
+};
+
+// A run's card and the pause menu (src/ui/lesson.js, src/ui/menu.js).
+export const RUN = {
+  replay: 'REPLAY',
+  leave: ['Hold Backspace to leave', 'Leave: {help} › Leave', 'Leave: menu › Leave'],
+  leaveRow: 'Leave the replay', leaveTrial: 'Leave the trial', dropBet: 'Call off the bet',
+  left: 'Another time, then.',
+  ko: 'Up. That one does not count.',
+  back: 'Back where you were.',
+  lapsed: 'Time. We will call that a draw.',
+};
+
+// Settings › PLAY, the Assist rows (src/ui/menu.js). The timing assist is the one a lesson offers at its third rung.
+export const ASSIST_ROWS = {
+  timing: ['Timing assist', `wider late-dodge window, slower lesson ${Nm.watchers}; the ${Nm.warden} too`],
+  slow: ['Slower world', `${Nm.city} runs at four-fifths speed; the ${Nm.warden} too`],
+};

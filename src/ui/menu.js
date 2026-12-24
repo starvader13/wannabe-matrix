@@ -18,6 +18,7 @@ import { padState } from '../pad.js';
 import { openCamp, updateCampPanel, drawCampPanel } from './camp.js';
 import { Nm, poss } from '../names.js';
 import { updateMapPanel, openMap, canMap } from './map.js';
+import { ASSIST_ROWS, RUN } from '../script/mastery.js';
 
 const queue = [];                                   // keys to press once the menu has closed (T, Tab, O)
 export const menuKeys = () => queue.splice(0);
@@ -70,7 +71,10 @@ function pauseRows() {
   ];
   // A lesson running (src/lessons.js): skip it from here on every device, and take the wider gap when it is offered.
   const ls = G.on.lessonRows ? G.on.lessonRows() : [];
-  ls.forEach((r, i) => rows.splice(1 + i, 0, { name: r.name, note: r.note, go() { resume(); r.go(); } }));
+  // (A replay's skip is a way out of it, said so: src/mastery.js. A Trial or a Bet on: leave it, or call it off.)
+  const ms = G.on.masteryRows ? G.on.masteryRows() : [];
+  const replay = !!G.lessons?.active?.replay;
+  [...ls, ...ms].forEach((r, i) => rows.splice(1 + i, 0, { name: replay && r.go === ls[0]?.go ? RUN.leaveRow : r.name, note: r.note, go() { resume(); r.go(); } }));
 
   if (G.realm === 'sim' && !tick && p && !p.auto) rows.push({ name: `Let ${Nm.control} play`, note: 'she carries on by herself until you move', go() { resume(); queue.push('KeyT'); } });
   if (op.unlocked) {
@@ -113,8 +117,11 @@ function settingsRows(tab) {
     // Focus is press-to-switch by default (src/player.js); some hands want it held. Keyboard only: the pad's trigger
     // always holds, and a phone's button always switches.
     ...(device.kind === 'touch' ? [] : [toggle('Hold Q for Focus', 'holdFocus', 'keyboard: Focus lasts while Q is held; off, Q switches it on and off')]),
-    // The wider dodge window (src/player.js threatened): a lesson offers it as help; here it is kept for good.
-    toggle('Wider dodge window', 'assistTiming', 'more time to dodge late and slow the world; the Warden too'),
+    // Assist (lessons-design §3.7). Timing: the wider late-dodge window and slower lesson Watchers (src/player.js
+    // threatened, src/mind/fight.js); a lesson offers it at its third rung for that lesson only, here it is kept for
+    // good. Slower world: the City at four-fifths speed (src/mastery.js worldRate). Both off by default.
+    toggle(ASSIST_ROWS.timing[0], 'assistTiming', ASSIST_ROWS.timing[1]),
+    toggle(ASSIST_ROWS.slow[0], 'assistSlow', ASSIST_ROWS.slow[1]),
     // Hunger: Iris's body and the camp's tins (src/camp.js). Off, nobody goes hungry; the camp keeps its morale, its
     // stances and its votes.
     { name: 'Hunger', kind: 'switch', get: () => !G.bodyOff, set: v => { setSetting('hunger', v); G.bodyOff = !v; }, note: 'the camp eats from the crate, and so do you' },
