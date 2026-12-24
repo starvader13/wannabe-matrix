@@ -14,6 +14,7 @@ import { viewHeld } from '../pad.js';
 import { SW, layer, hallOpen, irisState, still, canSit } from '../switching.js';
 import { BONE, RED, ICE, DARK, BLUE, MONO, TAU, limit, rect, text, label, safe } from './paint.js';
 import { Nm, Up } from '../names.js';
+import { slots, slotTop } from './notices.js';
 
 export const GREEN = '#7dffb0';
 const LAYERS = [['street', 'IRIS'], ['line', 'LINE'], ['hall', 'HALL']];
@@ -121,7 +122,9 @@ export const CUE_LIFE = 20;
 function cue(c, w, h, d) {
   if (!G.switchPrompt || G.tips?.switched || G.control !== 'wren' || G.realm !== 'sim' || d.touch || G.dialog) return;
   if (G.t - (G.switchPromptAt ?? G.t) > CUE_LIFE) return;
-  const a = d.still ? 1 : 0.65 + 0.35 * Math.sin(G.t * 5), y = h - 118;
+  // Its own slot: above every line at the foot of the screen (src/ui/notices.js slots), never on one.
+  const y = Math.min(h - 118, slotTop(h) - 16 - 8), a = d.still ? 1 : 0.65 + 0.35 * Math.sin(G.t * 5);
+  slots.push({ who: 'cue', y0: y - 16, y1: y + 16 });
   c.globalAlpha = a;
   rect(c, w / 2 - 130, y - 16, 260, 32, 'rgba(8,14,20,0.8)');
   rect(c, w / 2 - 130, y - 16, 3, 32, GREEN);

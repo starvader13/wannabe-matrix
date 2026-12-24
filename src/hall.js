@@ -280,6 +280,8 @@ export function chatterPair(names, bornOut, rnd = Math.random) {
 }
 function chatter(dt) {
   const t = hall.talk;
+  // Not over a scene, and not in the last step (Control's cabinet and the end): the camp holds its breath.
+  if (G.dialog || G.over || G.stage >= 6) { t.lines.length = 0; t.i = 0; t.about = null; t.t = Math.max(t.t, 3); return; }
   // A piece about Control's paper (src/camp.js debtTalk) is only for a quiet moment Iris is there for: broken off, it
   // is not counted as said, and comes again later.
   if (t.about && !camp.lampQuiet()) { t.about = null; t.lines.length = 0; t.i = 0; t.t = 2; return; }

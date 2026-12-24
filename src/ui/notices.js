@@ -100,7 +100,15 @@ export function subtitleShade(c, w, h) {
   c.restore();
 }
 
+// The foot of the screen is a stack of slots, never one line over another: from the bottom, the loudspeaker's (or
+// Control's) line, Max's radio above it, a voice above that, Iris's thought (the teaching line) above them all; and
+// anything else that wants the foot (Max's first-time cue, src/ui/layers.js) goes above the highest of them. Each
+// line drawn here writes its box (HUD units) into slots, for whatever is drawn after, and for the tests.
+export const slots = [];
+const slot = (who, y0, y1) => { slots.push({ who, y0, y1 }); };
+export const slotTop = (fallback) => slots.reduce((m, s) => Math.min(m, s.y0), fallback);
 export function messages(c, w, h, d, unit, footer, head = 0) {
+  slots.length = 0;
   if (turn.banner) return;                     // the banner has the screen
   const th = G.thought, tl = G.tallyLine, cine = cineUp(d);
   const speaking = tl && G.t < tl.until && !d.real && !cine;
@@ -117,14 +125,16 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   // Argus's line sits where Lethe's does, or stacked above it when both are talking. He is only heard inside the game.
   const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away && !cine;
   const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];
-  const tickTop = (speaking ? top-34 : bottom)-(said.length-1)*20;
+  const over = speaking && tl.who ? 48 : 34;            // a loudspeaker's line carries its name above it: clear that too
+  const tickTop = (speaking ? top-over : bottom)-(said.length-1)*20;
   if (th && G.t < th.until && !turn.voice && !turn.feed && !cine) {
     const max = Math.min(600, w - (d.touch ? 440 : d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
-    const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31 : speaking ? top-31 : h-footer-20);
+    const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31 : speaking ? top-(tl.who ? 45 : 31) : h-footer-20);
     // On a phone the foot of the picture is thumbs and buttons: her thoughts go up under the objective instead.
     const y = d.touch ? Math.max(head + 40, h * .27) + (rows.length - 1) * 12 : base - (rows.length - 1) * 12;
     c.globalAlpha = d.still ? 1 : limit((th.until - G.t) / 1.2);
     shadow(c, w / 2, y, max, rows.length * 24 + 21);
+    if (!d.touch) slot('thought', y - (rows.length - 1) * 12 - 12, y + (rows.length - 1) * 12 + 12);
     for (let i = 0; i < rows.length; i++) {
       text(c, rows[i], w / 2, y + (i - (rows.length - 1) / 2) * 24, 19, d.fg, 'italic 400', 'center', max, SERIF);
     }
@@ -136,17 +146,19 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
     label(c, Up.max, x - 23, tickTop + 1, BLUE, 'right');
     rect(c, x - 14, tickTop - 9, 2, (said.length-1)*20 + 18, BLUE);
     for (let i = 0; i < said.length; i++) text(c, said[i], x, tickTop + i * 20, 16, ICE, 500, 'left', max);
+    slot('max', tickTop - 10, tickTop + (said.length - 1) * 20 + 10);
     c.globalAlpha = 1;
   }
   const vo = G.voice;
   if (vo && G.t < vo.until && !d.real && !turn.feed && !vo.cine) {
     // Adrian is a thought-coloured line (it is him, and it is not); Charon speaks plainly, from somewhere else.
     const adrian = vo.who === 'Adrian', ink = adrian ? '#f2c46b' : BONE, rows = wrap(c, vo.text, max, 16, adrian ? 'italic 500' : 500, adrian ? SERIF : undefined, true);
-    const vy = (calling ? tickTop : speaking ? top : bottom) - (calling || speaking ? 34 : 0) - (rows.length - 1) * 20;
+    const vy = (calling ? tickTop : speaking ? top : bottom) - (calling ? 34 : speaking ? over : 0) - (rows.length - 1) * 20;
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - vo.t0) / .25, (vo.until - G.t) / .6));
     label(c, vo.who.toUpperCase(), x - 23, vy + 1, ink, 'right');
     rect(c, x - 14, vy - 9, 2, (rows.length - 1) * 20 + 18, ink);
     for (let i = 0; i < rows.length; i++) text(c, rows[i], x, vy + i * 20, 16, ink, adrian ? 'italic 500' : 500, 'left', max, adrian ? SERIF : undefined);
+    slot('voice', vy - 10, vy + (rows.length - 1) * 20 + 10);
     c.globalAlpha = 1;
   }
   if (!speaking) return;
@@ -156,6 +168,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   else label(c, Up.control, x - 23, top + 1, BONE, 'right');
   rect(c, x - 14, top - 9, 2, bottom - top + 18, d.accent);
   for (let i = 0; i < lines.length; i++) text(c, lines[i], x, top + i * 20, 16, BONE, 500, 'left', max);
+  slot('control', top - (tl.who ? 29 : 10), bottom + 10);
   c.globalAlpha = 1;
 }
 
@@ -177,6 +190,7 @@ export function cinema(c, w, h, d) {
   const mid = (d.touch ? h * 0.72 : h * 0.74) + rise, top = mid - (rows.length - 1) * lh / 2;
   c.globalAlpha = a;
   shadow(c, w / 2, mid - 8, max * 0.62 + 60, rows.length * lh / 2 + 44);
+  slot('cinema', top - lh * 0.5 - 20, top + (rows.length - 1) * lh + lh * 0.5);
   if (vo.who) label(c, vo.who.toUpperCase(), w / 2, top - lh * 0.5 - 12, adrian ? ink : '#e7c98a', 'center', max, d.touch ? 10 : 12);
   if (vo.late && Array.isArray(vo.words) && rows.length === 1) lateWords(c, vo.words, w / 2, top, size, ink, weight, a);
   else for (let i = 0; i < rows.length; i++) text(c, rows[i], w / 2, top + i * lh, size, ink, weight, 'center', max + 40, SERIF);

@@ -274,6 +274,8 @@ function startCurfew(i) {
   A.repeat = A.again; A.again = true;            // the second curfew here is 'by popular request'
   say(A.repeat ? W.PA.again(areaName(i)) : W.PA.warn(areaName(i)), i, 2);
   if (i === G.civic.here) G.civic.reply = { area: i, at: MIND.now + 7 };     // and someone nearby answers it
+  // Where Iris is, it starts with one short banner, so a street emptying is never a mystery (one, never stacked).
+  if (i === G.civic.here && !(G.banner && G.t - G.banner.t0 < 6)) G.banner = { kicker: W.CURFEW_BANNER.kicker, title: W.CURFEW_BANNER.title(areaName(i)), text: W.CURFEW_BANNER.text, t0: G.t };
   CV.save();
 }
 // One line waiting at a time: a change of policy (2) replaces chatter (1), never the other way round; chatter that

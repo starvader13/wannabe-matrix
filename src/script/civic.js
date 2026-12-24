@@ -137,3 +137,6 @@ export const HALL = {
 export const TOLD_AGAIN = name => `${Nm.max}: It was ${name}. The same one who told ${Nm.control} about you on the street.`;
 // The notes page: mood and what Iris can do about a name on a notice.
 export const NOTES_MORE = `Each part of town has a mood, the word after its level: ${Nm.grateful} streets tell ${Nm.control} everything and hurry home; ${Nm.stubborn} ones look away, take their time and stay out. Hurting people makes a street more ${Nm.grateful}; standing up for people makes it more ${Nm.stubborn}. If ${Nm.control} names someone you know on a notice, talk to them or to whoever told. ${Nm.max} can change a notice from his street feed.`;
+
+// The banner when a curfew starts where Iris is (src/civic.js startCurfew): brief, plain.
+export const CURFEW_BANNER = { kicker: Up.curfew, title: area => `${area.toUpperCase()} IS UNDER ${Up.curfew}`, text: 'Shops are shutting and everyone is going home until it lifts.' };

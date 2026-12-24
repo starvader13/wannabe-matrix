@@ -131,6 +131,24 @@ The legend is the first block of WHO IS WHO in the field notes (H).
 - LOW: Adrian's escort option reads "Take his hand"; the lamp says "Talk to Ruth" from her lesson on; Control's
   cabinet has no E on it until her father is out ("Control's cabinet · not yet"); patience 3/2 fixed (item 6).
 
+## Round 2
+
+- The foot of the screen is a stack of slots (src/ui/notices.js `slots`): from the bottom Control/loudspeaker,
+  Max's radio, a voice, then Iris's thought (the teaching line); Max's first-time cue goes above the highest one.
+  Tested: no two boxes intersect (the loudspeaker's name above its line was meeting Max's line too).
+- The floating "8": a blow's damage number stayed where the blow landed (over a doorway, mid-air once the target
+  moved); it now rides on whoever took it, and there is none over Iris (her health says it). src/marks.js floatAt.
+- The cyan diamonds were a mark over every sleeper's head (cyan; amber once ready). Now: only the objective's one and
+  anyone ready to wake, in green; every sleeper (white) and stand-ins (grey boxes) only with More HUD info.
+- One wording: "held by fear / comfort / love / pride" once read (street label and conversation), else "asleep".
+- Edge arrows pointing the same way stack their names; a thing marked twice gets one ring and one name.
+- The camp is silent over any scene and in the last step (the cabinet, the end).
+- A curfew starting where Iris is: one short banner ("WEST SIDE IS UNDER CURFEW").
+- The ending's camp line no longer repeats Ruth's lamp line; the greyed "· · ·" option is gone.
+- Settings names the tab keys ("Q E  TABS", the pad's bumpers) at a readable size and ink.
+
+Not done: (a) hack numbering, put to the owner. TOUCH tab left as is.
+
 Not done (owner call or out of time): (a) the two numbered lists are different systems (Iris's calls are named by
 whichever of Max's scripts answers keys 1-3; Max's console hacks are fixed 1-6), so unifying them is a design change:
 the quiet screen now hides Iris's call row (More HUD info shows it). "held by Control" vs "held by fear", the "8"

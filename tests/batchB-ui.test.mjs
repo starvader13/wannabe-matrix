@@ -458,3 +458,68 @@ test("the Hall: Control's cabinet has no E on it before her father is out; Ruth 
   assert.doesNotMatch(G.hint?.text || '', /woman by the lamp/);
   G.realm = 'sim';
 });
+
+/* ---------- round 2 (2026-12-24): slots at the foot, marks over heads, the LOWs ---------- */
+
+const { slots } = await import(S + 'ui/notices.js');
+const apart = list => { for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) { const a = list[i], b = list[j]; if (a.y0 < b.y1 && b.y0 < a.y1) return `${a.who} ${Math.round(a.y0)}-${Math.round(a.y1)} meets ${b.who} ${Math.round(b.y0)}-${Math.round(b.y1)}`; } return ''; };
+
+test("the foot of the screen is slots: Max's first-time cue, the teaching line and the subtitles never overlap", () => {
+  street(); G.tips = {}; G.switchPrompt = true; G.switchPromptAt = G.t; G.feed.length = 0;
+  // The teaching line alone, with the cue (the overlap in after_fight.png).
+  const teach = () => { G.thought = { text: 'Its shoulder drew back. Dodge now: Space, just before it lands.', until: G.t + 30 }; };
+  teach(); G.switchPromptAt = G.t; hud(2);
+  assert.deepEqual(slots.map(s => s.who).sort(), ['cue', 'thought']);
+  assert.equal(apart(slots), '');
+  // Control's loudspeaker, Max on the radio and the cue: stacked, each in its own place.
+  G.thought = null; G.switchPromptAt = G.t;
+  G.tallyLine = { text: 'I have arranged an early finish for the West Side. Please head home. There is no need to ask for leave.', until: G.t + 30, who: 'LOUDSPEAKER' };
+  G.tickLine = { text: 'It just put on Tobiah. South of you, and walking, and I do not like the look of it.', until: G.t + 30, t0: G.t };
+  hud(2);
+  assert.ok(['control', 'max', 'cue'].every(k => slots.some(s => s.who === k)), slots.map(s => s.who).join());
+  assert.equal(apart(slots), '');
+  G.tallyLine = null; G.tickLine = null; G.switchPrompt = false; G.tips = { switched: true };
+});
+
+test('marks over heads keep the colour language: only the goal on the quiet screen, and no cyan; numbers ride their owner', async () => {
+  const { headMark, floatAt } = await import(S + 'marks.js');
+  street();
+  const [a, b] = G.residents.filter(r => !r.bot && !r.awake && !r.kin);
+  a.doubt = 0; b.doubt = 0; a.cracked = b.cracked = false; G.markWho = a;
+  assert.equal(headMark(a, false), 'goal'); assert.equal(headMark(b, false), null, 'a passer-by: nothing over the head');
+  assert.equal(headMark(b, true), 'plain'); b.doubt = 3; assert.equal(headMark(b, false), 'goal', 'ready to wake');
+  assert.equal(headMark({ bot: true }, false), null);
+  const src = (await import('node:fs')).readFileSync(new URL('../src/render3d.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src.slice(src.indexOf('const MARK = {'), src.indexOf('const MARK = {') + 400), /0x5abee1|color: CYAN/);
+  const u = { x: 10, y: 10, kind: 'usher' };
+  const f = { tone: 'dmg', owner: u, x: 0, y: 0 }; u.x = 300; assert.deepEqual(floatAt(f), { x: 300, y: 10 }, 'the number moves with who took the blow');
+  assert.equal(floatAt({ tone: 'dmg', owner: p, x: 0, y: 0 }), null, 'no number over Iris');
+  G.markWho = null; b.doubt = 0;
+});
+
+test('one wording for what holds a sleeper; no greyed "· · ·" option; the ending says the lamp line once', async () => {
+  const { streetHint } = await import(S + 'story.js');
+  const { ENDING_2 } = await import(S + 'script/climax.js');
+  const { END_CAMP } = await import(S + 'script/camp.js');
+  street();
+  const a = G.residents.find(r => !r.bot && !r.awake && !r.kin && !r.authored);
+  a.read = true; a.hold = 'fear'; a.doubt = 0; a.cracked = false; a.x = p.x + 20; a.y = p.y; a.moving = false;
+  G.oda.hidden = true;
+  streetHint();
+  assert.equal(G.hint?.ref, a, JSON.stringify(G.hint?.text));
+  assert.match(G.hint.text, /held by fear/); assert.doesNotMatch(G.hint.text, new RegExp('held by ' + Nm.control));
+  G.stage = 1; pe.residentMenu(a);
+  assert.ok(G.dialog && !G.dialog.options.some(o => /· · ·/.test(o.label)), 'no placeholder row');
+  G.dialog = null; G.stage = 4;
+  const lines = ENDING_2(false).lines.slice(); lines.splice(lines.length - 1, 0, END_CAMP.door.kee);
+  assert.equal(lines.filter(l => /lamp/.test(l)).length, 1, lines.join(' / '));
+  a.x = 40; a.y = 40; a.read = false;
+});
+
+test('a curfew starting where Iris is says so in one short banner; Settings names the tab keys readably', async () => {
+  const { CURFEW_BANNER } = await import(S + 'script/civic.js');
+  assert.match(CURFEW_BANNER.title('West Side'), /WEST SIDE .*CURFEW/);
+  const src = (await import('node:fs')).readFileSync(new URL('../src/civic.js', import.meta.url), 'utf8');
+  assert.match(src.slice(src.indexOf('function startCurfew')), /G\.banner = \{ kicker: W\.CURFEW_BANNER/);
+  assert.ok(PROMPTS.tabs, 'a tabs key');
+});

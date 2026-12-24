@@ -5,7 +5,7 @@ import { live } from './combat.js';
 import { spawnGuard, spawnKeeper, describe, resettleDazed, takeBackOne, updateStandIns, spawnAlly, addHeat, sawShoot } from './agents.js';
 import { say, scene } from './ui.js';
 import * as SP from './script/spine.js';
-import { initPersuade, sleepersWord, sleepersBack, residentMenu, updateStand, tryExtract, flow, pips, freedCount, ESC } from './persuade.js';
+import { initPersuade, sleepersWord, sleepersBack, residentMenu, updateStand, tryExtract, flow, pips, freedCount, ESC, holdName } from './persuade.js';
 import { initOperator, startLoom, updateOperator } from './weft_host.js';
 import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
@@ -586,7 +586,9 @@ function findHint() {
     const d = dist(p, r);
     if (d > 52) continue;
     // Once Iris knows what this place is, every sleeper's label says whose hand is on them, then what they are doing.
-    const hold = G.stage < 2 || r.bot || r.awake || r.dazed ? '' : slipping(r) ? `slipping ${poss(Nm.control)} hold · ` : `held by ${Nm.control} · `;
+    // One wording with the conversation (src/persuade.js subFor): "held by" names what holds them, once Iris has read
+    // it; before that they are only asleep.
+    const hold = G.stage < 2 || r.bot || r.awake || r.dazed ? '' : slipping(r) ? 'slipping loose · ' : r.read && !r.kin ? `held by ${holdName(r.hold || 'comfort')} · ` : 'asleep · ';
     let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${describe(r)}${civicTag(r)}`;
     if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
     // The sleeper Iris is working on wins over a shop door or a passer-by beside them.

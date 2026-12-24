@@ -163,6 +163,7 @@ function tag(c, str, x, y, color = BONE, interact = false) {
   } else shadow(c, x, y, tw + 44, 36);
   if (tw > 0) text(c, str, x, y, 14, color, 600, 'center', tw);
 }
+export const edgeTags = [];                         // the names on the screen's edge this frame (arrow)
 function arrow(c, target, color, title) {
   if (visible(over(target, .5, 0))) return false;
   const p = G.player, len = distance(target, p);
@@ -172,7 +173,14 @@ function arrow(c, target, color, title) {
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const k = Math.min((width / 2 - 40) / Math.abs(dx), (height / 2 - 140) / Math.abs(dy));
   const x = width / 2 + dx * k, y = height / 2 + dy * k;
-  if (title) tag(c, title + ' · ' + Math.round(len / 32) + 'm', x - dx * 82, y - dy * 30);
+  if (title) {
+    // Two arrows the same way (a seam and the way out): their names stack, never one over the other.
+    let ty = y - dy * 30;
+    const tx = x - dx * 82;
+    for (let i = 0; i < 4 && edgeTags.some(t => Math.abs(t.x - tx) < 190 && Math.abs(t.y - ty) < 24); i++) ty += ty > height / 2 ? -26 : 26;
+    edgeTags.push({ x: tx, y: ty });
+    tag(c, title + ' · ' + Math.round(len / 32) + 'm', tx, ty);
+  }
   c.save(); c.translate(x, y); c.rotate(angle);
   c.beginPath(); c.moveTo(-6, -10); c.lineTo(6, 0); c.lineTo(-6, 10);
   c.moveTo(-10, 0); c.lineTo(-27, 0);
@@ -294,8 +302,10 @@ function residents(c, fl, d) {
   // Max's marks: a seam always (it is the goal while it stands); his other marks, the nearest one only, unless More.
   let plainShown = 0;
   const marks = more() ? G.marks : [...G.marks].sort((a, b) => (a?.ref ? distance(p, a.ref) : 1e9) - (b?.ref ? distance(p, b.ref) : 1e9));
+  const drawnRefs = new Set();
   for (const m of marks) {
-    if (!there(m?.ref)) continue;
+    if (!there(m?.ref) || drawnRefs.has(m.ref)) continue;          // one ring and one name per thing, however often marked
+    drawnRefs.add(m.ref);
     if (!more() && G.beat?.at !== m.ref && plainShown++ >= 1) continue;
     c.globalAlpha = d.still ? 1 : limit(m.t / 1.5);
     // A seam Argus has found is gold, named, and counts down; anything else he marks is a plain ring.
@@ -344,7 +354,8 @@ function progress(c, x, y, r, f, color) {
 }
 export function field(c, w, h, scale, d, fl) {
   unit = scale; width = w; height = h;
-  mapWho = fl?.who || null;
+  edgeTags.length = 0;
+  mapWho = fl?.who || null; G.markWho = mapWho;       // the 3D marks over heads read the same target (src/render3d.js)
   const p = G.player, hint = G.hint;
   // On a phone a label in the world keeps out from under the thumbs: clear of the vitals and of the buttons.
   keepL = d.touch ? (d.lefty ? 232 : 196) : 0; keepR = d.touch ? (d.lefty ? 196 : 232) : 0;

@@ -608,7 +608,6 @@ function earlyMenu(a) {
   const options = [
     { label: 'Chat', fn() { addRel(a, p, 8); a.needs.social = 0; const line = G.stage < 2 && !a.friend && !a.kin ? (a.said2 = a.said2 || lineFor(a)) : lineFor(a); say(a.name, [line], null, sub); if (!a.friend && !a.kin) voice(a, 'small talk', line); } },
     { label: 'Give 2 coins', disabled: p.coins < 2, fn() { p.coins -= 2; a.money += 2; addRel(a, p, 18); sfx('coin'); say(a.name, [`How thoughtful. ${Nm.control} will note it down.`], null, sub); } },
-    { label: '· · ·', disabled: true },
     { label: 'Walk away', fn() { G.dialog = null; } },
   ];
   // Early on, everyone says exactly what they said last time. Word for word.

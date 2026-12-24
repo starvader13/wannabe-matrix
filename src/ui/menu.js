@@ -234,7 +234,8 @@ function drawSettings(c, w, h, fg, dim) {
       if (i === m.tab) rect(c, x, 99, tw - 6, 3, RED);
       zone(c, x, 62, tw, 42, { key: 'tab' + i, tap() { m.tab = i; m.sel = limit(m.sel, -1, settingsRows(i).length - 1); m.armed = 0; click(); } });
     });
-    if (!onTouch()) label(c, '{NAV}  CHOOSE      ← →  CHANGE', w, 83, dim, 'right', w - TABS.length * tw - 10, 11);
+    // The keys, readable: the tab key named (it was missing, and the pad's bumpers were a smudge at 11 px in the dim ink).
+    if (!onTouch()) text(c, '{TABS}  TABS     {NAV}  CHOOSE     ← →  CHANGE', w - 4, 83, 13, fg, 600, 'right', w - TABS.length * tw - 14);
   }
   const top = 108, step = Math.min(56, (h - top - 8) / Math.max(4, rows.length));
   rows.forEach((r, i) => {
