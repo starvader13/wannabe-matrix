@@ -125,9 +125,18 @@ function day(secs, each) {
   }
 }
 
+// The rest of the street, out of the way and standing still: the street's own life (a pickpocket, a chat, someone
+// staring) is unseeded and would make a test about one sleeper's day depend on the run. (Those reactions are fine in
+// the game: a convinced sleeper comes back to their spot afterwards. That is tested on its own below.)
+function quietStreet(keep) {
+  for (const r of G.residents) if (!keep.includes(r)) { put(r, { x: 40, y: 40 }); r.act = { type: 'idle', t: 1e9 }; r.away = false; }
+  G.ushers.length = 0;
+}
+
 test('E6: convinced, they stay near where they were convinced and face Iris; the unconvinced go on with their day', () => {
   reset(); put(p, plaza);
   const a = sleeper(4, 3), b = sleeper(5, 1);
+  quietStreet([a, b, plain()[6]]);
   put(a, { x: plaza.x + 40, y: plaza.y }); put(b, { x: plaza.x - 40, y: plaza.y });
   a.act = { type: 'idle', t: 0 }; b.act = { type: 'idle', t: 0 };
   const at = { x: a.x, y: a.y };
@@ -151,8 +160,32 @@ test('E6: convinced, they stay near where they were convinced and face Iris; the
   assert.equal(c.act.type, 'wait', 'convinced mid-errand: they wait');
   assert.ok(Math.hypot(c.x - from.x, c.y - from.y) < 70);
   // Woken: no longer waiting.
+  // Frightened off their spot (a pickpocket, a fight), they run, and then come back and wait again.
+  c.act = { type: 'idle', t: 0 }; day(1);
+  const home2 = { ...c.convAt };
+  assert.notEqual(world.tileAt(Math.floor(home2.x / world.T), Math.floor(home2.y / world.T)), world.ROAD, 'never a spot in the road');
+  ag.begin(c, 'flee', { x: c.x + 60, y: c.y }); c.act.from = 'a pickpocket';
+  day(20);
+  assert.equal(c.act.type, 'wait', 'back to waiting after the fright');
+  assert.ok(Math.hypot(c.x - home2.x, c.y - home2.y) <= ag.WAIT.home + 4, 'at their own spot');
   ag.wake(a); assert.equal(a.convAt, null);
   a.dazed = a.awake = false; a.doubt = 0; c.doubt = 0;
+});
+
+test('E6: convinced in the road, they wait on the nearest pavement, and the spot stays put', () => {
+  reset();
+  let road = null;
+  for (let j = 4; j < 60 && !road; j++) for (let i = 4; i < 80 && !road; i++) if (world.tileAt(i, j) === world.ROAD && world.walkPx((i + 0.5) * world.T, (j + 0.5) * world.T)) road = { x: (i + 0.5) * world.T, y: (j + 0.5) * world.T };
+  assert.ok(road, 'a road in the city');
+  const a = sleeper(13, 3); quietStreet([a]); put(p, { x: road.x + 300, y: road.y });
+  put(a, road); a.convAt = { ...road }; a.act = { type: 'wait', phase: 'do', t: 0 };
+  day(4);
+  const spot = { ...a.convAt };
+  assert.notEqual(world.tileAt(Math.floor(spot.x / world.T), Math.floor(spot.y / world.T)), world.ROAD, 'moved to the pavement');
+  assert.ok(Math.hypot(spot.x - road.x, spot.y - road.y) < 5 * world.T, 'the nearest one');
+  put(a, { x: spot.x + 30, y: spot.y }); day(3);
+  assert.deepEqual(a.convAt, spot, 'it does not follow them about');
+  a.doubt = 0;
 });
 
 test('E6: the wake prompt reaches further for someone convinced, and the wake channel holds over it', () => {
@@ -284,6 +317,8 @@ test('review: past arm\'s length a convinced sleeper does not take E from someon
   for (const r of G.residents) if (Math.hypot(r.x - p.x, r.y - p.y) < 160) put(r, { x: 40, y: 40 });
   const a = sleeper(11, 3); put(a, { x: p.x + 80, y: p.y }); a.act = { type: 'wait', phase: 'do', t: 0 };
   const w = sleeper(12, 0); Object.assign(w, { awake: true, dazed: true, steady: true, follow: true }); put(w, { x: p.x - 40, y: p.y });
+  // (Walking with her, they are moving; the one waiting is not. Set, not left to whatever the last test's frame said.)
+  w.moving = true; a.moving = false;
   story.streetHint();
   assert.equal(G.hint && G.hint.ref, w, 'the one beside her wins: ' + (G.hint && G.hint.text));
   w.dazed = w.awake = w.steady = w.follow = false; a.doubt = 0; G.oda.hidden = false;

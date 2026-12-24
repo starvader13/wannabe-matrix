@@ -657,7 +657,8 @@ function findHint() {
     // (Out past arm's length, on the wider wake reach, they count for a little less, not more: a convinced sleeper ahead
     // does not take E from someone walking with her, or a door, just behind.)
     const focus = d > TALK_REACH ? 1.2 : G.stage === 4 && !r.bot && !r.awake && (r === fw || r.doubt >= 1) ? 0.6 : 1;
-    add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, reach, (r.moving ? 1.5 : 1) * focus);
+    // (Someone walking with her is always moving: that is no reason for a passer-by to take E from them.)
+    add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, reach, (r.moving && !(r.dazed && r.steady) ? 1.5 : 1) * focus);
   }
   // The clock: offered from anywhere round the tower's foot (the prompt sits on the side she is on), from further out
   // once the help ladder has put a marker on it, and it wins over someone walking past (lessons-design L1).

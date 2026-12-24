@@ -1,6 +1,6 @@
 import { G, feed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
-import { setBodies, T, PW, PH, places, buildings, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, tickIdle, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
+import { walkPx, setBodies, T, PW, PH, places, buildings, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, tickIdle, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
 import { navFollow, navSpot } from './nav.js';
 import { lightFor, kerbWait, offRoad, kerbLog, slipCar } from './traffic.js';
 import { rand, pick, dist, clamp, TAU, angDiff } from './util.js';
@@ -563,11 +563,25 @@ function beginWait(a) {
   a.act = { type: 'wait', phase: 'do', t: 0, age: 0, other: null };
   a.path = null; a.target = null;
 }
+// The middle of the nearest walkable tile that is not road, a few tiles round a point at most.
+function kerbNear(w) {
+  const cx = Math.floor(w.x / T), cy = Math.floor(w.y / T);
+  let best = null, bd = Infinity;
+  for (let r = 1; r <= 4 && !best; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    if (Math.max(Math.abs(i), Math.abs(j)) !== r || tileAt(cx + i, cy + j) === ROAD) continue;
+    const x = (cx + i + 0.5) * T, y = (cy + j + 0.5) * T;
+    if (!walkPx(x, y) || !roomAt(x, y, 8)) continue;
+    const d = Math.hypot(x - w.x, y - w.y);
+    if (d < bd) { bd = d; best = { x, y }; }
+  }
+  return best;
+}
 function waitStep(a, act, dt) {
   if (!waitsForHer(a)) { a.convAt = null; decide(a); return; }
   let w = a.convAt || (a.convAt = { x: a.x, y: a.y });
-  // Convinced while crossing: the kerb they were put on (src/traffic.js offRoad) is where they wait, not the road.
-  if (tileAt(Math.floor(w.x / T), Math.floor(w.y / T)) === ROAD) w = a.convAt = { x: a.x, y: a.y };
+  // Convinced while crossing: they wait on the nearest pavement to that spot, not in the road. (Not "wherever they are
+  // now": while they still stood in the road that moved the spot with them every frame, and a fright carried it off.)
+  if (tileAt(Math.floor(w.x / T), Math.floor(w.y / T)) === ROAD) w = a.convAt = kerbNear(w) || { x: a.x, y: a.y };
   const p = G.player;
   // Pushed off their spot (a crowd, a fight's scatter): back to it, along the pavements.
   if (dist(a, w) > WAIT.home) {
