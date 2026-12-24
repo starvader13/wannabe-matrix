@@ -55,6 +55,6 @@ New tests, all failing on the old code:
 Updated on purpose: `tests/batchE-ui.test.mjs`, where the feed's STATE now uses the shared `NO_TARGET`.
 
 ## Final run
-- `node --test tests/`: **1048 tests, 1048 pass, 0 fail** (1042 before item 8's test; the Batch E merge's count was 1032).
+- `node --test tests/`: **1048 tests, 1048 pass, 0 fail**.
 - Smokes **25/25 ok**: seeds 1, 2, 3, 7 and 11, each run as story, resume, SOLIDS=1 story, TRAFFIC=1 SOLIDS=1 story, and lessons.
 - No browser was launched.
