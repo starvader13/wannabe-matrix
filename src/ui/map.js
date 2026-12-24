@@ -229,7 +229,12 @@ export function goal() {
   // The help ladder's own "go here" in step 0 (src/guide.js: G.guide.mark), then anyone else's (G.goHere).
   const gm = G.stage === 0 && G.guide?.mark, at = gm && (isFinite(gm.x) ? gm : gm.ref || gm.at);
   if (at && isFinite(at.x) && isFinite(at.y)) return { x: at.x, y: at.y, kind: 'place', label: gm.label || gm.text || '', ladder: true };
-  if (G.goHere && isFinite(G.goHere.x)) return { x: G.goHere.x, y: G.goHere.y, kind: 'place', label: G.goHere.label || '', ladder: true };
+  if (G.goHere && isFinite(G.goHere.x)) {
+    // (Ruth's THE WAY OUT, L10, is the way out: one green ring and "Head for", not a gold lead over it: QA d2e2.)
+    const ex = exitSpot();
+    if (Math.hypot(G.goHere.x - ex.x, G.goHere.y - ex.y) < 60) return { ...ex, kind: 'exit', label: 'way out' };
+    return { x: G.goHere.x, y: G.goHere.y, kind: 'place', label: G.goHere.label || '', ladder: true };
+  }
   if (G.stage === 0) {
     // The lead the objective names: the guide's (src/guide.js rotates past one she is stuck on), else the first open.
     const lid = G.guide?.skip ? currentLead(LEADS) : LEADS.find(([id]) => !G.clues.includes(id))?.[0];

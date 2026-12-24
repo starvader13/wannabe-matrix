@@ -432,3 +432,15 @@ test('QA d2e2: L10 Walk them home counts the hand taken from their menu (the con
   assert.match(LN.cardState().goal, /clock tower/, 'on to the walk');
   p.hand = null;
 });
+
+test('QA d2e2: on the map, Ruth\'s THE WAY OUT is the way out (green, "Head for"), not a gold lead on top of it', async () => {
+  const MP = await import(S + 'ui/map.js');
+  const PSx = await import(S + 'persuade.js');
+  const ex = PSx.exitPoint();
+  G.goHere = { x: ex.x, y: ex.y, label: 'THE WAY OUT' };
+  const g = MP.goal();
+  assert.equal(g.kind, 'exit'); assert.match(MP.mapHeading('West Side', g), /Head for: way out/);
+  G.goHere = { x: ex.x + 400, y: ex.y, label: 'THE QUIET YARD' };
+  assert.equal(MP.goal().kind, 'place', 'any other lesson place stays a gold lead');
+  G.goHere = null;
+});
