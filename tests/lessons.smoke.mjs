@@ -362,13 +362,14 @@ if (PASS === 'mastery') {
     if (p.counterT > 0 || i % 5 === 0) press('KeyJ');
   });
   assert(until(() => !MS().run, 6), 'the Trial ends: ' + JSON.stringify(MS().last));
+  const trial = MS().last?.how;
   assert(Math.hypot(p.x - at.x, p.y - at.y) < 2, 'back where she stood');
   assert.equal(story(), before, 'unchanged by the Trial');
   assert(!G.ushers.some(u => (u.trial || u.lesson) && u.alive && !u.leaving), 'its Watchers go');
   // Max's Bet: armed, called off from the pause menu.
   assert(MA.pageAct(item('voice', 'trial')) || !item('voice', 'trial'), 'Shoestring armed');
   if (MS().bet) { MA.masteryRows()[0].go(); assert(!MS().bet, 'called off'); }
-  const trial = MS().last?.how, best = MS().best.answer || 0;
+  const best = MS().best.answer || 0;
   const back = clean(JSON.parse(JSON.stringify(capture())));
   MA.masteryBack(back);
   assert.equal(MS().best.answer || 0, best, 'the Trial\'s best survives the save');
