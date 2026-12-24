@@ -83,7 +83,8 @@ function pauseRows() {
   if (G.camp && G.stage >= 4) rows.push({ name: 'The camp', note: 'day ' + G.camp.day + ' · who is out, the tins, the council', go() { openCamp('pause'); } });
   if (fingers() && canFullscreen()) rows.push({ name: isFullscreen() ? 'Leave full screen' : 'Full screen', go() { if (isFullscreen()) leaveFullscreen(); else goFullscreen(true); } });
   // Last, and asked twice: the story is saved as it stands and the title comes back, where Continue picks it up.
-  rows.push({ name: 'Quit to title', kind: 'action', confirm: true, note: 'your story is saved; Continue picks it up', go() { resume(); quitToTitle(); } });
+  rows.push({ name: 'Quit to title', kind: 'action', confirm: true, note: 'your story is saved; Continue picks it up',
+    go() { if (quitToTitle()) resume(); else if (G.menu) G.menu.saveFail = performance.now() + 5000; } });
   return rows;
 }
 
@@ -228,6 +229,7 @@ function marker(c, y, hgt, w, on, touched) {
 // A phone held on its side has room for about seven 44px rows: a longer list goes into two columns (names only)
 // rather than rows too thin for a thumb.
 export const PAUSE_ROW_MIN = 44;
+export const SAVE_FAILED = 'Could not save here: not quitting';
 function drawPause(c, w, h, fg, dim) {
   const m = G.menu, rows = pauseRows();
   head(c, w, G.control === 'tick' ? `Paused  /  ${Nm.max}` : 'Paused', fg);
@@ -235,8 +237,9 @@ function drawPause(c, w, h, fg, dim) {
   const step = Math.min(50, room / per), cw = cols > 1 ? (w - 16) / 2 : w;
   rows.forEach((r, i) => {
     const col = Math.floor(i / per), y = top + (i % per) * step, x0 = col * (cw + 16);
-    const armed = r.kind === 'action' && performance.now() < m.armed && m.armedRow === r.name;
-    const again = pick('Press again to quit', 'Press again to quit', 'Tap again to quit');
+    const armed = r.kind === 'action' && (performance.now() < m.armed && m.armedRow === r.name || performance.now() < (m.saveFail || 0));
+    const failed = r.kind === 'action' && performance.now() < (m.saveFail || 0);
+    const again = failed ? SAVE_FAILED : pick('Press again to quit', 'Press again to quit', 'Tap again to quit');
     // (Placed by x0, not by a translate: a zone is kept where it is drawn, in the menu's own coordinates.)
     if (cols > 1) {
       if (i === show() || m.touch === i) { rect(c, x0 - 4, y, cw + 8, step - 2, m.touch === i ? '#fff5dc30' : '#fff5dc1c'); rect(c, x0 - 4, y, 4, step - 2, RED); }

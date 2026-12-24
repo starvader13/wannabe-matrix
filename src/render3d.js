@@ -33,7 +33,7 @@ import { strikes, mix, smooth } from './anim/motion.js';
 import { clearance, roofStop, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep, seamWires, wireAway, SEAM3D } from './camera.js';
 import { getSetting } from './settings.js';
 import { headMark, floatAt } from './marks.js';
-import { arrange, clearOf } from './ui/callouts.js';
+import { arrange, clearOf, inChannel } from './ui/callouts.js';
 import { ruleLines } from './rules.js';
 import { EDGE } from './roofs.js';
 import { makeEdges, updateEdges } from './edges3d.js';
@@ -1743,18 +1743,15 @@ function overlayCity(list, heights) {
   // What a blow did: a light numeral that jumps out and settles. Words are small and widely spaced.
   // A floater keeps its owner's spot on the map; it stands on the owner's floor and rises on screen, not across the map.
   const plates = [];                                  // the speech plates drawn so far this frame, never one over another
-  // One callout at a time: the newest word large, an older one fading in a blink, one number per person, less in
-  // slow motion; and clear of the prompts and labels (src/ui/callouts.js).
-  const shown = paused ? null : arrange(G.floaters, { slow: !!G.slow });
+  // The fight's callouts and the blows' numbers (src/ui/callouts.js) are drawn after the HUD (drawCallouts), so they
+  // keep clear of this frame's prompts and tags; here: speech, and every other word over a head (a row each).
+  late.u = u; late.on = !paused;
   if (!paused) for (const f of G.floaters) {
+    if (inChannel(f)) continue;
     f.h ??= f.owner ? floorOf(f.owner) : 0;
-    const dmg = f.tone === 'dmg', how = shown.get(f);
-    if (f.tone !== 'say' && !how) continue;
-    // A blow's number rides on whoever took it (it used to stay where the blow landed, and hung in the air, or over a
-    // doorway, once they moved). Iris's own hurt is her health on the HUD: no number over her.
     const at = floatAt(f); if (!at) continue;
     const fx = at.x, fy = at.y;
-    const q = project(fx, fy, f.h + 1.0), k = f.t / f.life, pop = 1 + 0.7 * Math.max(0, 1 - f.t / 0.1);
+    const q = project(fx, fy, f.h + 1.0), k = f.t / f.life;
     if (q.behind || !seen(fx, fy, f.h + 1.0)) continue;
     if (f.tone === 'say') {
       // Something said in the street: over the speaker's head, sentence case on a soft dark plate, drifting a little.
@@ -1778,6 +1775,42 @@ function overlayCity(list, heights) {
       ctx.fillStyle = `rgb(${BONE_RGB})`; ctx.fillText(f.text, qs.x, y);
       continue;
     }
+    if (f.row == null) {                                // words that show together take a row each
+      const taken = new Set();
+      for (const o of G.floaters) if (o !== f && o.row != null && !inChannel(o) && o.tone !== 'say' && o.t < o.life && Math.hypot(o.x - f.x, o.y - f.y) < 48) taken.add(o.row);
+      f.row = 0; while (taken.has(f.row)) f.row++;
+    }
+    ctx.globalAlpha = Math.min(1, (1 - k) * 2);
+    ctx.font = `700 ${Math.round(11 * u)}px ${SIGN}`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${(2.6 * u).toFixed(1)}px`;
+    ctx.strokeStyle = 'rgba(20,16,14,0.8)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+    ctx.fillStyle = f.text === 'BETWEEN TICKS' ? '#ff6a4a' : `rgb(${BONE_RGB})`;
+    const y = q.y - (1 - (1 - k) ** 3) * 26 * u - 66 * u - f.row * 17 * u;
+    ctx.strokeText(f.text, q.x, y); ctx.fillText(f.text, q.x, y);
+  }
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  ctx.globalAlpha = 1;
+  return amt;
+}
+
+// The fight's callouts, after the HUD has laid out this frame's prompts and tags (src/ui/field.js G.tagBoxes): the newest
+// word large, an older one fading in a blink, one number per person, one overlay in slow motion (src/ui/callouts.js).
+const late = { u: 1, on: false };
+function drawCallouts() {
+  if (!late.on) return;
+  late.on = false;
+  const u = late.u, shown = arrange(G.floaters, { slow: !!G.slow });
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const f of G.floaters) {
+    const how = shown.get(f);
+    if (!how) continue;
+    f.h ??= f.owner ? floorOf(f.owner) : 0;
+    const dmg = f.tone === 'dmg';
+    // A blow's number rides on whoever took it. Iris's own hurt is her health on the HUD: no number over her.
+    const at = floatAt(f); if (!at) continue;
+    const fx = at.x, fy = at.y;
+    const q = project(fx, fy, f.h + 1.0), k = f.t / f.life, pop = 1 + 0.7 * Math.max(0, 1 - f.t / 0.1);
+    if (q.behind || !seen(fx, fy, f.h + 1.0)) continue;
     ctx.globalAlpha = Math.min(1, (1 - k) * 2) * how.alpha;
     const sz = (dmg ? (Number(f.text) >= 14 ? 30 : 21) * pop : 11 * (how.lead ? pop * 0.6 + 0.4 : 1)) * how.scale * u;
     ctx.font = dmg ? `300 ${Math.round(sz)}px ${SIGN}` : `700 ${Math.round(sz)}px ${SIGN}`;
@@ -1790,7 +1823,6 @@ function overlayCity(list, heights) {
   }
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   ctx.globalAlpha = 1;
-  return amt;
 }
 
 /* ---------- camera ---------- */
@@ -2948,6 +2980,7 @@ export function render() {
   if (G.fade) { ctx.fillStyle = `rgba(234,246,249,${1 - Math.abs(2 * G.fade.t / G.fade.dur - 1)})`; ctx.fillRect(0, 0, sw, sh); }
   ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
   drawHUD(ctx, sw, sh, mini);
+  if (!G.fade) { ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); drawCallouts(); } else late.on = false;     // after the HUD: clear of this frame's prompts (src/ui/field.js)
   crosshair(sw, sh);
 }
 

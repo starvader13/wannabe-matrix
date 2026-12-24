@@ -39,5 +39,6 @@ test('E3: the camera fan fades out toward the bottom of the follow view', async 
   assert.equal(g.y0, 1000 * FAN.from); assert.equal(g.y1, 1000 * FAN.to);
   assert.deepEqual(stops.map(s => s[1]), ['rgba(255,80,52,0.2)', 'rgba(255,80,52,0)']);
   assert.equal(fanInk(c, {}, ['1,2,3', 0.5]), 'rgba(1,2,3,0.5)', 'the flat map and the feed keep a flat fill');
+  assert.equal(fanInk(c, { fadeY: () => 0 }, ['1,2,3', 0.5]), 'rgba(1,2,3,0.5)', "Max's feed (height 0): a flat fill, not a gradient with nothing in it");
   assert.match(src('render3d.js'), /fadeY: \(\) => G\.watch \? 0 : view\.h/);
 });

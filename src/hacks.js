@@ -534,7 +534,12 @@ export function askHack(n) {
   // STOP TRAFFIC with the Warden out: the crossing nearest the Warden (in Max's reach of her), so it wades through
   // the jam (Batch E: the unlock line promises it against the Warden, and Tab to his feed is shut until it is down).
   const p = G.player, K = wardenFoe(), rank = t => (id === 'cam' && camSees(t, p) ? -1e6 : 0) + (id === 'traffic' && K ? dist(t, K) : reachOf(t, p));
-  const all = p ? listOf[id]().filter(inReach).sort((a, b) => rank(a) - rank(b)) : [];
+  let all = p ? listOf[id]().filter(inReach).sort((a, b) => rank(a) - rank(b)) : [];
+  // Against the Warden only a crossing it is standing in will do: one farther off would cost him for nothing.
+  if (id === 'traffic' && K) {
+    all = all.filter(t => dist(t, K) < HK.jamR);
+    if (!all.length) { out.no = `no crossing near the ${Nm.warden}`; sfx('deny'); return out; }
+  }
   out.tg = all.find(t => !refusal(id, t)) || all[0] || null;
   out.no = fire(id, out.tg);
   return out;
