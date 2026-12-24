@@ -50,10 +50,15 @@ function keysOf(id) {
 test('the registry: every lesson in its order, every line written, short, and resolved on every device', () => {
   for (const id of Object.keys(DEFS)) {
     assert.ok(ORDER.includes(id), id + ' has a place in the save order');
-    assert.equal(DEFS[id].n, [, , , , 'shoulder', 'gap', 'answer', 'walls', 'listen', 'stand', 'home', 'voice', 'focus', 'count', 'chair', 'together'].indexOf(id), id + ' numbered as in the design');
+    // (The micro-lessons have no number: design §4 lists them with a dash.)
+    if (DEFS[id].micro) assert.equal(DEFS[id].n, undefined, id + ' is a micro-lesson');
+    else assert.equal(DEFS[id].n, [, , , , 'shoulder', 'gap', 'answer', 'walls', 'listen', 'stand', 'home', 'voice', 'focus', 'count', 'chair', 'together',
+      'air', 'wall', 'traffic', 'seam', 'shout', 'palm', 'heavy', 'hand', 'notice', 'touch', 'filing'].indexOf(id), id + ' numbered as in the design');
     for (const k of keysOf(id)) assert.ok(TX.LINES[k], 'line ' + k);
   }
-  assert.deepEqual(Object.keys(DEFS), ['shoulder', 'gap', 'answer', 'walls', 'focus', 'listen', 'stand', 'home', 'voice', 'count', 'chair', 'together'], 'Batch D-1: the fight and Focus (L4-L7, L12); D-2: the people and Max (L8-L11, L13-L15)');
+  assert.deepEqual(Object.keys(DEFS), ['shoulder', 'gap', 'answer', 'walls', 'focus', 'listen', 'stand', 'home', 'voice', 'count', 'chair', 'together',
+    'air', 'wall', 'traffic', 'seam', 'shout', 'palm', 'heavy', 'hand', 'notice', 'touch', 'filing', 'pistol', 'fighters', 'camp', 'scripts'],
+    'Batch D-1: the fight and Focus (L4-L7, L12); D-2: the people and Max (L8-L11, L13-L15); D-3a: L16-L26 and the micro-lessons');
   assert.equal(new Set(ORDER).size, ORDER.length, 'unique ids');
   for (const kind of ['keys', 'pad', 'touch']) {
     useDevice(kind);

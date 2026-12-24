@@ -231,6 +231,7 @@ test('Max asks to be played the first quiet moment of stage 4, and the cue stays
   for (let i = 0; i < 120; i++) frame();
   assert.ok(G.switchPrompt, 'after a few quiet seconds');
   assert.match(G.tickLine.text, /\{tick\}/);
+  assert.equal(G.switchPromptAt, G.tickLine.until, 'the lit cue waits for his line to end (QA wave 2: one at a time)');
   useDevice('touch'); assert.match(keyed(G.tickLine.text), /^(Max here, on your line\. )?Tap MAX/); useDevice('keys');
   switchControl(); assert.ok(G.tips.switched); assert.ok(!G.switchPrompt, 'lit until the first switch');
   // The tip at his console says the new way too.

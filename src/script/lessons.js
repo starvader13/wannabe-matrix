@@ -3,7 +3,7 @@
 // A line is a string, or [keys, pad, touch] where the devices need different words; {tokens} become the right key,
 // button or on-glass button when drawn (src/prompts.js keyed). Ruth counts in chalk, five strokes at a time: that is
 // the tally on the card. Nothing here borrows from anything else: the lessons happen in the real City.
-import { Nm } from '../names.js';
+import { Nm, Up } from '../names.js';
 
 export const TEACHER = { ruth: Nm.ruth, max: Nm.max, control: Nm.control };
 
@@ -168,6 +168,114 @@ export const LINES = {
   'together.h3': 'Or walk them yourself. Nobody is marking you.',
   'together.pass': 'See? Nobody walks out alone.',
   'together.later': 'Out on your own. Fine. The offers stand next time.',
+  // L16 · Off the ground (rank 2: the flying kick)
+  'air.title': 'Off the ground',
+  'air.intro': 'You are only told to come down. Do not listen.',
+  'air.goal': 'Dodge, then strike before you land: {dodge} then {strike}',
+  'air.h1': 'Strike while you are still in the air. Not after.',
+  'air.h2': 'I have slowed it. Dodge at it, then strike at once.',
+  'air.h3': 'Not today? Your feet will remember.',
+  'air.pass': 'Good. The ground waited for you.',
+  // L17 · Off the wall (rank 2: the wall kick)
+  'wall.title': 'Off the wall',
+  'wall.intro': 'A wall is only told to be a wall. Use it.',
+  'wall.goal': 'Dodge straight into a building wall: {dodge}',
+  'wall.h1': 'Face a building square, then dodge right at it.',
+  'wall.h2': 'That wall, by the chalk mark. Run at it, dodge.',
+  'wall.h3': 'Leave it if you like. The walls will wait.',
+  'wall.pass': 'It threw you back faster. Walls are on your side.',
+  // L18 · Over the traffic (rank 2: the car vault)
+  'traffic.title': 'Over the traffic',
+  'traffic.intro': 'Cars are only told to be in the way. Run at one.',
+  'traffic.goal': ['Run at a car and over it: hold {run}', 'Run at a car and over it: hold {run}', 'Run straight at a car and over it'],
+  'traffic.h1': 'Straight at its side, at a run. Do not slow down.',
+  'traffic.h2': 'There, a car. Gold on your map. Run at it.',
+  'traffic.h3': 'Or go round. The cars will still be there.',
+  'traffic.pass': 'Over the top. The street is all one floor now.',
+  // L19 · Run for the seam (Max, during the first seam run)
+  'seam.title': 'Run for the seam',
+  'seam.intro': 'Straight lines. Over the roofs, or through a building.',
+  'seam.goal': 'Touch the seam before it closes. Over the roofs.',
+  'seam.door': 'A building in the way? I open it: {ask2}',
+  'seam.slip': 'In one door, out the far side. Keep going.',
+  'seam.hold': 'It is closing. I can hold it: {offer}',
+  'seam.pass': 'Felt that give? Something big just got lighter.',
+  'seam.later': 'Sewn shut. There is always another. Straighter next time.',
+  // L20 · The ones who shout (the first Caller)
+  'shout.title': 'The ones who shout',
+  'shout.intro': 'That one hangs back and calls for more. Reach it first.',
+  'shout.goal': 'Down the Caller before it finishes calling: {strike}',
+  'shout.slow': 'Too slow, two more coming. Next one, go for the shouter.',
+  'shout.h1': 'Its arm goes up to call. Past the others, to it.',
+  'shout.h2': 'It calls when you are busy. Leave the rest a moment.',
+  'shout.h3': 'Next time. There is always another one shouting.',
+  'shout.pass': 'Quiet now. Shouters first, always.',
+  // L21 · Push the coat (rank 3: the palm strike)
+  'palm.title': 'Push the coat',
+  'palm.intro': `A ${Nm.watcher} is a coat on someone. Push the coat.`,
+  'palm.goal': ['Hold {strike}, wait, now let go: a palm', 'Hold {strike}, wait, now let go: a palm', 'Hold {strike}, wait, then lift your thumb: a palm'],
+  'palm.h1': 'Hold it longer. Let go when it says RELEASE.',
+  'palm.h2': 'I have slowed it. Stand still, hold, then let go.',
+  'palm.h3': 'Not today? Your hands will find it.',
+  'palm.pass': 'There. Not a punch. A push from underneath.',
+  // L22 · Heavy (the first Bulwark)
+  'heavy.title': 'Heavy',
+  'heavy.intro': 'Light blows will not move it. Kick, palm, or answer it.',
+  'heavy.goal': 'Bring the Bulwark down with a heavy blow: {kick}',
+  'heavy.traffic': 'Or I jam the crossing: {ask3}. It climbs, you go over.',
+  'heavy.again': 'It fell, but you only tapped it. Kick the next one.',
+  'heavy.h1': 'A kick, a palm, or a blow in the gap. Not jabs.',
+  'heavy.h2': 'Dodge late, then hit it. The gap makes anything heavy.',
+  'heavy.h3': 'There will be other big ones. You will learn them.',
+  'heavy.pass': 'Big ones fall like anyone. Only harder.',
+  // L23 · Hold up a hand (rank 4: Stop)
+  'hand.title': 'Hold up a hand',
+  'hand.intro': 'For four seconds they wait for a tick that is not coming.',
+  'hand.goal': 'With two near you, hold up a hand: {stop}',
+  'hand.hits': 'Two blows while they wait: {strike}',
+  'hand.again': 'Forty seconds before it comes back. Then again: {stop}',
+  'hand.few': 'Wait until two are near. Spend it well.',
+  'hand.h1': 'Let them come close first. Then {stop}.',
+  'hand.h2': 'I have slowed them. Two near you, then {stop}.',
+  'hand.h3': 'Not now? Keep it for when it matters.',
+  'hand.pass': 'Forty seconds before it comes back. Spend it well.',
+  // L24 · Rewrite the notice (Max: CHANGE NOTICE)
+  'notice.title': 'Rewrite the notice',
+  'notice.intro': `${Nm.control} posted a notice. I can rewrite it. Get near it.`,
+  'notice.goal': 'Near the notice, ask for hack four: {ask4}',
+  'notice.far': 'Out of my reach. Closer to the notice, then ask.',
+  'notice.h1': 'The gold mark. Stand near it, then {ask4}.',
+  'notice.h2': `Four is ${Up.changeNotice}. One key, I do the rest.`,
+  'notice.h3': 'Leave it if you like. It will post another.',
+  'notice.pass': 'Rewritten. Watch the street breathe out.',
+  // L25 · A touch (rank 5: the instant wake)
+  'touch.title': 'A touch',
+  'touch.intro': 'Waking is only telling the truth faster.',
+  'touch.goal': 'Wake the next one with a touch: {use} beside them',
+  'touch.h1': 'Someone convinced. Your hand on their shoulder. That is all.',
+  'touch.h2': 'Talk them round first. Then a touch wakes them.',
+  'touch.h3': 'It will keep until the next one is ready.',
+  'touch.pass': 'An instant. That is all it ever needed.',
+  // L26 · Between ticks (the Filing: src/climax.js draws its own cue, with the chalk tally)
+  'filing.title': 'Between ticks',
+  'filing.goal': 'It only ticks: {focus}',
+  // Micro-lessons: one goal, one line
+  'pistol.title': 'The pistol',
+  'pistol.intro': `That is loud. ${Nm.control} hears every shot.`,
+  'pistol.goal': '{shoot} fires at the nearest. Everyone hears it.',
+  'pistol.pass': 'Heard all the way to the tower. Use it rarely.',
+  'fighters.title': 'Fighters',
+  'fighters.intro': 'Some of them want to fight. Let them.',
+  'fighters.goal': 'Call your fighters: {fighter}. Once a minute.',
+  'fighters.pass': 'They came. They keep coming, if you look after them.',
+  'camp.title': 'The camp',
+  'camp.intro': 'They are yours now. Look after them.',
+  'camp.goal': 'Open the camp: {camp}',
+  'camp.pass': 'Tins, work, a lamp. That is all a camp is.',
+  'scripts.title': `${Nm.max}'s book`,
+  'scripts.intro': 'My book is on the desk. Lesson one first.',
+  'scripts.goal': 'Pass the first lesson in the book',
+  'scripts.pass': 'Now it runs while you are out there. Mind the cost.',
   // Every lesson
   'any.ko': 'Up. Again. I have your line.',
   'any.known': 'You already knew that one.',
@@ -178,7 +286,8 @@ export const LINES = {
 
 // Feedback floaters over Iris (src/lessons.js), short and in capitals like the fight's own.
 export const FLOAT = { clean: 'CLEAN', hit: 'HIT', early: 'EARLY', counter: 'COUNTER ×2', refill: '+20 FOCUS', push: 'KEEP PUSHING', wider: 'WIDER GAP',
-  missed: 'MISSED', still: 'STAY STILL', unseen: 'UNSEEN', seen: 'SEEN' };
+  missed: 'MISSED', still: 'STAY STILL', unseen: 'UNSEEN', seen: 'SEEN', soon: 'TOO SOON', light: 'TOO LIGHT', few: 'TOO FEW', called: 'CALLED',
+  heard: 'HEARD' };
 
 // The card's small print, by device: how to skip, and the help on offer.
 export const SKIP = ['Hold Backspace to skip', 'Skip: {help} › Skip lesson', 'Skip: menu › Skip lesson'];

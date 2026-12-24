@@ -250,11 +250,21 @@ export function filingVeil(c, w, h) {
   rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, '#2a1c06');
   c.globalAlpha = 1;
 }
+// The final exam (lessons-design L26) in the lessons' own language: Ruth's chalk under the prompt, one stroke, empty
+// while she waits, filled the moment the gap opens (for as long as the gap's own banner takes to come up).
 export function filingCue(c, w, h, d) {
   const f = G.filing;
+  const y = h * (d.touch ? 0.42 : 0.6);
+  if (f && f.phase === 'gap' && f.t < 2.5) {
+    c.globalAlpha = d.still ? 1 : limit((2.5 - f.t) / 0.6);
+    tally(c, w / 2, y + 52, 1, 1, BONE, 6, 14);
+    c.globalAlpha = 1;
+    return;
+  }
   if (!f || f.phase !== 'held' || !f.cue) return;
   // The first time it is barely there; later it is plain, and (unless the motion is turned down) it breathes.
   c.globalAlpha = f.cue > 1 ? (d.still ? 1 : 0.75 + 0.25 * Math.sin(G.t * 4)) : 0.55;
-  drawAction(c, w, h * (d.touch ? 0.42 : 0.6), ['{FOCUS}', 'Between ticks', null, true]);
+  drawAction(c, w, y, ['{FOCUS}', 'Between ticks', null, true]);
+  tally(c, w / 2, y + 52, 0, 1, BONE, 6, 14);
   c.globalAlpha = 1;
 }

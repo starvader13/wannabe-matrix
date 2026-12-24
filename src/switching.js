@@ -207,7 +207,10 @@ export function updateSwitching(dt, back) {
       G.switchPrompt = true; G.switchPromptAt = G.t;
       // The first time he speaks to her, he says who he is; never again (src/script/spine.js ARGUS_RADIO).
       const named = G.story?.maxNamed; (G.story ??= {}).maxNamed = true;
-      tickSay((named ? '' : `${Nm.max} here, on your line. `) + 'Press {tick}. I will show you your street from up here.', { dur: 8 });
+      const said = tickSay((named ? '' : `${Nm.max} here, on your line. `) + 'Press {tick}. I will show you your street from up here.', { dur: 8 });
+      // One at a time (QA wave 2: the lit "Tab  Max" cue and his line said the same thing at once): the cue waits until
+      // he has said it (src/ui/layers.js cue), and asks for its while from then.
+      if (said) G.switchPromptAt = G.tickLine.until;
     }
   }
 }

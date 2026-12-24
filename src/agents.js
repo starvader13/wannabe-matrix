@@ -1111,7 +1111,10 @@ hooks.onHit = (f, t) => {
       if (f === p) G.usherKills++;
       if (t.gun && (f === p || f.kind === 'ally')) {
         const first = !p.hadGun; p.hadGun = true; p.ammo = Math.min(8, p.ammo + 4);
-        feed(first ? `You took the ${poss(Nm.watcher)} recall pistol. Four shots. Press {shoot} to fire. It is loud: ${Nm.control} hears every shot.` : `You took its pistol. ${p.ammo} shots.`, 'good');
+        // (Teach me: Max's lesson says how it fires and what it costs, so the feed only says what she has.)
+        const taught = first && G.lessons?.on && G.lessons.mode === 'teach';
+        feed(taught ? `You took the ${poss(Nm.watcher)} recall pistol. Four shots.` : first ? `You took the ${poss(Nm.watcher)} recall pistol. Four shots. Press {shoot} to fire. It is loud: ${Nm.control} hears every shot.` : `You took its pistol. ${p.ammo} shots.`, 'good');
+        if (first) emit('gunTaken');                               // (src/lessons.js: the pistol)
       }
       emit('guardDown', t, f);
     } else {
@@ -1258,6 +1261,7 @@ function updateCaller(u, o, dt) {
       spawnGuard(o, { wave: u.wave, at: h && !u.relentless ? { x: h.kx, y: h.ky, t: h.kt } : undefined, relentless: !h || u.relentless });
       G.fx.push({ type: 'ring', x: u.x, y: u.y, r: 10, t: 0, life: 0.5, color: '#f2c46b', owner: u });
       feed(`The Caller brought another ${Nm.watcher} in.`, 'bad'); sfx('glitch');
+      emit('called', u);                                          // (src/lessons.js L20)
     }
     return;
   }

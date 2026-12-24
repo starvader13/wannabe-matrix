@@ -137,6 +137,7 @@ function startRun(a) {
   tally('That is not for you, Iris. Leave it be.', 7);
   addHeat(p, 35);
   sfx('glitch');
+  emit('seamStart', seam);                                        // (src/lessons.js L19)
 }
 
 function endRun(b) {

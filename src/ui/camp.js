@@ -3,7 +3,7 @@
 // world waits, the pad reads it as a menu and the page sleeps at a still screen's frame rate.
 // One list of rows serves keys, the pad, the mouse and a finger: up and down choose a person, left and right (or a
 // tap on their work) change what they do.
-import { G } from '../state.js';
+import { G, emit } from '../state.js';
 import { hit } from '../input.js';
 import { sfx } from '../audio.js';
 import { onTouch, pick } from '../prompts.js';
@@ -22,6 +22,7 @@ export function openCamp(from = 'hall') {
   G.help = true; G.dialog = null;
   G.menu = { screen: 'camp', sel: 0, from, top: 0, seen: 0, touch: -1 };
   click();
+  emit('campOpen');                                               // (src/lessons.js: the camp)
   return true;
 }
 function close() {

@@ -877,6 +877,7 @@ export function updatePlayer(dt) {
       const f = faceAhead(p, dg.dx, dg.dy);
       p.wallRun = { t: 0, total: 0.42, wx: dg.dx, wy: dg.dy, ax: f?.ax ?? true, s: f?.s ?? 1, face: f?.face ?? null };
       emit('noise', 'wallrun', p.x, p.y, { who: p });
+      emit('wallKick');                                          // lesson events (src/lessons.js L17)
       p.facing = Math.atan2(dg.dy, dg.dx); p.iframes = 0.6;      // the dodge already made its sound
       return;
     }
@@ -925,7 +926,7 @@ export function updatePlayer(dt) {
       G.hold = Math.max(G.hold, 4); p.stopCd = G.between ? 2 : 40; p.raiseT = 1.1;      // she lifts a hand, and it all stops (between ticks, for nothing)
       G.fx.push({ type: 'ring', x: p.x, y: p.y, r: 20, t: 0, life: 0.7, color: '#2aa7c9', owner: p });
       say(p, 'STOP', 1.1, 'stop');
-      sfx('perfect');
+      sfx('perfect'); emit('stop');                                // (src/lessons.js L23)
     }
   }
   if (hit('KeyG')) G.on.callFighter();
@@ -940,7 +941,7 @@ export function updatePlayer(dt) {
       for (const e of G.ents) { if ((e.kind !== 'usher' && e.kind !== 'registrar') || !targetable(e) || e.leaving) continue; const d = dist(e, p); if (d < bd && lineClear(p, e) && !covered(p, e)) { bd = d; best = e; } }
       if (best) p.facing = Math.atan2(best.y - p.y, best.x - p.x);
       fire(p, p.facing, 520, 22); p.ammo--; p.shotCd = 0.35; p.channel = null;
-      G.on.shotFired();
+      G.on.shotFired(); emit('shot');                              // (src/lessons.js: the pistol)
     }
   }
 
@@ -973,7 +974,7 @@ export function updatePlayer(dt) {
   } else {
     if (palmReady(p)) {
       strike(p, 'palm'); p.combo = 0;
-    }
+    } else if (p.charging && G.rank >= 3) emit('palmEarly');      // let go before the palm was ready (src/lessons.js L21)
     p.holdT = 0; p.charging = false;
   }
 

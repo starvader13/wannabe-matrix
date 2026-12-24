@@ -21,7 +21,9 @@
 import { G, feed, listen, think } from './state.js';
 import { exitPoint, hideSpot } from './persuade.js';
 import { tickSay, lessonOffer } from './tick.js';
-import { CAMS, inReach } from './hacks.js';
+import { CAMS, inReach, unlocked } from './hacks.js';
+import { liveNotices } from './civic.js';
+import { cars } from './traffic.js';
 import { plaza, buildings, T, walkPx, roomAt, findPath, followPath, tileAt, ROAD, BUILD, TOWER_HALF, cityStamp } from './world.js';
 import { spawnGuard } from './agents.js';
 import { live } from './combat.js';
@@ -36,7 +38,9 @@ import { Nm, poss } from './names.js';
 // Every lesson of the design, in its order. The save keeps one character per entry, so new waves fill in their
 // lessons without moving anyone else's. Only those in DEFS run yet (Batch D-1: the fight and Focus).
 export const ORDER = ['afternoon', 'clues', 'hum', 'legs', 'shoulder', 'gap', 'answer', 'walls', 'listen', 'stand', 'home', 'voice', 'focus',
-  'count', 'chair', 'together', 'air', 'wall', 'traffic', 'seam', 'shout', 'palm', 'heavy', 'hand', 'notice', 'touch', 'filing'];
+  'count', 'chair', 'together', 'air', 'wall', 'traffic', 'seam', 'shout', 'palm', 'heavy', 'hand', 'notice', 'touch', 'filing',
+  // Batch D-3a: the micro-lessons (one goal, one line, no Trial), after the numbered ones so no save moves.
+  'pistol', 'fighters', 'camp', 'scripts'];
 export const FIGHT = ['shoulder', 'gap', 'answer'];             // Ruth's fight in step 3: one chain, one Watcher
 // Help: [idle seconds, misses] for rungs 1, 2, 3. A fight climbs on misses; a place or a move on time.
 // A conversation climbs on its missed lines too (one, two, three): there the help is about what to say.
@@ -51,7 +55,7 @@ export { line as lessonLine };
 
 export const LS = {
   on: false, mode: 'teach', done: {}, skipped: new Set(), met: new Set(), active: null, ev: {}, cardShownT: 0, mark: null, assist: false,
-  last: null, holdT: 0, holdArm: false, started: [], spot: null,
+  last: null, holdT: 0, holdArm: false, started: [], spot: null, pending: null,
 };
 G.lessons = LS;
 
@@ -83,6 +87,27 @@ const spawnFoe = id => lessonGuard(spawnGuard(p(), { quiet: true }), id);
 // A lesson's own Watcher still about, whoever it is busy with (a friend's blow does not make it someone else's).
 const own = id => G.ushers.some(u => u.lesson && u.lessonOf === id && u.alive && !u.dying && !u.leaving);
 const sturdy = u => { if (u) { u.hp = u.maxHp = 110; } return u; };
+// A lesson's own practice Watchers (n of them): beaten early, another steps out (a few times at most, then another time).
+// I've played sends nobody: it watches her real fights for the move.
+const mine = id => G.ushers.filter(u => u.lesson && u.lessonOf === id && u.alive && !u.dying && !u.leaving).length;
+function practise(L, n = 1) {
+  if (LS.mode === 'prove') { L.watchOnly = true; return; }
+  for (let i = mine(L.id); i < n; i++) sturdy(spawnFoe(L.id));
+  L.spawns = n;
+}
+function keepPractice(L, dt, n = 1) {
+  if (L.watchOnly) return;
+  if (mine(L.id) >= n) { L.gone = 0; return; }
+  if ((L.gone = (L.gone || 0) + dt) > 2) { if (L.spawns >= 7 + n) { end(L, 'later'); return; } sturdy(spawnFoe(L.id)); L.spawns++; L.gone = 0; }
+}
+// Blows that move a Bulwark (src/combat.js: 14 damage and up), and any counter.
+const HEAVY = new Set(['sweep', 'round', 'flykick', 'palm', 'wallkick']);
+// Someone in the Hall: Iris logged out, Max on his feet, or his console open.
+const inHall = () => !!G.code || G.realm === 'real' || (G.control === 'tick' && !G.watch);
+// One of a kind still about (a Caller, a Bulwark), whoever it is after.
+const anyOf = v => G.ushers.some(u => u.variant === v && live(u) && !u.leaving && !u.dying);
+// (The highest rung any step climbed to: next() starts each step's help at the bottom again.)
+const rankGrade = L => { const r = Math.max(L.top || 0, L.rung); return L.misses === 0 && r === 0 ? 3 : r <= 1 ? 2 : 1; };
 // A step's goal can name the device's way of working Focus: press (keys), hold (a pad, or Hold Q), tap (glass).
 const way = () => focusWay(device.kind);
 
@@ -255,7 +280,7 @@ export const DEFS = {
     n: 9, teacher: 'ruth', street: true, ladder: 'fight', window: 150,
     steps: [
       { id: 'wake', goal: 'stand.wake', need: 1 },
-      { id: 'defend', goal: 'stand.defend', need: 1, help: ['stand.h1', 'stand.h2', 'stand.h3'], spot: 'strike' },
+      { id: 'defend', goal: 'stand.defend', need: 1, fights: true, help: ['stand.h1', 'stand.h2', 'stand.h3'], spot: 'strike' },
     ],
     start(L, ctx) { L.who = ctx?.who || null; L.grips = 0; say(L, 'stand.intro'); },
     prove: ev => (ev.steadies || 0) >= 1,
@@ -440,15 +465,246 @@ export const DEFS = {
     grade: L => (L.rung === 0 ? 3 : L.rung <= 1 ? 2 : 1),
     passLine: 'together.pass',
   },
+
+  /* ---- Batch D-3a: the later powers, the set pieces and the micro-lessons (L16-L26, design §4) ---- */
+
+  // L16 · Off the ground (rank 2: the banner names the flying kick only). Two flying kicks landed on a Watcher.
+  air: {
+    n: 16, teacher: 'ruth', safe: true, ladder: 'fight', window: 240,
+    steps: [{ id: 'kick', goal: 'air.goal', need: 2, help: ['air.h1', 'air.h2', 'air.h3'], spot: 'dodge' }],
+    when: () => G.stage === 4 && G.rank >= 2,
+    start(L) { practise(L); if (!L.watchOnly) say(L, 'air.intro'); },
+    update(L, dt) { keepPractice(L, dt); },
+    prove: ev => (ev.flykick || 0) >= 2,
+    on: {
+      landed(L, kind, counter, focus, t) { if (kind === 'flykick' && t?.kind === 'usher') mark(L); },
+      // A dodge at its Watcher with no kick out of it: the help climbs (the kick is the strike before she lands).
+      dodge(L) { if (!L.watchOnly && foe(L.id) && near(foe(L.id), 120)) L.dodges = (L.dodges || 0) + 1; if (L.dodges > 3 && L.n === 0) { L.dodges = 0; miss(L); } },
+    },
+    grade: rankGrade,
+    passLine: 'air.pass',
+  },
+  // L17 · Off the wall (rank 2, the next calm moment after the wall kick's own banner). One wall kick.
+  wall: {
+    n: 17, teacher: 'ruth', ladder: 'place', window: 180,
+    steps: [{ id: 'wall', goal: 'wall.goal', need: 1, place: true, help: ['wall.h1', 'wall.h2', 'wall.h3'], spot: 'dodge' }],
+    when: () => G.stage === 4 && G.rank >= 2 && over('air') && (G.story?.rank2 | 0) >= 1,
+    start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'wall.intro'); },
+    update(L) { const y = quietYard(); L.mark0 = y.wall ? { x: y.wall.x, y: y.wall.y, label: 'A WALL TO KICK OFF' } : null; },
+    prove: ev => (ev.wallKick || 0) >= 1,
+    on: { wallKick(L) { mark(L); } },
+    grade: rankGrade,
+    passLine: 'wall.pass',
+  },
+  // L18 · Over the traffic (rank 2, after the car vault's banner). One vault over a car; at rung 2 a car is marked.
+  traffic: {
+    n: 18, teacher: 'ruth', ladder: 'place', window: 180,
+    steps: [{ id: 'car', goal: 'traffic.goal', need: 1, place: true, help: ['traffic.h1', 'traffic.h2', 'traffic.h3'] }],
+    when: () => G.stage === 4 && G.rank >= 2 && over('wall') && (G.story?.rank2 | 0) >= 2,
+    start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'traffic.intro'); },
+    update(L) {
+      if (L.rung < 2 || !cars.length) { L.mark0 = null; return; }
+      const c = cars.reduce((b, e) => (!b || dist2(e, p()) < dist2(b, p()) ? e : b), null);
+      if (!L.mark0 || L.mark0.car !== c) L.mark0 = { x: c.x, y: c.y, label: 'A CAR', car: c }; else { L.mark0.x = c.x; L.mark0.y = c.y; }
+    },
+    prove: ev => (ev.carVault || 0) >= 1,
+    on: { vault(L, on) { if (on && on.len) mark(L); } },
+    grade: rankGrade,
+    passLine: 'traffic.pass',
+  },
+  // L19 · Run for the seam (src/arc.js, the first seam run). Max: straight lines, his door, his thumb on the seam when
+  // it is nearly shut. A set piece: nothing extra is staged. The grade says whether she used his door or his hold.
+  seam: {
+    n: 19, teacher: 'max', street: true, firm: true, always: true, ladder: 'place',
+    steps: [{ id: 'run', goal: L => (unlocked('door') && !L.slipped ? 'seam.door' : 'seam.goal'), need: 1, fights: true, spot: null }],
+    start(L) { say(L, 'seam.intro'); },
+    update(L) {
+      const b = G.beat;
+      if (!b || b.kind !== 'run') { end(L, 'later'); return; }            // (gone some other way: the Warden, a reload)
+      if (!L.saidHold && b.left < 14 && !b.held) { L.saidHold = true; say(L, 'seam.hold'); }
+    },
+    prove: ev => (ev.seams || 0) >= 1,
+    on: {
+      slip(L) { if (!L.slipped) { L.slipped = true; say(L, 'seam.slip'); } },
+      offerTaken(L, id) { if (id === 'seam') L.held = true; },
+      seam(L, ok) { if (ok) pass(L, L.slipped || L.held ? 3 : 2); else { say(L, 'seam.later'); end(L, 'later'); } },
+    },
+    passLine: 'seam.pass',
+  },
+  // L20 · The ones who shout (act 2, the first Caller). Down it before its call finishes. A call that lands is a miss
+  // (Max: too slow) and the lesson waits for the next Caller; none left about, it stands aside until one comes.
+  shout: {
+    n: 20, teacher: 'ruth', street: true, ladder: 'fight',
+    steps: [{ id: 'first', goal: 'shout.goal', need: 1, fights: true, help: ['shout.h1', 'shout.h2', 'shout.h3'], spot: 'strike' }],
+    start(L, ctx) { L.who = ctx?.who || null; say(L, 'shout.intro'); },
+    update(L, dt) { L.none = anyOf('caller') ? 0 : (L.none || 0) + dt; if (L.none > 8) end(L, 'yield'); },
+    prove: ev => (ev.callerFirst || 0) >= 1,
+    on: {
+      beaten(L, u, by) { if (u.variant === 'caller' && by === p()) { if (!(u.calls > 0)) mark(L); else miss(L); } },
+      called(L) { miss(L, FLOAT.called); if (!tickSay(line('shout.slow'), { dur: 5, log: true })) say(L, 'shout.slow'); },
+    },
+    grade: L => (L.misses === 0 ? 3 : L.misses <= 1 ? 2 : 1),
+    passLine: 'shout.pass',
+  },
+  // L21 · Push the coat (rank 3). Two palm strikes landed. Let go too soon: TOO SOON.
+  palm: {
+    n: 21, teacher: 'ruth', safe: true, ladder: 'fight', window: 240,
+    steps: [{ id: 'palm', goal: 'palm.goal', need: 2, help: ['palm.h1', 'palm.h2', 'palm.h3'], spot: 'strike' }],
+    when: () => G.stage === 4 && G.rank >= 3,
+    start(L) { practise(L); if (!L.watchOnly) say(L, 'palm.intro'); },
+    update(L, dt) { keepPractice(L, dt); },
+    prove: ev => (ev.palm || 0) >= 2,
+    on: {
+      landed(L, kind, counter, focus, t) { if (kind === 'palm' && t?.kind === 'usher') mark(L); },
+      palmEarly(L) { if (!L.watchOnly) miss(L, FLOAT.soon); },
+    },
+    grade: rankGrade,
+    passLine: 'palm.pass',
+  },
+  // L22 · Heavy (act 3, the first Bulwark). Down it with at least one heavy blow on it (a kick, a palm, a counter).
+  // Light blows only: TOO LIGHT over it, and the lesson waits for the next one. Max offers STOP TRAFFIC if he has it.
+  heavy: {
+    n: 22, teacher: 'ruth', street: true, ladder: 'fight',
+    steps: [{ id: 'heavy', goal: 'heavy.goal', need: 1, fights: true, help: ['heavy.h1', 'heavy.h2', 'heavy.h3'], spot: 'kick' }],
+    start(L, ctx) {
+      L.who = ctx?.who || null; say(L, 'heavy.intro');
+      if (unlocked('traffic') && LS.mode === 'teach') tickSay(line('heavy.traffic'), { dur: 6, log: true });
+    },
+    update(L, dt) { L.none = anyOf('bulwark') ? 0 : (L.none || 0) + dt; if (L.none > 8) end(L, 'yield'); },
+    prove: ev => (ev.bulwarkHeavy || 0) >= 1,
+    on: {
+      landed(L, kind, counter, focus, t) {
+        if (t?.variant !== 'bulwark' || counter || HEAVY.has(kind)) return;
+        if (G.t - (L.lightT ?? -9) > 2 && shown(L)) { L.lightT = G.t; G.floaters.push({ x: t.x, y: t.y, up: 34, owner: t, text: FLOAT.light, t: 0, life: 0.9 }); }
+      },
+      beaten(L, u) { if (u.variant !== 'bulwark') return; if (u.heavied) mark(L); else { miss(L); say(L, 'heavy.again'); } },
+    },
+    grade: L => (L.misses === 0 ? 3 : L.misses <= 1 ? 2 : 1),
+    passLine: 'heavy.pass',
+  },
+  // L23 · Hold up a hand (rank 4). Stop with two Watchers near, then two blows on them while they wait. Not enough
+  // near: TOO FEW. The four seconds run out first: it waits for the next Stop (forty seconds).
+  hand: {
+    n: 23, teacher: 'ruth', safe: true, ladder: 'fight', window: 240,
+    steps: [
+      { id: 'stop', goal: 'hand.goal', need: 1, help: ['hand.h1', 'hand.h2', 'hand.h3'], spot: 'stop' },
+      { id: 'hits', goal: () => (G.hold > 0 ? 'hand.hits' : 'hand.again'), need: 2, help: ['hand.h1', 'hand.h2', 'hand.h3'], spot: () => (G.hold > 0 ? 'strike' : 'stop') },
+    ],
+    when: () => G.stage === 4 && G.rank >= 4,
+    start(L) { practise(L, 2); if (!L.watchOnly) say(L, 'hand.intro'); },
+    update(L, dt) { keepPractice(L, dt, 2); if (L.step === 1 && !(G.hold > 0) && L.n > 0 && L.n < 2) { L.n = 0; miss(L); } },
+    prove: ev => (ev.stopHits || 0) >= 2,
+    on: {
+      stop(L) {
+        const by = G.ushers.filter(u => live(u) && !u.leaving && near(u, 220)).length;
+        if (L.step === 0) { if (by >= 2) mark(L); else if (!L.watchOnly) { miss(L, FLOAT.few); say(L, 'hand.few'); } }
+        else L.n = 0;
+      },
+      landed(L, kind, counter, focus, t) { if (L.step === 1 && G.hold > 0 && t?.kind === 'usher') mark(L); },
+      gripBroken(L) { if (L.step === 1 && G.hold > 0) mark(L); },
+    },
+    grade: rankGrade,
+    passLine: 'hand.pass',
+  },
+  // L24 · Rewrite the notice (the first notice Max can change, after meeting him). Hack four from her keys, near it.
+  notice: {
+    n: 24, teacher: 'max', ladder: 'place', window: 240,
+    steps: [{ id: 'notice', goal: 'notice.goal', need: 1, place: true, help: ['notice.h1', 'notice.h2', 'notice.h3'], spot: 'tick' }],
+    when: () => G.stage === 4 && !!G.story?.metArgus && unlocked('notice') && liveNotices().length > 0,
+    start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'notice.intro'); },
+    update(L) {
+      if (L.t - (L.nT ?? -9) < 1) return;                  // (looked up once a second)
+      L.nT = L.t;
+      const ns = liveNotices(), at = n => ({ x: n.x ?? n.rx, y: n.y ?? n.ry });
+      const n = ns.reduce((b, e) => (!b || dist2(at(e), p()) < dist2(at(b), p()) ? e : b), null);
+      L.mark0 = n ? { ...at(n), label: 'THE NOTICE' } : null;
+    },
+    prove: ev => (ev.notice || 0) >= 1,
+    on: {
+      hack(L, id) { if (id === 'notice') mark(L); },
+      asked(L, n, ask) { if (n === 4 && ask?.no && !ask.locked && !L.watchOnly) { miss(L); say(L, 'notice.far'); } },
+    },
+    grade: rankGrade,
+    passLine: 'notice.pass',
+  },
+  // L25 · A touch (rank 5). The next wake is instant: that is the lesson. A wake begun while it waits starts it too.
+  touch: {
+    n: 25, teacher: 'ruth', street: true, ladder: 'place', window: 300,
+    steps: [{ id: 'wake', goal: 'touch.goal', need: 1, fights: true, help: ['touch.h1', 'touch.h2', 'touch.h3'], spot: 'use' }],
+    when: () => G.stage === 4 && G.rank >= 5,
+    start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'touch.intro'); },
+    prove: ev => (ev.touchWakes || 0) >= 1,
+    on: { wake(L) { if (G.rank >= 5) mark(L); } },
+    grade: L => (L.rung <= 1 ? 3 : 2),
+    passLine: 'touch.pass',
+  },
+  // L26 · Between ticks (the final exam): the Filing, already built in src/climax.js. Not run here: it is graded when
+  // the gap opens (by how much of the Filing's own hint ladder it took), and listed with the rest.
+  filing: {
+    n: 26, teacher: 'ruth', passive: true,
+    steps: [{ id: 'gap', goal: 'filing.goal', need: 1, spot: 'focus' }],
+  },
+
+  /* ---- micro-lessons: one goal, one line, no Trial ---- */
+
+  // The pistol (the first one taken off a Watcher): one shot. HEARD over her.
+  pistol: {
+    micro: true, teacher: 'max', street: true, ladder: 'place', window: 120,
+    steps: [{ id: 'shoot', goal: 'pistol.goal', need: 1, fights: true, spot: 'shoot' }],
+    start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'pistol.intro'); },
+    prove: ev => (ev.shots || 0) >= 1,
+    on: { shot(L) { mark(L, FLOAT.heard); } },
+    passLine: 'pistol.pass',
+  },
+  // Fighters (the first fighter at the camp): one call.
+  fighters: {
+    micro: true, teacher: 'ruth', street: true, ladder: 'place', window: 180,
+    steps: [{ id: 'call', goal: 'fighters.goal', need: 1, fights: true, spot: 'tick' }],
+    when: () => G.stage === 4 && (G.freed || []).some(r => r.role === 'fighter' && !r.idle),
+    start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'fighters.intro'); },
+    prove: ev => (ev.fighterCalls || 0) >= 1,
+    on: { fighters(L) { mark(L); } },
+    passLine: 'fighters.pass',
+  },
+  // The camp (the first time in the Hall with someone freed): the camp screen opened once. Its own screen teaches the
+  // rest. Waits while she is out on the street.
+  camp: {
+    micro: true, teacher: 'ruth', layers: true, hallOnly: true, ladder: 'place', window: 240,
+    steps: [{ id: 'open', goal: 'camp.goal', need: 1, spot: 'camp' }],
+    when: () => G.stage === 4 && (G.freed?.length || 0) >= 1 && !!G.camp && G.realm === 'real' && G.control === 'wren',
+    start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'camp.intro'); },
+    prove: ev => (ev.campOpen || 0) >= 1,
+    on: { campOpen(L) { mark(L); } },
+    passLine: 'camp.pass',
+  },
+  // Max's book (the first time at his console as him): the book's first lesson passed. Waits while he is not in the
+  // Hall, and never pushes another lesson aside.
+  scripts: {
+    micro: true, teacher: 'max', layers: true, hallOnly: true, ladder: 'place', window: 600,
+    steps: [{ id: 'book', goal: 'scripts.goal', need: 1 }],
+    start(L) { if (LS.mode === 'prove') { L.watchOnly = true; return; } say(L, 'scripts.intro'); },
+    prove: ev => (ev.book || 0) >= 1,
+    on: { lesson(L) { mark(L); } },
+    passLine: 'scripts.pass',
+  },
 };
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 // Lessons that start on a story event, not at a calm moment: which event, and when it counts.
+// Several may hang on one event: the first not yet over whose test passes is the one. still: whether a lesson that had
+// to wait (src/lessons.js trigger, a lesson finishing its last step) can still begin. polite: never pushes another aside.
 const STARTS = {
-  talk: { id: 'listen', ok: a => G.stage === 4 && !!a && !a.bot && !a.kin && !a.chose && !a.awake },
-  wakeStart: { id: 'stand', ok: () => G.stage === 4 },
-  countStart: { id: 'count', ok: () => G.stage === 4 },
-  metMax: { id: 'chair', ok: () => G.stage === 4 },
+  talk: [{ id: 'listen', ok: a => G.stage === 4 && !!a && !a.bot && !a.kin && !a.chose && !a.awake }],
+  wakeStart: [{ id: 'stand', ok: () => G.stage === 4 }, { id: 'touch', ok: () => G.stage === 4 && G.rank >= 5 }],
+  countStart: [{ id: 'count', ok: () => G.stage === 4, still: () => G.beat?.kind === 'count' }],
+  metMax: [{ id: 'chair', ok: () => G.stage === 4 }],
+  // Batch D-3a: the seam run, the first Caller and Bulwark, the first pistol, Max's console.
+  seamStart: [{ id: 'seam', ok: () => G.stage === 4, still: () => G.beat?.kind === 'run' }],
+  guard: [{ id: 'shout', ok: u => G.stage === 4 && u?.variant === 'caller' && !u.lesson, still: () => anyOf('caller') },
+    { id: 'heavy', ok: u => G.stage === 4 && u?.variant === 'bulwark' && !u.lesson, still: () => anyOf('bulwark') }],
+  gunTaken: [{ id: 'pistol', ok: () => G.stage === 4 }],
+  console: [{ id: 'scripts', ok: readable => G.stage === 4 && readable !== false, polite: true }],
 };
+const startsOf = id => Object.values(STARTS).flat().find(s => s.id === id);
 
 /* ---------- the runner ---------- */
 
@@ -505,6 +761,7 @@ function tick(L, item, text) {
 }
 function next(L) {
   if (LS.active !== L) return;
+  L.top = Math.max(L.top || 0, L.rung);
   L.step++; L.n = 0; L.idle = 0; L.rung = 0; L.sm = 0; L.st = 0; L.rec = null; L.mark0 = null;
   if (L.step >= L.def.steps.length) { pass(L, L.def.grade ? L.def.grade(L) : 2); return; }
   L.def.enter?.(L);
@@ -512,7 +769,7 @@ function next(L) {
 
 function begin(id, ctx = null) {
   const def = DEFS[id];
-  if (!def || resolved(id) || LS.active) return null;
+  if (!def || def.passive || resolved(id) || LS.active) return null;
   const L = { id, def, step: 0, n: 0, misses: 0, sm: 0, streak: 0, idle: 0, rung: 0, t: 0, st: 0, items: {}, line: null, rec: null, who: ctx?.who || null };
   LS.started.push(id);
   // Prove it: already done what it teaches. It passes at once, with a word.
@@ -534,18 +791,38 @@ export function startLesson(id, ctx = null) { return LS.on ? begin(id, ctx) : nu
 // has already moved past ends with what she showed; any other firm one (the count) keeps the street, and the newcomer
 // waits for its next event.
 // A lesson that stands aside must have a way back: a calm moment, or its story event again (a wake, a steady).
-const comesBack = id => CALM.includes(id) || Object.values(STARTS).some(s => s.id === id) || id === 'together';
-export function trigger(id, ctx = null) {
+const comesBack = id => CALM.includes(id) || HALL.includes(id) || !!startsOf(id) || id === 'together';
+// A lesson on its last step is let finish (QA wave 2: Max's tour was pushed aside by the count right at its offer, twice):
+// the newcomer waits up to GRACE seconds, then the lesson stands aside as before. Meanwhile it is not paused for the
+// set piece that is waiting on it.
+const GRACE = 6;
+const lastStep = A => A.def.steps.length > 1 && A.step === A.def.steps.length - 1;
+export function trigger(id, ctx = null, st = startsOf(id)) {
   if (!LS.on || !DEFS[id] || over(id)) return null;
   const A = LS.active;
   if (A && A.id === id) return A;
+  if (A && st?.polite) return null;
   if (A) {
-    if (!A.def.firm && comesBack(A.id)) end(A, 'yield');
+    if (LS.pending) return null;                          // (one waiting already)
+    if (!A.def.firm && comesBack(A.id)) {
+      if (lastStep(A) && !A.paused) { LS.pending = { id, ctx, until: G.t + GRACE, still: st?.still || null }; A.grace = true; return null; }
+      end(A, 'yield');
+    }
     else if (A.def.gate && ORDER.indexOf(id) > ORDER.indexOf(A.id)) pass(A, 1);
     else return null;
     if (LS.active) return null;                           // (a chain carried on into its next lesson)
   }
   return begin(id, ctx);
+}
+// The lesson that waited for one on its last step: in once that one is over, or once the grace has run out.
+function pendingIn() {
+  const q = LS.pending;
+  if (!q) return;
+  if (over(q.id) || (q.still && !q.still())) { LS.pending = null; if (LS.active) LS.active.grace = false; return; }
+  if (LS.active && G.t < q.until) return;
+  LS.pending = null;
+  if (LS.active) end(LS.active, 'yield');
+  begin(q.id, q.ctx);
 }
 
 function pass(L, grade) {
@@ -559,7 +836,7 @@ function pass(L, grade) {
 // how: pass, skip, later (its window ran out, or the story moved on), off
 function end(L, how) {
   if (LS.active !== L) return;
-  LS.active = null; LS.assist = false; LS.mark = null; G.goHere = null; LS.spot = null;
+  LS.active = null; LS.assist = false; LS.mark = null; G.goHere = null; LS.spot = null; L.grace = false;
   // Ruth stops where she is, standing (not frozen mid-stride on a walk that no longer runs).
   if (G.oda) { G.oda.path = null; G.oda.moving = false; }
   if (how !== 'pass') LS.last = { id: L.id, how, t: G.t, seen: shown(L) };
@@ -630,14 +907,20 @@ function calm() {
 }
 
 // The lessons that wait for a calm moment, in the order they are offered.
-const CALM = ['walls', 'voice', 'chair', 'focus'];
-let calmT = 0;
+// (Batch D-3a: the rank powers in their order, then Max's notice and the fighters.)
+const CALM = ['walls', 'voice', 'chair', 'focus', 'air', 'wall', 'traffic', 'palm', 'hand', 'touch', 'notice', 'fighters'];
+// The lessons that wait for a quiet moment in the Hall (Iris logged out, nothing open).
+const HALL = ['camp'];
+let calmT = 0, hallT = 0;
 export function updateLessons(dt) {
   if (!LS.on || !G.player) return;
+  pendingIn();
   const L = LS.active;
   if (!L) {
     LS.holdT = 0; LS.spot = null;
     calmT = calm() ? calmT + dt : 0;
+    hallT = G.realm === 'real' && G.control === 'wren' && !G.dialog && !G.fade && !G.menu && !G.over && !G.code ? hallT + dt : 0;
+    if (hallT >= 2) for (const id of HALL) { const d = DEFS[id]; if (!over(id) && d.when && d.when()) { hallT = 0; begin(id); return; } }
     if (calmT < 5) return;
     for (const id of CALM) { const d = DEFS[id]; if (!over(id) && d.when && d.when()) { calmT = 0; begin(id); break; } }
     return;
@@ -688,7 +971,9 @@ export function updateLessons(dt) {
 
 function pausedNow(L, real = !L.def.street && LS.mode === 'teach' && realFight()) {
   const st = L.def.street, away = G.realm !== 'sim' || G.control !== 'wren';
-  return !L.def.always && !!((G.dialog && !L.def.talk) || G.fade || (away && !L.def.layers) || real || (!st && LS.mode === 'teach' && (G.stand || G.beat || G.registrar)));
+  // (On its last step with a set piece waiting on it, the set piece does not pause it: trigger's grace.)
+  return !L.def.always && !!((G.dialog && !L.def.talk) || G.fade || (away && !L.def.layers) || (L.def.hallOnly && !inHall()) || real ||
+    (!st && LS.mode === 'teach' && (G.stand || (G.beat && !L.grace) || G.registrar)));
 }
 
 // A lesson's own Watcher stands off while a real fight is on; let go the moment it is over.
@@ -716,9 +1001,9 @@ function on(name, ...a) {
 const count = (k, n = 1) => { LS.ev[k] = (LS.ev[k] || 0) + n; };
 let wired = false;
 export function initLessons() {
-  Object.assign(LS, { on: false, mode: 'teach', done: {}, active: null, ev: {}, cardShownT: 0, mark: null, assist: false, last: null, holdT: 0, holdArm: false, started: [], spot: null });
+  Object.assign(LS, { on: false, mode: 'teach', done: {}, active: null, ev: {}, cardShownT: 0, mark: null, assist: false, last: null, holdT: 0, holdArm: false, started: [], spot: null, pending: null });
   LS.skipped = new Set(); LS.met = new Set();
-  G.lessons = LS; calmT = 0;
+  G.lessons = LS; calmT = 0; hallT = 0;
   G.on.lessonRows = lessonRows; G.on.lessonCard = cardUp; G.on.talkLesson = talkLesson; G.on.offerPin = offerPin;
   if (wired) return;
   wired = true;
@@ -727,10 +1012,17 @@ export function initLessons() {
   listen('landed', (kind, counter, focus, t) => {
     if (!LS.on) return;
     if (counter) count('counter'); if (focus) count('focusHits');
+    // Batch D-3a: the later powers, shown in any fight (I've played passes on these).
+    if (t?.kind === 'usher') {
+      if (kind === 'flykick') count('flykick');
+      if (kind === 'palm') count('palm');
+      if (G.hold > 0) count('stopHits');
+      if (t.variant === 'bulwark' && (counter || HEAVY.has(kind))) t.heavied = true;
+    }
     on('landed', kind, counter, focus, t);
   });
   listen('focus', (v, why) => { if (!LS.on) return; if (v) count('focusOn'); else if (!why) count('focusOff'); on('focus', v, why); });
-  for (const k of ['vault', 'climb', 'roof', 'leap', 'down']) listen(k, (...a) => { if (LS.on) { count(k); on(k, ...a); } });
+  for (const k of ['vault', 'climb', 'roof', 'leap', 'down']) listen(k, (...a) => { if (LS.on) { count(k); if (k === 'vault' && a[0]?.len) count('carVault'); on(k, ...a); } });
   listen('climbOff', () => on('climbOff'));
   listen('hurt', by => on('hurt', by));
   listen('guardDown', (u, by) => {
@@ -738,6 +1030,8 @@ export function initLessons() {
     const L = LS.active;
     // Beaten before it was read (Teach me, the first time): Ruth sends one more (src/story.js stage 3 retries).
     if (L && (L.id === 'shoulder' || L.id === 'gap') && u.lesson && by === p() && !fightDone()) say(L, 'answer.again');
+    if (u.variant === 'caller' && by === p() && !(u.calls > 0)) count('callerFirst');
+    if (u.variant === 'bulwark' && u.heavied) count('bulwarkHeavy');
     on('beaten', u, by);
   });
   // Batch D-2: the people and Max. Each counts for "prove it", is heard by the lesson running, and may start one.
@@ -746,13 +1040,25 @@ export function initLessons() {
     if (k) count(k);
     if (also) also(...a);
     on(name, ...a);
-    const st = STARTS[name];
-    if (st && st.ok(a[0])) trigger(st.id, { who: a[0] });
+    const st = (STARTS[name] || []).find(s => !over(s.id) && s.ok(a[0]));
+    if (st) trigger(st.id, { who: a[0] }, st);
   });
   ev('talk'); ev('shut'); ev('wakeOff'); ev('grab'); ev('gripBroken'); ev('hide'); ev('switchNo');
+  // Batch D-3a: the later powers, the set pieces, the micro-lessons.
+  ev('wallKick', 'wallKick'); ev('palmEarly'); ev('stop', 'stops'); ev('shot', 'shots'); ev('called'); ev('slip', 'slips');
+  ev('guard'); ev('seamStart'); ev('gunTaken'); ev('console');
+  ev('seam', null, ok => { if (ok) count('seams'); });
+  ev('fighters', 'fighterCalls'); ev('campOpen', 'campOpen'); ev('lesson', 'book');
+  // The Filing (src/climax.js) is the final exam: graded by how much of its own hint ladder it took, never run here.
+  listen('gap', cue => {
+    if (!LS.on || LS.done.filing) return;
+    LS.done.filing = cue >= 2 ? 1 : cue >= 1 ? 2 : 3;
+    LS.last = { id: 'filing', how: 'pass', grade: LS.done.filing, t: G.t, seen: false };      // (the gap has its own banner)
+    checkpoint();
+  });
   ev('argued', null, (a, ok) => { if (!ok) count('missed'); });
   ev('doubt', null, (a, n) => { if (n >= 3) count('convinced'); });
-  ev('wakeStart'); ev('wake', 'wakes'); ev('hand', 'hands');
+  ev('wakeStart'); ev('wake', 'wakes', () => { if (G.rank >= 5) count('touchWakes'); }); ev('hand', 'hands');
   ev('resettle', 'lost');
   ev('asked', null, (n, ask) => { if (ask && (!ask.no || ask.answered)) count('asked'); });
   ev('offerTaken', 'offerTaken', id => { if (id === 'mask' || id === 'exit') count('escort'); });
@@ -760,7 +1066,7 @@ export function initLessons() {
   ev('count'); ev('metMax');
   ev('switch', null, side => count(side === 'max' ? 'switchMax' : 'switchIris'));
   ev('maxUp', 'maxUp');
-  ev('hack', null, id => { if (id === 'cam') count('hackCam'); if (id === 'mask' || id === 'exit') count('escort'); });
+  ev('hack', null, id => { if (id === 'cam') count('hackCam'); if (id === 'mask' || id === 'exit') count('escort'); if (id === 'notice') count('notice'); });
   ev('pulled', 'escort');
   // Steady and out end one lesson and may start the next: the walk home first, then (after meeting Max) the walk
   // out together.
@@ -879,6 +1185,9 @@ export function lessonsBack(save) {
     if (stage >= 5 || freed >= 2) LS.done.count = 2;
     if (metMax) LS.done.chair = 2;
     if (stage >= 5 || (metMax && freed >= 2)) LS.done.together = 2;
+    // The later powers (Batch D-3a): each rank's power works, so its lesson is marked skipped (a replay is offered).
+    const rank = save.rank | 0;
+    for (const [id, r] of [['air', 2], ['wall', 2], ['traffic', 2], ['palm', 3], ['hand', 4], ['touch', 5]]) if (rank >= r) LS.skipped.add(id);
   }
   if (G.story) G.story.lm = LS.mode === 'prove' ? 'p' : 't';
   if (G.stage === 3) beginFight();                                                // a step that is a fight starts over
@@ -948,12 +1257,18 @@ export function cardState() {
   const goal = fill(L, line(g));
   const [have, need] = L.def.tally ? L.def.tally(L) : s.items ? [s.items.filter(k => L.items[k]).length, s.items.length] : [L.n, s.need || 1];
   return {
-    id: L.id, n: L.def.n, teacher: teacherOf(L).toUpperCase(), title: line(L.id + '.title'),
-    goal, have, need,
+    id: L.id, n: L.def.n || 0, micro: !!L.def.micro, teacher: teacherOf(L).toUpperCase(), title: line(L.id + '.title'),
+    goal, have, need, quiet: quietNow(L, s),
     items: s.items ? s.items.map(k => ({ text: line(L.id + '.' + k), done: !!L.items[k] })) : null,
     // (A step whose first word is its goal, as in Max's chair, is not quoted back under itself.)
     line: L.line && G.t - lineFrom(L.line) < 7 && L.line.text !== goal ? L.line.text : '', age: L.t, rung: L.rung, offer: !!L.offer, steps: L.def.steps.length, step: L.step,
   };
+}
+// A lesson about the street (a conversation, Max's chair, the count) while a real Watcher is on her: the card folds to
+// its head and the chalk tally (design §3.8), so the fight is what she reads (QA wave 2: "Press Tab when nobody is on
+// you" with two Watchers on Iris). A step that is about the fight itself (a stand, a Caller, a Bulwark) keeps its line.
+function quietNow(L, s = L.def.steps[L.step]) {
+  return !!(L.def.street && !s.fights && G.control === 'wren' && !G.watch && G.realm === 'sim' && realFight());
 }
 // What just happened, for a moment after a lesson ends (the card says LEARNED, or SKIPPED, with the chalk grade).
 export function lastWord() {
@@ -961,4 +1276,19 @@ export function lastWord() {
   // (I've played: nothing flashes up for a lesson whose card never came up: design §3.5.)
   if (!l || !l.seen || G.t - l.t > 3.2 || l.how === 'later' || l.how === 'off' || l.how === 'yield') return null;
   return { title: line(l.id + '.title'), how: l.how, grade: l.grade || (l.how === 'known' ? 3 : 0), age: G.t - l.t };
+}
+
+/* ---------- for the Lessons page (Batch D-3b) ---------- */
+
+// Every lesson there is a definition for, in save order, with what the page needs to list it: its number (none for a
+// micro-lesson), title, teacher, whether it is a gate, where she is with it and its chalk grade (one to three marks).
+export function lessonTable() {
+  return ORDER.filter(id => DEFS[id]).map(id => {
+    const d = DEFS[id];
+    return {
+      id, n: d.n || null, micro: !!d.micro, title: line(id + '.title'), teacher: d.teacher, teacherName: TEACHER[d.teacher] || Nm.ruth,
+      gate: !!d.gate, passive: !!d.passive, state: LS.skipped.has(id) ? 'skipped' : LS.done[id] ? 'done' : LS.met.has(id) ? 'met' : 'unmet',
+      grade: LS.done[id] || 0, marks: 3,
+    };
+  });
 }

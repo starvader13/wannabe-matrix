@@ -41,15 +41,18 @@ export function lessonCard(c, w, h, top, d) {
     return y + 22;
   }
   // The small print only when it is wanted: the first few seconds (to say a skip is there), help, or an offer.
-  const fine = s.age < 8 || s.rung >= 1 || s.offer;
-  const lines = 1 + (s.line ? 1 : 0) + (fine ? 1 : 0);
+  // A real fight on her (a lesson about the street): the head and the tally only, nothing to read mid-fight.
+  const fine = !s.quiet && (s.age < 8 || s.rung >= 1 || s.offer);
+  const lines = s.quiet ? 0 : 1 + (s.line ? 1 : 0) + (fine ? 1 : 0);
   shadow(c, X, y + lines * 10, max, 34 + lines * 22);
-  // The head: who teaches, which lesson, and the chalk tally of this step.
-  const head = `${s.teacher}  ·  LESSON ${s.n}  ·  ${s.title.toUpperCase()}`;
+  // The head: who teaches, which lesson (a micro-lesson has no number), and the chalk tally of this step.
+  const head = `${s.teacher}  ·  ${s.n ? `LESSON ${s.n}  ·  ` : ''}${s.title.toUpperCase()}`;
   font(c, 11, 700); const hw = Math.min(max - 60, measure(c, head) + 1.6 * head.length);
+  if (s.quiet) c.globalAlpha *= 0.7;
   label(c, head, X - 20, y, BONE, 'center', max - 60, 11);
   const step = 6, n = Math.max(1, s.need);
   tally(c, X - 20 + hw / 2 + 14, y, Math.min(s.have, n), n, BONE, step, 12);
+  if (s.quiet) { c.restore(); return y + 12; }
   y += 21;
   // The goal: the next thing on a checklist, or the step's line.
   const goal = s.items ? (s.items.find(i => !i.done) || s.items[s.items.length - 1]).text : s.goal;

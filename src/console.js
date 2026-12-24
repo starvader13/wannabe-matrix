@@ -1,5 +1,5 @@
 // Max's scripts console (code name: the loom), a DOM overlay above both canvases. The world is paused while it is open.
-import { G } from './state.js';
+import { G, emit } from './state.js';
 import * as H from './weft_host.js';
 import * as W from './weft.js';
 import * as B from './weft_book.js';
@@ -289,6 +289,7 @@ export function openConsole(opts = {}) {
   readable = opts.readable !== false;
   open = true;
   G.code = true;
+  emit('console', readable);                                      // (src/lessons.js: Max's book)
   swallow = true;
   err = null; result = null;
   dirty = [false, false, false, false, false];

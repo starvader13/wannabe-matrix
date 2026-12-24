@@ -145,7 +145,7 @@ function heldFrame(p) {
 }
 
 function openGap(f) {
-  const p = G.player, K = G.registrar, S = story();
+  const p = G.player, K = G.registrar, S = story(), cue = f.cue || 0;      // (how much help it took: the chalk grade)
   Object.assign(f, { phase: 'gap', t: 0, words: 0, laughed: false, cue: 0 });
   S.filed = true; G.rank = 6; checkpoint();
   if (K) { K.grip = false; K.atk.phase = 'idle'; K.stun = Math.max(K.stun, 0.8); }      // her hand moved between ticks: the grip opens
@@ -156,7 +156,7 @@ function openGap(f) {
   think(L.GAP.think, 7);
   G.banner = { ...L.GAP.banner, t0: G.t };
   sfx('perfect');
-  emit('gap');
+  emit('gap', cue);                                               // (src/lessons.js L26: Between ticks, in chalk)
 }
 
 // Its health reached nothing (src/agents.js). Before the Filing has happened it does not go down: it grabs instead.

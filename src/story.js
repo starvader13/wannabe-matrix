@@ -441,6 +441,7 @@ function callFighter() {
   if (G.allyCd > 0) { feed(`The fighters need another ${Math.ceil(G.allyCd)} seconds.`); return; }
   G.allyCd = 60;
   fighters.forEach(f => spawnAlly(f));
+  emit('fighters', fighters.length);                              // (src/lessons.js: the fighters)
 }
 
 /* ---------- the choice at the clock tower (treatment §4) ---------- */
