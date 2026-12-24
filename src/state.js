@@ -54,6 +54,15 @@ export function feed(text, tone = 'info') {
   if (G.feed.length > 7) G.feed.pop();
 }
 
+// The street's own small news (a row, a theft, a passer-by's remark): only while Iris is there to hear it. In the
+// Hall it is dropped, not kept: "Bas swung at Amara" is stale by the time she is back (Batch E2). Max at the console
+// still sees the street, so he still gets it.
+export const streetHeard = () => !(G.realm === 'real' && G.control !== 'tick');
+export function streetFeed(text, tone = 'info') {
+  if (!streetHeard()) return false;
+  feed(text, tone); return true;
+}
+
 export function tally(text, dur = 7) {
   G.tallyLine = { text, until: G.t + dur };
 }

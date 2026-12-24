@@ -66,7 +66,7 @@ function pauseRows() {
   const rows = [
     { name: 'Resume', go: resume },
     { name: 'Field notes', note: `who is who, your powers, the ${Nm.buttons.toLowerCase()}`, go() { G.menu = null; G.notesPage = 0; } },
-    { name: 'Settings', note: `camera, ${Nm.buttons.toLowerCase()}, graphics`, go() { openSettings('pause'); } },
+    { name: 'Settings', note: `camera, ${Nm.buttons.toLowerCase()}, sound, graphics`, go() { openSettings('pause'); } },
   ];
   // A lesson running (src/lessons.js): skip it from here on every device, and take the wider gap when it is offered.
   const ls = G.on.lessonRows ? G.on.lessonRows() : [];

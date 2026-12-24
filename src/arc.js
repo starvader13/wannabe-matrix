@@ -217,6 +217,16 @@ export function busyRescue(p = G.player) {
     || G.residents.some(r => r.dazed && live(r) && !r.out));
 }
 
+// A hostile with Iris as its target (one still stepping out counts): a fight is on, so no set piece starts.
+export function hunted(p = G.player) {
+  if (!p) return false;
+  if (G.registrar && G.registrar.alive && !G.registrar.dying && !G.registrar.leaving && G.registrar.target === p) return true;
+  return G.ushers.some(u => u.alive && !u.dying && !u.leaving && !(u.away && !u.present) && u.target === p);
+}
+// The calm gap after the last hostile lets her go (Batch E2: a seam run started 6 s after a failed defence, with two
+// Watchers still on her).
+export const CALM_GAP = 5;
+
 export const cleanBeat = b => (b.kind === 'count' ? !b.seen && !b.warned && b.check <= 0 : b.left > 10);
 
 // Put a set piece back at the front of the queue, untouched, to start again once the defence is over.
@@ -247,6 +257,8 @@ export function updateArc(dt) {
   if (!a.queue.length) return;
   // Between rescues only: not while someone is being woken, defended or walked out, and not on a knocked-down Iris.
   if (busyRescue(p)) return;
+  // Not in a fight either, and not until she has had a few seconds' calm after it.
+  if (hunted(p)) { a.wait = Math.max(a.wait, CALM_GAP); return; }
   a.wait -= dt;
   if (a.wait > 0) return;
   a.wait = 6;

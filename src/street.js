@@ -15,7 +15,7 @@
 //
 // Everything here runs on world time (wdt), inside the residents' own updates and one small pass a frame
 // (updateStreet). Nothing ticks while the game is paused or hidden.
-import { G, feed, listen } from './state.js';
+import { G, feed, streetFeed, listen } from './state.js';
 import { T, places, roomAt, moveEntity, tileAt, ROAD } from './world.js';
 import { things } from './things.js';
 import { live } from './combat.js';
@@ -585,7 +585,7 @@ export function say(a, text, range = 150) {
   const p = G.player;
   if (!a || !live(a) || !quiet() || G.t - ST.lineT < 15 || dist(a, p) > range) return false;
   ST.lineT = G.t;
-  feed(`${a.name}: "${text}"`);
+  streetFeed(`${a.name}: "${text}"`);
   bubble(a, text, true);
   return true;
 }

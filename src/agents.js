@@ -1,4 +1,4 @@
-import { G, feed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
+import { G, feed, streetFeed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
 import { walkPx, setBodies, T, PW, PH, places, buildings, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, tickIdle, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
 import { navFollow, navSpot } from './nav.js';
@@ -716,9 +716,9 @@ export function updateResident(a, dt) {
       if (!live(o) || o.ko > 0 || o.dazed) { a.target = null; decide(a); break; }
       const d = dist(a, o);
       if (d > 560 || act.age > 25) { a.target = null; decide(a); break; }
-      if (a.hp < a.maxHp * 0.3 && a.traits.timid > 0.35) { feed(`${a.name} ran from ${o.name}.`); begin(a, 'flee', o); break; }
+      if (a.hp < a.maxHp * 0.3 && a.traits.timid > 0.35) { streetFeed(`${a.name} ran from ${o.name}.`); begin(a, 'flee', o); break; }
       if (o.kind === 'resident' && o.hp < o.maxHp * 0.25 && a.traits.temper * eff(a) < 0.8) {
-        feed(`${a.name} beat ${o.name} and walked off.`, 'warn');
+        streetFeed(`${a.name} beat ${o.name} and walked off.`, 'warn');
         a.rel.set(o.id, -15); a.target = null; decide(a); break;
       }
       if (a.atk.phase !== 'idle') break;
@@ -806,10 +806,10 @@ function finishChat(a, o) {
     addRel(a, o, -30); addRel(o, a, -30);
     // A hot enough temper turns a row into a swing.
     if (a.traits.temper * eff(a) > 0.62 && Math.random() < 0.6) {
-      feed(`${a.name} swung at ${o.name} mid-argument.`, 'warn');
+      streetFeed(`${a.name} swung at ${o.name} mid-argument.`, 'warn');
       addRel(a, o, -30);
       a.pending = o;
-    } else feed(`${a.name} and ${o.name} had a row.`, 'warn');
+    } else streetFeed(`${a.name} and ${o.name} had a row.`, 'warn');
   } else {
     const g = 6 + a.traits.kind * 6;
     addRel(a, o, g); addRel(o, a, g);
@@ -822,8 +822,8 @@ function doSteal(a, o) {
   const amt = Math.min(o.money, 2 + Math.floor(rand(4)));
   a.money += amt; o.money -= amt;
   const noticed = Math.random() < 0.55 + (o.awake ? 0.2 : 0);
-  if (!noticed) { feed(`${a.name} lifted ${amt} coins from ${o.name}. Nobody saw.`); begin(a, 'wander'); return; }
-  feed(`${a.name} stole ${amt} coins from ${o.name}.`, 'warn');
+  if (!noticed) { streetFeed(`${a.name} lifted ${amt} coins from ${o.name}. Nobody saw.`); begin(a, 'wander'); return; }
+  streetFeed(`${a.name} stole ${amt} coins from ${o.name}.`, 'warn');
   stir('theft', a.x, a.y, { who: a });
   addRel(o, a, -45); addHeat(a, 20); afterTheft(a, o);
   for (const w of G.residents) if (w !== a && w !== o && live(w) && dist(w, a) < 170) addRel(w, a, -15);
@@ -1028,13 +1028,13 @@ function kill(t, f) {
   if (t.authored || t.kin) { t.hp = Math.round(t.maxHp * 0.3); t.stun = 3; t.act = { type: 'idle', t: 3 }; t.target = null; feed(knockedLine(t.name), 'warn'); sfx('glitch'); return; }
   t.dying = 0.01; t.hp = 0;
   if (t.bot) {                                 // not a person: Lethe simply makes another
-    feed(`${t.name}'s stand-in came apart.`);
+    streetFeed(`${t.name}'s stand-in came apart.`);
     addHeat(f, 20);
     if (t.of) G.pending.push({ t: 40, res: t.of });
     sfx('glitch');
     return;
   }
-  feed(`${t.name} was disconnected by ${f.name}.`, 'bad');
+  streetFeed(`${t.name} was disconnected by ${f.name}.`, 'bad');
   addHeat(f, 80); witness(t, f);
   civicHarm(t, f, 2);                          // the street it happened in is frightened (src/civic.js)
   for (const w of G.residents) {
@@ -1091,7 +1091,7 @@ hooks.onHit = (f, t) => {
       if (w.act.type === 'fight' || w.act.type === 'flee') continue;
       if (liking > 35 && w.traits.temper * eff(w) + (1 - w.traits.timid) * 0.3 > 0.6) {
         begin(w, 'fight', f);
-        feed(`${w.name} stepped in to defend ${t.name}.`, 'warn');
+        streetFeed(`${w.name} stepped in to defend ${t.name}.`, 'warn');
       } else if (w.traits.timid > 0.6 && Math.random() < 0.5) { begin(w, 'flee', f); alarmFrom(w, ev); }
     }
   } else if (t === p) {

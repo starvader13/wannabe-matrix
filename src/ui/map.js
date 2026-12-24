@@ -201,6 +201,10 @@ export function offFace(m, s, r) {
 }
 const wordW = (c, str, k) => { font(c, Math.round(limit(11 * k, 10, 12)), 600); return c.measureText(str).width + 4; };
 const ringR = (m, full) => (m.kind === 'person' ? 4.5 : 6) * (full ? 1.6 : 1);
+// Where a way out's word may go round its ring, best first: its far side, then above or below. The last few (Batch E2)
+// are for a small phone map, where the near spots all touched a shop's mark.
+const exitSpots = (hw, k) => [[-hw - 10 * k, 12 * k], [-hw - 18 * k, 0], [-hw - 18 * k, 24 * k], [0, 24 * k], [0, 12 * k],
+  [-hw - 10 * k, -12 * k], [0, -24 * k], [0, 36 * k], [-hw - 10 * k, 36 * k], [-hw - 18 * k, -24 * k]];
 const clearFace = (list, s, full) => list.map(m => m.kind === 'exit' || m.kind === 'exitPlain' ? offFace(m, s, ringR(m, full)) : m);
 // The boxes the words keep off besides the markers: the clock face always; the shops' marks for the people's names.
 export function landmarkBoxes(s) {
@@ -502,7 +506,7 @@ export function drawMapPanel(c, w, h, scale, create) {
   const items = [], xs = [0, EDGE[0], EDGE[1], PW], dsz = small ? 10 : 13;
   // A way out stands west of the clock face: its word goes to its far side first, then above or below, never on the face.
   for (const m of list) if (m.label && m.kind !== 'goto') items.push({ s: m.label, x: m.x * s, y: m.y * s + (m.kind === 'landmark' ? 11 : -12) * k, size: Math.round(limit(11 * k, 10, 12)), weight: 600, color: m.color, prio: 0,
-    alt: m.kind === 'exit' || m.kind === 'exitPlain' ? [[-wordW(c, m.label, k) / 2 - 10 * k, 12 * k], [-wordW(c, m.label, k) / 2 - 18 * k, 0], [-wordW(c, m.label, k) / 2 - 18 * k, 24 * k], [0, 24 * k], [0, 12 * k]] : [[0, 12 * k], [14 * k + 20, 0], [-14 * k - 20, 0]] });
+    alt: m.kind === 'exit' || m.kind === 'exitPlain' ? exitSpots(wordW(c, m.label, k) / 2, k) : [[0, 12 * k], [14 * k + 20, 0], [-14 * k - 20, 0]] });
   items.push(...staticLabels(s));
   const laid = place(c, items, mw, mh, keep, lm.shops);
   for (const it of laid.placed) {

@@ -2807,11 +2807,26 @@ function floorMark(at, colr, word, sw, sh, faint = false) {
     // Off the screen: a chevron on the edge, on the line from the middle of the screen towards it.
     let dx = q.x - sw / 2, dy = q.y - sh / 2; if (q.behind) { dx = -dx; dy = -dy; }
     const a = Math.atan2(dy, dx), m = Math.min((sw / 2 - 60) / Math.abs(Math.cos(a) || 1e-6), (sh / 2 - 110) / Math.abs(Math.sin(a) || 1e-6));
-    ctx.translate(sw / 2 + Math.cos(a) * m, sh / 2 + Math.sin(a) * m); ctx.rotate(a);
+    const ex = sw / 2 + Math.cos(a) * m, ey = sh / 2 + Math.sin(a) * m;
+    // Its name beside it, as stage 1's edge arrow has (Batch E2: the Hall's chevron had none).
+    if (word) {
+      ctx.font = `700 11px ${MONO}`; ctx.letterSpacing = '1.5px'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(word).width, w = edgeWord(a, ex, ey, tw, sw, sh);
+      ctx.fillStyle = 'rgba(6,12,15,0.72)'; ctx.fillRect(w.x - tw / 2 - 9, w.y - 11, tw + 18, 22);
+      ctx.fillStyle = colr; ctx.fillRect(w.x - tw / 2 - 9, w.y - 11, 2, 22); ctx.fillText(word, w.x, w.y + 1);
+      ctx.letterSpacing = '0px';
+    }
+    ctx.translate(ex, ey); ctx.rotate(a);
     ctx.fillStyle = colr; ctx.globalAlpha = 0.6 + 0.4 * k;
     ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -11); ctx.lineTo(-3, 0); ctx.lineTo(-8, 11); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
+}
+// Where an edge chevron's name sits: just inside it, towards the middle of the screen, and wholly on the screen.
+export function edgeWord(a, ex, ey, tw, sw, sh) {
+  const c = Math.cos(a), s = Math.sin(a);
+  const x = ex - c * (tw / 2 + 26), y = ey - s * 26;
+  return { x: Math.min(sw - tw / 2 - 12, Math.max(tw / 2 + 12, x)), y: Math.min(sh - 16, Math.max(16, y)) };
 }
 
 function drawHall(sw, sh, flash) {

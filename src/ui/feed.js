@@ -9,7 +9,7 @@ import { deep } from '../deep.js';
 import { hall } from '../hall.js';
 import { T, BUILD, tileAt } from '../world.js';
 import { BONE, RED, BLUE, MONO, rect, text, label, limit, TAU } from './paint.js';
-import { Nm, Up, poss, up } from '../names.js';
+import { Nm, Up, poss, up, NO_TARGET } from '../names.js';
 import { hallOpen } from '../switching.js';
 import { PROMPTS } from '../prompts.js';
 
@@ -173,7 +173,7 @@ function feedMarks(c, P, f) {
 
 /* ---------- the feed's HUD ---------- */
 
-const STATE = { ready: 'READY', dry: `NO ${Up.hackTime}`, cooling: '', uploading: 'UPLOADING', locked: 'LOCKED', notarget: 'NO TARGET' };
+const STATE = { ready: 'READY', dry: `NO ${Up.hackTime}`, cooling: '', uploading: 'UPLOADING', locked: 'LOCKED', notarget: NO_TARGET };
 export function drawWatch(c, w, h, d) {
   const f = G.watch, still = G.calm || d.still, now = G.t;
   // A console screen: scanlines, a green cast, and now and then a band that rolls.

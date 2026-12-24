@@ -22,7 +22,7 @@ import { hit, down, moveAxes, mouse, device } from './input.js';
 import { mulberry, dist } from './util.js';
 import { hall } from './hall.js';
 import { tickSay } from './tick.js';
-import { Nm, Up, poss } from './names.js';
+import { Nm, Up, poss, NO_TARGET } from './names.js';
 import { liveNotices, noticeRefusal, correctNotice, noticeEp } from './civic.js';
 import { FIX_FROM, MAX_FIX, FIX_BOUNCE } from './script/civic.js';
 
@@ -135,6 +135,11 @@ export function exitWhy() {
   return best.k > EXIT_NEAR ? `too far for ${best.r.name}: the nearest door is ${metres(best.k)}m (a door out is ${range} from them)`
     : `too close to ${best.r.name}: a door out is ${range} from them`;
 }
+// MASK and DOOR OUT with nobody to use them on: one wording for Max's feed, the HUD and Iris's own refusal
+// (Batch E2: hers said "nothing in reach", his "NO TARGET").
+export { NO_TARGET };
+export const noTargetWhy = id => (id === 'exit' ? exitWhy() : 'nobody you woke is walking out');
+const noneFor = id => (id === 'mask' || id === 'exit') && !listOf[id]().length;
 // What each hack can be fired at. Notices: only the ones with something to change, in a list kept between frames.
 const listOf = { cam: () => CAMS, door: () => DOORS, traffic: () => JUNCS, notice: liveNotices, mask: maskList, exit: exitList };
 
@@ -172,6 +177,7 @@ export function refusal(id, tg) {
   if (D.deep.shut > 0) return `line cut ${Math.ceil(D.deep.shut)}s`;
   if (s.up) return 'uploading';
   if (s.cool[id] > 0) return `cooling ${Math.ceil(s.cool[id])}s`;
+  if (noneFor(id)) return `${NO_TARGET} · ${noTargetWhy(id)}`;
   if (G.op.slack < h.cost) return `needs ${h.cost} ${Nm.hackTime}`;
   if (!tg) return id === 'exit' ? exitWhy() : 'nothing in reach';
   if (!inReach(tg)) return 'out of reach';
@@ -515,10 +521,10 @@ export function hackRows() {
     const h = HACKS[id], cool = s ? s.cool[id] : 0;
     // The escort hacks need someone walking out (MASK) or a door in their band (DOOR OUT): with none, not READY but
     // 'notarget', and why (Batch E QA: both read READY with nobody to use them on).
-    const none = (id === 'mask' || id === 'exit') && unlocked(id) && !listOf[id]().length;
+    const none = unlocked(id) && noneFor(id);
     const state = !unlocked(id) ? 'locked' : s && s.up && s.up.id === id ? 'uploading' : cool > 0 ? 'cooling' : none ? 'notarget' : G.op.slack < h.cost ? 'dry' : 'ready';
     return { id, n: h.n, label: h.label, short: h.short, cost: h.cost, trace: h.trace, cool, coolOf: h.cool, state, from: h.from, herFrom: h.herFrom || h.from,
-      why: state === 'notarget' ? (id === 'exit' ? exitWhy() : 'nobody you woke is walking out') : '' };
+      why: state === 'notarget' ? noTargetWhy(id) : '' };
   });
 }
 

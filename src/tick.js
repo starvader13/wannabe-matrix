@@ -16,7 +16,7 @@ import { operator, VERBS } from './weft_host.js';
 import { MIND, stir } from './mind/senses.js';
 import { tell } from './mind/tally.js';
 import { hunts, ground } from './mind/hunt.js';
-import { Nm, Up, poss } from './names.js';
+import { Nm, Up, poss, NO_TARGET } from './names.js';
 import { unlocked, walkers, maskOn, exitNear, doorNear, HACKS, UNLOCKS, askHack, hackAt } from './hacks.js';
 import { seamPull, exitPoint, ESC } from './persuade.js';
 
@@ -93,8 +93,9 @@ export function askMax(n) {
     if (ask.answered) added[n] = G.t;
   }
   if (ask.no) {
-    if (ask.answered) tickSay(`${ask.label}: ${ask.no}.`, { dur: 3, key: 'askno', gap: 2 });
-    else feed(ask.locked ? `${n} ${ask.label} unlocks ${UNLOCKS[ask.id]}.` : `${n} ${ask.label}: ${ask.no}.`, 'warn');
+    const sep = ask.no.startsWith(NO_TARGET) ? ' · ' : ': ';
+    if (ask.answered) tickSay(`${ask.label}${sep}${ask.no}.`, { dur: 3, key: 'askno', gap: 2 });
+    else feed(ask.locked ? `${n} ${ask.label} unlocks ${UNLOCKS[ask.id]}.` : `${n} ${ask.label}${sep}${ask.no}.`, 'warn');
   }
   return ask;
 }
@@ -163,13 +164,15 @@ function scanOffers(k, p) {
 }
 
 export const NO_OFFER = 'NO OFFER';
+// Long enough to read (Batch E2: 0.8 s was gone before the eye got there).
+export const NO_OFFER_LIFE = 1.4;
 function take(k, p) {
   const f = k.offer;
   if (!ready()) { feed(G.op.down > 0 ? `${Nm.max} cannot answer {offer}: he is down for ${Math.ceil(G.op.down)}s.` : `${Nm.max} cannot answer {offer}: his ${Nm.scripts} are paused ({resume}).`, 'warn'); return; }
   // No offer standing: a small mark over her every time (his line has a gap, so a second press used to show nothing).
   if (!f) {
     G.floaters = G.floaters.filter(x => !(x.owner === p && x.key === 'nooffer'));
-    G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: NO_OFFER, t: 0, life: 0.8, key: 'nooffer' }); sfx('deny');
+    G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: NO_OFFER, t: 0, life: NO_OFFER_LIFE, key: 'nooffer' }); sfx('deny');
     tickSay(`Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`, { dur: 3, key: 'none', gap: 5 }); return;
   }
   if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { dur: 3 }); sfx('deny'); return; }
