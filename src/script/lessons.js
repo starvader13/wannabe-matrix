@@ -84,6 +84,7 @@ export const LINES = {
   'listen.proof': 'Proof: show $who something wrong, or walk them to it.',
   'listen.trust': 'Trust: chat, or give coins. It adds up.',
   'listen.missed': 'That answered something else. Listen to them again.',
+  'listen.wait': 'Give $who a moment, or talk to someone else.',
   'listen.shut': 'They stopped listening. Give it twenty seconds. Coins still reach.',
   'listen.h1': 'Their first words give it away. What keeps them here?',
   'listen.hold.comfort': 'Comfort holds them. Ask what all this ease has cost.',

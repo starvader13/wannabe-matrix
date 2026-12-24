@@ -361,3 +361,22 @@ test('L15 lets go after its window (its pinned offers do not hold Max back for e
   // The gold mark is kept, not made new every frame.
   tickFor(0.2); const m = LS.active.mark0; tickFor(0.2); assert.equal(LS.active.mark0, m);
 });
+
+test('QA d2e2: shut out mid-lesson keeps Ruth\'s word, and the card stops pointing at someone not listening', () => {
+  fresh();
+  for (const r of G.residents) r.doubt = Math.min(r.doubt | 0, 1);
+  const a = sleeper(0, 1);
+  a.patience = 2;
+  PS.residentMenu(a); opt(/^Make your case/).fn();
+  const theirs = new Set(PS.ARGS[a.hold].map(x => x[0]));
+  for (let i = 0; i < 4 && G.dialog?.options && !(a.shutT > 0); i++) G.dialog.options.find(o => !o.disabled && o.label !== 'Say nothing yet' && !theirs.has(o.label)).fn();
+  assert.ok(a.shutT > 0, 'shut out by misses');
+  G.dialog = null;
+  tickFor(0.5);
+  assert.equal(act(), 'listen');
+  assert.match(LN.cardState().line, /stopped listening/, 'Ruth\'s shut word is what the card says, not a help line over it');
+  assert.doesNotMatch(LN.cardState().goal, /^Talk to/, 'no "talk to them again" while they will not listen');
+  assert.equal(LS.mark, null, 'no gold GO HERE on someone not listening');
+  a.shutT = 0; tickFor(0.5);
+  assert.match(LN.cardState().goal, /^Talk to/, 'listening again: back to them');
+});

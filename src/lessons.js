@@ -221,13 +221,15 @@ export const DEFS = {
   // try); out of it, the card says who to go back to. Passes when anyone is convinced (3/3), however it was done.
   listen: {
     n: 8, teacher: 'ruth', gate: true, firm: true, talk: true, street: true, ladder: 'talk',
-    steps: [{ id: 'listen', goal: 'listen.talk', need: 3, place: true, spot: 'use',
+    // (Shut out: they will not listen for a while, so the card does not send her back to them: QA d2e2.)
+    steps: [{ id: 'listen', goal: L => (L.who?.shutT > 0 ? 'listen.wait' : 'listen.talk'), need: 3, place: true, spot: 'use',
       help: ['listen.h1', L => 'listen.hold.' + (L.who?.hold || 'comfort'), 'listen.h3'] }],
     start(L, ctx) { L.who = ctx?.who || null; say(L, 'listen.intro'); },
     tally: L => [Math.min(3, L.who?.doubt | 0), 3],
     update(L) {
       const a = L.who;
-      if (a && a.alive && !a.out) {                         // (one mark, moved with them: not a new one every frame)
+      if (a && a.shutT > 0) L.mark0 = null;                // (no gold on someone not listening)
+      else if (a && a.alive && !a.out) {                    // (one mark, moved with them: not a new one every frame)
         if (!L.mark0 || L.mark0.who !== a) L.mark0 = { x: a.x, y: a.y, label: a.name.toUpperCase(), who: a };
         else { L.mark0.x = a.x; L.mark0.y = a.y; }
       }
@@ -240,7 +242,8 @@ export const DEFS = {
       argued(L, a, ok) { if (ok) { L.idle = 0; return; } miss(L, FLOAT.missed); say(L, 'listen.missed'); },
       // (The street stands still while a conversation is open: so the pass is taken here, the moment it lands.)
       doubt(L, a, n) { L.idle = 0; if (n >= 3) pass(L, L.def.grade(L)); },
-      shut(L) { say(L, 'listen.shut'); },
+      // (The miss that shut them out climbs the help first, so Ruth's word on it is the one left on the card.)
+      shut(L) { ladder(L); say(L, 'listen.shut'); },
     },
     grade: L => (L.misses === 0 ? 3 : L.misses <= 2 ? 2 : 1),
     passLine: 'listen.pass',
@@ -781,7 +784,7 @@ export function talkLesson(a, kind, rows = null) {
     const want = !a.argued ? 0 : !a.shown ? 1 : 2;
     let key = ['listen.words', 'listen.proof', 'listen.trust'][want];
     if (kind === 'case') {
-      key = L.rung >= 3 ? 'listen.h3' : L.rung >= 2 ? 'listen.hold.' + (a.hold || 'comfort') : 'listen.words';
+      key = L.rung >= 3 ? 'listen.h3' : L.rung >= 2 ? 'listen.hold.' + (a.hold || 'comfort') : L.rung >= 1 ? 'listen.h1' : 'listen.words';
       if (L.rung >= 3 && rows) { const i = rows.findIndex(r => r.kind === 'strong' && !r.missed); if (i >= 0 && d.options[i]) d.options[i].lesson = true; }
     } else if (want === 0) mark(o => /^Make your case/.test(o.label)) || (key = 'listen.trust');
     else if (want === 1) mark(o => /^(Point at it|Walk with me|Challenge|Stand her|Walk her)/.test(o.label)) || mark(o => /^Chat|coins|coffee/i.test(o.label));
