@@ -54,7 +54,7 @@ export function beatText() {
 function startCount(a) {
   a.counts++;
   G.beat = { kind: 'count', left: COUNT_FOR, t: 0, pulse: 0, seen: 0, hard: a.counts > 1, check: 0 };
-  banner({ kicker: `${Up.control} TAKES A COUNT`, title: 'EVERYONE STOPS', text: `Four times, everyone it holds will turn to find you, and so will its cameras. Be out of their sight each time: a roof, a corner, ${poss(Nm.max)} static (2), or a camera he has looped.` });
+  banner({ kicker: `${Up.control} TAKES A COUNT`, title: 'EVERYONE STOPS', text: `Four times, everyone it holds will turn to find you, and so will its cameras. Be out of their sight each time: a roof, a corner, ${poss(Nm.max)} static when he offers it, or a camera he has looped.` });
   tally('One moment, everyone. I am only counting heads.', 7);
   tickSay(`Head count. Anything it sees that is not asleep gets a ${Nm.watcher}. Get above them. Nobody in there looks up.`, { dur: 7, log: true });
   G.stutter = Math.max(G.stutter, 0.5); sfx('glitch');

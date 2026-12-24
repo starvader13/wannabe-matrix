@@ -295,3 +295,12 @@ test('the save: the new lessons read back exactly; an old save is read for what 
   assert.ok(LS.done.count && LS.done.chair && LS.done.together);
   LS.on = false;
 });
+
+test("the count's banner names Max's static as it is now (his offer), not a hack number from the old list", async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/arc.js', import.meta.url), 'utf8');
+  const line = src.split('\n').find(l => /TAKES A COUNT/.test(l));
+  assert.ok(line, 'the count banner');
+  assert.doesNotMatch(line, /static \(\d\)/, 'hack 2 is OPEN DOOR now: no number on his static');
+  assert.match(line, /static when he offers it/);
+});

@@ -267,7 +267,11 @@ if (PASS === 'ignore') {
   assert(!LS.done.shoulder && !LS.done.gap, 'not learned'); assert(LS.done.answer >= 1, 'the Watcher beaten is the answer');
   readAll(); quietStreet();
   assert(until(() => act() === 'walls', 20, calmly), 'walls: ' + why());
-  assert(until(() => !act(), 200, () => { readAll(); G.heat.clear(); p.body = 90; }), 'the walls lesson runs out its window');
+  // (Its 180 s window stops while a real Watcher is on her (Batch E: src/lessons.js realFight). Standing still, as this
+  // bot does, a Watcher that finds her near the end beats her down first, about 25 s more: SOLIDS=1 seed 3.)
+  let held = 0;
+  assert(until(() => !act(), 320, () => { readAll(); G.heat.clear(); p.body = 90; if (LS.active?.paused && LN.realFight()) held += 1 / 30; }), 'the walls lesson runs out its window');
+  assert(held < 120, 'a real fight holds it, not for ever: ' + held.toFixed(1) + 's');
   assert(!LS.done.walls && !LS.skipped.has('walls'), 'unmet, quietly');
   G.rank = 1; quietStreet();
   assert(until(() => act() === 'focus', 20, calmly), 'focus: ' + JSON.stringify({ last: LS.last, dialog: !!G.dialog, beat: !!G.beat, fade: !!G.fade, reg: !!G.registrar, away: p.away, over: !!G.over, stand: !!G.stand, ushers: G.ushers.filter(u => !u.leaving).length, follow: G.residents.some(r => r.follow), ko: p.ko, ch: !!p.channel, banner: G.banner?.title, realm: G.realm, ctl: G.control, auto: p.auto }));
