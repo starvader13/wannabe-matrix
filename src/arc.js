@@ -58,6 +58,7 @@ function startCount(a) {
   tally('One moment, everyone. I am only counting heads.', 7);
   tickSay(`Head count. Anything it sees that is not asleep gets a ${Nm.watcher}. Get above them. Nobody in there looks up.`, { dur: 7, log: true });
   G.stutter = Math.max(G.stutter, 0.5); sfx('glitch');
+  emit('countStart');                     // the lessons (src/lessons.js L13)
 }
 
 function updateCount(b, dt) {
@@ -83,7 +84,8 @@ function updateCount(b, dt) {
         tickSay(b.seen === 1 ? `${eye.name} has you. Move before the next turn.` : 'Seen again. It is going to send someone.', { dur: 3.5 });
         sfx('deny');
       }
-    }
+      emit('pulse', !!eye);               // each turn, seen or not (src/lessons.js L13)
+    } else if (b.check <= 0) emit('pulse', false);       // (scrambled, or down: nobody counted her)
   }
   if (b.t < COUNT_FOR) return;
   G.beat = null;

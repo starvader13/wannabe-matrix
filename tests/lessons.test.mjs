@@ -37,10 +37,11 @@ const tickFor = (secs, dt = 0.1) => { for (let t = 0; t < secs; t += dt) { G.t +
 function keysOf(id) {
   const d = DEFS[id], out = new Set([id + '.title']);
   for (const s of d.steps) {
-    for (const k of s.help || []) out.add(k);
+    // (A help line may depend on the sleeper: what holds them. A goal may depend on the lesson: her hand held or not.)
+    for (const k of s.help || []) if (typeof k === 'function') for (const hold of ['comfort', 'fear', 'someone', 'pride']) out.add(k({ who: { hold } })); else out.add(k);
     for (const k of s.items || []) out.add(id + '.' + k);
     if (typeof s.goal === 'string') out.add(s.goal);
-    else for (const kind of ['keys', 'pad', 'touch']) for (const hold of [false, true]) { useDevice(kind); setSetting('holdFocus', hold); for (const on of [false, true]) { p.focusOn = on; out.add(s.goal()); } }
+    else for (const kind of ['keys', 'pad', 'touch']) for (const hold of [false, true]) { useDevice(kind); setSetting('holdFocus', hold); for (const on of [false, true]) { p.focusOn = on; for (const hand of [false, true]) out.add(s.goal({ hand, items: {} })); } }
   }
   setSetting('holdFocus', false); useDevice('keys'); p.focusOn = false;
   return [...out];
@@ -49,10 +50,10 @@ function keysOf(id) {
 test('the registry: every lesson in its order, every line written, short, and resolved on every device', () => {
   for (const id of Object.keys(DEFS)) {
     assert.ok(ORDER.includes(id), id + ' has a place in the save order');
-    assert.equal(DEFS[id].n, [, , , , 'shoulder', 'gap', 'answer', 'walls', , , , , 'focus'].indexOf(id), id + ' numbered as in the design');
+    assert.equal(DEFS[id].n, [, , , , 'shoulder', 'gap', 'answer', 'walls', 'listen', 'stand', 'home', 'voice', 'focus', 'count', 'chair', 'together'].indexOf(id), id + ' numbered as in the design');
     for (const k of keysOf(id)) assert.ok(TX.LINES[k], 'line ' + k);
   }
-  assert.deepEqual(Object.keys(DEFS), ['shoulder', 'gap', 'answer', 'walls', 'focus'], 'Batch D-1: the fight and Focus (L4-L7, L12)');
+  assert.deepEqual(Object.keys(DEFS), ['shoulder', 'gap', 'answer', 'walls', 'focus', 'listen', 'stand', 'home', 'voice', 'count', 'chair', 'together'], 'Batch D-1: the fight and Focus (L4-L7, L12); D-2: the people and Max (L8-L11, L13-L15)');
   assert.equal(new Set(ORDER).size, ORDER.length, 'unique ids');
   for (const kind of ['keys', 'pad', 'touch']) {
     useDevice(kind);

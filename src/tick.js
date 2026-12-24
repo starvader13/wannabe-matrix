@@ -96,6 +96,7 @@ export function askMax(n) {
     if (ask.answered) tickSay(`${ask.label}: ${ask.no}.`, { dur: 3, key: 'askno', gap: 2 });
     else feed(ask.locked ? `${n} ${ask.label} unlocks ${UNLOCKS[ask.id]}.` : `${n} ${ask.label}: ${ask.no}.`, 'warn');
   }
+  emit('asked', n, ask);                            // the lessons (src/lessons.js L11)
   return ask;
 }
 
@@ -152,7 +153,10 @@ const OFFERS = [
 ];
 
 function scanOffers(k, p) {
+  // A lesson may pin which offers come (src/lessons.js L15: the escort ones, on the first walk out after the meeting).
+  const pin = G.on.offerPin?.();
   for (const o of OFFERS) {
+    if (pin && !pin.includes(o.id)) continue;
     if (G.t - (k.said.get('offer:' + o.id) ?? -999) < o.gap || o.cost > G.op.slack || !o.when(p)) continue;
     k.said.set('offer:' + o.id, G.t);
     k.offer = { id: o.id, label: o.label, cost: o.cost, until: G.t + OFFER_FOR, o };
@@ -160,6 +164,18 @@ function scanOffers(k, p) {
     sfx('ui');
     return;
   }
+}
+
+// A lesson's offer (src/lessons.js L11: "first one's on me"): one of his offers made now, free, standing a little
+// longer than usual, whatever the moment. It is taken and spent like any other.
+export function lessonOffer(id) {
+  const k = G.tick || (initTick(), G.tick), o = OFFERS.find(x => x.id === id), p = G.player;
+  if (!o || !p || !G.op.unlocked || !ready()) return false;
+  k.offer = { id, label: o.label, cost: 0, until: G.t + OFFER_FOR + 4, o: { ...o, when: () => true }, lesson: true };
+  k.said.set('offer:' + id, G.t);
+  tickSay(o.line(p) + '  Press {offer}.', { dur: 6 });
+  sfx('ui');
+  return true;
 }
 
 export const NO_OFFER = 'NO OFFER';
@@ -176,6 +192,7 @@ function take(k, p) {
   if (!f.o.when(p)) { k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { dur: 3 }); return; }
   G.op.slack -= f.cost;
   k.offer = null; k.offerT = OFFER_GAP;
+  emit('offerTaken', f.id);                         // the lessons (src/lessons.js L11, L15)
   const line = f.o.does(p);
   G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: `${Up.max} · ` + f.label, t: 0, life: 1 });
   tickSay(line, { dur: 4, log: true });
@@ -219,7 +236,7 @@ export function updateTick(dt) {
   if (p.hp < 35 && us.length && ready() && h && h.cost + HACKS[hackAt(h.n)].cost <= G.op.slack && !(G.hold > 0)) tickSay(`You are leaking. {ask${h.n}} and I hold them while I do it. I am good for it.`, { key: 'low', gap: 40, dur: 4 });
 
   // The offer: one at a time, on the clock, and not while he is down or the loom is paused.
-  if (k.offer && (G.t > k.offer.until || !ready())) { k.offer = null; k.offerT = OFFER_GAP; }
+  if (k.offer && (G.t > k.offer.until || !ready())) { const id = k.offer.id; k.offer = null; k.offerT = OFFER_GAP; emit('offerGone', id); }
   if (!k.offer && ready()) {
     k.offerT -= dt; k.scanT -= dt;
     if (k.offerT <= 0 && k.scanT <= 0) { k.scanT = 0.5; scanOffers(k, p); }

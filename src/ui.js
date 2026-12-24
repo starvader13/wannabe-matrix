@@ -142,7 +142,7 @@ export function drawHUD(ctx, w, h, mini) {
     takeTurns(d);
     if (!d.real && G.act >= 2) rect(ctx, -sl, -st, w + sl + sr, h + sb + st, G.act >= 3 ? '#543a8c21' : '#ffc44617');
     if (G.dialog) return dialog(ctx, w, h, d.real);      // someone is talking: nothing else on screen
-    if (G.watch) { drawWatch(ctx, w, h, d); lineLayers(ctx, w, h, d); return; }    // Max's street feed has its own screen (src/ui/feed.js)
+    if (G.watch) { drawWatch(ctx, w, h, d); lessonCard(ctx, w, h, d.touch ? 92 : 46, d); lineLayers(ctx, w, h, d); return; }    // Max's street feed has its own screen (src/ui/feed.js); his chair's lesson rides on it
     sectors(ctx, w, h);
     field(ctx, w, h, unit, d, fl);
     subtitleShade(ctx, w, h);

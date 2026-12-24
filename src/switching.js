@@ -8,7 +8,7 @@
 // Iris is left hidden in a doorway, but not safe: the Watchers who were after her keep looking, Wanted does not
 // cool while she is away, the Warden cannot be paused by leaving, and they pull her back the moment one is on her.
 // src/story.js switchControl and backToWren do the swap itself; this file holds the rules, the timers and the words.
-import { G, feed } from './state.js';
+import { G, feed, emit } from './state.js';
 import { hit } from './input.js';
 import { hall } from './hall.js';
 import { openFeed, closeFeed, anyUnlocked } from './hacks.js';
@@ -141,6 +141,7 @@ export function standUp() {
   if (!hallOpen() && !(hall.seen > 0)) { maxSays('Stay on the line with me for now. The Hall can wait until you have someone out.'); sfx('deny'); return false; }
   closeFeed(); swapFx('dip'); sfx('ui');
   feed(`${Nm.max} pushes back from the ${Nm.console} and stands up in the Hall.`);
+  emit('maxUp');                                  // the lessons (src/lessons.js L14)
   const tips = G.tips || (G.tips = {});
   if (!tips.hall) { tips.hall = true; tickSay(`This is the Hall. {watch} near the ${Nm.console} puts me back on the line. {wren} takes you to her.`, { dur: 8 }); }
   return true;

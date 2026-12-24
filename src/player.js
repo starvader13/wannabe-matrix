@@ -454,7 +454,7 @@ function autopilot(p, dt) {
 function breakOff(p, why = '') {
   const c = p.channel;
   p.channel = null;
-  if (c && c.anchor) { say(p, 'BROKEN OFF', 0.9); sfx('deny'); if (why) feed(`${c.label} broken off: ${why}.`, 'warn'); }
+  if (c && c.anchor) { say(p, 'BROKEN OFF', 0.9); sfx('deny'); if (why) feed(`${c.label} broken off: ${why}.`, 'warn'); emit('wakeOff', c.anchor, why); }
 }
 
 // Include the run-up when W, Shift and Space go down together.

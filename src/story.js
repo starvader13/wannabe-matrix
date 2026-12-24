@@ -247,6 +247,7 @@ export function switchControl() {
     const why = no.text || NOPE[no.code];
     if (why) G.nope = { text: `${Up.max}: not now. ${why}`, t: G.t, feed: no.text || '' };
     if (no.code === 'seen' || no.code === 'warden' || no.code === 'move' || no.code === 'ko') sfx('deny');
+    emit('switchNo', no.code);                        // the lessons (src/lessons.js L14)
     return;
   }
   if (p.channel && p.channel.anchor) { G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: 'BROKEN OFF', t: 0, life: 0.9 }); sfx('deny'); }
@@ -270,6 +271,7 @@ export function switchControl() {
   else { swapFx('dip'); feed(`Iris ducks into a doorway and holds still. You are ${Nm.max}, in the Hall.` + (seen ? ' A Drone still has him in sight.' : op.carrying ? ' The tin is for her cot.' : ''), seen ? 'warn' : undefined); }
   if (piece) feed(G.beat.kind === 'count' ? 'The count is still on, and she can still be seen. Loop the camera that has her.' : 'The seam is still closing. Every second here is a second she is not running.', 'warn');
   sfx('ui');
+  emit('switch', 'max');
 }
 
 // A set piece Max can help with from the console (the count and the seam; not the Warden, who is a fight).
@@ -302,6 +304,7 @@ function backToWren() {
   swapFx('back');
   feed('You are Iris again.');
   sfx('ui');
+  emit('switch', 'iris');
 }
 
 function tickCaught() {
@@ -503,7 +506,8 @@ function updateStay(dt) {
 // last page).
 function meetArgus() {
   G.story.metArgus = true; writeNow(true);
-  scene(SP.ARGUS_MEET, () => { writeNow(true); }, { locked: true });
+  // Its end starts Max's own lesson, his chair (src/lessons.js L14), which does the old switching tip by doing it.
+  scene(SP.ARGUS_MEET, () => { writeNow(true); emit('metMax'); }, { locked: true });
 }
 
 function talkOda() {
@@ -713,7 +717,8 @@ export function initStory() {
   };
   G.on.cabinet = cabinet;
   G.on.meetArgus = meetArgus;
-  G.on.switchTip = () => { const tips = G.tips || (G.tips = {}); if (!tips.switch) { tips.switch = true; think(SP.TIP_SWITCH, 10); } };
+  // (With the lessons on, Max's chair teaches this by doing it: src/lessons.js L14.)
+  G.on.switchTip = () => { const tips = G.tips || (G.tips = {}); if (!tips.switch && !lessonsOn()) { tips.switch = true; think(SP.TIP_SWITCH, 10); } };
   G.on.console = () => openConsole({ readable: G.control === 'tick' });
   G.on.callFighter = callFighter;
   G.on.shotFired = () => { addHeat(G.player, 14); sawShoot(); };

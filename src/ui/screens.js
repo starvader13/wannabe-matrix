@@ -232,7 +232,8 @@ export function dialog(c, w, h, real) {
   // Under a finger a choice needs more room than under a number key.
   const step = touch ? (n > 6 ? 33 : n > 4 ? 38 : 44) : n > 6 ? 27 : compact ? 30 : n > 4 ? 32 : 36, lh = size + 6;
   // A conversation with a sleeper carries its card: the three ways in and the doubt so far (src/persuade.js card).
-  const cardH = d.card && n ? (compact ? 48 : 56) : 0;
+  // A lesson on (src/lessons.js talkLesson): one more short line under it, the teacher's, in the lessons' gold.
+  const cardH = d.card && n ? (compact ? 48 : 56) + (d.card.lesson ? 20 : 0) : 0;
   const height = split ? Math.max(58 + n * step, 108 + cardH + lines.length * lh + (sublines?.length || 0) * 18)
     : 96 + cardH + lines.length * lh + (n ? n * step : 32);
   let y = h - height;
@@ -255,7 +256,7 @@ export function dialog(c, w, h, real) {
   if (sublines) {
     for (const row of sublines) { y += 18; text(c, row, x, y + 7, 14, dim); }
   }
-  if (cardH) { card(c, d.card, x, y + 30, Math.min(measure, 520), cardH - 18, color, dim, accent, compact); y += cardH; }
+  if (cardH) { card(c, d.card, x, y + 30, Math.min(measure, 520), cardH - 18 - (d.card.lesson ? 20 : 0), color, dim, accent, compact); y += cardH; }
   y += 39;
   for (const row of lines) { text(c, row, x, y, size, color, 400, 'left', measure, SERIF); y += lh; }
   if (!n) { label(c, pick('{NEXT}   CONTINUE', '{NEXT}   CONTINUE', 'TAP TO CONTINUE'), right, h - 34, color, 'right', 200, 13); return; }
@@ -275,6 +276,7 @@ export function dialog(c, w, h, real) {
     const note = marks(o.note || (disabled ? o.label === 'Give 2 coins' ? 'you are short' : 'unavailable' : ''));
     line(c, left, y - step / 2, right, y - step / 2, '#fff5dc33');
     if (i === chosen) { rect(c, left - 12, y - step / 2 + 1, right - left + 12, step - 1, '#fff5dc1c'); rect(c, left - 12, y - step / 2 + 1, 4, step - 1, accent); }
+    else if (o.lesson && !disabled) rect(c, left - 12, y - step / 2 + 3, 3, step - 5, GOLD);       // the row the lesson points at
     if (disabled) line(c, left + 1, y + 10, left + 21, y - 10, dim, 1);
     else rect(c, left, y - 10, 22, 20, color);
     text(c, i + 1, left + 11, y + 1, 14, disabled ? dim : DARK, 700, 'center');
@@ -305,8 +307,13 @@ function card(c, k, x, y, width, h, color, dim, accent, compact) {
     const fg = s.done ? DARK : color;
     label(c, (s.done ? '✓ ' : '') + s.k, X + 8, y + 6, s.done ? DARK : dim, 'left', w - 14, 10);
     text(c, s.done ? 'done' : marks(s.note), X + 8, y + h - 12, compact ? 12 : 13, fg, 600, 'left', w - 14);
+    if (k.lesson && k.lesson.slot === i && !s.done) { c.strokeStyle = GOLD; c.lineWidth = 2; c.strokeRect(X - .5, y - 4.5, w + 1, h + 1); }
   });
+  // The lesson's line: who is teaching, and what to try (one line, never more).
+  if (k.lesson) text(c, `${k.lesson.who}  \u00B7  ${k.lesson.text}`, x, y + h + 12, compact ? 12 : 13, GOLD, 'italic 500', 'left', Math.max(width, 560), SERIF);
 }
+// The lessons' guidance colour (gold: never green, which is the story's goal, nor red, which is danger).
+const GOLD = '#ffd27a';
 
 // The ending is measured before it is drawn: the words shrink a step at a time until they fit above the footer and
 // the restart button, and an ending still too long is turned in pages (Enter, A or a tap on NEXT). The footer and

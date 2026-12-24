@@ -302,6 +302,7 @@ export function addDoubt(a, n = 1, why = '') {
   if (auth(a)) for (let k = before + 1; k <= a.doubt; k++) if (auth(a).marks?.[k]) (a.marksDue ??= []).push(k);
   float(a, `+${a.doubt - before} doubt`);
   sfx('pip');
+  emit('doubt', a, a.doubt);                    // the lessons (src/lessons.js L8)
   if (a.doubt >= 3) feed(`${a.name} is convinced ${pips(a)}. They will wait for you to wake them.`, 'good');
   else if (why) feed(`${a.name} ${why}. Doubt ${pips(a)}`);
   return true;
@@ -400,6 +401,7 @@ function readHold(a) {
 
 function shutOut(a) {
   a.patience = 0; a.shutT = ESC.shut;
+  emit('shut', a);
   feed(`${a.name} has stopped listening for ${ESC.shut}s. Small talk and coins still reach them.`, 'warn');
   sfx('deny');
   // What the misses taught her: the holds it is not.
@@ -448,6 +450,7 @@ function caseMenu(a, conv, line) {
     return { label: o.text, disabled: !!o.missed, note, fn() {
       if (o.kind === 'strong' || (o.kind === 'gentle' && weakOk(a))) {
         a.argued = true;
+        emit('argued', a, true);
         addDoubt(a, 1, 'heard you');
         sleeperMenu(a, conv, o.reply, 'that landed · ');
         return;
@@ -455,6 +458,7 @@ function caseMenu(a, conv, line) {
       if (o.kind === 'gentle') { o.nearly = true; sfx('deny'); caseMenu(a, conv, pick(NEARLY)); return; }      // the right thing, too soon: no harm done
       o.missed = true; o.seen = false;
       a.tried.add(o.h);
+      emit('argued', a, false, o.h);
       a.patience -= S ? (S.worse?.[o.h] ?? S.missCost ?? 1) : 1;           // Elias runs out twice as fast
       addRel(a, p, -4);
       if (a.patience <= 0) { shutOut(a); return; }
@@ -468,6 +472,7 @@ function caseMenu(a, conv, line) {
   const keep = line && !S && TELL[a.hold]?.includes(conv.hello);
   if (keep) G.floaters.push({ x: a.x, y: a.y, up: 40, owner: a, text: line, t: 0, life: 3.2, key: 'reply' });
   G.dialog = { speaker: a.name, sub: subFor(a, line ? 'not that · ' : '', true), pages: [keep ? conv.hello : line || conv.hello], idx: 0, options, onEnd: null, card: card(a) };
+  G.on.talkLesson?.(a, 'case', conv.rows);       // Ruth's lesson, on the card (src/lessons.js L8)
 }
 
 // The pages a conversation opens with: what was just said, then anything one of the six says at a mark just reached.
@@ -594,6 +599,7 @@ function sleeperMenu(a, conv, line, lead = '') {
   options.push(
     { label: G.stage === 6 ? `Wake them · ${Nm.control} sends no one now` : free ? `Wake her · ${Nm.control} will send no one` : `Wake them · ${Nm.control} will send ${n} ${Nm.watcher}${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
       G.dialog = null;
+      emit('wakeStart', a);                          // the lessons (src/lessons.js L9)
       // A blow in the first half breaks it off; past halfway it holds (src/player.js, firm).
       p.channel = { t: 0, total: a.cracked || G.rank >= 5 ? 0.35 : 1.4, label: 'Waking ' + a.name, anchor: a, reach: WAKE_REACH + 14, firm: true, done() {
         const no = !sleeper(a) || !live(a) ? `${a.name} can't be woken now` : G.stand ? `finish with ${G.stand.who.name} first` : wakeBlock(a);
@@ -605,6 +611,7 @@ function sleeperMenu(a, conv, line, lead = '') {
     { label: 'Walk away', fn() { G.dialog = null; } },
   );
   show(a, pages, options, subFor(a, lead, true), null, true);
+  G.on.talkLesson?.(a, 'menu');                   // Ruth's lesson, on the card (src/lessons.js L8)
 }
 const WALK = ['All right. A little way. Not far.', 'Show me, then. I will walk with you.', 'Fine. But if it is nothing, I am going straight back.'];
 
@@ -627,7 +634,7 @@ function earlyMenu(a) {
 }
 
 // Near enough a door to tuck in out of sight.
-const hideSpot = a => buildings.some(b => dist(b.door, a) < ESC.hideNear);
+export const hideSpot = a => buildings.some(b => dist(b.door, a) < ESC.hideNear);
 function dazedMenu(a) {
   const p = G.player, inStand = !a.steady, held = p.hand === a;
   const sub = inStand ? `awake · keep the ${Nm.watchers} off them` : held ? 'steady · holding your hand' : a.hidden > 0 ? `steady · hidden ${Math.ceil(a.hidden)}s` : a.stay ? 'steady · waiting here' : 'steady · following you';
@@ -644,6 +651,7 @@ function dazedMenu(a) {
   ];
   const hello = inStand ? lineFor(a) : pick(['I am here. I am right behind you. Do not walk too fast.', 'Which way? Just say which way.', `It is so loud without ${Nm.control}. Keep talking, would you?`]);
   G.dialog = { speaker: a.name, sub, pages: [hello], idx: 0, options, onEnd: null };
+  G.on.talkLesson?.(a, 'dazed');                  // Ruth's walk home: the hand, or the doorway (src/lessons.js L10)
 }
 
 export function residentMenu(a) {
@@ -654,6 +662,7 @@ export function residentMenu(a) {
   if (a.dazed) { dazedMenu(a); return; }
   a.act = { type: 'listen', other: p, t: 4, age: 0 }; a.path = null;      // a walk with Iris goes on after the talk
   if (G.stage < 4) { earlyMenu(a); return; }
+  emit('talk', a);                                 // the first conversation is a lesson (src/lessons.js L8)
   a.hold = a.hold || holdOf(a);
   if (a.patience <= 0 && !(a.shutT > 0)) a.patience = maxPatience(a);
   const S = auth(a);
@@ -687,6 +696,7 @@ export function takeHand(a) {
   if (a.hidden > 0) a.hideCd = ESC.hideCd;          // out of the doorway by the hand: the same wait as any other way out
   p.hand = a; p.handPace = FOLLOW.hand; a.stay = false; a.follow = true; a.hidden = 0; a.lostT = 0;
   float(a, 'HOLDING HANDS'); sfx('ui');
+  emit('hand', a);
   feed(`You have ${a.name} by the hand. They keep your pace; you cannot fight until you let go.`, 'good');
   return true;
 }
@@ -714,6 +724,7 @@ export function hideHere(a) {
   feed(a.hides > 1 ? `${a.name} tucks into a doorway again. ${Nm.control} keeps counting at full speed now.`
     : `${a.name} tucks into a doorway, out of sight for ${ESC.hide}s. ${Nm.control} keeps counting, slower.`, 'good');
   float(a, 'HIDDEN'); sfx('ui');
+  emit('hide', a);
   return true;
 }
 
@@ -808,6 +819,7 @@ function grip(r, dt) {
   if (!live(u) || u.leaving || u.stun > 0 || !(u.grabbing === r) || !r.dazed || Math.hypot(u.x - r.x, u.y - r.y) > (g.d ?? u.r + r.r) + 16) {
     r.grab = null; if (u && u.grabbing === r) u.grabbing = null;
     float(r, 'GRIP BROKEN'); sfx('pip');
+    emit('gripBroken', r, u);
     return;
   }
   g.t += G.hold > 0 || G.gapStop > 0 ? 0 : dt * (G.ts ?? 1);

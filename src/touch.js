@@ -118,9 +118,16 @@ function button(id, icon, at, more) {
   b.id = id; b.icon = icon; b.x = at.x; b.y = at.y; b.r = at.r; b.w = at.w; b.h = at.h; b.mode = more.mode || 'hold'; b.down = false; b.t = 0;
   for (const pt of points.values()) if (pt.role === 'button' && pt.id === id) { b.down = true; b.t = pt.t; }
   if (!b.pill) wear(b);
+  // The button a lesson's step is about pulses until the step is done (src/lessons.js LS.spot, design §3.6): the
+  // same ring a new button is shown off with, round and round; a pill (his hacks, his offer) is lit instead.
+  if (spotlit() === id) { if (b.pill) b.urgent = true; else { b.fresh = 1 - (clock % TOUCH.intro) / TOUCH.intro * 0.999; b.want = b.show = 1; if (!b.name) b.name = NAMES[id] || null; } }
   pad.buttons.push(b);
   return b;
 }
+// Which button a lesson wants pulsed now, if any. spotlight(id) sets one by hand (tests, or a lesson with no card).
+let spotHand = null;
+export function spotlight(id) { spotHand = id || null; }
+export const spotlit = () => spotHand || G.lessons?.spot || null;
 // A row to the stick side of Argus's button: the first of n is level with it, the rest below, all kept on screen.
 function pill(row, n, wide = 1) {
   const s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, pitch = h + 6 * s, col = columnAt(n, wide);
