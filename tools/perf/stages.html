@@ -1,0 +1,79 @@
+<!doctype html>
+<!-- Long frames at the story's big changes: Continue from a checkpoint, the Warden walking in, a blow on it, the gap's
+     gold lines (the Filing's seam view), the Hall, the cabinet's ending page. Phase 1 (no ?cont) plays a new game to
+     a stage-4 checkpoint and reloads with ?cont; phase 2 takes Continue and walks through the rest.
+     window.stages.result once window.stages.done. -->
+<html><head><meta charset="utf-8"><base href="/">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="ui.css">
+<script>
+{ let s = 321; Math.random = () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296); }
+const CONT = location.search.includes('cont');
+try { localStorage.setItem('quality', 'high'); localStorage.removeItem('fpsCap'); if (!CONT) localStorage.clear(), localStorage.setItem('quality', 'high'); } catch (e) {}
+window.T0 = performance.now();
+</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head><body><canvas id="gl"></canvas><canvas id="c"></canvas>
+<script type="module">
+const raf = window.requestAnimationFrame.bind(window);
+const rec = { frames: [], label: 'load', last: 0, names: {} };
+let R = null, progs = 0;
+window.requestAnimationFrame = f => raf(t => {
+  const a = performance.now(); f(t); const b = performance.now();
+  if (R) {
+    const n = R.info.programs.length;
+    rec.frames.push({ label: rec.label, gap: rec.last ? a - rec.last : 0, js: b - a, newProgs: n - progs });
+    for (let i = progs; i < n; i++) (rec.names[rec.label] ||= []).push(R.info.programs[i].name + ' | ' + R.info.programs[i].cacheKey.slice(0, 50));
+    progs = n;
+  }
+  rec.last = a;
+});
+const loaf = [];
+try { new PerformanceObserver(l => { for (const e of l.getEntries()) loaf.push({ label: rec.label, dur: Math.round(e.duration), scripts: e.scripts.filter(s => s.duration > 15).map(s => `${s.invoker} ${s.sourceFunctionName}@${(s.sourceURL || '').split('/').pop()}:${s.sourceCharPosition} ${Math.round(s.duration)}ms`) }); }).observe({ type: 'long-animation-frame', buffered: true }); } catch (e) {}
+await import('/src/main.js');
+const { _debug } = await import('/src/render3d.js');
+const ag = await import('/src/agents.js');
+const frames = n => new Promise(done => { const f = () => --n > 0 ? raf(f) : done(); raf(f); });
+const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+const tap = async code => { key('keydown', code); await frames(2); key('keyup', code); };
+for (let i = 0; i < 900 && !G.is3d; i++) await frames(2);
+R = _debug.renderer; progs = R.info.programs.length;
+await frames(30);
+if (!CONT) {
+  await tap('Enter'); await frames(120);
+  const { checkpoint, writeNow } = await import('/src/checkpoint.js');
+  G.stage = +(new URLSearchParams(location.search).get('stage') || 5); G.rank = 5; G.act = 3; G.dreamed = true; G.unlocked = true;
+  writeNow(false);
+  document.title = 'reloading';
+  location.replace(location.pathname + '?cont&stage=' + G.stage);
+} else {
+  const p = () => G.player;
+  await new Promise(r => setTimeout(r, 2000));            // a player reads the title for a moment
+  const prewarmed = !!_debug.hallX, progsTitle = R.info.programs.length;
+  const keep = setInterval(() => { const q = G.player; if (q) { q.hp = 100; q.ko = 0; } }, 50);
+  const K = () => G.registrar;
+  const steps = [
+    ['continue', () => tap('Enter'), 300],
+    ['fight', () => { const k = K(); if (k) { k.spawnT = 0; k.x = p().x + 90; k.y = p().y; } }, 400],
+    ['filing', () => { const k = K(); if (k) { k.hp = k.maxHp * 0.2; k.x = p().x + 60; k.y = p().y; } G.filing = { phase: 'reach', t: 0, now: true }; }, 500],
+    ['gap', () => tap('KeyQ'), 500],
+    ['down', () => { const k = K(); if (k && G.on.wardenDown) { k.hp = 0; G.on.wardenDown(k); } }, 400],
+    ['hall', async () => { const h = await import('/src/hall.js'); G.realm = 'real'; p().away = true; h.enterHall(); }, 200],
+    ['cabinet', async () => { G.stage = 6; G.on.cabinet && G.on.cabinet(); for (let i = 0; i < 40 && G.dialog && !G.over; i++) { await tap('Enter'); await frames(10); } }, 200],
+    ['ending', () => { if (!G.over) G.over = { win: true, title: 'TEST', lines: ['A line.', 'Another line.'] }; }, 120],
+  ];
+
+  for (const [name, fn, n] of steps) {
+    rec.label = name; document.title = name; await fn(); await frames(n);
+  }
+  clearInterval(keep);
+  rec.label = 'end';
+  const by = {};
+  for (const f of rec.frames) {
+    const b = by[f.label] ||= { frames: 0, maxGap: 0, maxJs: 0, newProgs: 0, worst: [] };
+    b.frames++; b.maxGap = Math.max(b.maxGap, Math.round(f.gap)); b.maxJs = Math.max(b.maxJs, Math.round(f.js)); b.newProgs += f.newProgs;
+    if (f.gap > 45) b.worst.push(Math.round(f.gap) + '/' + Math.round(f.js) + (f.newProgs ? '+' + f.newProgs + 'p' : ''));
+  }
+  window.stages = { done: true, result: { by, names: rec.names, loaf: loaf.filter(e => e.label !== 'load' && e.dur > 80), prewarmed, progsTitle, stage: G.stage, realm: G.realm, over: !!G.over, filing: G.filing && G.filing.phase, story: JSON.stringify(G.story || {}).slice(0, 200) } };
+}
+</script></body></html>

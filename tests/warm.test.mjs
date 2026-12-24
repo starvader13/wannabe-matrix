@@ -117,3 +117,16 @@ test('the sound card is opened while the town loads, and the first key only wake
   const main = src('main.js');
   assert.ok(main.indexOf('prepareAudio') > 0 && main.indexOf('prepareAudio, 0)') < main.indexOf('initInput('), 'main.js opens it before the keys are listened to');
 });
+
+test('the Hall is built and drawn behind the title, not on the walk out at the end of the story', () => {
+  const r = src('render3d.js');
+  assert.match(r, /else if \(!hallX && !G\.started && performance\.now\(\) - warmedAt > \d+\) warmHall\(\)/, 'a moment after the town is warmed, only while the title is up');
+  const w = r.slice(r.indexOf('function warmHall'), r.indexOf('\n}\n', r.indexOf('function warmHall')));
+  assert.match(w, /drawHall\(view\.w, view\.h, true\)/, 'through its own draw, so its lights and its people are as they will be');
+  assert.match(w, /Object\.assign\(cam, keep\)/, 'and the city\'s camera put back after');
+  assert.match(w, /warmKit\(renderer, hallS, camera\)/, 'every body\'s looks under the Hall\'s lights too');
+  // What it builds must not depend on the story: the cots and who lies on them are laid out at load.
+  const h = src('hall.js'), init = h.slice(h.indexOf('export function initHall'), h.indexOf('export function enterHall'));
+  assert.match(init, /cot\.res = G\.residents\[ri\+\+\]/);
+  assert.doesNotMatch(r, /hallX = null;/, 'nothing ever throws the built Hall away');
+});

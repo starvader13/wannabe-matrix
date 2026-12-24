@@ -2152,7 +2152,7 @@ function visibleActor(e) {
   return camera.position.distanceToSquared(bounds.center) < 7*7 || windowPlanes.intersectsSphere(bounds);
 }
 
-let warmed = false, warmWire = null;
+let warmed = false, warmWire = null, warmedAt = 0;
 // Every material a body can be drawn in, built once behind the title so three.js never has to compile a shader in
 // the middle of a fight: one body of each kind in its own clothes, then in the white of a blow landing (flashMaterial),
 // then in the wire of a Watcher arriving; with a pistol and each thing a hand can hold; the marks over heads; a
@@ -2207,6 +2207,25 @@ function warmKit(r = renderer, scene = city, cam = camera, { wire = wireMat, bod
   return drawn;
 }
 export const _warmKit = warmKit;
+// The Hall is built the first time it is shown, and its shaders compiled then (a tenth of a second here, far more on
+// a slow machine, and it came in the middle of the walk out at the end of the story). Behind the title instead: built,
+// drawn once whole, and once with a body of each kind under its own lights. Nothing in it depends on the story yet
+// (the cots and who lies on them are laid out at load, src/hall.js initHall).
+function warmHall() {
+  if (hallX || !M.sleeper || !M.hall_props) return false;
+  // Drawn the way a flash of it is (the bleed, render()), so its lights are set as they will be; the city's camera put back.
+  const keep = { ...cam }, feelKept = { ...F }, at = focus.clone(), yaw = G.camYaw, px = pxPerUnit, sn = snapNext;
+  drawHall(view.w, view.h, true);
+  snapNext = sn; Object.assign(cam, keep); Object.assign(F, feelKept); focus.copy(at); G.moveYaw = G.camYaw = yaw; pxPerUnit = px;
+  const was = [];
+  hallS.traverse(o => { if (o.isMesh) { was.push([o, o.frustumCulled]); o.frustumCulled = false; } });
+  renderer.shadowMap.needsUpdate = true;
+  renderer.render(hallS, camera);
+  for (const [o, f] of was) o.frustumCulled = f;
+  warmKit(renderer, hallS, camera);
+  renderer.shadowMap.needsUpdate = true;
+  return true;
+}
 // The picture slipping (the stutter), the impact frames and the ripple draw the 3D canvas into the 2D one, through a
 // filter, with a glow and an additive blend. The browser builds each of those the first time it is asked (a third of
 // a second, the first time someone is taken over). Done once here, on a canvas nobody sees, and read back so it is
@@ -2374,7 +2393,8 @@ function drawCity(sw, sh) {
     warmKit();
     renderer.shadowMap.needsUpdate = true;
     warm2D();
-  }
+    warmedAt = performance.now();
+  } else if (!hallX && !G.started && performance.now() - warmedAt > 250) warmHall();       // a moment later, still behind the title
   streetCams();
   renderer.render(city, camera);
 
