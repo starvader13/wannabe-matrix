@@ -824,7 +824,7 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   // Changed on purpose (Batch E): the tabs follow the device, so on keys CAMERA is the first tab and TOUCH the last.
   assert.equal(G.menu.screen, 'settings'); assert.equal(G.menu.tab, 0, 'on keys it opens on the camera');
   assert.deepEqual(settingsTabs(), ['CAMERA', 'GAME', 'PLAY', 'SOUND', 'PROGRESS', 'TOUCH']);
-  key('ArrowDown'); assert.equal(G.menu.sel, 2, 'the controller row');
+  assert.equal(G.menu.sel, 0, 'Batch F: it opens on its first row'); key('ArrowDown'); key('ArrowDown'); assert.equal(G.menu.sel, 2, 'the controller row');
   key('ArrowRight'); key('NavRight'); assert.equal(getSetting('padSens'), 1.2); key('NavLeft'); assert.equal(getSetting('padSens'), 1.1);
   key('NavOk'); assert.equal(getSetting('padInvert'), true); assert.equal(mem.get('padInvertY'), '1', 'the key the pad already reads');
   key('PageDown'); assert.equal(G.menu.tab, 1); key('PageUp'); key('PageUp'); assert.equal(G.menu.tab, 5, 'round to TOUCH');

@@ -213,3 +213,35 @@ test('Settings opens with its first row chosen, from the pause menu and from the
   for (const from of ['pause', 'notes']) { menu.openSettings(from); assert.equal(G.menu.sel, 0, from); }
   G.menu = null; G.help = false;
 });
+
+const { pressed, endFrame } = await import(S + 'input.js');
+test('Max\'s offer and Y: a press on the frame it runs out (or just after) takes it; one that stops holding is withdrawn with its "Press Y" line', () => {
+  stage5(); G.registrar.alive = false; G.registrar = null; G.stage = 4;
+  Object.assign(G.op, { unlocked: true, auto: true, down: 0, slack: 80 });
+  TK.updateTick(0); endFrame();
+  const k = G.tick, offer = (extra = {}) => { let took = 0; k.offer = { id: 'exit', label: 'DOOR OUT', cost: 10, until: G.t + 9, o: { when: () => true, does: () => { took++; return 'Door is open.'; } }, ...extra }; return () => took; };
+  const y = (dt = 1 / 60) => { G.t += dt; pressed.add('KeyY'); TK.updateTick(dt); endFrame(); };
+  const idle = (dt = 1 / 60) => { G.t += dt; TK.updateTick(dt); endFrame(); };
+  // Y on the very frame it runs out.
+  let took = offer({ until: G.t + 0.01 }); y(0.02);
+  assert.equal(took(), 1, 'taken on its last frame'); assert.equal(k.offer, null);
+  // Run out a frame ago, Y a moment later: still taken.
+  took = offer({ until: G.t + 0.01 }); idle(0.02); assert.equal(k.offer, null, 'it ran out'); y(0.2);
+  assert.equal(took(), 1, 'a late press inside the grace takes it');
+  // Long gone: NO OFFER, as ever.
+  took = offer({ until: G.t + 0.01 }); idle(0.02); idle(0.5); G.floaters.length = 0; y();
+  assert.equal(took(), 0); assert.ok(G.floaters.some(f => f.text === TK.NO_OFFER));
+  // It stops holding (no door in their band any more): withdrawn within a moment, its line with it, never left standing.
+  let ok = true; took = offer({ o: { when: () => ok, does: () => 'x' } });
+  G.tickLine = { text: 'There is a door near them.  Press {offer}.', until: G.t + 6, t0: G.t }; k.offer.said = G.tickLine;
+  ok = false; for (let i = 0; i < 20; i++) idle();
+  assert.equal(k.offer, null, 'withdrawn'); assert.ok(G.tickLine.until <= G.t + 0.25, 'its "Press Y" line goes with it');
+  // A momentary flicker does not withdraw it.
+  ok = true; offer({ o: { when: () => ok, does: () => 'x' } }); ok = false; idle(); idle(); ok = true; idle();
+  assert.ok(k.offer, 'a frame or two of not holding: still standing');
+  // A lesson's offer replacing one that just ran out: Y is for the new one.
+  k.offer = null; took = offer({ until: G.t + 0.01 }); idle(0.02);
+  TK.lessonOffer('patch'); const now = k.offer; assert.equal(now?.id, 'patch');
+  assert.equal(k.gone, null);
+  k.offer = null; G.op.slack = 80;
+});

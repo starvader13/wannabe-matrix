@@ -21,6 +21,10 @@ import { unlocked, walkers, maskOn, exitNear, doorNear, HACKS, UNLOCKS, askHack,
 import { seamPull, exitPoint, ESC } from './persuade.js';
 
 const OFFER_FOR = 9, OFFER_GAP = 10;
+// Batch F (Y once did not take DOOR OUT): a press on the frame an offer runs out, or just after, still takes it; and an
+// offer that stops holding (no door in their band now, a door already open) is withdrawn within OFFER_STALE seconds,
+// its "Press Y" line with it, so the button never stands for something Y can no longer do.
+export const OFFER_GRACE = 0.35, OFFER_STALE = 0.25;
 const ready = () => G.op.unlocked && G.op.auto && !(G.op.down > 0);
 const compass = (from, to) => {
   const a = Math.atan2(to.y - from.y, to.x - from.x);
@@ -162,7 +166,7 @@ function scanOffers(k, p) {
     if (G.t - (k.said.get('offer:' + o.id) ?? -999) < o.gap || o.cost > G.op.slack || !o.when(p)) continue;
     k.said.set('offer:' + o.id, G.t);
     k.offer = { id: o.id, label: o.label, cost: o.cost, until: G.t + OFFER_FOR, o };
-    tickSay(o.line(p) + '  Press {offer}.', { dur: 6 });
+    if (tickSay(o.line(p) + '  Press {offer}.', { dur: 6 })) k.offer.said = G.tickLine;
     sfx('ui');
     return;
   }
@@ -175,7 +179,8 @@ export function lessonOffer(id) {
   if (!o || !p || !G.op.unlocked || !ready()) return false;
   k.offer = { id, label: o.label, cost: 0, until: G.t + OFFER_FOR + 4, o: { ...o, when: () => true }, lesson: true };
   k.said.set('offer:' + id, G.t);
-  tickSay(o.line(p) + '  Press {offer}.', { dur: 6 });
+  k.gone = null;                                    // (a press now is for this one, never the one it replaced)
+  if (tickSay(o.line(p) + '  Press {offer}.', { dur: 6 })) k.offer.said = G.tickLine;
   sfx('ui');
   return true;
 }
@@ -183,8 +188,18 @@ export function lessonOffer(id) {
 export const NO_OFFER = 'NO OFFER';
 // Long enough to read (Batch E2: 0.8 s was gone before the eye got there).
 export const NO_OFFER_LIFE = 1.4;
-function take(k, p) {
+// The offer withdrawn (run out, Max down or paused, or no longer holding): kept a moment for a late press.
+function withdraw(k, why) {
   const f = k.offer;
+  k.offer = null; k.offerT = why === 'stale' ? 3 : OFFER_GAP;
+  k.gone = why === 'time' ? { f, at: G.t } : null;
+  if (why === 'stale' && f.said && G.tickLine === f.said) G.tickLine.until = Math.min(G.tickLine.until, G.t + 0.2);
+  emit('offerGone', f.id);
+}
+function take(k, p) {
+  const late = !k.offer && k.gone && G.t - k.gone.at <= OFFER_GRACE ? k.gone.f : null;
+  const f = k.offer || late;
+  k.gone = null;
   if (!ready()) { feed(G.op.down > 0 ? `${Nm.max} cannot answer {offer}: he is down for ${Math.ceil(G.op.down)}s.` : `${Nm.max} cannot answer {offer}: his ${Nm.scripts} are paused ({resume}).`, 'warn'); return; }
   // No offer standing: a small mark over her every time (his line has a gap, so a second press used to show nothing).
   if (!f) {
@@ -193,7 +208,7 @@ function take(k, p) {
     tickSay(`Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`, { dur: 3, key: 'none', gap: 5 }); return;
   }
   if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { dur: 3 }); sfx('deny'); return; }
-  if (!f.o.when(p)) { k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { dur: 3 }); return; }
+  if (!f.o.when(p)) { if (k.offer === f) k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { dur: 3 }); return; }
   G.op.slack -= f.cost;
   k.offer = null; k.offerT = OFFER_GAP;
   emit('offerTaken', f.id);                         // the lessons (src/lessons.js L11, L15)
@@ -240,10 +255,13 @@ export function updateTick(dt) {
   if (p.hp < 35 && us.length && ready() && h && h.cost + HACKS[hackAt(h.n)].cost <= G.op.slack && !(G.hold > 0)) tickSay(`You are leaking. {ask${h.n}} and I hold them while I do it. I am good for it.`, { key: 'low', gap: 40, dur: 4 });
 
   // The offer: one at a time, on the clock, and not while he is down or the loom is paused.
-  if (k.offer && (G.t > k.offer.until || !ready())) { const id = k.offer.id; k.offer = null; k.offerT = OFFER_GAP; emit('offerGone', id); }
+  // Y first: a press on the offer's last frame takes it (it used to run out just before the key was read).
+  if (hit('KeyY')) take(k, p);
+  const f = k.offer;
+  if (f) f.stale = !f.lesson && !f.o.when(p) ? (f.stale || 0) + dt : 0;
+  if (f && (G.t > f.until || !ready() || f.stale > OFFER_STALE)) withdraw(k, f.stale > OFFER_STALE ? 'stale' : G.t > f.until ? 'time' : 'down');
   if (!k.offer && ready()) {
     k.offerT -= dt; k.scanT -= dt;
     if (k.offerT <= 0 && k.scanT <= 0) { k.scanT = 0.5; scanOffers(k, p); }
   }
-  if (hit('KeyY')) take(k, p);
 }
