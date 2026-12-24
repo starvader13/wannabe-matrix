@@ -1,4 +1,4 @@
-// One callout at a time (Batch E, QA 2026-12-24). The fight's words over heads (RIPOSTE, PARRIED, FEINT, GUARD BROKEN,
+// One callout at a time (Batch E, QA 2026-12-24). The fight's words over heads (RIPOSTE, PARRIED, FEINT, the broken guard,
 // COUNTER, FLANK...), the lessons' marks (CLEAN, HIT, EARLY, src/script/lessons.js FLOAT) and the blows' numbers all
 // share one channel: the newest word is drawn large, an older one fades in a blink; numbers keep one per person.
 // In slow motion there is less: the newest word, or failing that the newest number, and nothing else.

@@ -31,6 +31,9 @@ import { FIX_FROM, MAX_FIX, FIX_BOUNCE } from './script/civic.js';
    trace: what it adds to TRACE (0 to 100; it drains 2.5 a second; at 100 his line is cut for 25 s and two Shades come).
    cool:  seconds before the same hack can be fired again.   up: seconds of upload before it takes.   lasts: seconds it holds.
    from:  when the story hands it to him.   short: its noun, where two share a row (her HUD's list, her phone's pills). */
+// What Iris is told when she asks for one still locked (Batch E: plain, one line, no stacked colons).
+export const UNLOCKS = { cam: `when ${Nm.max} comes on the line`, door: 'after the first seam', traffic: 'in the third act',
+  notice: `once you have met ${Nm.max}, while ${Nm.control} runs the City`, mask: `once you have met ${Nm.max}`, exit: `once you have met ${Nm.max}` };
 export const HACKS = {
   //        key    name             slack trace cool  up    lasts   from
   cam:     { n: 1, label: 'FREEZE CAMERA', short: 'CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: 'from your first day on the line' },
@@ -159,6 +162,8 @@ export function reachOf(tg, p = G.player) {
 }
 export const inReach = tg => reachOf(tg) <= HK.reach;
 
+// The Warden, out and after her (not arriving, not leaving): STOP TRAFFIC is aimed at it.
+export const wardenFoe = () => { const K = G.registrar; return K && K.alive && !K.leaving && !(K.spawnT > 0) ? K : null; };
 // Why a hack cannot be fired at this target right now, or null if it can.
 export function refusal(id, tg) {
   const h = HACKS[id], s = G.hacks;
@@ -202,7 +207,8 @@ function land(u) {
   const { id, tg } = u, h = HACKS[id], s = G.hacks;
   s.up = null;
   // A Shade standing on it: the camera's pole, the door, the crossing. The upload has nothing to take hold of.
-  const on = G.ents.find(e => (e.kind === 'usher' || e.kind === 'registrar') && e.alive && !e.leaving && (tg.kind === 'door' ? Math.min(dist(e, tg.front), dist(e, tg.far)) : dist(e, tg)) < HK.onR);
+  // (Not the Warden on a crossing: the jam is built round it; that is the point.)
+  const on = G.ents.find(e => (e.kind === 'usher' || (e.kind === 'registrar' && id !== 'traffic')) && e.alive && !e.leaving && (tg.kind === 'door' ? Math.min(dist(e, tg.front), dist(e, tg.far)) : dist(e, tg)) < HK.onR);
   if (on) {
     G.op.slack = Math.min(G.op.slackMax, G.op.slack + h.cost / 2); s.cool[id] = 3;
     say(`A ${Nm.watcher} is standing on it. Upload bounced. I got half of it back.`, 'jam');
@@ -233,7 +239,9 @@ function land(u) {
   G.stutter = Math.max(G.stutter, 0.3);
   sfx('weave');
   if (G.watch) G.watch.done = { id, t: G.t };
-  say(LINES[id][s.fired[id] % LINES[id].length], 'done:' + id);
+  const K = id === 'traffic' && wardenFoe();
+  if (K && dist(K, tg) < HK.jamR) say(WARDEN_JAM, 'done:' + id);
+  else say(LINES[id][s.fired[id] % LINES[id].length], 'done:' + id);
   emit('hack', id, tg);
   // The noise of it. A Shade who watched it happen makes it louder, and points Lethe at the spot.
   let add = h.trace;
@@ -258,6 +266,7 @@ function hot(tg, cut) {
   }
 }
 
+export const WARDEN_JAM = `The crossing is jammed round the ${Nm.warden}. It has to wade. Use it.`;
 const LINES = {
   cam: ['Looped. It is showing yesterday\'s empty corner.', 'That camera is watching a still life now.', 'Blind spot. Use it.'],
   door: [`Door is open, for her only. ${Nm.control} still thinks it is locked.`, 'Unlocked. In the front, out the back.', 'There is your way through.'],
@@ -499,13 +508,17 @@ export function updateHacks(dt) {
   else if (f) feedInput(f, dt);
 }
 
-// For the HUDs: each hack's state, in order. state: 'locked' | 'cooling' | 'dry' | 'ready'.
+// For the HUDs: each hack's state, in order. state: 'locked' | 'uploading' | 'cooling' | 'notarget' | 'dry' | 'ready'.
 export function hackRows() {
   const s = G.hacks;
   return ORDER.map(id => {
     const h = HACKS[id], cool = s ? s.cool[id] : 0;
-    const state = !unlocked(id) ? 'locked' : s && s.up && s.up.id === id ? 'uploading' : cool > 0 ? 'cooling' : G.op.slack < h.cost ? 'dry' : 'ready';
-    return { id, n: h.n, label: h.label, short: h.short, cost: h.cost, trace: h.trace, cool, coolOf: h.cool, state, from: h.from, herFrom: h.herFrom || h.from };
+    // The escort hacks need someone walking out (MASK) or a door in their band (DOOR OUT): with none, not READY but
+    // 'notarget', and why (Batch E QA: both read READY with nobody to use them on).
+    const none = (id === 'mask' || id === 'exit') && unlocked(id) && !listOf[id]().length;
+    const state = !unlocked(id) ? 'locked' : s && s.up && s.up.id === id ? 'uploading' : cool > 0 ? 'cooling' : none ? 'notarget' : G.op.slack < h.cost ? 'dry' : 'ready';
+    return { id, n: h.n, label: h.label, short: h.short, cost: h.cost, trace: h.trace, cool, coolOf: h.cool, state, from: h.from, herFrom: h.herFrom || h.from,
+      why: state === 'notarget' ? (id === 'exit' ? exitWhy() : 'nobody you woke is walking out') : '' };
   });
 }
 
@@ -518,7 +531,9 @@ export function askHack(n) {
   if (!id) return { n, id: null, label: '', tg: null, no: 'no such hack' };
   const h = HACKS[id], out = { n, id, label: h.label, tg: null, no: null };
   if (!unlocked(id)) { out.no = 'not yet: ' + (h.herFrom || h.from); out.locked = true; sfx('deny'); return out; }
-  const p = G.player, rank = t => (id === 'cam' && camSees(t, p) ? -1e6 : 0) + reachOf(t, p);
+  // STOP TRAFFIC with the Warden out: the crossing nearest the Warden (in Max's reach of her), so it wades through
+  // the jam (Batch E: the unlock line promises it against the Warden, and Tab to his feed is shut until it is down).
+  const p = G.player, K = wardenFoe(), rank = t => (id === 'cam' && camSees(t, p) ? -1e6 : 0) + (id === 'traffic' && K ? dist(t, K) : reachOf(t, p));
   const all = p ? listOf[id]().filter(inReach).sort((a, b) => rank(a) - rank(b)) : [];
   out.tg = all.find(t => !refusal(id, t)) || all[0] || null;
   out.no = fire(id, out.tg);

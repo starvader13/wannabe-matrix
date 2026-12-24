@@ -379,7 +379,7 @@ assert(G.objective.endsWith(`(0 of ${GOAL} freed)`), G.objective); assert([1, 2]
   mark = fed.length;
   const door = G.act >= 2 || G.arc.runs > 0;
   press('Digit2'); frame();
-  assert(door ? G.hacks.up?.id === 'door' || said(/^2 OPEN DOOR: /, mark) : said(/^2 OPEN DOOR: not yet/, mark), 'her 2 is his door: ' + fed.slice(mark).join(' | '));
+  assert(door ? G.hacks.up?.id === 'door' || said(/^2 OPEN DOOR: /, mark) : said(/^2 OPEN DOOR unlocks /, mark), 'her 2 is his door: ' + fed.slice(mark).join(' | '));
   // (A locked hack is locked all through: his scripts do not hear it.)
   assert.deepEqual(seen.calls, door ? [1, 2] : [1], 'his scripts heard the same numbers, the locked one not at all');
   assert(floated.includes('1 FREEZE CAMERA') && floated.includes('2 OPEN DOOR'));

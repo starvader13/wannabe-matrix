@@ -3,12 +3,12 @@
 // the first three move a marker and change the row it is on, the last two touch the row itself.
 import { G, feed } from '../state.js';
 import { hit, device } from '../input.js';
-import { sfx } from '../audio.js';
+import { sfx, applyVolumes } from '../audio.js';
 import { onTouch, pick } from '../prompts.js';
 import { getSetting, setSetting, range } from '../settings.js';
 import { getQuality, setQuality, QUALITY_LEVELS, reloadReason, getFrameRate, setFrameRate, getSaver, setSaver, saverOn, deviceHints } from '../quality.js';
 import { resetLearning } from '../mind/learn.js';
-import { forget } from '../checkpoint.js';
+import { forget, quitToTitle } from '../checkpoint.js';
 import { layout, fingers, canFullscreen, isFullscreen, goFullscreen, leaveFullscreen } from '../touch.js';
 import { drawTouch } from './touchpad.js';
 import { zone } from './zones.js';
@@ -23,9 +23,10 @@ const queue = [];                                   // keys to press once the me
 export const menuKeys = () => queue.splice(0);
 const click = () => { try { sfx('ui'); } catch (e) { /* no sound yet */ } };
 
-export function toggleCalm() {
+// quiet: from the title, where there is no feed to say it in (the footer shows "on" itself).
+export function toggleCalm(quiet = false) {
   G.calm = !G.calm; try { localStorage.setItem('calmCamera', G.calm ? '1' : ''); } catch (e) { /* not kept */ }
-  feed(G.calm ? 'Calm camera: shake and impact flashes are off. {calmhow} turns them back on.' : 'Camera shake and impact flashes are back on.');
+  if (!quiet) feed(G.calm ? 'Calm camera: shake and impact flashes are off. {calmhow} turns them back on.' : 'Camera shake and impact flashes are back on.');
 }
 
 // auto: the page was hidden or the phone turned. Only a game in play is paused; a menu or a conversation already waits.
@@ -48,7 +49,7 @@ export function escPause() {
 }
 export function openSettings(from = 'notes') {
   G.help = true;
-  G.menu = { screen: 'settings', sel: 1, tab: device.kind === 'touch' ? 0 : 1, from, armed: 0, preview: 0 };
+  G.menu = { screen: 'settings', sel: 1, tab: 0, from, armed: 0, preview: 0 };       // the first tab is the device's own
 }
 function back() {
   const m = G.menu;
@@ -81,27 +82,50 @@ function pauseRows() {
   // The camp panel, also on C, the pad's Y and a button in the Hall (src/ui/camp.js).
   if (G.camp && G.stage >= 4) rows.push({ name: 'The camp', note: 'day ' + G.camp.day + ' · who is out, the tins, the council', go() { openCamp('pause'); } });
   if (fingers() && canFullscreen()) rows.push({ name: isFullscreen() ? 'Leave full screen' : 'Full screen', go() { if (isFullscreen()) leaveFullscreen(); else goFullscreen(true); } });
+  // Last, and asked twice: the story is saved as it stands and the title comes back, where Continue picks it up.
+  rows.push({ name: 'Quit to title', kind: 'action', confirm: true, note: 'your story is saved; Continue picks it up', go() { resume(); quitToTitle(); } });
   return rows;
 }
 
 // PROGRESS holds the two rows that throw something away, so they sit apart from everyday settings and the
-// GAME tab keeps phone-sized rows (44px and up even at 375px tall).
-const TABS = ['TOUCH', 'CAMERA', 'GAME', 'PROGRESS'];
-const STEP = { touchSize: .05, touchOpacity: .05, padDead: .01 };
+// GAME tab keeps phone-sized rows (44px and up even at 375px tall). PLAY holds how the game plays (Focus held, the
+// wider dodge window, hunger: Hunger used to sit under PROGRESS, beside the deletes). SOUND: the three volumes.
+// The order follows the device in hand (Batch E QA: TOUCH came first on a desktop): on a phone TOUCH leads; with keys
+// or a pad it goes last, still there for a touch screen laptop.
+const TAB_IDS = { touch: ['touch', 'camera', 'game', 'play', 'sound', 'progress'], other: ['camera', 'game', 'play', 'sound', 'progress', 'touch'] };
+const tabIds = () => TAB_IDS[device.kind === 'touch' ? 'touch' : 'other'];
+export const settingsTabs = () => tabIds().map(id => id.toUpperCase());
+const STEP = { touchSize: .05, touchOpacity: .05, padDead: .01, volMaster: .05, volMusic: .05, volEffects: .05 };
 const slider = (name, key, show, preview = false) => ({ name, key, kind: 'slider', show, preview });
 const DIST = { 3.3: 'Close', 5.4: 'Normal', 8.2: 'Far' };            // src/camera.js ZOOM.stops
 const toggle = (name, key, note, preview = false) => ({ name, key, kind: 'switch', note, preview });
 const RATES = ['30', '60', 'Unlimited'], cap1 = w => w[0].toUpperCase() + w.slice(1);
 const times = v => v.toFixed(1) + '×', percent = v => Math.round(v * 100) + '%';
 function settingsRows(tab) {
-  if (tab === 0) return [
+  const id = tabIds()[tab] || 'camera';
+  if (id === 'sound') return [
+    slider('Master volume', 'volMaster', percent),
+    slider('Music', 'volMusic', percent),
+    slider('Effects', 'volEffects', percent),
+  ];
+  if (id === 'play') return [
+    // Focus is press-to-switch by default (src/player.js); some hands want it held. Keyboard only: the pad's trigger
+    // always holds, and a phone's button always switches.
+    ...(device.kind === 'touch' ? [] : [toggle('Hold Q for Focus', 'holdFocus', 'keyboard: Focus lasts while Q is held; off, Q switches it on and off')]),
+    // The wider dodge window (src/player.js threatened): a lesson offers it as help; here it is kept for good.
+    toggle('Wider dodge window', 'assistTiming', 'more time to dodge late and slow the world; the Warden too'),
+    // Hunger: Iris's body and the camp's tins (src/camp.js). Off, nobody goes hungry; the camp keeps its morale, its
+    // stances and its votes.
+    { name: 'Hunger', kind: 'switch', get: () => !G.bodyOff, set: v => { setSetting('hunger', v); G.bodyOff = !v; }, note: 'the camp eats from the crate, and so do you' },
+  ];
+  if (id === 'touch') return [
     slider('Button size', 'touchSize', percent, true),
     slider('Button opacity', 'touchOpacity', percent, true),
     toggle('Left-handed', 'lefty', 'stick on the right, buttons on the left', true),
     toggle('Keep button names', 'touchLabels', 'otherwise they fade once you know a button'),
     slider('Camera drag', 'touchSens', times),
   ];
-  if (tab === 1) return [
+  if (id === 'camera') return [
     { name: 'Touch', kind: 'look', key: 'touchSens', flip: 'touchInvert', show: times },
     { name: 'Mouse', kind: 'look', key: 'mouseSens', flip: 'mouseInvert', show: times },
     { name: 'Controller', kind: 'look', key: 'padSens', flip: 'padInvert', show: times },
@@ -114,15 +138,10 @@ function settingsRows(tab) {
     // count, key and label back. (Here, with what you see, so the GAME tab keeps phone-sized rows.)
     toggle('More HUD info', 'hudMore', 'every count, key and label on screen; off shows only what matters now'),
   ];
-  if (tab === 3) {
+  if (id === 'progress') {
     const rows = [];
     if (G.stage >= 3) rows.push({ name: `Wipe what ${Nm.control} has learned`, kind: 'action', note: `the ${Nm.watchers} forget how you fight`, confirm: true, go() { resetLearning(); feed(`${Nm.control} has forgotten how you fight. The ${Nm.watchers} start from nothing.`, 'good'); } });
     rows.push({ name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } });
-    // Hunger: Iris's body and the camp's tins (src/camp.js). Off, nobody goes hungry; the camp keeps its morale, its
-    // stances and its votes. (Here, not under GAME, so that tab keeps phone-sized rows.)
-    // The wider dodge window (src/player.js threatened): a lesson offers it as help; here it is kept for good.
-    rows.push(toggle('Wider dodge window', 'assistTiming', 'more time to dodge late and slow the world; the Warden too'));
-    rows.push({ name: 'Hunger', kind: 'switch', get: () => !G.bodyOff, set: v => { setSetting('hunger', v); G.bodyOff = !v; }, note: 'the camp eats from the crate, and so do you' });
     return rows;
   }
   return [
@@ -132,9 +151,6 @@ function settingsRows(tab) {
     toggle('Vibration', 'vibrate', 'the phone buzzes and the controller rumbles on a hit'),
     slider('Vibration strength', 'rumble', percent),
     { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
-    // Focus is press-to-switch by default (src/player.js); some hands want it held. Keyboard only: the pad's trigger
-    // always holds, and a phone's button always switches.
-    ...(device.kind === 'touch' ? [] : [toggle('Hold Q for Focus', 'holdFocus', 'keyboard: Focus lasts while Q is held; off, Q switches it on and off')]),
     // 60 is the default whatever the display: a 120 Hz screen would otherwise draw every frame twice for the battery's sake.
     { name: 'Frame rate', kind: 'choice', options: RATES, get: () => RATES[[30, 60, 0].indexOf(getFrameRate())], set: v => setFrameRate([30, 60, 0][RATES.indexOf(v)]),
       get note() { return saverOn() ? 'the battery saver holds 30 for now' : getFrameRate() === 0 ? 'as fast as the display goes: more power' : 'frames a second'; } },
@@ -146,6 +162,7 @@ function settingsRows(tab) {
 const value = r => r.get ? r.get() : r.key ? getSetting(r.key) : null;
 function change(r, v) {
   if (r.set) r.set(v); else setSetting(r.key, v);
+  if (r.key && r.key.startsWith('vol')) { try { applyVolumes(); } catch (e) { /* no sound yet */ } }      // heard at once
   if (r.preview && G.menu) { G.menu.preview = performance.now() + 1300; G.menu.changed = r.key; }
 }
 function nudge(r, dir) {
@@ -179,9 +196,9 @@ export function updateMenu() {
   const left = hit('NavLeft', 'ArrowLeft', 'KeyA'), right = hit('NavRight', 'ArrowRight', 'KeyD');
   m.sel = limit(m.sel, first, n - 1);
   if (up || down) { m.sel = first + (m.sel - first + (down ? 1 : -1) + (n - first)) % (n - first); m.armed = 0; click(); }
-  if (settings && hit('PageUp', 'PageDown', 'KeyQ', 'KeyE')) { m.tab = (m.tab + (hit('PageDown', 'KeyE') ? 1 : TABS.length - 1)) % TABS.length; m.sel = limit(m.sel, -1, settingsRows(m.tab).length - 1); m.armed = 0; click(); return; }
+  if (settings && hit('PageUp', 'PageDown', 'KeyQ', 'KeyE')) { const nt = tabIds().length; m.tab = (m.tab + (hit('PageDown', 'KeyE') ? 1 : nt - 1)) % nt; m.sel = limit(m.sel, -1, settingsRows(m.tab).length - 1); m.armed = 0; click(); return; }
   if (left || right) {
-    if (m.sel === -1) { m.tab = (m.tab + (right ? 1 : TABS.length - 1)) % TABS.length; click(); }
+    if (m.sel === -1) { const nt = tabIds().length; m.tab = (m.tab + (right ? 1 : nt - 1)) % nt; click(); }
     else if (settings && nudge(rows[m.sel], right ? 1 : -1)) click();
   }
   // Space is the street's dodge, the key most often still going when a pause comes up by itself (a hidden tab, the
@@ -208,17 +225,31 @@ function marker(c, y, hgt, w, on, touched) {
   if (on || touched) { rect(c, -12, y, w + 24, hgt, touched ? '#fff5dc30' : '#fff5dc1c'); rect(c, -12, y, 4, hgt, RED); }
 }
 
+// A phone held on its side has room for about seven 44px rows: a longer list goes into two columns (names only)
+// rather than rows too thin for a thumb.
+export const PAUSE_ROW_MIN = 44;
 function drawPause(c, w, h, fg, dim) {
   const m = G.menu, rows = pauseRows();
   head(c, w, G.control === 'tick' ? `Paused  /  ${Nm.max}` : 'Paused', fg);
-  const top = 70, step = Math.min(50, (h - top - 12) / rows.length);
+  const top = 70, room = h - top - 12, cols = room / rows.length < PAUSE_ROW_MIN ? 2 : 1, per = Math.ceil(rows.length / cols);
+  const step = Math.min(50, room / per), cw = cols > 1 ? (w - 16) / 2 : w;
   rows.forEach((r, i) => {
-    const y = top + i * step;
-    marker(c, y, step - 2, w, i === show(), m.touch === i);
-    text(c, r.name, 8, y + step / 2, 20, fg, i === 0 ? 600 : 500, 'left', w * .5);
-    if (r.note) text(c, r.note, w - 8, y + step / 2 + 1, 14, dim, 400, 'right', w * .48);
-    line(c, 0, y + step - 1, w, y + step - 1, '#fff5dc22');
-    zone(c, -12, y, w + 24, step, { key: 'row' + i, over() { m.touch = i; }, tap() { m.touch = -1; click(); act(r, m); } });
+    const col = Math.floor(i / per), y = top + (i % per) * step, x0 = col * (cw + 16);
+    const armed = r.kind === 'action' && performance.now() < m.armed && m.armedRow === r.name;
+    const again = pick('Press again to quit', 'Press again to quit', 'Tap again to quit');
+    // (Placed by x0, not by a translate: a zone is kept where it is drawn, in the menu's own coordinates.)
+    if (cols > 1) {
+      if (i === show() || m.touch === i) { rect(c, x0 - 4, y, cw + 8, step - 2, m.touch === i ? '#fff5dc30' : '#fff5dc1c'); rect(c, x0 - 4, y, 4, step - 2, RED); }
+      text(c, armed ? again : r.name, x0 + 8, y + step / 2, 18, armed ? RED : fg, i === 0 ? 600 : 500, 'left', cw - 16);
+    }
+    else {
+      marker(c, y, step - 2, cw, i === show(), m.touch === i);
+      text(c, r.name, 8, y + step / 2, 20, fg, i === 0 ? 600 : 500, 'left', w * .5);
+      if (armed) text(c, again, w - 8, y + step / 2 + 1, 14, RED, 600, 'right', w * .48);
+      else if (r.note) text(c, r.note, w - 8, y + step / 2 + 1, 14, dim, 400, 'right', w * .48);
+    }
+    line(c, x0, y + step - 1, x0 + cw, y + step - 1, '#fff5dc22');
+    zone(c, cols > 1 ? x0 - 4 : -12, y, cw + (cols > 1 ? 8 : 24), step, { key: 'row' + i, over() { m.touch = i; }, tap() { m.touch = -1; click(); act(r, m); } });
   });
 }
 
@@ -236,13 +267,14 @@ function box(c, x, y, on, fg) {
   if (on) rect(c, x + 4, y - 6, 12, 12, RED);
 }
 
+export const KEY_HINT = '{TABS}  TABS     {NAV}  CHOOSE     ← →  CHANGE';
 function drawSettings(c, w, h, fg, dim) {
   const m = G.menu, rows = settingsRows(m.tab), now = performance.now(), sel = show();
   const previewing = now < m.preview;
   if (!previewing) {
     head(c, w, 'Settings', fg);
     // Tabs. Only the device in hand is not obvious, so every tab is always there.
-    const tw = Math.min(150, w / TABS.length);
+    const TABS = settingsTabs(), tw = Math.min(150, w / TABS.length);
     TABS.forEach((name, i) => {
       const x = i * tw;
       if (sel === -1 && i === m.tab) rect(c, x, 64, tw - 6, 36, '#fff5dc1c');
@@ -251,9 +283,10 @@ function drawSettings(c, w, h, fg, dim) {
       zone(c, x, 62, tw, 42, { key: 'tab' + i, tap() { m.tab = i; m.sel = limit(m.sel, -1, settingsRows(i).length - 1); m.armed = 0; click(); } });
     });
     // The keys, readable: the tab key named (it was missing, and the pad's bumpers were a smudge at 11 px in the dim ink).
-    if (!onTouch()) text(c, '{TABS}  TABS     {NAV}  CHOOSE     ← →  CHANGE', w - 4, 83, 13, fg, 600, 'right', w - TABS.length * tw - 14);
+    // On a line of their own at the foot of the panel: beside the tabs they were squeezed into the last few pixels.
+    if (!onTouch()) text(c, KEY_HINT, w / 2, h - 14, 13, fg, 600, 'center', w - 8);
   }
-  const top = 108, step = Math.min(56, (h - top - 8) / Math.max(4, rows.length));
+  const foot = onTouch() ? 8 : 30, top = 108, step = Math.min(56, (h - top - foot) / Math.max(4, rows.length));
   rows.forEach((r, i) => {
     const y = top + i * step, mid = y + step / 2, v = value(r), armed = r.kind === 'action' && now < m.armed && m.armedRow === r.name;
     if (previewing && r.key !== m.changed) return;          // only the control being changed stays, over the real buttons

@@ -2,7 +2,7 @@ import { G } from '../state.js';
 import { device, pressed } from '../input.js';
 import { keyed, onPad, onTouch, pick } from '../prompts.js';
 import { zone } from './zones.js';
-import { title as saved, titleRows, hasChoice, pickRow } from '../checkpoint.js';
+import { title as saved, titleRows, hasChoice, pickRow, doneText } from '../checkpoint.js';
 import { drawIcon } from './glyphs.js';
 import { footer } from '../script/climax.js';
 import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe } from './paint.js';
@@ -143,7 +143,8 @@ function titleBase(c, w, h) {
     text(c, hint, tx, h - 42, 13, BONE, 500);
     tx += measure(c, hint) + 38;
   }
-  text(c, pick('V   Calm camera' + (G.calm ? ' on' : '') + '         ', '') + `{HELP}   Field notes & ${Nm.buttons.toLowerCase()}`, w - x, h - 42, 13, BONE, 500, 'right');
+  // Only keys that work here (Batch E QA: H was offered and did nothing on the title; the notes open once in the story).
+  text(c, pick('V   Calm camera' + (G.calm ? ' on' : ''), ''), w - x, h - 42, 13, BONE, 500, 'right');
   c.translate(w * .765, h * .49); chapter(c);
 }
 
@@ -163,13 +164,16 @@ function quiet(c, x, y, action, fg, dir = 0) {
 // the rows; on glass both rows are buttons, the first filled. Each row can be clicked or tapped (src/touch.js).
 function titleChoice(c, w, h) {
   const touch = onTouch(), x = Math.max(Math.round(w * .067), Math.round(safe.l * w / (titleW || w)) + 18);
+  const done = doneText();
   if (!hasChoice()) {
     if (saved.bad) text(c, 'A saved story could not be read, so this one starts from the beginning.', x, h / 2 + 166, 14, MUTED, 500, 'left', 520);
+    else if (done) label(c, done, x, h / 2 + 166, '#e1d6bf', 'left', 520, 11);         // an ending reached (src/checkpoint.js doneInfo)
     return;
   }
   const rows = titleRows(), k = touch ? 1.3 : 1;
   c.save(); c.translate(x, h / 2 + (touch ? 168 : 182)); c.scale(k, k);
   if (saved.ask) label(c, 'ONE THING FIRST  /  HOW DO YOU LIKE TO LEARN?', 0, -27, '#e1d6bf', 'left', 420, 11);      // New Game's last question (src/checkpoint.js)
+  else if (done && !saved.confirm) label(c, done, 0, -27, '#e1d6bf', 'left', 420, 11);      // an ending reached, over Continue
   rows.forEach((r, i) => {
     // On glass the first row is filled, except in the question, where the safe answer is.
     // (The question's rows carry a note each: a little closer, so the second clears the strip of keys below.)

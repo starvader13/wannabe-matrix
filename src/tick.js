@@ -17,7 +17,7 @@ import { MIND, stir } from './mind/senses.js';
 import { tell } from './mind/tally.js';
 import { hunts, ground } from './mind/hunt.js';
 import { Nm, Up } from './names.js';
-import { unlocked, walkers, maskOn, exitNear, doorNear, HACKS, askHack, hackAt } from './hacks.js';
+import { unlocked, walkers, maskOn, exitNear, doorNear, HACKS, UNLOCKS, askHack, hackAt } from './hacks.js';
 import { seamPull, exitPoint, ESC } from './persuade.js';
 
 const OFFER_FOR = 9, OFFER_GAP = 10;
@@ -94,7 +94,7 @@ export function askMax(n) {
   }
   if (ask.no) {
     if (ask.answered) tickSay(`${ask.label}: ${ask.no}.`, { dur: 3, key: 'askno', gap: 2 });
-    else feed(`${n} ${ask.label}: ${ask.no}.`, 'warn');
+    else feed(ask.locked ? `${n} ${ask.label} unlocks ${UNLOCKS[ask.id]}.` : `${n} ${ask.label}: ${ask.no}.`, 'warn');
   }
   return ask;
 }
@@ -162,10 +162,16 @@ function scanOffers(k, p) {
   }
 }
 
+export const NO_OFFER = 'NO OFFER';
 function take(k, p) {
   const f = k.offer;
   if (!ready()) { feed(G.op.down > 0 ? `${Nm.max} cannot answer {offer}: he is down for ${Math.ceil(G.op.down)}s.` : `${Nm.max} cannot answer {offer}: his ${Nm.scripts} are paused ({resume}).`, 'warn'); return; }
-  if (!f) { tickSay(`Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`, { dur: 3, key: 'none', gap: 5 }); return; }
+  // No offer standing: a small mark over her every time (his line has a gap, so a second press used to show nothing).
+  if (!f) {
+    G.floaters = G.floaters.filter(x => !(x.owner === p && x.key === 'nooffer'));
+    G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: NO_OFFER, t: 0, life: 0.8, key: 'nooffer' }); sfx('deny');
+    tickSay(`Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`, { dur: 3, key: 'none', gap: 5 }); return;
+  }
   if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { dur: 3 }); sfx('deny'); return; }
   if (!f.o.when(p)) { k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { dur: 3 }); return; }
   G.op.slack -= f.cost;

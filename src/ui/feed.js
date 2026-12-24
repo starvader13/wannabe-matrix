@@ -172,7 +172,7 @@ function feedMarks(c, P, f) {
 
 /* ---------- the feed's HUD ---------- */
 
-const STATE = { ready: 'READY', dry: `NO ${Up.hackTime}`, cooling: '', uploading: 'UPLOADING', locked: 'LOCKED' };
+const STATE = { ready: 'READY', dry: `NO ${Up.hackTime}`, cooling: '', uploading: 'UPLOADING', locked: 'LOCKED', notarget: 'NO TARGET' };
 export function drawWatch(c, w, h, d) {
   const f = G.watch, still = G.calm || d.still, now = G.t;
   // A console screen: scanlines, a green cast, and now and then a band that rolls.
@@ -200,8 +200,8 @@ export function drawWatch(c, w, h, d) {
     if (lit) rect(c, mx - 4, y - 4, 3, 46, GREEN);
     text(c, PROMPTS['hack' + r.n] ? '{hack' + r.n + '}' : String(r.n), mx + 6, y + 9, 13, ready ? GREEN : BONE, 700);      // never a raw {hackN}
     label(c, r.label, mx + 34, y + 9, r.state === 'locked' ? 'rgba(255,245,220,0.45)' : BONE, 'left', mw - 40, 11);
-    const sub = r.state === 'locked' ? r.from : r.state === 'cooling' ? `cooling ${Math.ceil(r.cool)}s` : `${r.cost} ${Nm.hackTime}  ·  +${r.trace} trace  ·  ${STATE[r.state]}`;
-    text(c, sub, mx + 34, y + 27, 11, r.state === 'dry' ? RED : r.state === 'locked' ? 'rgba(255,245,220,0.45)' : 'rgba(255,245,220,0.8)', 500, 'left', mw - 40, MONO);
+    const sub = r.state === 'locked' ? r.from : r.state === 'cooling' ? `cooling ${Math.ceil(r.cool)}s` : r.state === 'notarget' ? `${STATE.notarget}  ·  ${r.why}` : `${r.cost} ${Nm.hackTime}  ·  +${r.trace} trace  ·  ${STATE[r.state]}`;
+    text(c, sub, mx + 34, y + 27, 11, r.state === 'dry' ? RED : r.state === 'notarget' ? 'rgba(255,245,220,0.55)' : r.state === 'locked' ? 'rgba(255,245,220,0.45)' : 'rgba(255,245,220,0.8)', 500, 'left', mw - 40, MONO);
     if (r.state === 'cooling') rect(c, mx + 34, y + 36, (mw - 40) * (1 - r.cool / r.coolOf), 2, GREEN);
     y += 52;
   }

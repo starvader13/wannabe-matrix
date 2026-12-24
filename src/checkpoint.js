@@ -170,6 +170,7 @@ export function forget(hold = false) { held = held || hold; try { disk()?.remove
 let due = -1;
 export function checkpoint() { if (G.started && !G.over) due = 1.2; }
 export function updateCheckpoint(dt) {
+  if (G.over && G.over.win && !G.over.marked) { G.over.marked = true; markDone(G.over.title); }
   if (!G.started || G.over) return;
   if (due >= 0) {
     if (G.fade || G.player?.ko > 0) return;
@@ -190,14 +191,39 @@ export function initCheckpoint() {
   try { const r = navigator.storage?.persist?.(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* not offered */ }
 }
 
+// Quit to title from the pause (Batch E): the story is written now, nothing more is written in this visit, and the
+// page goes back to the title, where Continue picks it up. Returns whether the save was kept.
+export function quitToTitle(reload = () => location.reload()) {
+  const ok = writeNow(false);
+  held = true;
+  try { reload(); } catch (e) { /* not in a page */ }
+  return ok;
+}
+
+// An ending reached (a win) is remembered apart from the save, so the title can say so even after a new story:
+// { n: how many times, last: the ending's title, at }. Kept under its own key; Delete saved progress keeps it too.
+export const DONE_KEY = 'bt.done';
+export function markDone(name) {
+  const was = doneInfo();
+  try { disk()?.setItem(DONE_KEY, JSON.stringify({ n: (was?.n || 0) + 1, last: String(name || '').slice(0, 60), at: Date.now() })); } catch (e) { /* not kept */ }
+}
+export function doneInfo() {
+  try {
+    const d = JSON.parse(disk()?.getItem(DONE_KEY) || 'null');
+    if (!d || typeof d !== 'object') return null;
+    const n = int(d.n, 0, 1e6, 0);
+    return n > 0 ? { n, last: typeof d.last === 'string' ? d.last.slice(0, 60) : '' } : null;
+  } catch (e) { return null; }
+}
+
 /* ---------- the title screen's choice ---------- */
 
 // sel: 0 the first row, 1 the second. confirm: New game was chosen and is being asked about. ask: a new story is about
 // to start, and the last question is how to learn it (lessons-design §3.5): mode is the answer, 'teach' or 'prove'.
-export const title = { save: null, bad: false, sel: 0, confirm: false, read: false, ask: false, mode: 'teach' };
+export const title = { save: null, bad: false, sel: 0, confirm: false, read: false, ask: false, mode: 'teach', done: null };
 export function readTitle() {
   const { save, bad } = peek();
-  Object.assign(title, { save, bad, sel: 0, confirm: false, read: true, ask: false, mode: 'teach' });
+  Object.assign(title, { save, bad, sel: 0, confirm: false, read: true, ask: false, mode: 'teach', done: doneInfo() });
   return title;
 }
 export const hasChoice = () => !!title.save || title.ask;
@@ -207,6 +233,11 @@ export function whereText(s = title.save) {
   const m = Math.floor(s.t / 60), time = m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.max(1, m)} min`;
   const step = STEPS[s.stage] + (s.stage === 4 ? ` · ${freedWords(s.freed, s.goal)}` : '');
   return `${step}  ·  ${time} played`;
+}
+// The title's mark for a story finished: "COMPLETED · <ending>", and how many times past the first.
+export function doneText(d = title.done) {
+  if (!d) return '';
+  return '✓  COMPLETED' + (d.last ? '  ·  ' + d.last.toUpperCase() : '') + (d.n > 1 ? `  ·  ${d.n} TIMES` : '');
 }
 // The rows as they stand: what each says, and what it does ('continue', 'new', 'ask', 'back').
 export function titleRows() {
