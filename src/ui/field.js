@@ -283,7 +283,9 @@ function residents(c, fl, d) {
     if (G.exitDoor) ways.push([G.exitDoor, 'DOOR OUT']);
     ways.sort((x, y) => distance(p, x[0]) - distance(p, y[0]));
     if (!more()) ways.length = 1;                    // the quiet screen: the nearest way out, and only that one
-    ways.forEach(([at, name], i) => destination(c, at, name, i === 0, G.residents.some(r => r.dazed && r.outT > 0 && distance(r, at) < 80)));
+    // (Ruth's gold THE WAY OUT on the same spot, L10: hers is the one drawn, not two words on one place: QA d2e2.)
+    const m = G.lessons?.mark, gold = m && isFinite(m.x) && Math.hypot(m.x - exit.x, m.y - exit.y) < 60;
+    ways.forEach(([at, name], i) => { if (!(gold && at === exit)) destination(c, at, name, i === 0, G.residents.some(r => r.dazed && r.outT > 0 && distance(r, at) < 80)); });
   }
   const st = G.stand;
   if (st) {

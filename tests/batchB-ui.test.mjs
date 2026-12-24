@@ -632,3 +632,20 @@ test('two easy followers show one "2 following" tag over Iris', () => {
   assert.match(words(hud(2)), /2 following/);
   for (const r of [a, b]) Object.assign(r, { dazed: false, steady: false, follow: false, x: 40, y: 40 });
 });
+
+test('QA d2e2: Ruth\'s gold THE WAY OUT and the green EXIT on the same spot are drawn once, not as two words', () => {
+  street();
+  const a = G.residents.find(r => !r.authored && !r.bot && r.alive);
+  Object.assign(a, { x: p.x + 20, y: p.y, dazed: true, steady: true, follow: true, stay: false, hidden: 0, alive: true, r: a.r || 9.5 });
+  const ex = pe.exitPoint();
+  const r0 = recorder();
+  F.field(r0, 1440, 900, 1, I.advance(G.t, true), { step: 4, who: a, left: 0 });
+  assert.ok(r0.said.some(t => /EXIT/.test(t.s)), 'no lesson: the green EXIT');
+  G.lessons.mark = { x: ex.x, y: ex.y, label: 'THE WAY OUT' };
+  const r = recorder();
+  F.field(r, 1440, 900, 1, I.advance(G.t, true), { step: 4, who: a, left: 0 });
+  const words = r.said.map(t => t.s).filter(s => /EXIT|THE WAY OUT/.test(s));
+  assert.ok(words.some(s => /THE WAY OUT/.test(s)), 'Ruth\'s gold mark: ' + words.join(', '));
+  assert.ok(!words.some(s => /^EXIT/.test(s)), 'and not the green EXIT on top of it: ' + words.join(', '));
+  G.lessons.mark = null; a.dazed = a.steady = a.follow = false;
+});
