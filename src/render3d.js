@@ -29,7 +29,7 @@ import { miniMap } from './render.js';
 import { step } from './audio.js';
 import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, textureMB, SURF } from './pbr.js';
 import { strikes, mix, smooth } from './anim/motion.js';
-import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep, seamWires, SEAM3D } from './camera.js';
+import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep, seamWires, wireAway, SEAM3D } from './camera.js';
 import { getSetting } from './settings.js';
 import { headMark, floatAt } from './marks.js';
 import { ruleLines } from './rules.js';
@@ -1300,13 +1300,18 @@ function sweep(map) {
 }
 
 // Someone standing on a seam the 3D city is showing (pickSeams): a floor patch, or a building gone to blueprint.
-const inSeam = e => seamFloor.some(s => e.x > s.x && e.x < s.x + s.w && e.y > s.y && e.y < s.y + s.h) ||
-  [...seamOn].some(c => e.x > c.b.x && e.x < c.b.x + c.b.pw && e.y > c.b.y && e.y < c.b.y + c.b.ph);
+function inSeam(e) {
+  if (seamFloor.some(s => e.x > s.x && e.x < s.x + s.w && e.y > s.y && e.y < s.y + s.h)) return true;
+  for (const c of seamOn) if (e.x > c.b.x && e.x < c.b.x + c.b.pw && e.y > c.b.y && e.y < c.b.y + c.b.ph) return true;
+  return false;
+}
 // Seams in 3D (src/camera.js seamWires), chosen once per set of seams: a building or two to blueprint at a time, never by
 // the lens, Iris or on Max's feed; floor patches on open ground only (inside a hollow blueprint building a white slab
 // showed), a few at a time, none on the feed. The 2D seams list (src/story.js) is left as it is.
 const seamHits = (s, b) => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y;
 function pickSeams(p) {
+  // The lens moves on after the choice: a blueprint building it comes within WIRE_NEAR of goes back to brick.
+  for (const c of seamOn) { const b = c.b; if (!wireAway(b.x * S, b.y * S, (b.x + b.pw) * S, (b.y + b.ph) * S, camera.position)) seamOn.delete(c); }
   if (G.seams === seamSeen) return;
   seamSeen = G.seams;
   const cand = [];
@@ -2167,13 +2172,18 @@ let warmed = false, warmWire = null, warmedAt = 0;
 // of the town hidden. Returns the passes it drew, for tests/warm.test.mjs.
 export const WARM_PASSES = ['dress', 'flash', 'wire', 'phone', 'cup', 'form', 'box'];
 // One body of each kind in a plain look of its own (dressBody), every optional piece showing, a pistol in hand.
+// The looks are kept, one per kind: each warm-up dresses in the same ones, so the materials they cut (people_material.js
+// coloured, cached per look) are made once and reused, not a fresh set left behind every time.
+const warmLooks = new Map();
+const warmLook = name => warmLooks.get(name) || warmLooks.set(name, { name, hall: false, state: 0, model: name, resident: name.startsWith('res'),
+  scale: 1, build: 1, head: 1, print: 1, top: '#ffffff', pants: '#ffffff', hair: '#30232a', skin: '#e7b998', extra: null }).get(name);
+export const _warmLook = warmLook;
 function warmBodies() {
   const out = [];
   for (const name of PEOPLE) {
     if (!hasModel(name)) continue;
     const b = new Body(name, name, name === 'guard' ? 'usher' : name);
-    dressBody(b, { name, hall: false, state: 0, model: name, resident: name.startsWith('res'), scale: 1, build: 1, head: 1, print: 1,
-      top: '#ffffff', pants: '#ffffff', hair: '#30232a', skin: '#e7b998', extra: null });
+    dressBody(b, warmLook(name));
     b.gun.visible = true;
     for (const o of b.meshes) { o.frustumCulled = false; o.visible = true; o.castShadow = o.receiveShadow = true; }
     out.push(b);
@@ -2222,8 +2232,20 @@ function warmHall() {
   if (hallX || !M.sleeper || !M.hall_props) return false;
   // Drawn the way a flash of it is (the bleed, render()), so its lights are set as they will be; the city's camera put back.
   const keep = { ...cam }, feelKept = { ...F }, at = focus.clone(), yaw = G.camYaw, px = pxPerUnit, sn = snapNext;
+  // The lens itself too (pose and projection) and the 2D view and camera drawHall sets: else the title's city is drawn
+  // one frame in the Hall's framing (the flash Grok caught).
+  const pos = camera.position.clone(), quat = camera.quaternion.clone(), proj = { fov: camera.fov, near: camera.near, far: camera.far, aspect: camera.aspect, zoom: camera.zoom };
+  const gv = { w: G.view.w, h: G.view.h }, gc = { x: G.cam.x, y: G.cam.y };
   drawHall(view.w, view.h, true);
   snapNext = sn; Object.assign(cam, keep); Object.assign(F, feelKept); focus.copy(at); G.moveYaw = G.camYaw = yaw; pxPerUnit = px;
+  try { warmHallDraw(); }
+  finally {
+    camera.position.copy(pos); camera.quaternion.copy(quat); Object.assign(camera, proj); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    G.view.w = gv.w; G.view.h = gv.h; G.cam.x = gc.x; G.cam.y = gc.y;
+  }
+  return true;
+}
+function warmHallDraw() {
   const was = [];
   hallS.traverse(o => { if (o.isMesh) { was.push([o, o.frustumCulled]); o.frustumCulled = false; } });
   renderer.shadowMap.needsUpdate = true;
@@ -2231,7 +2253,6 @@ function warmHall() {
   for (const [o, f] of was) o.frustumCulled = f;
   warmKit(renderer, hallS, camera);
   renderer.shadowMap.needsUpdate = true;
-  return true;
 }
 // The picture slipping (the stutter), the impact frames and the ripple draw the 3D canvas into the 2D one, through a
 // filter, with a glow and an additive blend. The browser builds each of those the first time it is asked (a third of

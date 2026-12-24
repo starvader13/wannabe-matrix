@@ -12,7 +12,7 @@ const { G } = await import(S + 'state.js');
 const world = await import(S + 'world.js');
 const { makePlayer } = await import(S + 'player.js');
 const ag = await import(S + 'agents.js');
-const { physics, hooks } = await import(S + 'combat.js');
+const { physics, hooks, startAttack, updateAttack } = await import(S + 'combat.js');
 const { initStory } = await import(S + 'story.js');
 const { initHall } = await import(S + 'hall.js');
 const { initConsole } = await import(S + 'console.js');
@@ -189,6 +189,37 @@ test('Control never takes the six, Adrian, the woken or someone walking with Iri
   assert.ok(!h.turning, 'the blow broke the reach');
   run(1.2);
   assert.ok(!G.ushers.some(u => u.host === h), 'no Watcher came out of them');
+});
+
+test('Control never takes Tobiah or a stand-in (its own bodies; the Ines beat needs Tobiah)', () => {
+  const rs = street(4);
+  const c = rs.find(r => ag.hostable(r, p)) || rs[0];
+  put(c, { x: p.x + 200, y: p.y });
+  assert.ok(ag.hostable(c, p), 'an ordinary bystander can be taken');
+  for (const k of [{ bot: true }, { bot: true, tobiah: true }, { tobiah: true }, { bot: true, of: rs[1] }, { of: rs[1] }]) {
+    Object.assign(c, k);
+    assert.equal(ag.hostable(c, p), false, `never ${JSON.stringify(Object.keys(k))}`);
+    for (const f of Object.keys(k)) delete c[f];
+  }
+  c.bot = false;
+});
+
+test("Iris's blow breaks Control's reach for a passer-by too (not one of G.ents)", () => {
+  fresh();
+  G.extras.length = 0; ex.EX.fill = false;
+  for (const r of G.residents) { put(r, { x: 40, y: 40 }); r.act = { type: 'idle', t: 99 }; }
+  for (let i = 0; i < 40 && !G.extras.length; i++) run(0.1);
+  const e = G.extras.find(x => x.alive) ;
+  assert.ok(e, 'a passer-by on the street');
+  Object.assign(p, { ko: 0, dodge: null, kx: 0, ky: 0, stun: 0, iframes: 0, roof: false, facing: 0 }); p.atk.phase = "idle";
+  Object.assign(e, { x: p.x + 26, y: p.y, reaction: null, out: false, roof: false });
+  e.turning = { by: 'test', t: 0.8 };
+  assert.ok(startAttack(p, 'jab', 0));
+  p.atk.t = 0;
+  for (let i = 0; i < 20 && e.turning; i++) { e.x = p.x + 26; e.y = p.y; updateAttack(p, 1 / 60); }
+  assert.ok(!e.turning, 'the blow broke the reach');
+  assert.ok(G.floaters.some(f => f.owner === e && f.text === 'REACH BROKEN'), 'and says so');
+  ex.EX.fill = true;
 });
 
 test('the passers-by stand, not frozen mid-stride, while Control speaks a line large', () => {
