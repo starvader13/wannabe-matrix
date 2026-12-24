@@ -218,7 +218,10 @@ export function dialog(c, w, h, real) {
   const size = compact ? 18 : split || n > 6 ? 20 : 23;
   const measure = split ? width * .40 : width;
   const lines = wrap(c, d.pages[d.idx], measure, size, 400, SERIF, true);
-  const sub = marks(d.sub);
+  // The line under the name belongs to the one it describes (a sleeper's patience and doubt): on a page someone else
+  // says (Iris, Ruth, a neighbour) it is left off, not shown under the wrong name.
+  const own = !d.speakers || !d.speakers[d.idx] || d.speakers[d.idx] === d.speaker;
+  const sub = own ? marks(d.sub) : '';
   const sublines = split && sub ? wrap(c, sub, measure, 14) : null;
   // Under a finger a choice needs more room than under a number key.
   const step = touch ? (n > 6 ? 33 : n > 4 ? 38 : 44) : n > 6 ? 27 : compact ? 30 : n > 4 ? 32 : 36, lh = size + 6;
@@ -241,7 +244,7 @@ export function dialog(c, w, h, real) {
   const name = ((d.speakers && d.speakers[d.idx]) || d.speaker).toUpperCase();      // a scene can change speaker page by page
   text(c, name, x, y, 25, color, 700, 'left', width * .4);
   const offset = Math.min(width * .4, c.measureText(name).width) + 20;
-  if (d.sub && !split) text(c, sub, x + offset, y + 2, 14, dim, 500, 'left', width - offset - 92);
+  if (sub && !split) text(c, sub, x + offset, y + 2, 14, dim, 500, 'left', width - offset - 92);
   if (d.pages.length > 1) text(c, pad(d.idx + 1) + ' / ' + pad(d.pages.length), x + measure, y + 2, 13, dim, 500, 'right', 90, MONO);
   if (sublines) {
     for (const row of sublines) { y += 18; text(c, row, x, y + 7, 14, dim); }
@@ -334,6 +337,8 @@ export function ending(c, w, h) {
   rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, bg);
   const x = w * .09, touch = onTouch(), L = endingLayout(c, o, w, h, touch), width = L.width;
   const n = L.pages.length, at = ((o.page | 0) % n + n) % n;
+  // The pages go round: on the last one the same button takes you back to the first, and says so.
+  const turnWord = at === n - 1 ? 'FIRST PAGE' : 'NEXT PAGE';
   let y = L.top;
   tally(c, x + 2, y, G.woken, Math.max(G.goal, G.woken), accent, 8, 27);
   label(c, `${Up.city}   /   ${Up.district}`, x + 30 + Math.max(G.goal, G.woken) * 8, y, fg, 'left', 4096, onTouch() ? 16 : 11);
@@ -353,7 +358,7 @@ export function ending(c, w, h) {
   if (!touch) {
     o.restartY = fy + 66;
     prompt(c, x, fy + 66, '{RESTART}', 'START AGAIN', fg, bg, accent);
-    if (n > 1) prompt(c, x + 360, fy + 66, '{ENDPAGE}', 'NEXT PAGE', fg, bg, accent);
+    if (n > 1) prompt(c, x + 360, fy + 66, '{ENDPAGE}', turnWord, fg, bg, accent);
     return;
   }
   // Only the button itself starts again: a stray thumb on the page does not throw the ending away.
@@ -362,7 +367,7 @@ export function ending(c, w, h) {
   c.save(); c.translate(x, ry); c.scale(1.5, 1.5);
   prompt(c, 0, 0, '{RESTART}', 'START AGAIN', fg, bg, accent);
   zone(c, -8, -24, 330, 48, { key: 'restart', tap() { pressed.add('KeyR'); } });
-  if (n > 1) { label(c, 'NEXT PAGE  ›', 360, 0, fg, 'left', 200, 15); zone(c, 340, -24, 200, 48, { key: 'endnext', tap() { o.page = (o.page | 0) + 1; } }); }
+  if (n > 1) { label(c, turnWord + (at === n - 1 ? '  ‹' : '  ›'), 360, 0, fg, 'left', 200, 15); zone(c, 340, -24, 200, 48, { key: 'endnext', tap() { o.page = (o.page | 0) + 1; } }); }
   c.restore();
 }
 

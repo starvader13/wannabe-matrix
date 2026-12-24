@@ -13,7 +13,7 @@ import { PW, PH, plaza, places, lineClear, buildings, findPath, walkPx } from '.
 import { dist, pick, mulberry } from './util.js';
 import { live } from './combat.js';
 import { addRel, relOf, wake, lineFor, traitName, begin, extract, resettle, spawnGuard, hostFor, possess, order, FOLLOW } from './agents.js';
-import { SLEEPERS, IDS, THINK, pagesOf, stillAsleep } from './script/rescues.js';
+import { SLEEPERS, IDS, THINK, pagesOf, stillAsleep, freedSplit, freedWords } from './script/rescues.js';
 import { CAMS } from './hacks.js';
 import { sfx } from './audio.js';
 import { voice } from './mind/talk.js';
@@ -145,7 +145,10 @@ const holdOf = a => HOLD[traitName(a)] || 'comfort';
 // The six authored sleepers (src/script/rescues.js) and the story flags this file owns in G.story.
 const auth = a => (a && a.authored && SLEEPERS[a.authored]) || null;
 const story = () => (G.story ??= {});
-const maxPatience = a => auth(a)?.patience || (relOf(a, G.player) >= 30 ? 3 : 2);
+// One limit, from what they are (an authored sleeper's own number) and whether they have come to trust Iris (once, for
+// good: a.trusted), never from today's mood. The count shown is never over it ('patience 3/2' was trust won, then
+// the mood dropping under 30 while the extra point stayed).
+export const maxPatience = a => auth(a)?.patience || (a.trusted ? 3 : 2);
 // How far doubt can go on its own. Elias will not wake for anything but Iris's word; Mira needs to hear Argus.
 export function doubtCap(a) {
   if (a.authored === 'elias' && !story().eliasPromise) return 2;
@@ -159,7 +162,7 @@ const inesAsks = a => a.authored === 'ines' && a.doubt >= 3 && story().inesLie =
 export const cameraBy = a => CAMS.find(c => dist(c, a) < 140 && lineClear(c, a)) || null;
 const atCafe = p => places.cafe.some(c => dist(c.door, p) < 140);
 const sleeper = a => !!a && a.alive && !a.dying && !a.bot && !a.awake && !a.out;
-const dots = (n, of) => `${Math.max(0, n)}/${of}`;          // 'patience 2/3': plain numbers read at a glance
+const dots = (n, of) => `${Math.max(0, Math.min(of, n))}/${of}`;          // 'patience 2/3': plain numbers read at a glance
 const float = (a, text) => G.floaters.push({ x: a.x, y: a.y, up: 34, owner: a, text, t: 0, life: 1.3 });
 // Adrian stays out of reach until the Warden falls; after that, a lost stand or a raid never puts him back out of reach
 const tooDeep = a => a.kin && !a.cracked && !a.loosened;
@@ -271,7 +274,7 @@ export function initPersuade() {
   listen('out', a => {
     if (G.stage < 4) return;
     // The first one out: Max calls. Meeting him is not in the way of anything; it gives him his escort hacks.
-    if (G.freed.length === 1 && !story().metArgus) tickSay(ARGUS_RADIO, { dur: 9, log: true });
+    if (G.freed.length === 1 && !story().metArgus) { const named = story().maxNamed; story().maxNamed = true; tickSay((named ? '' : `I am ${Nm.max}, the voice in your ear. `) + ARGUS_RADIO, { dur: 9, log: true }); }
     const pool = G.residents.filter(r => r !== a && sleeper(r) && !r.away && !r.kin && ensure(r).doubt < 3).sort(() => Math.random() - 0.5).slice(0, 2);
     for (const r of pool) if (!nudged(r)) addDoubt(r, 1, `noticed ${a.name} is gone`);
   });
@@ -306,7 +309,7 @@ export function addDoubt(a, n = 1, why = '') {
 
 function checkTrust(a) {
   if (a.trusted || relOf(a, G.player) < 30 || a.authored === 'elias') return;      // trust does nothing for Elias
-  a.trusted = true; a.patience++;
+  a.trusted = true; a.patience = Math.min(maxPatience(a), a.patience + 1);
   addDoubt(a, 1, 'has started to trust you');
 }
 
@@ -622,7 +625,7 @@ function dazedMenu(a) {
   const tell = { label: 'Tell them what this place is', fn() { const line = 'A game? Then... where am I really? Do not leave me here.'; say(a.name, [line], null, sub); voice(a, 'just told the town is not real', line); } };
   const leave = { label: 'Walk away', fn() { G.dialog = null; } };
   const hand = held ? { label: 'Let go of their hand', note: 'your hands are free', fn() { dropHand(); G.dialog = null; } }
-    : { label: 'Hold their hand', note: 'they keep your pace · you cannot fight', disabled: !canHold(a), fn() { G.dialog = null; takeHand(a); } };
+    : { label: a.kin ? 'Take his hand' : 'Hold their hand', note: 'they keep your pace · you cannot fight', disabled: !canHold(a), fn() { G.dialog = null; takeHand(a); } };
   const hide = { label: 'Hide here', disabled: a.hidden > 0 || a.hideCd > 0 || !hideSpot(a), note: a.hidden > 0 ? `hidden ${Math.ceil(a.hidden)}s` : a.hideCd > 0 ? `too soon · ${Math.ceil(a.hideCd)}s` : !hideSpot(a) ? 'no doorway near' : a.hides ? `again · ${Nm.control} counts at full speed` : `in a doorway, out of sight · ${ESC.hide}s`, fn() { G.dialog = null; hideHere(a); } };
   const options = inStand ? [tell, leave] : [
     hand,
@@ -761,11 +764,18 @@ function sendNext(s) {
 
 const waveAlive = id => G.ushers.filter(u => u.wave === id && u.alive && !u.leaving).length;
 
+// What the banner says about the Watchers once a wave is beaten: only "gone" when none is still after Iris or the one
+// she defended (a Watcher sent for someone else, or one already about, outlasts the wave), and in the right number.
+export function waveKicker(s, a, p = G.player) {
+  const left = G.ushers.filter(u => u.alive && !u.leaving && !u.away && !u.dying && (u.target === p || u.target === a)).length;
+  if (left) return left === 1 ? `ONE ${Up.watcher} IS STILL ON YOU` : `${left} ${Up.watchers} ARE STILL ON YOU`;
+  return s.n === 1 ? `THE ${Up.watcher} IS GONE` : `THE ${Up.watchers} ARE GONE`;
+}
 function steadyNow(s) {
   const a = s.who, p = G.player, clean = !a.touched, focus = G.rank >= 1;
   G.stand = null;
   a.steady = a.follow = true; a.stay = false; a.insideT = 0;
-  G.banner = { title: `${a.name.toUpperCase()} IS STEADY`, text: `${a.name} will follow you without being asked. Walk them to the clock tower.`, t0: G.t, kicker: clean ? `CLEAN WAKE · +5 coins${focus ? ' · +30 focus' : ''}` : `THE ${Up.watchers} ARE GONE` };
+  G.banner = { title: `${a.name.toUpperCase()} IS STEADY`, text: `${a.name} will follow you without being asked. Walk them to the clock tower.`, t0: G.t, kicker: clean ? `CLEAN WAKE · +5 coins${focus ? ' · +30 focus' : ''}` : waveKicker(s, a, p) };
   sfx('clear');
   G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 12, t: 0, life: 0.7, color: '#2f8f5b', owner: a });
   if (clean) {
@@ -870,10 +880,10 @@ function out(r) {
 
 // "freed n/6" counts the six: anyone else walked out is welcome, but the district hangs on them. A short test game
 // (G.goal under six) counts everyone.
-export const freedCount = () => (G.goal < IDS.length ? G.freed.length : G.freed.filter(r => r.authored).length);
+export const freedCount = () => freedSplit(G.freed, G.goal).named;
 
 export function flow() {
-  const p = G.player, tail = `  (freed ${freedCount()}/${G.goal})`;
+  const p = G.player, tail = `  (${freedWords(G.freed, G.goal)})`;
   if (G.stage < 4 || !p) return { step: 0, who: null, left: 0, text: '' };
   const s = G.stand;
   if (s) {

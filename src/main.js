@@ -3,7 +3,7 @@ import { gen, places } from './world.js';
 import { initInput, hit, endFrame, anyPressed, pressed } from './input.js';
 import { initPad, pollPad, padState } from './pad.js';
 import { initTouch, pollTouch } from './touch.js';
-import { updateMenu, openSettings, toggleCalm, menuKeys } from './ui/menu.js';
+import { updateMenu, openSettings, toggleCalm, menuKeys, escPause } from './ui/menu.js';
 import './quality.js';
 import { initAudio, sfx, updateAudio, restAudio } from './audio.js';
 import { makePlayer, updatePlayer } from './player.js';
@@ -279,7 +279,9 @@ function step(now) {
     }
   }
   // Help is a pause: the keys under it wait.
-  if (G.started && !G.over && !G.dialog && !G.code && !G.help && !wasHelp) {
+  // Esc on the street: the mouse is let go and the pause menu comes up (src/ui/menu.js), and nothing else this frame.
+  if (G.started && !G.over && !G.dialog && !G.code && !G.help && !wasHelp && escPause()) { /* paused */ }
+  else if (G.started && !G.over && !G.dialog && !G.code && !G.help && !wasHelp) {
     if (hit('KeyV')) calm();
     if (hit('Tab')) switchControl();
     // M: let a model help people think, or not. Everyone has a mind of their own either way.

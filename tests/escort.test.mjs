@@ -359,7 +359,9 @@ test('DOOR OUT: only far from the tower, a short walk off, once per walk out, fo
   const nearSpot = [[200, 60], [-200, 60], [200, -60], [0, 220]].map(([dx, dy]) => ({ x: ex.x + dx, y: ex.y + dy })).find(q => world.walkPx(q.x, q.y));
   put(a, nearSpot); put(p, { x: a.x + 20, y: a.y });
   assert.equal(H.targetsInReach().filter(t => t.kind === 'exit').length, 0, 'nothing near the tower');
-  // Far away: doors 250 to 450 px off, on the pavement.
+  // Far away: doors a short walk off (the owner's 250 px at most, 2026-12-24), on the pavement.
+  assert.equal(H.EXIT_NEAR, 250, 'DOOR OUT reaches 250 px');
+  assert.ok(H.EXIT_MIN > 0 && H.EXIT_MIN < H.EXIT_NEAR, 'and the band is not empty');
   const far = world.places.home.map(h => h.door).sort((x, y) => dist(y, ex) - dist(x, ex))[0];
   put(p, { x: far.x, y: far.y + 8 }); put(a, { x: far.x + 20, y: far.y + 8 });
   const tgs = H.targetsInReach().filter(t => t.kind === 'exit');

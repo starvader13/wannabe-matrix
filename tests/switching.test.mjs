@@ -231,7 +231,7 @@ test('Max asks to be played the first quiet moment of stage 4, and the cue stays
   for (let i = 0; i < 120; i++) frame();
   assert.ok(G.switchPrompt, 'after a few quiet seconds');
   assert.match(G.tickLine.text, /\{tick\}/);
-  useDevice('touch'); assert.match(keyed(G.tickLine.text), /^Tap MAX/); useDevice('keys');
+  useDevice('touch'); assert.match(keyed(G.tickLine.text), /^(Max here, on your line\. )?Tap MAX/); useDevice('keys');
   switchControl(); assert.ok(G.tips.switched); assert.ok(!G.switchPrompt, 'lit until the first switch');
   // The tip at his console says the new way too.
   assert.match(TIP_SWITCH, /on his line/);
@@ -300,11 +300,15 @@ test('the street hint bar names the Max key, and the reason when he cannot be pl
   const texts = [];
   const ctx = new Proxy({ measureText: s => ({ width: String(s).length * 7 }), fillText: s => texts.push(String(s)) }, { get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => { o[k] = v; return true; } });
   reset(); G.stage = 4;
+  // Batch B: the quiet screen keeps the street's key strip for More HUD info (the reason Tab did nothing shows under
+  // the objective instead: tests/batchB-ui.test.mjs).
+  const { setSetting } = await import(S + 'settings.js'); setSetting('hudMore', true);
   controls(ctx, 1280, 720, { real: false, compact: false, touch: false, combat: false, fg: '#fff', dt: 0 });
   assert.ok(texts.some(t => /Tab {2}Max/.test(t)), 'Tab  Max: ' + texts.join('|'));
   texts.length = 0; const u = guard(p.x + 70, p.y);
   controls(ctx, 1280, 720, { real: false, compact: false, touch: false, combat: false, fg: '#fff', dt: 0 });
   assert.ok(texts.some(t => /Max {2}· SEEN/.test(t)), 'the reason: ' + texts.join('|'));
+  setSetting('hudMore', false);
   u.alive = false; G.ushers = []; G.ents = G.ents.filter(e => e.alive);
   // Max's words in the Hall do not follow her back into the City.
   reset(); G.story.metArgus = true; switchControl(); G.t += 1; press('KeyF'); frame();
@@ -440,7 +444,8 @@ test('review #8: the Esc the browser keeps (it lets the captured mouse go) is ta
   assert.equal(lockEsc({ hidden: false, hasFocus: () => false }), false);
   G.help = true; assert.equal(lockEsc(doc), false, 'not a menu opening'); G.help = false;
   press('KeyF'); frame(); assert.ok(G.watch); assert.equal(lockEsc(doc), false, 'not the feed (it never captures)');
-  press('Escape'); frame(); assert.equal(lockEsc(doc), false, 'not Iris');
+  // Owner decision 2026-12-24: playing Iris, the same lost capture is Esc too, and opens the pause (src/ui/menu.js escPause).
+  press('Escape'); frame(); assert.equal(G.control, 'wren'); assert.equal(lockEsc(doc), true, 'Iris: Esc, for the pause');
 });
 
 test('review #9: no handing over mid-move (a climb, a leap, a vault, a fall), with Control walking her, or during a fade', () => {
@@ -462,6 +467,7 @@ test('review #9: no handing over mid-move (a climb, a leap, a vault, a fall), wi
 test('review #10: the new-hack line names the one key, through names.js', async () => {
   const src = await (await import('node:fs/promises')).readFile(new URL('../src/hacks.js', import.meta.url), 'utf8');
   assert.ok(!/Play him \(\{tick\}\)/.test(src), 'the old two-step line is gone');
-  assert.match(src, /\$\{Nm\.max\} can \$\{GAINED\[id\]\} now\. Press \{tick\} to work her street from his \$\{Nm\.console\}\./);
+  // (Batch B: several gained at once are one line, so the line names a list of them.)
+  assert.match(src, /\$\{Nm\.max\} can \$\{list\} now\. Press \{tick\} to work her street from his \$\{Nm\.console\}\./);
   assert.equal(keyed('Press {tick} to work her street.'), 'Press Tab to work her street.');
 });

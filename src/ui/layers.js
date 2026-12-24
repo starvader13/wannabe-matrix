@@ -116,8 +116,11 @@ function flash(c, w, h) {
   c.globalAlpha = 1;
 }
 // Max asking to be played the first time: the key, lit, until it has been pressed once.
+// It asks for a while (CUE_LIFE seconds), then stops asking: the key is in the field notes, and Max's button stays lit.
+export const CUE_LIFE = 20;
 function cue(c, w, h, d) {
   if (!G.switchPrompt || G.tips?.switched || G.control !== 'wren' || G.realm !== 'sim' || d.touch || G.dialog) return;
+  if (G.t - (G.switchPromptAt ?? G.t) > CUE_LIFE) return;
   const a = d.still ? 1 : 0.65 + 0.35 * Math.sin(G.t * 5), y = h - 118;
   c.globalAlpha = a;
   rect(c, w / 2 - 130, y - 16, 260, 32, 'rgba(8,14,20,0.8)');

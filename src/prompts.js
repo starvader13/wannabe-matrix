@@ -33,7 +33,9 @@ export const PROMPTS = {
   camp: ['C', g.Y, g.TCREW],
   // Argus's street feed (src/hacks.js).
   watch: ['F', g.X, 'Sit down'], scripts: ['E', g.LT, 'Scripts'], pan: ['WASD or mouse', g.LS, g.TS], hackgo: ['Space or click', g.A, 'Tap'],
-  hacks: ['1 2 3 4', g.DA, 'Tap'], hack1: ['1', g.DU, 'Tap'], hack2: ['2', g.DL, 'Tap'], hack3: ['3', g.DR, 'Tap'], hack4: ['4', g.DD, 'Tap'],
+  hacks: ['1 to 6', g.DA, 'Tap'], hack1: ['1', g.DU, 'Tap'], hack2: ['2', g.DL, 'Tap'], hack3: ['3', g.DR, 'Tap'], hack4: ['4', g.DD, 'Tap'],
+  // The escort hacks have no arm of the D-pad left: on a pad they are picked with the bumpers and fired with A.
+  hack5: ['5', g.LB + g.RB + ' ' + g.A, 'Tap'], hack6: ['6', g.LB + g.RB + ' ' + g.A, 'Tap'],
   hackcycle: ['Q R', g.LB + g.RB, 'Tap'], feedleave: ['F', g.X, 'Stand up'],
 };
 

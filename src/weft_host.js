@@ -551,6 +551,15 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
         return;
       }
       calling = Number(n) || 0;
+      // A key no running script answers: say so, instead of nothing at all (src/tick.js callNames reads the same way).
+      const src = operator.slots.filter(s => typeof s.woven === 'string').map(s => s.woven).join('\n');   // a draft typed over a woven one still runs the woven one
+      // (Only when that is certain: no script listens for a call at all, or every one that does names its keys, none
+      // this one, with no catch-all else.)
+      const listens = /\bon\s+call\b/.test(src), named = /\bn\s*=\s*\d/.test(src) && !/\belse\b/.test(src);
+      if (!listens || (named && !new RegExp('\\bn\\s*=\\s*' + calling + '\\b').test(src))) {
+        state.feed(`${Nm.max}: nothing I am running answers key ${calling}. A ${Nm.script} at my ${Nm.console} can.`, 'warn');
+        calling = 0; return;
+      }
       try { M.emit('call', calling); } finally { calling = 0; }
     });
     pass('stand', 'stand', thing);

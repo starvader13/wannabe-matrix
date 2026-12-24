@@ -16,12 +16,13 @@ import { initGrip, updateGrip, look } from './grip.js';
 import { initTick, updateTick, tickSay } from './tick.js';
 import { initArc, updateArc, beatText, keeperArrives, keeperFell } from './arc.js';
 import { slipping } from './mind/tally.js';
-import { checkpoint, STEPS } from './checkpoint.js';
+import { checkpoint, STEPS, writeNow } from './checkpoint.js';
 import { restoreFreed, goneForGood } from './agents.js';
 import { streetSnapshot, resumeStreet, servedIris, SAVE_ROOM, say as streetSay } from './street.js';
 import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
 import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
 import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes, campDue } from './rescues.js';
+import { freedWords } from './script/rescues.js';
 import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './camp.js';
 import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
@@ -212,6 +213,8 @@ function takenBack(line, quiet = false) {
 
 // Tab (the pad's View, the MAX button): Iris hides in a doorway and the player becomes Max, put straight on the
 // street feed at his console. Tab again (or Esc, B, IRIS) to go back.
+// The refusals that say nothing in the feed still get a reason under the objective.
+const NOPE = { move: 'Let her land first.', ko: 'Get her on her feet first.' };
 export function switchControl() {
   const p = G.player, op = G.op;
   if (G.control === 'tick') {
@@ -222,7 +225,14 @@ export function switchControl() {
   }
   if (!op.unlocked) { nobodyYet(); return; }
   const no = whyNot(p);
-  if (no) { if (no.text) feed(no.text, no.code === 'hall' ? undefined : 'warn'); if (no.code === 'seen' || no.code === 'warden') sfx('deny'); return; }
+  if (no) {
+    if (no.text) feed(no.text, no.code === 'hall' ? undefined : 'warn');
+    // And said where the eye already is, under the objective, for a moment: why Max cannot take over (src/ui/instruments.js).
+    const why = no.text || NOPE[no.code];
+    if (why) G.nope = { text: `${Up.max}: not now. ${why}`, t: G.t, feed: no.text || '' };
+    if (no.code === 'seen' || no.code === 'warden' || no.code === 'move' || no.code === 'ko') sfx('deny');
+    return;
+  }
   if (p.channel && p.channel.anchor) { G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: 'BROKEN OFF', t: 0, life: 0.9 }); sfx('deny'); }
   resetAction(p);
   // In a set piece (a count, a seam) it goes on without her: a doorway does not hide her from a head count, and the
@@ -461,8 +471,12 @@ function updateStay(dt) {
 
 /* ---------- Argus, face to face (after the first rescue) ---------- */
 
+// Met is met once the meeting starts, and written at once: a reload in the middle of it (or a crash a moment after)
+// must not take MASK and DOOR OUT away again (the delayed checkpoint waited out fades, and the flag waited for the
+// last page).
 function meetArgus() {
-  scene(SP.ARGUS_MEET, () => { G.story.metArgus = true; checkpoint(); }, { locked: true });
+  G.story.metArgus = true; writeNow(true);
+  scene(SP.ARGUS_MEET, () => { writeNow(true); }, { locked: true });
 }
 
 function talkOda() {
@@ -522,6 +536,16 @@ function interact() {
   }
 }
 
+// A fight on: a Watcher (or the Warden, or a Shade) close and not leaving, a defence on, or Iris mid-blow.
+export function fighting(p = G.player) {
+  if (G.stand || (G.registrar?.alive && !G.registrar.leaving) || p.stun > 0 || (p.atk && p.atk.phase !== 'idle')) return true;
+  for (const e of G.ents) {
+    if (e === p || !e.alive || e.leaving || e.away || e.dying) continue;
+    if ((e.kind === 'usher' || e.kind === 'registrar' || e.act?.type === 'fight' && e.act.other === p) && (e.x - p.x) ** 2 + (e.y - p.y) ** 2 < 320 ** 2) return true;
+  }
+  return false;
+}
+
 // Work out what the E key would do right now, so the screen can show a prompt.
 let lastHint = null;
 function findHint() {
@@ -531,8 +555,11 @@ function findHint() {
   if (p.auto || p.ko > 0 || p.roof || p.seated?.lock) return;      // held in a chair for a scene: nothing to offer
   const ch = climaxHint(p);                      // the Warden on its knees, Adrian at his table
   if (ch) { G.hint = ch; return; }
+  // In a fight, and in the last two steps (the Warden, Control's cabinet), the street's errands are not offered: no
+  // talk with Ruth, no meal, no game, no shift. A way out (the seam, a door Max holds) and the people still are.
+  const busy = fighting(p), errands = !busy && G.stage <= 4;
   const o = G.oda, canExit = G.stage >= 3;
-  if (!o.hidden && dist(p, o) < 58) { G.hint = { kind: 'oda', ref: o, x: o.x, y: o.y, text: G.stage >= 2 ? `E  Talk to ${Nm.ruth}` : 'E  Talk to the stranger' }; return; }
+  if (errands && !o.hidden && dist(p, o) < 58) { G.hint = { kind: 'oda', ref: o, x: o.x, y: o.y, text: G.stage >= 2 ? `E  Talk to ${Nm.ruth}` : 'E  Talk to the stranger' }; return; }
   const ex = exitPoint();
   if (G.stage === 1 && dist(p, ex) < 42) { G.hint = G.dreamed ? { kind: 'stone', x: ex.x, y: ex.y, text: 'E  Touch the stone' } : { kind: 'seam', x: ex.x, y: ex.y, text: 'E  Touch the seam in the stone' }; return; }
   if (canExit && dist(p, ex) < 42) { G.hint = { kind: 'exit', x: ex.x, y: ex.y, text: 'E  Log out to the real world' }; return; }
@@ -552,6 +579,7 @@ function findHint() {
     if (prev && (h.ref || h.kind) === prev) score *= 0.55;
     cands.push([score, h]);
   };
+  // (People stay: a word with a sleeper, or a hand for someone being walked out, is part of the fight's street.)
   const fw = G.stage === 4 ? flow().who : null;
   for (const r of G.residents) {
     if (!live(r)) continue;
@@ -566,7 +594,7 @@ function findHint() {
     add({ kind: 'resident', ref: r, x: r.x, y: r.y, text }, d, 52, (r.moving ? 1.5 : 1) * focus);
   }
   if (G.stage === 0) add({ kind: 'clock', ref: 'clock', x: plaza.tower.x, y: plaza.tower.y + 70, text: 'E  Look at the clock' }, Math.max(0, dist(p, plaza.tower) - 66), 50);
-  for (const b of buildings) {
+  for (const b of errands ? buildings : []) {
     const d = dist(p, b.door);
     if (d > 36) continue;
     let text = null;
@@ -685,6 +713,7 @@ export function resumeStory(s) {
   const promoted = s.stage === 1 && st.pushed === true;
   if (promoted) s = { ...s, stage: 2, dreamed: true };
   G.t = s.t; G.goal = s.goal; G.dreamed = s.dreamed; G.strikes = s.strikes; G.usherKills = s.kills;
+  if (G.hacks) G.hacks.quietUntil = s.t + 1.5;                 // what Max could do before the save is not news (src/hacks.js)
   G.clues = s.clues.filter(id => CLUES[id]);
   G.tips = Object.fromEntries(s.tips.map(k => [k, true]));
   Object.assign(p, s.wren);
@@ -873,7 +902,7 @@ export function updateStory(dt) {
     // of it (nothing waits for the meeting; it gives him his escort hacks).
     const fl = flow(), meet = argusDue() && fl.step >= 1 && fl.step <= 2 ? ' · ' + SP.ARGUS_DUE + (G.op.down > 0 ? ` (he is down for ${Math.ceil(G.op.down)}s)` : '') : '';
     const text = beatText() || (fl.text ? fl.text + meet : '') || 'Convince someone, wake them, defend them, and walk them to the clock tower';
-    G.objective = /\d\s*\/\s*\d/.test(text) ? text : `${text}  (freed ${freedCount()}/${G.goal})`;
+    G.objective = /\d\s*\/\s*\d|\d of \d+ freed/.test(text) ? text : `${text}  (${freedWords(G.freed, G.goal)})`;
     // All six out: Lethe is losing the district. Charon has one thing to say before the Warden walks in.
     // She waits for the last one's words on the way out (src/rescues.js), and the Warden comes once her own dialog is
     // gone, however it went (read through, or pushed aside by another), so nothing can strand the story here.
@@ -901,3 +930,4 @@ export function updateStory(dt) {
     }
   }
 }
+export { findHint as streetHint };            // for the tests: what E would offer here, now

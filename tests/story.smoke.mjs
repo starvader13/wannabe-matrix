@@ -347,7 +347,7 @@ assert.deepEqual(operator.slots.slice(0, 2).map(s => s.state), ['running', 'runn
 assert.deepEqual(operator.machine.status().map(s => s.state), ['running', 'running']);
 assert.equal(G.act, 1); assert.equal(G.op.slots, 2);
 G.goal = GOAL; frame();
-assert(G.objective.endsWith(`(freed 0/${GOAL})`), G.objective); assert([1, 2].includes(pe.flow().step), 'the objective comes from flow()');
+assert(G.objective.endsWith(`(0 of ${GOAL} freed)`), G.objective); assert([1, 2].includes(pe.flow().step), 'the objective comes from flow()');
 
 // hurt under 35 hp: the Shades are held, and it costs slack
 {

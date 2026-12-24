@@ -10,8 +10,21 @@ export const locked = () => !!globalThis.document?.pointerLockElement;
 // The browser keeps the Esc that lets a captured pointer go: the page never sees it. Playing Max on his feet in the
 // Hall, Esc is the way back to Iris, so a capture lost that way (the window still focused and showing, and nothing
 // the game itself let go for: a menu, the editor, the feed, the ending) is taken as that Esc (src/switching.js).
+// Playing Iris (owner, 2026-12-24), that same Esc also opens the pause menu: one press lets the mouse go and pauses,
+// as players expect (src/ui/menu.js escPause).
 export const lockEsc = (doc = globalThis.document) => !!doc && !doc.hidden && (doc.hasFocus ? doc.hasFocus() : true) &&
-  G.started && !G.over && !G.help && !G.code && !G.dialog && !G.watch && G.control === 'tick' && G.realm === 'real';
+  G.started && !G.over && !G.help && !G.code && !G.dialog && !G.watch && (G.control === 'tick' ? G.realm === 'real' : G.control === 'wren');
+// One Esc can reach the page twice (the key itself, and the capture it let go): the second within this many ms is the
+// same press, and must not close the pause the first one opened.
+export const ESC_SAME = 400;
+// (Only an Esc from the other way in is the same press: two key presses in a row are two presses.)
+let escAt = -1e9, escFrom = '';
+export function escOnce(from = 'key', now = performance.now()) {
+  const same = from !== escFrom && now - escAt < ESC_SAME;
+  escAt = now; escFrom = from;
+  if (same) return false;
+  pressed.add('Escape'); return true;
+}
 
 // Which device the player touched last: 'keys' (keyboard and mouse), 'pad' or 'touch'. Every on-screen hint follows it.
 // style is the pad's lettering ('xbox', 'ps' or 'nintendo'); epoch counts the changes, so cached drawings know to repaint.
@@ -53,7 +66,8 @@ export function initInput(canvas, onFirst) {
     const tag = e.target && e.target.tagName;
     if (tag === 'TEXTAREA' || tag === 'INPUT') return;
     if (BLOCK.includes(e.code)) e.preventDefault();
-    if (!e.repeat) pressed.add(e.code);
+    if (e.code === 'Escape') { if (!e.repeat) escOnce('key'); }
+    else if (!e.repeat) pressed.add(e.code);
     keys.add(e.code); useDevice('keys');
     if (onFirst) onFirst();
   });
@@ -70,7 +84,7 @@ export function initInput(canvas, onFirst) {
   // Gaining or losing the captured pointer: drop whatever movement was in flight, so the camera does not jump.
   document.addEventListener('pointerlockchange', () => {
     look.dx = look.dy = 0; look.skip = 2;
-    if (!locked()) { forget(); look.lost = performance.now(); look.hint = 8; if (lockEsc()) pressed.add('Escape'); }   // Esc or a lost window: nothing stays held
+    if (!locked()) { forget(); look.lost = performance.now(); look.hint = 8; if (lockEsc()) escOnce('lock'); }   // Esc or a lost window: nothing stays held
   });
   // Chrome refuses a new capture for about a second after Esc. A click in that second is remembered and retried.
   document.addEventListener('pointerlockerror', () => { look.retry = look.refused = performance.now(); });

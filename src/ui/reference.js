@@ -16,6 +16,17 @@ import { ESC } from '../persuade.js';
 
 const sheet = plate();
 
+// The markers' one colour language (src/ui/field.js), said once, at the top of WHO IS WHO.
+export const LEGEND = [
+  ['WHAT THE COLOURS MEAN'],
+  ['Green', `Your goal, and help on your side: the one to see next, the way out, someone following you, ${poss(Nm.max)} doors and loops.`],
+  ['Red', `Danger, and only danger: a ${Nm.watcher}, a grip, a blow about to land, a pistol aimed at you.`],
+  ['Gold', 'A seam in the city, or where a leap will land.'],
+  ['White', 'Everything else: names, counts, someone falling behind.'],
+  ['The screen', 'It stays quiet: health and Focus come up in a fight, counts when they change. Settings › Game › More HUD info keeps everything on screen.'],
+];
+
+export const notesFor = step => contents(step);
 function contents(step) {
   const later = G.stage >= 4, tick = G.op.unlocked;
   const basics = [
@@ -40,6 +51,7 @@ function contents(step) {
       ['Later', 'More moves come as you free people. ' + pick(`{tick} lets you play ${Nm.max}`, `{tick} lets you play ${Nm.max}`, `The ${Up.max} button lets you play him`) + ` at his ${Nm.console} and write ${Nm.scripts} that watch your back.`]],
   ].reverse();
   const people = [
+    ...LEGEND,
     ['WHO IS WHO'],
     [Nm.control, `The assistant that runs ${Nm.city}. Everyone asleep lives their own day, makes their own choices, remembers and gossips, and ${Nm.control} is behind every one of them. Not cruel: keeping a promise.`],
     G.stage >= 2 && [`${poss(Nm.control)} hold`, 'Mostly it lets people be. When it looks for you, everyone it holds stops and turns at the same instant, then goes back to their day. One may speak in its voice. While you are badly wanted it stops whoever is nearest and makes them watch you.'],
@@ -51,7 +63,7 @@ function contents(step) {
     ['The pistol', `Beat an armed ${Nm.watcher} to take it. {shoot} fires at the nearest ${Nm.watcher} in sight. ${Nm.control} hears every shot.`],
     ['Stand-ins', 'Hollow squares. Copies of people who got out. They report you on sight.'],
     G.stage >= 1 && ['Everyone else', 'People remember what they see and pass it on when they chat. Heads turn when you do something no one should be able to do.' +
-      (G.stage >= 4 ? ` A raised hand means someone is telling ${Nm.control}. ${Nm.watchers} go where they were told you were, and lose you if nobody can see you for long enough. The dashed ring on the map is where ${Nm.control} thinks you are.` : '')],
+      (G.stage >= 4 ? ` A raised hand means someone is telling ${Nm.control}. ${Nm.watchers} go where they were told you were, and lose you if nobody can see you for long enough. With More HUD info on, a dashed ring on the map is where ${Nm.control} thinks you are.` : '')],
     ['The Warden', 'Comes when the district is nearly lost.'],
     ['Drones', 'Only in the real world. Their light puts wanderers back to bed.' + (G.raids ? ' They raid the camp for people you freed.' : '')],
   ].filter(Boolean);

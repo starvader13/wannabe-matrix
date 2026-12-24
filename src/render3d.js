@@ -1662,7 +1662,8 @@ function overlayCity(list, heights) {
     const hh = heights.get(e) || 0, tall = tallOf(e);
     if (e.kind === 'resident' && e.dazed && !e.dying) {
       const q = project(e.x, e.y, hh + 1.38 * tall);
-      ctx.fillStyle = e.follow ? '#2f8f5b' : '#d9822b'; ctx.font = `800 ${Math.round(15 * u)}px ${SIGN}`;
+      // Following Iris: an ally, green. Awake and lost: plain information, never the danger colour (src/ui/field.js).
+      ctx.fillStyle = e.follow ? '#2f8f5b' : '#4a4d52'; ctx.font = `800 ${Math.round(15 * u)}px ${SIGN}`;
       ctx.strokeStyle = 'rgba(251,243,228,0.9)'; ctx.lineWidth = 3;
       const tx = q.x + (e.follow ? 0 : Math.sin(G.t * 9 + e.x) * 1.5), txt = e.follow ? '››' : '?';
       ctx.strokeText(txt, tx, q.y); ctx.fillText(txt, tx, q.y);
@@ -2542,7 +2543,8 @@ function campMarker(sw, sh) {
   if (!c || G.realm !== 'real' || G.dialog || G.help) return;
   const ev = c.ev, at = ev && ev.kind !== 'raid' ? eventSpot(c) : c.queue.length && G.stage >= 4 && !ev ? hall.camp : null;
   if (!at) return;
-  const urgent = !!ev, colr = urgent ? '#e0503e' : '#ffd98a', word = urgent ? 'COT ' + ev.cot + '  ·  ' + Math.ceil(ev.t) + 's' : 'MEETING';
+  // Someone at a cot is the goal right now: green; the meeting is plain information (one colour language, src/ui/field.js).
+  const urgent = !!ev, colr = urgent ? '#7dffb0' : '#fff5dc', word = urgent ? 'COT ' + ev.cot + '  ·  ' + Math.ceil(ev.t) + 's' : 'MEETING';
   const q = project(at.x, at.y, 0), top = project(at.x, at.y, 2.3), k = 0.5 + 0.5 * Math.sin(G.t * 4);
   const on = !q.behind && q.x > 30 && q.x < sw - 30 && q.y > 60 && q.y < sh - 30;
   ctx.save();

@@ -6,6 +6,7 @@ import { drawAction } from './action.js';
 import { WON } from '../script/climax.js';
 import { Nm, Up } from '../names.js';
 import { canSit, whyNot, whyNotBack } from '../switching.js';
+import { hudMore } from '../settings.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
@@ -22,6 +23,12 @@ export function controls(c, w, h, d) {
   else if (p.hadGun) keys = ['{SHOOT}  Shoot ('+p.ammo+')','{DODGE}  Dodge','{HELP}  Help'];
   else if (G.stage >= 4) keys = ['{DODGE}  Dodge',...(G.op.unlocked ? [`{tick}  ${Nm.max}` + (whyNot()?.short ? '  · ' + whyNot().short : '')] : []),`{ASK}  Ask ${Nm.max}`,'{OFFER}  His offer','{HELP}  Help'];
   else keys = ['{STRIKE}  Strike','{KICK}  Kick','{DODGE}  Dodge','{HELP}  Help'];
+  // The quiet screen (src/ui/instruments.js): the keys stay while the story is still teaching them (through Ruth's
+  // lesson), on a roof (where the leap is), and for Max on his feet only the way back and the seat. The rest is in the
+  // field notes ({help}), or back with More HUD info.
+  const more = hudMore();
+  if (!more && !tick && !p.roof && !(G.stage <= 3 && !d.real)) keys = [];
+  else if (!more && tick) keys = [...(canSit() ? ['{WATCH}  Sit down'] : []), '{WREN}  Back to Iris' + (whyNotBack()?.short ? '  · ' + whyNotBack().short : '')];
   // Count visible time, not street age. Esc starts a fresh interval.
   const remind = G.is3d && !onPad() && !locked() && look.hint > 0;   // a pad needs no mouse
   if (remind) {
@@ -37,10 +44,10 @@ export function controls(c, w, h, d) {
     if (i < 0 || measure(c,next) > max) rows.push(command);
     else rows[i] = next;
   }
-  if (!where && !rows.length) return 0;
+  if ((!where || !more) && !rows.length) return 0;
   const top = bottom - 19*(rows.length-1);
   if (d.real || !(G.tallyLine?.until > G.t || G.tickLine?.until > G.t)) shadow(c,130,bottom-12,425,106);
-  if (!d.compact && !d.combat && !remind) label(c,where,x,top-24,d.fg,'left',338);
+  if (!d.compact && !d.combat && !remind && more) label(c,where,x,top-24,d.fg,'left',338);
   for (let i=0; i<rows.length; i++) text(c,rows[i],x,top+19*i,13,d.fg);
   return d.compact && rows.length ? h-top+8 : 0;
 }
@@ -72,7 +79,9 @@ export function takeTurns(d) {
 const urgent = f => f.tone === 'bad' || f.tone === 'warn';
 // (and her thoughts wait for the feed's talk: takeTurns ends by settling that)
 // The newest line of the feed that is still worth showing in the phone's one-line feed, when it is the feed's turn.
-export const latest = () => turn.banner ? null : G.feed.find(f => f.tone !== 'think' && G.t - f.t < 6 && !((turn.voice || turn.cine) && !urgent(f)));
+// A line Max is saying (src/tick.js tickSay with log) is kept in the feed for later, but not shown twice at once.
+export const spoken = f => !!G.tickLine && G.t < G.tickLine.until && f.text === `${Nm.max}: ${G.tickLine.text}`;
+export const latest = () => turn.banner ? null : G.feed.find(f => f.tone !== 'think' && G.t - f.t < 6 && !spoken(f) && !((turn.voice || turn.cine) && !urgent(f)));
 
 let subtitleFade;
 export function subtitleShade(c, w, h) {
@@ -104,7 +113,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
     left = a; max = Math.max(150, b - a - 26);
   }
   const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
-  const bottom = h-footer-(d.touch ? 16 : unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
+  const bottom = h-footer-(d.lift || 0)-(d.touch ? 16 : unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
   // Argus's line sits where Lethe's does, or stacked above it when both are talking. He is only heard inside the game.
   const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away && !cine;
   const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];

@@ -33,7 +33,17 @@ export function openPause(auto = false) {
   if (G.help || (auto && G.dialog)) return false;
   if (G.dialog) return false;
   G.help = true; G.notesPage = 0; G.menu = { screen: 'pause', sel: 0, tab: 0, from: null };
+  // A pause menu wants the mouse: a captured pointer is let go (Esc has usually done that already).
+  try { const doc = globalThis.document; if (doc?.pointerLockElement && doc.exitPointerLock) doc.exitPointerLock(); } catch (e) { /* not in a page */ }
   return true;
+}
+// Esc on the street (owner, 2026-12-24): one press lets the mouse go (the browser does that) and opens the pause menu.
+// Playing Max, Esc stays his way back to Iris (src/switching.js); a key that just closed a menu or the editor is spent.
+export function escPause() {
+  if (G.control === 'tick' || !G.started || G.over || G.help || G.code || G.dialog || G.watch) return false;
+  if (G.t - (G.codeT ?? -9) <= 0.25 || G.t - (G.menuT ?? -9) <= 0.1) return false;
+  if (!hit('Escape')) return false;
+  return openPause();
 }
 export function openSettings(from = 'notes') {
   G.help = true;
@@ -93,6 +103,9 @@ function settingsRows(tab) {
     { name: 'Camera distance', kind: 'choice', options: ['Close', 'Normal', 'Far'],
       get note() { return device.kind === 'pad' ? 'how far back it stands; R3 swings it behind her' : device.kind === 'touch' ? 'how far back the camera stands' : 'how far back it stands; the wheel zooms too'; },
       get: () => DIST[getSetting('camDist')] || 'Normal', set: v => setSetting('camDist', +Object.keys(DIST).find(k => DIST[k] === v)) },
+    // What else is on screen (src/ui/instruments.js): the street keeps a quiet screen by default; this brings every
+    // count, key and label back. (Here, with what you see, so the GAME tab keeps phone-sized rows.)
+    toggle('More HUD info', 'hudMore', 'every count, key and label on screen; off shows only what matters now'),
   ];
   if (tab === 3) {
     const rows = [];

@@ -123,9 +123,10 @@ export const ESCORT_LETHE = 'Please do not wake them. They asked for this, and I
 // Meeting Max, after the first rescue. Nothing waits for it: he calls on the radio, and meeting him at the console
 // gives him his escort hacks (src/hacks.js mask and door out, src/tick.js the seam pull).
 export const ARGUS_DUE = 'Someone at the console wants to meet you: log out at the tower';
-export const ARGUS_RADIO = `First one out. Nice. I am ${Nm.max}, the voice in your ear. When you have a minute, log out at the tower and come and meet me: I have built you something for the walk out.`;
+// He has been in her ear since the waking began (src/switching.js, src/tick.js): he never introduces himself twice.
+export const ARGUS_RADIO = 'First one out. Nice. When you have a minute, log out at the tower and come and meet me properly: I have built you something for the walk out.';
 export const ARGUS_MEET = [
-  [Nm.max, `So you are the one who walks into walls on purpose. ${Nm.max}. I am the voice. Hello.`],
+  [Nm.max, 'So you are the one who walks into walls on purpose. The voice, in person. Hello.'],
   ['Iris', 'He moves easily. Nobody else out here does.', THOUGHT],
   [Nm.max, `Born out here. On a cot, actually. Third row. ${Nm.ruth} did the delivering. I do not recommend it.`],
   [Nm.max, `No line, no account, no afternoon. ${Nm.control} cannot count me. I have never been in there. Not once.`],
@@ -138,7 +139,7 @@ export const TIP_SWITCH = `Press {tick} and you are ${Nm.max}, on his line, whil
 
 // Ranks are things Iris sees as Lethe slows down. Rank 6 is the Warden fight's (climax).
 export const RANK_TEXT = [null,
-  ['FOCUS', `${Nm.control} is thinking on one fewer mind. Its ticks are further apart. Hold {focus} and stand in the gap.`],
+  ['FOCUS', `${Nm.control} is thinking on one fewer mind. Its ticks are further apart. Use {focus} to stand in the gap.`],
   ['FLYING KICK · WALL KICK · VAULT', 'A wall is only told to be a wall. A car is only told to be in the way. Strike mid-dodge; dodge into a wall; run at a car with {run}.'],
   ['PALM STRIKE', `A ${Nm.watcher} is a coat on someone. Push the coat. Hold {strike}, release.`],
   ['STOP', 'For four seconds they wait for a tick that is not coming. Press {stop}.'],
