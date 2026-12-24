@@ -102,7 +102,7 @@ export function buildBuildings(scene, M) {
     // A sign up on the roof, facing the road behind (the shop fronts face the yards): what the block is, read from the
     // street and over the rooftops. Thin posts, high enough to walk under up there, so nothing new stands in the way.
     if (ROOF_SIGN[type]) {
-      const R = ROOF_SIGN[type], sw = Math.min(R.w, wU - 0.6), sh = sw * 96 / 512, z = -dU / 2 + 0.45, y = hU + R.y;
+      const R = ROOF_SIGN[type], sw = Math.min(R.w, wU - 0.6), sh = sw * 96 / 512, z = -dU / 2 + 0.08, y = hU + R.y;      // its posts stand in the parapet
       add(new THREE.BoxGeometry(sw + 0.18, sh + 0.12, 0.06), stoneOf(R.board)).position.set(0, y, z);
       for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.05, y - hU - sh / 2, 0.05), stoneOf('#2a2d2e')).position.set(sx * sw * 0.36, hU + (y - hU - sh / 2) / 2, z);
       const sm = signs['roof ' + type] ||= new THREE.MeshBasicMaterial({ map: signTexture(LABEL[type], R.ink), transparent: true, depthWrite: false });

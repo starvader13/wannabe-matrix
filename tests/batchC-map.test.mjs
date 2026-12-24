@@ -236,3 +236,67 @@ test('every junction inside the district has its two street names on a corner; t
   for (const c of WF.ACCENT) for (const m of [MAP.GOAL, MAP.SEAM, RED]) assert.notEqual(c, m, 'a district accent is never a marker colour');
   for (const t of ['cafe', 'workshop', 'office', 'arcade']) assert.ok(WF.ROOF_SIGN[t], t + ' has a roof sign');
 });
+
+/* ---------- the review's findings (Grok, 2026-12-24) ---------- */
+
+test('review 1: with the mouse captured the map keeps it; only the player\'s own Esc (not the game letting go) closes it', async () => {
+  street(4);
+  const { shouldRelease, letGo } = await import(S + 'input.js');
+  // A page with a captured pointer: exitPointerLock lets it go, as the browser does.
+  const doc = { hidden: false, hasFocus: () => true, pointerLockElement: {}, exitPointerLock() { this.pointerLockElement = null; } };
+  assert.ok(MAP.openMap());
+  assert.equal(shouldRelease(), false, 'the 3D view does not let the mouse go for the map');
+  G.menu = { screen: 'pause' }; assert.equal(shouldRelease(), true, 'it does for the pause menu'); G.menu = { screen: 'map' };
+  // Should anything in the game let go anyway, that release is not taken as Esc.
+  assert.ok(letGo(doc, 10000)); assert.equal(doc.pointerLockElement, null);
+  assert.equal(mapEsc(doc, 10100), false, 'a release the game asked for is not the player pressing Esc');
+  updateMenu(); endFrame();
+  assert.equal(G.menu?.screen, 'map', 'and the map stays up');
+  assert.equal(mapEsc(doc, 20000), true, 'a later loss of the capture, with the map up, is the player\'s Esc');
+  escOnce('lock', 20000); updateMenu(); endFrame();
+  assert.ok(!G.menu && !G.help, 'which closes it');
+});
+
+test('review 2-3: west-to-east names sit over blocks, never on a crossing road; no map in a fade, and a fade closes it', () => {
+  street(4);
+  bitmaps.length = 0; MAP.forgetLayers();
+  const W = 1000, H = W * world.PH / world.PW, s = W / world.PW;
+  MAP.layer(W, H, 1, true, (w, h) => new OffscreenCanvas(w, h));
+  const said = bitmaps[0].ctx.said;
+  let n = 0;
+  for (const name of STREETS.we) for (const t of said.filter(t => t.s === name)) { n++; assert.ok(Math.floor(t.x / s / world.T) % 15 >= 3, name + ' is not drawn down a north-south road'); }
+  assert.ok(n >= 10);
+  G.fade = { t: 0 }; assert.ok(!MAP.openMap(), 'no map while the picture fades between places');
+  G.fade = null; assert.ok(MAP.openMap());
+  G.fade = { t: 0 }; updateMenu(); endFrame();
+  assert.ok(!G.menu && !G.help, 'a fade starting closes it'); G.fade = null;
+});
+
+test('review 4-8: the layer follows the city stamp and lets evicted bitmaps go; banners face their street; roof signs clear a head; a close button; N is Minds', async () => {
+  street(4);
+  MAP.forgetLayers();
+  const make = (w, h) => new OffscreenCanvas(w, h);
+  assert.equal(typeof world.cityStamp(), 'number');
+  const evicted = []; for (let i = 0; i < 9; i++) evicted.push(MAP.layer(100 + i, 70, 1, false, make));
+  assert.equal(evicted[0].width, 0, 'an evicted bitmap is let go at once');
+  for (const f of WF.corners().banners) {
+    const pose = WF.bannerPose(f);
+    assert.equal(Math.abs(pose.yaw), Math.PI / 2, 'faces look along the west-to-east street');
+    const y = f.y + pose.dz, iy = Math.floor((f.y - 3) / 13) * 13 + 3;
+    assert.ok(f.north ? y < iy + 0.22 : y > iy + 9.78, 'it hangs out towards the street, not into the block');
+  }
+  for (const [t, r] of Object.entries(WF.ROOF_SIGN)) assert.ok(r.y - r.w * 96 / 512 / 2 > 1.12 + 0.4, t + ': the foot of the roof sign is well over a head');
+  setSetting('hudMore', true);
+  const d = { touch: false, compact: false, combat: false, real: false };
+  const r = recorder(); MAP.miniMap(r, 1440, 900, null, d, 1, make);
+  assert.ok(r.said.some(t => t.s === '↑ NORTH') && !r.said.some(t => t.s === 'N ↑'), 'north reads NORTH, never taken for the N key');
+  setSetting('hudMore', false);
+  MAP.openMap(); clearZones();
+  MAP.drawMapPanel(recorder(), 844, 390, 1, make);
+  const close = zones().find(z => z.key === 'mapclose');
+  assert.ok(close && close.w >= 96 && close.h >= 44, 'a close button a thumb can hit');
+  close.tap(); assert.ok(!G.menu);
+  const fs = await import('node:fs');
+  const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /M switches it off|M brings the model back/, 'Minds is N everywhere');
+});

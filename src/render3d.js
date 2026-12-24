@@ -10,7 +10,7 @@ import { G } from './state.js';
 import { view, onView } from './view.js';
 import { writeNow } from './checkpoint.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid, solidList, lampPosts, LAMP_R } from './world.js';
-import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y } from './input.js';
+import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y, shouldRelease, letGo } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, leapDistance, CLIMB, climbHeight, climbSteps, wallRise, WALL, kickHeight } from './traversal.js';
 import { DROP, canSprint } from './player.js';
 import { dressStreet, aimLens, watchProps, seeProps, detail as streetDetail } from './street3d.js';
@@ -2863,7 +2863,7 @@ const cab = hall.cabinet;
 
 // The pointer is only held while you are steering the camera.
 function releasePointer() {
-  if (locked() && (G.code || G.help || G.over || !G.started || G.watch)) document.exitPointerLock();
+  if (locked() && shouldRelease()) letGo();
 }
 function crosshair(sw, sh) {
   // Nothing to steer while knocked out or while the picture fades between places.

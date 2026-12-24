@@ -6,7 +6,7 @@
 import { cleanPlan } from './schedule.js';
 
 export const MODEL = {
-  on: true,              // the player's switch (M, or ?mind=off)
+  on: true,              // the player's switch (N, or ?mind=off)
   ready: false,          // the server said a model is there
   name: '',
   token: '',

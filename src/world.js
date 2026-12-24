@@ -23,7 +23,11 @@ export function walkPx(px, py) {
 // How much room someone takes up. Iris's is measured from her model, so she can stand right up against things.
 export const girth = e => e.r * (e.kind === 'player' ? 0.66 : 0.8);
 
+// Changes with every city laid out (gen): whatever drew the old one (the map's cached layer) knows to draw again.
+let cities = 0;
+export const cityStamp = () => cities;
 export function gen() {
+  cities++;
   const rng = mulberry(7);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) set(x, y, (x % 15 < 3 || y % 13 < 3) ? ROAD : PAVE);
 

@@ -16,7 +16,17 @@ export const lockEsc = (doc = globalThis.document) => !!doc && !doc.hidden && (d
   G.started && !G.over && !G.help && !G.code && !G.dialog && !G.watch && (G.control === 'tick' ? G.realm === 'real' : G.control === 'wren');
 // The full map (src/ui/map.js) keeps a captured mouse captured; Esc there lets it go, and that release is the Esc that
 // closes the map.
-export const mapEsc = (doc = globalThis.document) => !!doc && !doc.hidden && (doc.hasFocus ? doc.hasFocus() : true) && G.menu?.screen === 'map';
+// (Only the player's Esc: a release the game asked for itself, letGo() below, is not one.)
+export const mapEsc = (doc = globalThis.document, now = performance.now()) => !!doc && !doc.hidden && (doc.hasFocus ? doc.hasFocus() : true) && G.menu?.screen === 'map' && now - selfRelease > 500;
+// The game letting the captured mouse go of its own accord (a menu, the editor): never taken as the player's Esc.
+let selfRelease = -1e9;
+export function letGo(doc = globalThis.document, now = performance.now()) {
+  if (!doc?.pointerLockElement || !doc.exitPointerLock) return false;
+  selfRelease = now; doc.exitPointerLock(); return true;
+}
+// Should the game let a captured mouse go? Over the notes, a menu, the editor, the feed, the ending, yes; over the full
+// map, no (src/ui/map.js keeps it, so M closes the map and play goes straight on).
+export const shouldRelease = () => !!(G.code || (G.help && G.menu?.screen !== 'map') || G.over || !G.started || G.watch);
 // One Esc can reach the page twice (the key itself, and the capture it let go): the second within this many ms is the
 // same press, and must not close the pause the first one opened.
 export const ESC_SAME = 400;

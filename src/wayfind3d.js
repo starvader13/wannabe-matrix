@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { BW, BH } from './world.js';
 import { STREETS } from './names.js';
-import { ACCENT, corners } from './wayfind.js';
+import { ACCENT, corners, bannerPose } from './wayfind.js';
 export { ACCENT, AWNING, ROOF_SIGN, corners } from './wayfind.js';
 
 const SIGN = '"Avenir Next", "Futura", "Helvetica Neue", Arial, sans-serif';
@@ -70,12 +70,11 @@ export function buildWayfinding(scene, kerb) {
   const bt = new THREE.CanvasTexture(bc); bt.colorSpace = THREE.SRGBColorSpace;
   const bg = new THREE.PlaneGeometry(0.24, 0.48);
   const flags = new THREE.InstancedMesh(bg, new THREE.MeshLambertMaterial({ map: bt, side: THREE.DoubleSide }), banners.length);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   banners.forEach((f, i) => {
-    // Hung off the pole, out over the pavement along the west-to-east street, its face to that street.
-    const dx = f.west ? -0.15 : 0.15;
-    q.identity();
-    m.compose(new THREE.Vector3(f.x + dx, kerb + 1.38, f.y), q, new THREE.Vector3(1, 1, 1));
+    const pose = bannerPose(f);
+    q.setFromAxisAngle(up, pose.yaw);
+    m.compose(new THREE.Vector3(f.x + pose.dx, kerb + 1.38, f.y + pose.dz), q, new THREE.Vector3(1, 1, 1));
     flags.setMatrixAt(i, m);
     flags.setColorAt(i, col.set(ACCENT[f.area]));
   });

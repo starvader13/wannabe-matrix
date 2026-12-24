@@ -75,3 +75,19 @@ under 120 fills a frame, against more than 400 for the city).
 4. **Names:** I made up the street names (Kiln Lane, Mercer Street, Bell Street, Clock Street, Garner Street, Rook
    Lane; North, Market, Square, Linden and South Road) and the park names (Orchard Park, Linden Gardens, Mill Green).
    They are in `src/names.js` (`STREETS`, `PARKS`). Rename them freely.
+
+## Grok review fixes (2026-12-24)
+
+1. HIGH, opening the map dropped the mouse and the map closed itself: `releasePointer()` let go of the mouse whenever
+   `G.help` was set. Now `shouldRelease()` (`src/input.js`) keeps the mouse captured over the map. A release the game
+   asks for goes through `letGo()`, and `mapEsc()` ignores a lock loss within 500 ms of one. Test: review 1.
+2. The west-to-east street names sat on the north-south roads. They now sit over block centres.
+3. The map refuses to open during a fade, and closes if a fade, the Hall or a scene starts.
+4. The layer cache is keyed by `cityStamp()`, which `gen()` bumps. Evicted bitmaps are shrunk to 0 so their memory
+   goes at once.
+5. Banners stick out towards the west-to-east street beside their lamp, faces along it (`bannerPose`).
+6. Roof signs: the posts stand in the parapet and the board's foot is about 1.8 above the roof (people are 1.12).
+7. Step-0 leads "talk to someone twice", "let Control play" and "watch the sky" are actions, not places, so they get
+   no ring. This is deliberate; the heading still names them.
+8. Minds is "N" everywhere (main.js, model.js). The full map has a CLOSE button for a thumb. The More HUD north mark
+   reads "↑ NORTH".

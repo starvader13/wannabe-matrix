@@ -9,7 +9,7 @@
 // ladder's "go here" ring (run9/story/lessons-design.md 3.4, rung 1), white the rest. The quiet HUD shows the target
 // and real threats; Settings › Camera › More HUD info brings everyone back.
 import { G } from '../state.js';
-import { PW, PH, T, W as TW, H as TH, tiles, buildings, parks, plaza, places, crossingAt, ROAD, GRASS, TREE, PLAZA, TOWER } from '../world.js';
+import { PW, PH, T, W as TW, H as TH, tiles, cityStamp, buildings, parks, plaza, places, crossingAt, ROAD, GRASS, TREE, PLAZA, TOWER } from '../world.js';
 import { BONE, INK, RED, ICE, TAU, rect, dot, line, label, text, font, shadow, limit, safe } from './paint.js';
 import { hudMore } from '../settings.js';
 import { known } from '../mind/tally.js';
@@ -117,7 +117,7 @@ function names(c, w, h, s) {
   });
   STREETS.we.forEach((name, k) => {
     const y = (k * 13 + 1.5) * T * s;
-    for (const bx of [0.5, 3.5]) text(c, name, (bx * 15 + 9) * T * s, y, sz, '#c8c2b2', 600, 'center');
+    for (const bx of [0, 3]) text(c, name, (bx * 15 + 9) * T * s, y, sz, '#c8c2b2', 600, 'center');      // over a block's middle, not a crossing road
   });
   c.globalAlpha = 1;
   // Parks and the tower.
@@ -133,12 +133,12 @@ function names(c, w, h, s) {
 // the bitmap's size and the world's own stamp, so a new city (a test laying another) draws afresh.
 const cache = new Map();
 export const layerStats = { draws: 0 };
-const stamp = () => buildings.length + ':' + (buildings[0]?.x ?? 0) + ':' + (buildings[0]?.type ?? '') + ':' + plaza.tower.x;
+const stamp = () => cityStamp() + ':' + buildings.length;
 export function layer(w, h, scale, full, create) {
   const pw = Math.max(2, Math.ceil(w * scale)), ph = Math.max(2, Math.ceil(h * scale)), key = pw + 'x' + ph + (full ? 'F' : 'm') + stamp();
   let bm = cache.get(key);
   if (!bm) {
-    if (cache.size >= 8) cache.delete(cache.keys().next().value);
+    if (cache.size >= 8) { const k = cache.keys().next().value; drop(cache.get(k)); cache.delete(k); }
     bm = create(pw, ph);
     const c = bm.getContext('2d');
     c.setTransform(pw / w, 0, 0, ph / h, 0, 0); c.clearRect(0, 0, w, h); c.textBaseline = 'middle';
@@ -148,7 +148,9 @@ export function layer(w, h, scale, full, create) {
   }
   return bm;
 }
-export const forgetLayers = () => cache.clear();
+// A bitmap let go is shrunk to nothing, so its memory goes at once, not whenever the collector comes.
+function drop(bm) { try { bm.width = bm.height = 0; } catch (e) { /* not resizable */ } }
+export const forgetLayers = () => { for (const bm of cache.values()) drop(bm); cache.clear(); };
 
 /* ---------- the objective's target ---------- */
 
@@ -348,7 +350,7 @@ export function miniMap(c, w, h, mini, d, scale, create) {
     rect(c, X, mh + 2, 1, i % 5 ? 3 : 7, BONE);
     rect(c, X, -2, 1, i % 5 ? -3 : -7, BONE);
   }
-  if (!d.touch && hudMore()) { label(c, 'N ↑', 0, -20, BONE); label(c, G.story?.met411 ? '04:11 PM' : '04:10 PM', mw, -20, BONE, 'right'); }
+  if (!d.touch && hudMore()) { label(c, '↑ NORTH', 0, -20, BONE); label(c, G.story?.met411 ? '04:11 PM' : '04:10 PM', mw, -20, BONE, 'right'); }
   // Clipped to its frame: a marker by the edge never spills over the HUD beside it.
   c.save(); c.beginPath(); c.rect(-6, -6, mw + 12, mh + 12); c.clip();
   for (const m of marks(false)) marker(c, m, s, false);
@@ -366,7 +368,7 @@ export function miniMap(c, w, h, mini, d, scale, create) {
 // the mouse captured if it was: M closes it and play goes straight on. Esc closes it too (and, with the mouse
 // captured, the browser lets the mouse go: src/input.js turns that release into the same Esc).
 export function canMap() {
-  return !!(G.started && !G.over && !G.code && !G.dialog && !G.help && !G.padLost && !G.watch && G.realm !== 'real' && G.control !== 'tick');
+  return !!(G.started && !G.over && !G.code && !G.dialog && !G.help && !G.padLost && !G.watch && !G.fade && G.realm !== 'real' && G.control !== 'tick');
 }
 export function openMap() {
   if (!canMap()) return false;
@@ -382,6 +384,7 @@ export function closeMap() {
 // nothing behind it.
 export function updateMapPanel(m) {
   look.dx = look.dy = 0; look.wheel = 0;
+  if (G.fade || G.realm === 'real' || G.dialog) { closeMap(); return; }      // a fade between places (or a scene) takes over: the map gives way
   if (hit('KeyM', 'Escape', 'Backspace', 'NavOk', 'Enter')) closeMap();
 }
 
@@ -405,6 +408,11 @@ export function drawMapPanel(c, w, h, scale, create) {
   zone(c, 0, 0, mw, mh, { key: 'map', tap: () => closeMap() });
   c.restore();
   if (legendW) legend(c, w - pad - legendW, top + 6, legendW);
+  // A close button a thumb can find, top right (a tap on the map closes it too).
+  const bw = 96, bx = w - pad - bw;
+  c.strokeStyle = '#fff5dcaa'; c.lineWidth = 1.5; c.strokeRect(bx, 14, bw, 36);
+  text(c, 'CLOSE', bx + bw / 2, 32, 14, BONE, 700, 'center');
+  zone(c, bx - 6, 8, bw + 12, 48, { key: 'mapclose', tap: () => closeMap() });
   text(c, pick('{map} or {back} closes the map', '{back} closes the map', 'Tap the map to close it'), w / 2, h - 20, 13, '#d8ceb8', 500, 'center');
 }
 const LEGEND_ROWS = [

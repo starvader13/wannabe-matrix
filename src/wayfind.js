@@ -6,12 +6,13 @@ import { areaAt } from './civic.js';
 
 export const ACCENT = ['#3f6fa8', '#cbbf9f', '#7d4b93'];          // West Side, Clock Square, East Side
 export const AWNING = ['#3f6fa8', '#b9502f', '#7d4b93'];          // (Clock Square keeps the old terracotta stripe)
-// The roof signs: the board's paint, the lettering, how wide (tiles) and how high over the roof its middle stands.
+// The roof signs: the board's paint, the lettering, how wide (tiles) and how high over the roof its middle stands
+// (its foot well over a head: people are 1.12 tall, src/people3d.js HEIGHT; its posts stand in the parapet).
 export const ROOF_SIGN = {
-  cafe: { board: '#27473a', ink: '#f3e6c8', w: 2.4, y: 1.45 },
-  workshop: { board: '#22282a', ink: '#f3e6c8', w: 2.6, y: 1.45 },
-  office: { board: '#dcd7cb', ink: '#2b343a', w: 2.4, y: 1.45 },
-  arcade: { board: '#1b1420', ink: '#ffe14d', w: 3.2, y: 1.8 },
+  cafe: { board: '#27473a', ink: '#f3e6c8', w: 2.4, y: 2.0 },
+  workshop: { board: '#22282a', ink: '#f3e6c8', w: 2.6, y: 2.0 },
+  office: { board: '#dcd7cb', ink: '#2b343a', w: 2.4, y: 2.0 },
+  arcade: { board: '#1b1420', ink: '#ffe14d', w: 3.2, y: 2.3 },
 };
 
 // Which corner lamps carry signs, and which carry banners. A block's north-west lamp signs the junction north-west of
@@ -30,3 +31,9 @@ export function corners() {
   return { signs: signs.filter(s => s.ns < STREETS.ns.length && s.we < STREETS.we.length), banners };
 }
 
+
+// How a banner hangs (tiles, radians about up): out from its pole towards the west-to-east street beside the lamp
+// (north of a block's north-east lamp, south of its south-west one), turned so its two faces look along that street:
+// seen by anyone walking down it, never facing into a yard. (A plane's faces look along +z unturned; a quarter turn
+// points them along x, the way that street runs.)
+export const bannerPose = f => ({ dx: 0, dz: f.north ? -0.15 : 0.15, yaw: Math.PI / 2 });

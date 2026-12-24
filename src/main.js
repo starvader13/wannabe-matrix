@@ -59,7 +59,7 @@ initStory();
 initConsole();
 if (G.is3d) initTraffic();
 // Ask the local server, without waiting, whether a model can help people think. Nothing depends on the answer.
-initModel().then(ok => { if (ok && MODEL.on) console.info(`Minds: ${MODEL.name} is helping with conversations and reactions. M switches it off.`); });
+initModel().then(ok => { if (ok && MODEL.on) console.info(`Minds: ${MODEL.name} is helping with conversations and reactions. N switches it off.`); });
 // And whether it keeps what the Shades have learned about Iris from earlier visits (save/hall.json). Nothing waits on it.
 initLearning();
 
