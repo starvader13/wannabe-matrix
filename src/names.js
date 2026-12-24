@@ -59,6 +59,9 @@ export const STREETS = {
 // the south-west one.
 export const PARKS = ['Orchard Park', 'Linden Gardens', 'Mill Green'];
 
+// MASK and DOOR OUT with nobody to use them on: one word for Max's feed, the HUD and Iris's refusal (src/hacks.js).
+export const NO_TARGET = 'NO TARGET';
+
 export const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 export const up = s => String(s).toUpperCase();
 // "Max's", "Control's", "the Watchers'".

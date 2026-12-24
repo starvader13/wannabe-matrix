@@ -2303,6 +2303,16 @@ function warmKit(r = renderer, scene = city, cam = camera, { wire = wireMat, bod
   return drawn;
 }
 export const _warmKit = warmKit;
+// Hidden until a moment of play, so the warm frame above used to skip them and three.js compiled their shaders in
+// that moment instead (Batch E2 hitch hunt): the roof edge's glow and the leap's gold landing ring with its roof
+// outline (src/edges3d.js: unlit, no fog, no tone mapping, so no other material shares their programs), the seam
+// patches on the ground (each with its own texture to upload), and the gold rules of the world standing still at
+// the Warden (seeRules: two line shaders of their own and a veil, and their first build). Shown for that one
+// hidden frame, then put back as they were.
+function warmHidden() {
+  if (!rules && city && cityB.length) { const p = G.player; buildRules(p ? p.x * S : focus.x, p ? p.y * S : focus.z); }
+  return [edges?.glow, edges?.mark, edges?.box, ...seamPool, rules?.lines, rules?.halo, rules?.veil].filter(Boolean);
+}
 // The Hall is built the first time it is shown, and its shaders compiled then (a tenth of a second here, far more on
 // a slow machine, and it came in the middle of the walk out at the end of the story). Behind the title instead: built,
 // drawn once whole, and once with a body of each kind under its own lights. Nothing in it depends on the story yet
@@ -2497,11 +2507,13 @@ function drawCity(sw, sh) {
   if (!warmed) {
     // The first frame, behind the title, draws the whole town once, its shadows too. After that nothing has to be
     // loaded in the middle of a fight. Then each look a body can take that nobody wears yet (warmKit).
-    warmed = true; const was = [];
+    warmed = true; const was = [], held = warmHidden();
     city.traverse(o => { if (o.isMesh) { was.push([o, o.frustumCulled, o.visible]); o.frustumCulled = false; if (o.userData.warm) o.visible = true; } });
+    const heldWas = held.map(o => o.visible); for (const o of held) o.visible = true;
     renderer.shadowMap.needsUpdate = true;
     renderer.render(city, camera);
     for (const [o, f, v] of was) { o.frustumCulled = f; o.visible = v; }
+    held.forEach((o, i) => { o.visible = heldWas[i]; });
     warmKit();
     renderer.shadowMap.needsUpdate = true;
     warm2D();
@@ -2807,11 +2819,26 @@ function floorMark(at, colr, word, sw, sh, faint = false) {
     // Off the screen: a chevron on the edge, on the line from the middle of the screen towards it.
     let dx = q.x - sw / 2, dy = q.y - sh / 2; if (q.behind) { dx = -dx; dy = -dy; }
     const a = Math.atan2(dy, dx), m = Math.min((sw / 2 - 60) / Math.abs(Math.cos(a) || 1e-6), (sh / 2 - 110) / Math.abs(Math.sin(a) || 1e-6));
-    ctx.translate(sw / 2 + Math.cos(a) * m, sh / 2 + Math.sin(a) * m); ctx.rotate(a);
+    const ex = sw / 2 + Math.cos(a) * m, ey = sh / 2 + Math.sin(a) * m;
+    // Its name beside it, as stage 1's edge arrow has (Batch E2: the Hall's chevron had none).
+    if (word) {
+      ctx.font = `700 11px ${MONO}`; ctx.letterSpacing = '1.5px'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(word).width, w = edgeWord(a, ex, ey, tw, sw, sh);
+      ctx.fillStyle = 'rgba(6,12,15,0.72)'; ctx.fillRect(w.x - tw / 2 - 9, w.y - 11, tw + 18, 22);
+      ctx.fillStyle = colr; ctx.fillRect(w.x - tw / 2 - 9, w.y - 11, 2, 22); ctx.fillText(word, w.x, w.y + 1);
+      ctx.letterSpacing = '0px';
+    }
+    ctx.translate(ex, ey); ctx.rotate(a);
     ctx.fillStyle = colr; ctx.globalAlpha = 0.6 + 0.4 * k;
     ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -11); ctx.lineTo(-3, 0); ctx.lineTo(-8, 11); ctx.closePath(); ctx.fill();
   }
   ctx.restore();
+}
+// Where an edge chevron's name sits: just inside it, towards the middle of the screen, and wholly on the screen.
+export function edgeWord(a, ex, ey, tw, sw, sh) {
+  const c = Math.cos(a), s = Math.sin(a);
+  const x = ex - c * (tw / 2 + 26), y = ey - s * 26;
+  return { x: Math.min(sw - tw / 2 - 12, Math.max(tw / 2 + 12, x)), y: Math.min(sh - 16, Math.max(16, y)) };
 }
 
 function drawHall(sw, sh, flash) {

@@ -157,7 +157,7 @@ test('MASK and DOOR OUT read NO TARGET with nobody walking out, and READY once s
   Object.assign(r, { dazed: true, steady: true, alive: true, out: false, dying: false });
   assert.equal(H.hackRows().find(x => x.id === 'mask').state, 'ready');
   r.dazed = r.steady = false;
-  assert.match(src('ui/feed.js'), /notarget: 'NO TARGET'/);
+  assert.match(src('ui/feed.js'), /notarget: NO_TARGET/); assert.equal(H.NO_TARGET, 'NO TARGET');
 });
 
 /* ---------- E7: volumes ---------- */

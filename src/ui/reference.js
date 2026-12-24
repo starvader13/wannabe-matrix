@@ -41,7 +41,7 @@ function contents(step) {
     ...(G.is3d ? [['Street', pick('Running with {run}', 'Running with {run}', 'A run ({run})') + ` takes her over a bench or planter. Cars too, from rank 2. {dodge} does the same on the spot. Cars stop bolts. {kick} beside a bin kicks it at a ${Nm.watcher}.`]] : []),
     ['Map', pick('M opens the full map', 'Hold {help} for the full map', 'Tap the mini-map for the full map') + `: the whole of ${Nm.city}, its streets and landmarks, where you are and where to go. The world waits while it is open; ` + pick('M or Esc', '{back}', 'a tap') + ' closes it. On the mini-map a gold ring is a lead worth trying, green the one to see or the way out, red danger.'],
     ['Camera', pick('{calm} turns', '{calm} turns', 'Calm camera, in Settings, turns') + ' shake and impact flashes ' + pick('', 'and the rumble ', 'and the buzz ') + (G.calm ? 'on again.' : 'off.')],
-    ...(onTouch() ? [['Menu', `{help} pauses: these notes, the settings (button size, left-handed, camera, graphics), and letting ${Nm.control} play.`]] : [['Settings', '{settings} on this page: camera sensitivity, invert, vibration, graphics.']]),
+    ...(onTouch() ? [['Menu', `{help} pauses: these notes, the settings (button size, left-handed, camera, sound, graphics), and letting ${Nm.control} play.`]] : [['Settings', '{settings} on this page: camera sensitivity, invert, vibration, sound, graphics.']]),
     ...(MODEL.ready && device.kind === 'keys' ? [['Minds', 'N ' + (MODEL.on ? 'stops a language model helping people talk and react. They think for themselves either way.' : 'lets a language model help people talk and react again.')]] : []),
   ];
   if (G.stage < 2) return [
