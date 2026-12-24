@@ -59,6 +59,28 @@ function stripes(a, b) {
 
 /* ---------- the buildings of the district ---------- */
 
+// Seen from above and close by, a café's awning thins to a light stipple (Batch E QA: from a high camera the awning
+// hid Adrian at the window table under it). steep: how far the eye is above the cloth over the distance to it (the
+// sine of the look down); near: tiles. Level or far off it is whole, as before. Pure: the shader line's CPU twin.
+export const AWNING_VEIL = { steep: [0.5, 0.8], near: [5, 9], most: 0.8 };
+const sm01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function awningFade(up, dist) {
+  const A = AWNING_VEIL;
+  return A.most * sm01(A.steep[0], A.steep[1], up / Math.max(dist, 1e-3)) * (1 - sm01(A.near[0], A.near[1], dist));
+}
+function awningVeil(m) {
+  const A = AWNING_VEIL, f = v => v.toFixed(3);
+  m.onBeforeCompile = s => {
+    s.vertexShader = 'varying vec3 vAwW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vAwW = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    s.fragmentShader = 'varying vec3 vAwW;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      { vec3 d = cameraPosition - vAwW; float dist = length(d);
+        float k = ${f(A.most)} * smoothstep(${f(A.steep[0])}, ${f(A.steep[1])}, d.y / max(dist, .001)) * (1. - smoothstep(${f(A.near[0])}, ${f(A.near[1])}, dist));
+        if (k > .001 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < k) discard; }`);
+  };
+  m.customProgramCacheKey = () => 'awningVeil1';
+  return m;
+}
+
 export function buildBuildings(scene, M) {
   const out = [], greens = [], rng = mulberry(17), roofT = roofTexture(), mats = wallMaterials();
   const roofPBR = surface('concrete_wall_003', { size: 3, color: '#c9c2b8', normal: 0.8 });
@@ -69,7 +91,7 @@ export function buildBuildings(scene, M) {
   const dyed = (geo, c) => { tint.set(c); const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) tint.toArray(a, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
   const signs = {}, batch = new Batch();
   // A café's awning wears its part of town's colour (src/wayfind3d.js AWNING): the same three accents as the corner signs.
-  const awnings = AWNING.map(col => new THREE.MeshStandardMaterial({ map: stripes(col, '#efe5d2'), side: THREE.DoubleSide, roughness: 0.85 }));
+  const awnings = AWNING.map(col => awningVeil(new THREE.MeshStandardMaterial({ map: stripes(col, '#efe5d2'), side: THREE.DoubleSide, roughness: 0.85 })));
   buildings.forEach((b, i) => {
     const type = b.type, wU = b.pw * S, dU = b.ph * S;
     const ups = UPPER[type], upper = ups[Math.floor(rng() * ups.length)], hU = GF[type] + upper * ST;

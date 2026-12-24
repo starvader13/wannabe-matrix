@@ -63,7 +63,13 @@ export const tagTop = () => Math.max(108, (G.hudTop || 0) + 22);
 // would sit on one steps up (or, at the top, down) until it is clear. Boxes in HUD units: [x0, y0, x1, y1].
 export const taken = [];
 let thumbsOn = false;
-const thumbBoxes = () => !thumbsOn ? [] : touchPad.buttons.filter(b => b && isFinite(b.x)).map(b => [b.x / unit - safe.l - b.w / 2 / unit - 6, b.y / unit - safe.t - b.h / 2 / unit - 6, b.x / unit - safe.l + b.w / 2 / unit + 6, b.y / unit - safe.t + b.h / 2 / unit + 6]);
+// A round button has a radius and no width (Batch E QA: the edge tag sat under the floating ⇄ MAX button, whose box was
+// NaN and so never in the way); its name under it is counted too.
+export const BUTTON_NAME = 18;
+const thumbBoxes = () => !thumbsOn ? [] : touchPad.buttons.filter(b => b && isFinite(b.x) && isFinite(b.y)).map(b => {
+  const hw = (b.w ?? 2 * (b.r || 0)) / 2 / unit, hh = (b.h ?? 2 * (b.r || 0)) / 2 / unit, under = b.w == null && b.r ? BUTTON_NAME / unit : 0;
+  return [b.x / unit - safe.l - hw - 6, b.y / unit - safe.t - hh - 6, b.x / unit - safe.l + hw + 6, b.y / unit - safe.t + hh + under + 6];
+});
 const clash = (bx, list) => list.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]);
 function tag(c, str, x, y, color = BONE, interact = false, fixed = false) {
   font(c, 14, 600);
