@@ -10,12 +10,15 @@
 // and real threats; Settings › Camera › More HUD info brings everyone back.
 import { G } from '../state.js';
 import { PW, PH, T, W as TW, H as TH, tiles, cityStamp, buildings, parks, plaza, places, crossingAt, ROAD, GRASS, TREE, PLAZA, TOWER } from '../world.js';
-import { BONE, INK, RED, ICE, TAU, rect, dot, line, label, text, font, shadow, limit, safe } from './paint.js';
+import { BONE, INK, RED, ICE, TAU, rect, dot, line, label, text, font, shadow, limit, safe, wrap } from './paint.js';
 import { hudMore } from '../settings.js';
 import { known } from '../mind/tally.js';
 import { STREETS, PARKS, Nm, Up } from '../names.js';
 import { EDGE, areaName } from '../civic.js';
 import { LEADS } from '../story.js';
+import { currentLead } from '../guide.js';
+import { flow } from '../persuade.js';
+import { STEP6 } from '../script/climax.js';
 import { hit, look } from '../input.js';
 import { zone } from './zones.js';
 import { pick } from '../prompts.js';
@@ -108,26 +111,44 @@ function names(c, w, h, s) {
     c.globalAlpha = .07; rect(c, x0, 0, x1 - x0, h, DISTRICT[i]); c.globalAlpha = 1;
     rect(c, x0 + 3, 0, x1 - x0 - 6, 3, DISTRICT[i]);
   }
-  // Streets: along the middle of their road, at the middle of a block's length, small and pale.
-  const sz = limit(T * s * 1.15, 8, 12);
-  c.globalAlpha = .82;
-  STREETS.ns.forEach((name, k) => {
-    const x = (k * 15 + 1.5) * T * s;
-    for (const by of [1, 3]) { c.save(); c.translate(x, (by * 13 + 8) * T * s); c.rotate(-Math.PI / 2); text(c, name, 0, 0, sz, '#c8c2b2', 600, 'center'); c.restore(); }
-  });
-  STREETS.we.forEach((name, k) => {
-    const y = (k * 13 + 1.5) * T * s;
-    for (const bx of [0, 3]) text(c, name, (bx * 15 + 9) * T * s, y, sz, '#c8c2b2', 600, 'center');      // over a block's middle, not a crossing road
-  });
-  c.globalAlpha = 1;
-  // Parks and the tower.
-  const big = limit(T * s * 1.35, 10, 15);
-  parks.forEach((p, i) => text(c, PARKS[i] || 'Park', (p.ix + 6) * T * s, (p.iy + 2.2) * T * s, big, BONE, 600, 'center'));
-  text(c, 'Clock tower', plaza.tower.x * s, (plaza.tower.y - 3.1 * T) * s, big, BONE, 700, 'center');
-  // Every shop, named on its roof.
-  for (const b of buildings) if (b.type !== 'home') text(c, BLOCK[b.type].word, (b.x + b.pw / 2) * s, (b.y + b.ph * .82) * s, limit(T * s, 8, 11), BONE, 600, 'center');
 }
-// The parts of town's names go over the map, outside it (drawMapPanel), clear of the street names.
+// Every word on the big map is placed over the cached picture each frame it is open (it is a pause: cheap), by
+// importance, and a word that would sit on another, or off the map, is left out (place()). Sizes follow the map's scale.
+// prio: 0 the objective and people, 1 landmarks and parks, 2 shops, 3 streets. Map-local pixels.
+function staticLabels(s) {
+  const out = [], k = limit(s * T / 22, .62, 1);
+  const st = Math.round(11 * k), big = Math.round(14 * k), shop = Math.round(11 * k);
+  out.push({ s: 'Clock tower', x: plaza.tower.x * s, y: (plaza.tower.y - 3.1 * T) * s, size: big, weight: 700, color: BONE, prio: 1 });
+  parks.forEach((p, i) => out.push({ s: PARKS[i] || 'Park', x: (p.ix + 6) * T * s, y: (p.iy + 2.2) * T * s, size: big, weight: 600, color: BONE, prio: 1 }));
+  for (const b of buildings) if (b.type !== 'home') out.push({ s: BLOCK[b.type].word, x: (b.x + b.pw / 2) * s, y: (b.y + b.ph * .82) * s, size: shop, weight: 600, color: BONE, prio: 2, alt: [[0, (b.ph * .3) * s]] });
+  STREETS.we.forEach((name, n) => { for (const bx of [0, 3]) out.push({ s: name, x: (bx * 15 + 9) * T * s, y: (n * 13 + 1.5) * T * s, size: st, weight: 600, color: '#c8c2b2', prio: 3 }); });
+  STREETS.ns.forEach((name, n) => { for (const by of [1, 3]) out.push({ s: name, x: (n * 15 + 1.5) * T * s, y: (by * 13 + 8) * T * s, size: st, weight: 600, color: '#c8c2b2', prio: 3, up: true }); });
+  return out;
+}
+// Lay the words out: highest priority first, each at its spot or one of its fallbacks, never over another word, a
+// marker's own box, or past the map's edge. Returns those placed, with their boxes (for the tests: mapLayout).
+export const mapLayout = { boxes: [], dropped: 0, map: null };
+function place(c, items, w, h, keepOut) {
+  const placed = [], boxes = keepOut.slice();
+  const hits = b => boxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+  let dropped = 0;
+  items.sort((a, b) => a.prio - b.prio);
+  for (const it of items) {
+    font(c, it.size, it.weight);
+    const tw = c.measureText(it.s).width + 4, th = it.size + 3;
+    const spots = [[0, 0], ...(it.alt || []), [0, -th - 2], [0, th + 2]];
+    let ok = null;
+    for (const [dx, dy] of spots) {
+      const x = it.x + dx, y = it.y + dy;
+      const b = it.up ? { x0: x - th / 2, x1: x + th / 2, y0: y - tw / 2, y1: y + tw / 2 } : { x0: x - tw / 2, x1: x + tw / 2, y0: y - th / 2, y1: y + th / 2 };
+      if (b.x0 < 2 || b.y0 < 2 || b.x1 > w - 2 || b.y1 > h - 2 || hits(b)) continue;
+      ok = { ...it, x, y, box: b }; break;
+    }
+    if (!ok) { dropped++; continue; }
+    boxes.push(ok.box); placed.push(ok);
+  }
+  return { placed, boxes: placed.map(p => ({ s: p.s, ...p.box })), dropped };
+}
 
 // Every size the city has been asked for, kept (a fight shrinks the mini-map and back: neither redraws it). Keyed by
 // the bitmap's size and the world's own stamp, so a new city (a test laying another) draws afresh.
@@ -165,12 +186,14 @@ export function exitSpot() { return { x: plaza.tower.x - 80, y: plaza.tower.y };
 export function goal() {
   const p = G.player;
   if (!p || G.realm === 'real') return null;
-  // The help ladder's own "go here" (src/guide.js, the guidance half: G.guide.mark), then anyone else's (G.goHere).
-  const gm = G.guide?.mark, at = gm && (isFinite(gm.x) ? gm : gm.ref || gm.at);
+  // The help ladder's own "go here" in step 0 (src/guide.js: G.guide.mark), then anyone else's (G.goHere).
+  const gm = G.stage === 0 && G.guide?.mark, at = gm && (isFinite(gm.x) ? gm : gm.ref || gm.at);
   if (at && isFinite(at.x) && isFinite(at.y)) return { x: at.x, y: at.y, kind: 'place', label: gm.label || gm.text || '', ladder: true };
   if (G.goHere && isFinite(G.goHere.x)) return { x: G.goHere.x, y: G.goHere.y, kind: 'place', label: G.goHere.label || '', ladder: true };
   if (G.stage === 0) {
-    const next = LEADS.find(([id]) => !G.clues.includes(id));
+    // The lead the objective names: the guide's (src/guide.js rotates past one she is stuck on), else the first open.
+    const lid = G.guide?.skip ? currentLead(LEADS) : LEADS.find(([id]) => !G.clues.includes(id))?.[0];
+    const next = LEADS.find(([id]) => id === lid);
     if (!next || G.clues.length >= 4) return null;
     const id = next[0], label = next[1];
     if (id === 'clock') return { x: plaza.tower.x, y: plaza.tower.y + 2.4 * T, kind: 'place', label: 'the clock tower' };
@@ -187,7 +210,21 @@ export function goal() {
     if (G.oda && !G.oda.hidden && ok(G.oda)) return { x: G.oda.x, y: G.oda.y, kind: 'place', label: 'the stranger', ref: G.oda };
     return { x: plaza.tower.x, y: plaza.tower.y + 2.4 * T, kind: 'place', label: 'the clock tower' };
   }
+  // Step 6: four eleven. Sit with him at the café's window table, then walk him to the tower (src/climax.js step6;
+  // the Hall's log-out has no street map).
+  if (G.stage >= 6) {
+    const obj = G.objective || '';
+    if (obj === STEP6.walk) return { ...exitSpot(), kind: 'exit', label: 'the clock tower' };
+    if (obj === STEP6.sit) {
+      const a = G.residents.find(r => r.kin && ok(r) && !r.host);
+      if (a) return { x: a.x, y: a.y, kind: 'person', label: Nm.adrian + ', the window table', ref: a };
+      if (G.cafeSeat) return { x: G.cafeSeat.x, y: G.cafeSeat.y, kind: 'person', label: 'the window table' };
+    }
+    return null;
+  }
   if (G.stage >= 4) {
+    // A seam Max found: reach it (gold), before anything else on the street.
+    if (G.beat && G.beat.kind !== 'count' && ok(G.beat.at)) return { x: G.beat.at.x, y: G.beat.at.y, kind: 'place', label: 'the seam', ladder: true };
     const walking = G.residents.some(r => r.steady && r.dazed && !r.stay && !r.dying && !r.away);
     if (walking) {
       const ways = [{ ...exitSpot(), label: 'way out' }];
@@ -195,7 +232,9 @@ export function goal() {
       if (G.exitDoor) ways.push({ x: G.exitDoor.x, y: G.exitDoor.y, label: Nm.exitDoor });
       const w = near(ways, p); return { x: w.x, y: w.y, kind: 'exit', label: w.label };
     }
-    if (ok(mapWho)) return { x: mapWho.x, y: mapWho.y, kind: 'person', label: mapWho.name, ref: mapWho };
+    // The one the objective names (src/persuade.js flow: the one to talk to, wake, defend, or fetch from a doorway).
+    const who = G.stage === 4 ? (flow().who || mapWho) : mapWho;
+    if (ok(who)) return { x: who.x, y: who.y, kind: 'person', label: who.name, ref: who };
     if (G.stage >= 5 && /clock tower/i.test(G.objective || '')) return { ...exitSpot(), kind: 'exit', label: 'the clock tower' };
   }
   return null;
@@ -206,9 +245,11 @@ export const LADDER_IDLE = 45;
 const ladder = { key: '', since: 0 };
 export function goalShown(g, full) {
   if (!g) return false;
-  if (full || g.kind !== 'place' || g.ladder) return true;          // the guide's mark has climbed its own ladder already
   const key = g.label + '/' + G.stage + '/' + (G.clues?.length || 0);
   if (key !== ladder.key) { ladder.key = key; ladder.since = G.t; }
+  if (full || g.kind !== 'place' || g.ladder) return true;          // the guide's mark has climbed its own ladder already
+  // With the guide running (src/guide.js) its ladder is the one: the mini-map shows a lead once it marks it (rung 3).
+  if (G.guide?.skip && G.stage === 0) return false;
   return G.stage === 1 || G.t - ladder.since >= LADDER_IDLE;
 }
 export const resetLadder = () => { ladder.key = ''; ladder.since = 0; };
@@ -243,7 +284,7 @@ export function marks(full = false, more = hudMore()) {
     out.push({ kind: 'home', x: r.home.door.x, y: r.home.door.y - 40, color: g?.ref === r ? GOAL : BONE, label: r.name + "'s home" });
   }
   if (full && p.home?.door) out.push({ kind: 'home', x: p.home.door.x, y: p.home.door.y - 40, color: BONE, label: 'Home' });
-  if (full && G.cafeSeat && G.stage < 5) out.push({ kind: 'landmark', x: G.cafeSeat.x, y: G.cafeSeat.y, color: BONE, label: Nm.adrian });
+  if (full && G.cafeSeat && G.stage !== 5 && G.stage < 6) out.push({ kind: 'landmark', x: G.cafeSeat.x, y: G.cafeSeat.y, color: BONE, label: Nm.adrian });
   // Threats: a Watcher still in the street and not on its way out; the Warden.
   for (const u of G.ushers) {
     if (u.alive === false || u.dying) continue;
@@ -323,8 +364,7 @@ function marker(c, m, s, full) {
       c.restore(); break;
     }
   }
-  // (A lead's name is in the heading over the map; a landmark's goes under its dot, clear of the shop's own name.)
-  if (m.label && full && m.kind !== 'goto') text(c, m.label, x, y + (m.kind === 'landmark' ? 13 : m.kind === 'home' ? -15 : -14), 12, m.color, 600, 'center');
+  // (The big map's names are laid out together by place(), in drawMapPanel.)
 }
 
 /* ---------- the mini-map ---------- */
@@ -390,30 +430,63 @@ export function updateMapPanel(m) {
 
 export function drawMapPanel(c, w, h, scale, create) {
   rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, '#070a0bf2');
-  const legendW = w > 900 ? 230 : 0, pad = 26, top = 92;
-  const availW = w - pad * 2 - legendW - (legendW ? 20 : 0), availH = h - top - 46;
+  // Wide: a heading, the district names over the map, a legend beside it. Small (a phone on its side): one line of
+  // heading beside CLOSE, the map filling the rest, the districts' names inside it, no legend.
+  // A phone on its side is wider than the map: the heading and CLOSE go in a column beside it, and the map takes the
+  // whole height.
+  const small = w < 900 || h < 560, side = small && w - (h - 30) * PW / PH > 150;
+  const legendW = small ? 0 : 230, pad = small ? 10 : 26, top = side ? 18 : small ? 54 : 92, foot = side ? 8 : small ? 8 : 46;
+  const colW = side ? Math.min(220, w - (h - top - foot) * PW / PH - pad * 3) : 0;
+  const availW = w - pad * 2 - legendW - (legendW ? 20 : 0) - (colW ? colW + pad : 0), availH = h - top - foot;
   const mw = Math.max(120, Math.min(availW, availH * PW / PH)), mh = mw * PH / PW, s = mw / PW;
   const x0 = pad + (availW - mw) / 2, y0 = top + (availH - mh) / 2;
-  // The heading: where she is.
-  text(c, Up.district + ' · ' + Up.city, pad, 30, 22, BONE, 300, 'left');
+  const bw = side ? Math.min(colW, 110) : small ? 84 : 96, bh = small ? 34 : 36, bx = w - pad - bw;
   const here = G.player ? areaName(G.player.x < EDGE[0] ? 0 : G.player.x < EDGE[1] ? 1 : 2) : '';
-  const g = goal();
-  text(c, (here ? 'You are in ' + here : '') + (g && g.label ? '  ·  ' + (g.kind === 'place' ? 'try: ' : '') + g.label : ''), pad, 52, 13, '#d8ceb8', 500, 'left', w - pad * 2);
-  const xs = [0, EDGE[0], EDGE[1], PW];
-  for (let i = 0; i < 3; i++) label(c, Up[['west', 'square', 'east'][i]], x0 + (xs[i] + xs[i + 1]) / 2 * s, y0 - 13, DISTRICT[i], 'center', 4096, 13);
+  const g = goal(), where = (here ? 'You are in ' + here : '') + (g && g.label ? '  ·  ' + (g.kind === 'place' ? 'try: ' : '') + g.label : '');
+  if (side) {
+    const cx = w - pad - colW;
+    text(c, Up.district, cx, 70, 15, BONE, 400, 'left', colW);
+    wrap(c, where.replace('  ·  ', ' · '), colW, 12, 500).slice(0, 6).forEach((ln, i) => text(c, ln, cx, 92 + i * 16, 12, '#d8ceb8', 500, 'left', colW));
+  } else if (small) {
+    text(c, Up.district, pad, 18, 15, BONE, 400, 'left');
+    text(c, where, pad, 38, 12, '#d8ceb8', 500, 'left', bx - pad - 12);
+  } else {
+    text(c, Up.district + ' · ' + Up.city, pad, 30, 22, BONE, 300, 'left');
+    text(c, where, pad, 52, 13, '#d8ceb8', 500, 'left', bx - pad - 20);
+  }
   c.save(); c.translate(x0, y0);
   if (create) c.drawImage(layer(mw, mh, scale, true, create), 0, 0, mw, mh); else drawCity(c, mw, mh, true);
   c.strokeStyle = '#fff5dc66'; c.lineWidth = 1; c.strokeRect(.5, .5, mw - 1, mh - 1);
-  for (const m of marks(true)) marker(c, m, s, true);
+  const k = limit(s * T / 16, 1, 1.6), list = marks(true);
+  for (const m of list) marker(c, m, s, true);
+  // The words. Markers keep a box of their own clear; the district names come first (over the map when wide, along
+  // its top row inside it when small), then the objective and people, landmarks, shops and streets.
+  const keep = list.filter(m => m.kind !== 'resident').map(m => ({ x0: m.x * s - 7 * k, x1: m.x * s + 7 * k, y0: m.y * s - 7 * k, y1: m.y * s + 7 * k }));
+  const items = [], xs = [0, EDGE[0], EDGE[1], PW], dsz = small ? 10 : 13;
+  for (const m of list) if (m.label && m.kind !== 'goto') items.push({ s: m.label, x: m.x * s, y: m.y * s + (m.kind === 'landmark' ? 11 : -12) * k, size: Math.round(limit(11 * k, 10, 12)), weight: 600, color: m.color, prio: 0, alt: [[0, 12 * k], [14 * k + 20, 0], [-14 * k - 20, 0]] });
+  items.push(...staticLabels(s));
+  const laid = place(c, items, mw, mh, keep);
+  for (const it of laid.placed) {
+    if (it.up) { c.save(); c.translate(it.x, it.y); c.rotate(-Math.PI / 2); text(c, it.s, 0, 0, it.size, it.color, it.weight, 'center'); c.restore(); }
+    else text(c, it.s, it.x, it.y, it.size, it.color, it.weight, 'center');
+  }
   zone(c, 0, 0, mw, mh, { key: 'map', tap: () => closeMap() });
   c.restore();
+  // District names over the map, centred on their part, shrunk to fit it (never run together).
+  c.letterSpacing = '1.6px';
+  for (let i = 0; i < 3; i++) {
+    const room = (xs[i + 1] - xs[i]) * s - 10, name = Up[['west', 'square', 'east'][i]];
+    let size = dsz; font(c, size, 700); while (size > 7 && c.measureText(name).width > room) font(c, --size, 700);
+    text(c, name, x0 + (xs[i] + xs[i + 1]) / 2 * s, y0 - (small ? 7 : 13), DISTRICT[i], 700, 'center', room);
+  }
+  c.letterSpacing = '0px';
+  mapLayout.boxes = laid.boxes; mapLayout.dropped = laid.dropped; mapLayout.map = { x0, y0, w: mw, h: mh, s };
   if (legendW) legend(c, w - pad - legendW, top + 6, legendW);
   // A close button a thumb can find, top right (a tap on the map closes it too).
-  const bw = 96, bx = w - pad - bw;
-  c.strokeStyle = '#fff5dcaa'; c.lineWidth = 1.5; c.strokeRect(bx, 14, bw, 36);
-  text(c, 'CLOSE', bx + bw / 2, 32, 14, BONE, 700, 'center');
-  zone(c, bx - 6, 8, bw + 12, 48, { key: 'mapclose', tap: () => closeMap() });
-  text(c, pick('{map} or {back} closes the map', '{back} closes the map', 'Tap the map to close it'), w / 2, h - 20, 13, '#d8ceb8', 500, 'center');
+  c.strokeStyle = '#fff5dcaa'; c.lineWidth = 1.5; c.strokeRect(bx, small ? 8 : 14, bw, bh);
+  text(c, 'CLOSE', bx + bw / 2, (small ? 8 : 14) + bh / 2, 14, BONE, 700, 'center');
+  zone(c, bx - 6, small ? 2 : 8, bw + 12, Math.max(48, bh + 12), { key: 'mapclose', tap: () => closeMap() });
+  if (!small) text(c, pick('{map} or {back} closes the map', '{back} closes the map', 'Tap the map to close it'), w / 2, h - 20, 13, '#d8ceb8', 500, 'center');
 }
 const LEGEND_ROWS = [
   ['iris', 'You, facing'], ['goto', 'Go here (a lead)'], ['person', 'The one to see'], ['exit', 'The way out'],

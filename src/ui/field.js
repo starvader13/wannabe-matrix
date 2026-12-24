@@ -8,6 +8,7 @@ import { FOLLOW } from '../agents.js';
 import { ESC } from '../persuade.js';
 import { hudMore } from '../settings.js';
 import { setMapWho } from './map.js';
+import { pad as touchPad } from '../touch.js';
 
 // THE MARKERS' COLOURS (owner, 2026-12-24: one language, said in the field notes' legend, src/ui/reference.js):
 //   GOAL   green   your goal, and help on your side: the way out, the one to see next, someone following well, ready
@@ -57,12 +58,29 @@ function ground(c, x, y, r, color, dashed = false) {
   c.lineWidth = 2; c.strokeStyle = color; c.stroke();
 }
 export const tagTop = () => Math.max(108, (G.hudTop || 0) + 22);
-function tag(c, str, x, y, color = BONE, interact = false) {
+// What the tags must keep clear of this frame (QA, Batch C): the interact prompt (reserved before anything else is
+// drawn, though it is drawn last), every tag already drawn, and on a phone the buttons under the thumbs. A tag that
+// would sit on one steps up (or, at the top, down) until it is clear. Boxes in HUD units: [x0, y0, x1, y1].
+export const taken = [];
+let thumbsOn = false;
+const thumbBoxes = () => !thumbsOn ? [] : touchPad.buttons.filter(b => b && isFinite(b.x)).map(b => [b.x / unit - safe.l - b.w / 2 / unit - 6, b.y / unit - safe.t - b.h / 2 / unit - 6, b.x / unit - safe.l + b.w / 2 / unit + 6, b.y / unit - safe.t + b.h / 2 / unit + 6]);
+const clash = (bx, list) => list.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]);
+function tag(c, str, x, y, color = BONE, interact = false, fixed = false) {
   font(c, 14, 600);
   const tw = Math.min(c.measureText(str).width, keepL + keepR ? width - keepL - keepR - 70 : width * .5);
   x = tw ? limit(x, keepL + tw / 2 + (interact ? 48 : 20), width - keepR - tw / 2 - 20) : limit(x, 30, width - 30);     // a bare marker stays over its thing
   // Below whatever the top of the HUD drew last frame (the objective, a refusal under it): a world label never sits on it.
   y = limit(y, tagTop(), height - 68);
+  if (tw > 0 && !fixed) {
+    const half = tw / 2 + (interact ? 40 : 14), avoid = taken.concat(thumbBoxes()), box = Y => [x - half, Y - 15, x + half, Y + 15];
+    let dir = -1;
+    for (let i = 0; i < 12 && clash(box(y), avoid); i++) {
+      const ny = y + dir * 32;
+      if (ny < tagTop() || ny > height - 68) { if (dir < 0) { dir = 1; continue; } break; }
+      y = ny;
+    }
+    taken.push(box(y));
+  }
   if (interact) {
     const key = tw ? x - tw / 2 - 27 : x;
     if (tw > 0) shadow(c, x - 14, y, (tw + 64) * .98, 42);
@@ -288,6 +306,25 @@ function progress(c, x, y, r, f, color) {
   c.lineWidth = 2; c.strokeStyle = color; c.stroke();
   c.rotate(TAU * limit(f)); rect(c, r - 6, -1.5, 22, 3, color); c.restore();      // the hand in the ring's own colour
 }
+// For the tests: one tag drawn as the street would draw it (a phone's thumbs counted when touch), and its box.
+export function placeTag(c, str, x, y, touch = false, w = width || 1440, h = height || 900, u = unit || 1) {
+  width = w; height = h; unit = u; thumbsOn = touch;
+  tag(c, str, x, y); return taken[taken.length - 1];
+}
+// Where the interact prompt's label goes, and what it says.
+function hintTag(c, hint, d, w, h) {
+  const text = typeof hint.text === 'string' ? hint.text : '';      // one malformed hint must never stop the frame
+  const q = over(hint, 1.25, 0), key = text.startsWith('E  ');
+  // There the interact button already says what it will do, so the label only marks the thing and adds what
+  // the button has no room for (who they are held by, what they doubt).
+  const full = key ? text.slice(3) : text, cut = full.indexOf(' · ');
+  let str = marks(d.touch && key ? (cut < 0 ? '' : full.slice(cut + 3)) : full);
+  // Too long for the gap between the thumbs: the middle of it goes, the end (how far along they are) stays.
+  if (d.touch) { font(c, 14, 600); const room = w - keepL - keepR - 70; let parts = str.split(' · '); while (parts.length > 2 && c.measureText(parts.join(' · ')).width > room) parts.splice(parts.length - 2, 1); str = parts.join(' · '); }
+  const thought = G.thought && G.t < G.thought.until;
+  const y = q.behind ? h * .55 : limit(q.y - (G.is3d ? 22 : 34), 152, h - (thought ? 232 : 164));
+  return { str, x: q.behind ? w / 2 : q.x, y, key };
+}
 export function field(c, w, h, scale, d, fl) {
   unit = scale; width = w; height = h;
   edgeTags.length = 0;
@@ -295,21 +332,13 @@ export function field(c, w, h, scale, d, fl) {
   const p = G.player, hint = G.hint;
   // On a phone a label in the world keeps out from under the thumbs: clear of the vitals and of the buttons.
   keepL = d.touch ? (d.lefty ? 232 : 196) : 0; keepR = d.touch ? (d.lefty ? 196 : 232) : 0;
+  // The interact prompt is drawn last but placed first: everything else keeps off it.
+  taken.length = 0; thumbsOn = !!d.touch;
+  const ht = hint && (!p.channel || d.real) && !turn.banner ? hintTag(c, hint, d, w, h) : null;
+  if (ht) { font(c, 14, 600); const tw = c.measureText(ht.str).width, x = limit(ht.x, 40, w - 40), y = limit(ht.y, tagTop(), h - 68); taken.push([x - tw / 2 - (ht.key ? 48 : 22), y - 18, x + tw / 2 + 22, y + 30]); }
   if (!d.real && G.stage >= 4) residents(c, fl, d);
   if (!d.real) guideMark(c, d);
-  if (hint && (!p.channel || d.real) && !turn.banner) {
-    const text = typeof hint.text === 'string' ? hint.text : '';      // one malformed hint must never stop the frame
-    const q = over(hint, 1.25, 0), key = text.startsWith('E  ');
-    // There the interact button already says what it will do, so the label only marks the thing and adds what
-    // the button has no room for (who they are held by, what they doubt).
-    const full = key ? text.slice(3) : text, cut = full.indexOf(' · ');
-    let str = marks(d.touch && key ? (cut < 0 ? '' : full.slice(cut + 3)) : full);
-    // Too long for the gap between the thumbs: the middle of it goes, the end (how far along they are) stays.
-    if (d.touch) { font(c, 14, 600); const room = w - keepL - keepR - 70; let parts = str.split(' · '); while (parts.length > 2 && c.measureText(parts.join(' · ')).width > room) parts.splice(parts.length - 2, 1); str = parts.join(' · '); }
-    const thought = G.thought && G.t < G.thought.until;
-    const y = q.behind ? h * .55 : limit(q.y - (G.is3d ? 22 : 34), 152, h - (thought ? 232 : 164));
-    tag(c, str, q.behind ? w / 2 : q.x, y, d.fg, key);
-  }
+  if (ht) tag(c, ht.str, ht.x, ht.y, d.fg, ht.key, true);
   if (d.real || !p.channel) return;
   const q = over(p, .5, 0);
   const x = limit(q.x, 55, w - 55), y = limit(q.y, 156, h - 68);
