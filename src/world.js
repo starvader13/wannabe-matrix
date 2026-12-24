@@ -262,14 +262,25 @@ const standsStill = b => b.kind === 'player' ? !b.moving && Math.hypot(b.vx || 0
 export const squeezing = (a, b) => a.squeeze > 0 && a.moving && a.kind !== 'player' && a.kind !== 'usher' && a.kind !== 'registrar' && standsStill(b);
 export function slideRound(a, b, dt = 1 / 60) {
   const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy) || .01, over = a.r + b.r - 2 - d, nx = dx / d, ny = dy / d;
-  if (over <= 0 || a.passT > 0) return;
+  // Never through Iris, though: at a closed, narrow stretch of kerb (Iris idle, a resident at work behind her) the
+  // passers-by went straight through her, 2.9 px apart. Wedged against her with no way round, they are held out of her
+  // (src/agents.js, src/extras.js: a few seconds of that and they turn back and go another way).
+  const iris = b.kind === 'player';
+  if (over <= 0 || (a.passT > 0 && !iris)) return;
   const g = girth(a), hx = Math.cos(a.facing || 0), hy = Math.sin(a.facing || 0);
   // Round them along their edge (the way chosen first is kept while the squeeze lasts, or a row of people turns them
   // back and forth): the side that is pavement with room first.
   const ok = s => { const x = a.x - ny * s * 6, y = a.y + nx * s * 6; return roomAt(x, y, g) ? (tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD ? 1 : 2) : 0; };
   let s = a.slide || (-ny * hx + nx * hy >= 0 ? 1 : -1);
   if (!a.slide && ok(s) < ok(-s)) s = -s;
-  if (!ok(s)) { if (!ok(-s)) return; s = -s; }      // (no way round either side: through, as the last resort)
+  if (!a.slide && iris && a.passT > 0 && ok(s) + ok(-s) === 0) s = 0;
+  if (!ok(s)) {
+    if (!ok(-s)) {                                   // (no way round either side: through, as the last resort; never her)
+      if (iris) { a.wedgeT = (a.wedgeT || 0) + dt; a.wedgeF = 1; moveEntity(a, nx * over, ny * over); }
+      return;
+    }
+    s = -s;
+  }
   // Out of them (the whole of the push is theirs), and on round them.
   const st = 90 * dt;                                // (by world time, slower in bullet time: 3 px a frame at the soak's 30 fps)
   a.slide = s; moveEntity(a, nx * over - ny * s * st, ny * over + nx * s * st);
@@ -279,6 +290,7 @@ export function slideRound(a, b, dt = 1 / 60) {
 // in followPath, they froze on at a kerb, in a chat, dazed: one kept sliding round Iris while waiting for the lights,
 // and a leftover pass through, a hair under zero and still truthy, had made them unhittable for good.)
 export function tickSqueeze(e, dt) {
+  if (e.wedgeF) e.wedgeF = 0; else e.wedgeT = 0;     // (wedged against Iris this frame: slideRound marks it)
   if (e.squeeze > 0) e.squeeze = Math.max(0, e.squeeze - dt); else e.slide = 0;
   if (e.passT > 0) e.passT = Math.max(0, e.passT - dt);
 }

@@ -413,13 +413,17 @@ test(`from act ${pe.ESC.towerFrom} Control holds the door: ${pe.ESC.tower}s in t
   G.act = 1; quiet();
 });
 
-test(`followers: past ${ag.FOLLOW.lost} they call for ${ag.FOLLOW.grace}s before stopping, and come again within ${ag.FOLLOW.regain}`, () => {
+test(`followers: past ${ag.FOLLOW.lost} they call for ${ag.FOLLOW.grace}s before stopping to wait, and come again once she is within ${ag.FOLLOW.fetch}`, () => {
   const a = walker();
   for (let i = 0; i < 30 * (ag.FOLLOW.grace - 1); i++) { put(p, { x: a.x + ag.FOLLOW.lost + 50, y: a.y }); ag.updateResident(a, 1 / 30); }
   assert.ok(a.follow && a.lostT > 0, 'calling');
   for (let i = 0; i < 30 * 2; i++) { put(p, { x: a.x + ag.FOLLOW.lost + 50, y: a.y }); ag.updateResident(a, 1 / 30); }
-  assert.ok(!a.follow, 'stopped');
+  assert.ok(!a.follow && a.lostWait, 'stopped, to wait for her');
+  // (Batch B: passing by no longer picks them up; she has to come right up to them.)
+  put(a, { x: a.x, y: a.y }); a.waitAt = null;
   put(p, { x: a.x + ag.FOLLOW.regain - 20, y: a.y }); ag.updateResident(a, 1 / 30);
+  assert.ok(!a.follow, 'not picked up in passing');
+  put(p, { x: a.x + ag.FOLLOW.fetch - 20, y: a.y }); ag.updateResident(a, 1 / 30);
   assert.ok(a.follow, 'coming again');
   quiet();
 });

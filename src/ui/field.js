@@ -204,6 +204,10 @@ function residents(c, fl, d) {
   const p = G.player;
   let steady = false, walking = false;
   exit.x = plaza.tower.x - 80; exit.y = plaza.tower.y;
+  // Two or more keeping up with her, close and unhurried: one small "N following" over Iris, not a line and a tag
+  // for each of them. Anyone falling behind, lost, held by the hand or calling still gets their own.
+  const easy = r => r.steady && r.dazed && !r.stay && !(r.hidden > 0) && r.follow && p.hand !== r && distance(p, r) <= FOLLOW.slow;
+  const group = G.residents.filter(r => there(r) && easy(r)).length;
   for (const r of G.residents) {
     if (!there(r)) continue;
     // A Watcher's hands on someone awake: the grip runs down in red. Hit it.
@@ -221,10 +225,16 @@ function residents(c, fl, d) {
       const q = over(r, 2.05, r.r + 42);
       if (visible(q) && G.hint?.ref !== r) tag(c, r.hidden > 0 ? `hidden ${Math.ceil(r.hidden)}s` : `masked ${Math.ceil(r.masked)}s`, q.x, q.y, r.hidden > 0 ? BONE : EXIT);
     }
+    // Lost, and waiting in a doorway for her to come back (src/agents.js dazed): where they are.
+    if (r.dazed && r.lostWait && !(r.hidden > 0) && !arrow(c, r, BONE, r.name + ' is waiting · go back')) {
+      const q = over(r, 2.05, r.r + 42);
+      if (visible(q) && G.hint?.ref !== r) tag(c, `${r.name} is waiting for you`, q.x, q.y);
+    }
     if (r.steady && r.dazed && !r.stay && !(r.hidden > 0)) {
       steady = true;
       const dist = distance(p, r), a = over(p, .6, 0), b = over(r, .6, 0), held = p.hand === r;
       if (r.follow) walking = true;
+      if (group >= 2 && easy(r)) continue;
       if (!r.follow && arrow(c, r, RED, r.name + ' lost you · go back')) continue;
       if (a.behind || b.behind) continue;
       const far = dist > FOLLOW.lost, slow = dist > FOLLOW.slow;
@@ -249,6 +259,7 @@ function residents(c, fl, d) {
       progress(c, q.x, q.y + 4, 15, 1 - r.shutT / ESC.shut, RED);
     } else if (r.doubt >= 3) { line(c, q.x - 9, q.y + 10, q.x + 9, q.y + 10, BONE, 2); tag(c, 'READY', q.x, q.y - 26, SEAM); }
   }
+  if (group >= 2) { const q = over(p, 2.05, p.r + 42); if (visible(q) && !G.hint) tag(c, `${group} following`, q.x, q.y, EXIT); }
   // Nobody to walk out and nobody to defend: the one the objective names, if they are off in the distance.
   if (!steady && !G.stand && fl.who && there(fl.who) && distance(p, fl.who) > 300) arrow(c, fl.who, fl.step === 2 ? SEAM : BONE, fl.who.name);
   if (steady) {

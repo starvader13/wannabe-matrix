@@ -200,6 +200,8 @@ export function sfx(name, at = null) {
     // A bolt stopping in the air: a ripple, like a finger on a wineglass.
     case 'stopBolt': tone(1320, 1240, 0.6, 'sine', 0.05); tone(660, 640, 0.8, 'triangle', 0.04); break;
     case 'chime': tone(659, 659, 0.55, 'sine', 0.05); tone(523, 523, 0.8, 'sine', 0.05, 0.34); break;     // the loudspeakers: two soft notes, falling (src/civic.js)
+    // Someone in the street, frightened: a sharp breath in and a cry cut short (a fight starting near them, src/agents.js scatter).
+    case 'gasp': hiss(0.16, 0.1, 1500, 0.8); tone(640, 380, 0.24, 'sawtooth', 0.022); tone(960, 520, 0.18, 'triangle', 0.018, 0.03); break;
     case 'tell': tone(2100, 2600, 0.07, 'sine', 0.06); tone(1050, 1300, 0.09, 'triangle', 0.04); break;
     case 'landBig': play('thud', { vol: 0.9, at }); tone(80, 34, 0.45, 'sine', 0.32); hiss(0.25, 0.18, 700, 0.6); break;
     // The street: a hand on a bonnet, a body into a door, a windscreen going, a car losing patience.

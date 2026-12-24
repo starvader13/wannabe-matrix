@@ -12,7 +12,7 @@
 //
 // Their dice are their own (a small seeded generator), so the game's dice, and every test that rolls them, are untouched.
 import { G } from './state.js';
-import { T, W, H, places, parkSpots, tileAt, findPath, followPath, tickIdle, roomAt, moveEntity, crossingAt, PAVE, PLAZA, GRASS, BUILD, ROAD } from './world.js';
+import { T, W, H, places, buildings, parkSpots, tileAt, findPath, followPath, tickIdle, roomAt, moveEntity, crossingAt, PAVE, PLAZA, GRASS, BUILD, ROAD } from './world.js';
 import { things } from './things.js';
 import { activeQuality, saverOn } from './quality.js';
 import { MIND, events } from './mind/senses.js';
@@ -20,6 +20,8 @@ import { ST, LINES, quiet, bubble } from './street.js';
 import { mulberry, TAU, angDiff } from './util.js';
 import { areaAt, WARN, QUIET, REOPEN } from './civic.js';
 import { kerbWait, offRoad, kerbLog } from './traffic.js';
+import { fightZone, awayFrom, doorAway, sinceFight, PANIC } from './panic.js';
+export { awayFrom };
 
 export const CAP = { high: 30, medium: 15, low: 0 };
 // px from Iris: where they live (fewer people keep closer, so the street round her looks as full), when they are let
@@ -29,7 +31,7 @@ const SPAWN_MIN = 400;
 const rnd = mulberry(0x5eed1);
 const r = (a = 1, b) => (b === undefined ? rnd() * a : a + rnd() * (b - a));
 // fill: making several a frame (a new street); open: and they may be made in plain sight (the title, a real jump).
-export const EX = { pool: [], cap: 0, calmT: 0, fill: true, open: true, last: null, spots: null, groups: new Map(), barkT: -99, crowd: 0, crowdT: 0, faded: null };
+export const EX = { pool: [], cap: 0, calmT: 0, back: 0, backAt: -99, fill: true, open: true, last: null, spots: null, groups: new Map(), barkT: -99, crowd: 0, crowdT: 0, faded: null };
 // The crowd's dice, for anything said or done about them elsewhere (src/crowd.js), so the game's own are untouched.
 export const exRoll = () => rnd();
 
@@ -122,7 +124,7 @@ function dress(e) {
   e.habit = rnd() < .3 ? 'phone' : 'wait';
   e.chatty = rnd();
   e.lookT = 0; e.lookAt = null; e.lookUntil = 0; e.inStep = null; e.talking = false; e.listening = false;
-  e.reaction = null; e.stun = 0; e.kx = e.ky = 0; e.bumpAt = -99; e.held = null;
+  e.reaction = null; e.stun = 0; e.kx = e.ky = 0; e.bumpAt = -99; e.held = null; e.cower = false;
 }
 
 /* ---------- when there must be nobody ---------- */
@@ -145,11 +147,14 @@ export function clearExtras() {
 }
 // Their words go with them: a body let go is soon someone else.
 function unsay(e) { const f = G.floaters; for (let i = f.length - 1; i >= 0; i--) if (f[i].owner === e) f.splice(i, 1); }
-// Trouble near Iris: a fight, a Watcher, an incident. Returns where it is, or null. Bullet time alone is not trouble:
-// a wall run or Focus with nobody to fight leaves the street as it was.
+// Trouble near Iris: a fight (src/panic.js fightZone: a Watcher at it, a real blow, a shot, Iris down), a Watcher
+// walking the street, an incident. Returns where it is, or null. Bullet time alone is not trouble: a wall run or Focus
+// with nobody to fight leaves the street as it was; nor is a punch or a kick at nothing (the old street emptied at
+// every swing of hers, and those who fled stood frozen where they stopped).
 function trouble() {
   const p = G.player;
-  if ((p.atk && p.atk.phase !== 'idle') || p.ko > 0) return p;
+  const z = fightZone();
+  if (z) return z;
   for (const u of G.ushers) if (u.alive && !u.leaving && !u.away && Math.hypot(u.x - p.x, u.y - p.y) < 900) return u;
   // A shot, a crash or a Watcher's blow clears the street round it; a row between two residents only the few metres round them.
   for (const i of ST.inc) if (i.until > MIND.now && Math.hypot(i.x - p.x, i.y - p.y) < (i.panic ? 600 : 260)) return i;
@@ -172,7 +177,8 @@ export function updateExtras(dt, inView = G.inView) {
   EX.cap = cap;
   NEAR = 420 + 340 * Math.min(1, cap / 30); FAR = NEAR + 220;
   if (extrasGone() || !cap) { if (list.length) clearExtras(); EX.fill = true; count(dt); return; }
-  if (held()) { count(dt); return; }
+  // (Stood where they are, not frozen mid-stride: the walk stops with them.)
+  if (held()) { for (const e of list) e.moving = false; count(dt); return; }
   if (!EX.spots) EX.spots = makeSpots();
   // A fade's peak: cleared once, in the dark, and the street made again as the picture comes back.
   if (G.fade && EX.faded !== G.fade) { EX.faded = G.fade; clearExtras(); EX.fill = true; }
@@ -185,7 +191,8 @@ export function updateExtras(dt, inView = G.inView) {
   pathBudget = 2;
   const bad = trouble();
   if (bad) EX.calmT = 8;
-  else if (EX.calmT > 0) EX.calmT -= dt;
+  else if (EX.calmT > 0) { EX.calmT -= dt; if (EX.calmT <= 0) EX.back = 10; }     // calm again: people step back out of doors
+  if (EX.back > 0) EX.back -= dt;
   // Make people: a few at once when the street is new (behind the title, after a jump), then one at a time, out of shot.
   if (!bad && EX.calmT <= 0 && list.length < cap) {
     const n = EX.fill ? Math.min(cap - list.length, 4) : 1;
@@ -244,21 +251,29 @@ function spawn(seen, fill, open) {
   for (let tries = 0; tries < 14; tries++) {
     // At a fill, half of them are already where they were going; otherwise they come in from out of shot.
     const atSpot = fill && rnd() < .5;
-    let x, y;
+    let x, y, door = null;
     const s = atSpot ? pickSpot(null, 560) : null;
-    if (s) { x = s.x + r(-10, 10); y = s.y + r(-10, 10); }
+    // The street calm again after a fight: now and then someone steps back out of a doorway, in plain sight.
+    if (!s && EX.back > 0 && G.t - EX.backAt > .5 && rnd() < .5) {
+      const ds = buildings.map(b => b.door).filter(d => { const k = Math.hypot(d.x - p.x, d.y - p.y); return k > 120 && k < NEAR - 60 && !curfewAt(d.x); });
+      const inShot = ds.filter(d => seen(d.x, d.y)), from = inShot.length && rnd() < .75 ? inShot : ds;      // (seen to: that is the point)
+      door = from.length ? from[Math.floor(rnd() * from.length)] : null;
+    }
+    if (door) { x = door.x + r(-6, 6); y = door.y + r(-2, 4); }
+    else if (s) { x = s.x + r(-10, 10); y = s.y + r(-10, 10); }
     else {
       const a = r(TAU), d = r(fill ? 160 : SPAWN_MIN, NEAR - 40);
       x = p.x + Math.cos(a) * d; y = p.y + Math.sin(a) * d;
     }
     const t = tileAt(Math.floor(x / T), Math.floor(y / T));
     if ((t !== PAVE && t !== PLAZA && t !== GRASS) || !roomAt(x, y, 9) || curfewAt(x)) continue;
-    if (!(fill && open) && seen(x, y)) continue;
+    if (!(fill && open) && !door && seen(x, y)) continue;
     if (G.extras.some(o => Math.hypot(o.x - x, o.y - y) < 22) || G.residents.some(o => Math.hypot(o.x - x, o.y - y) < 22)) continue;
     const e = EX.pool.pop() || make(made++);
     dress(e);
     e.x = x; e.y = y; e.out = false; e.path = null; e.moving = false; e.facing = r(TAU);
     G.extras.push(e);
+    if (door) EX.backAt = G.t;
     if (s) arrive(e, s, r(3, 14));
     else go(e);
     return e;
@@ -275,6 +290,7 @@ function leaveSpot(e) {
 }
 function go(e) {
   leaveSpot(e);
+  e.cower = false;
   const s = pickSpot(e);
   if (!s) { e.act = { type: 'stroll', t: r(2, 5) }; return; }
   s.who.push(e);
@@ -312,6 +328,8 @@ function step(e, dt, bad, seen) {
   tickIdle(e, dt);                  // the squeeze runs down when no route is walked too (src/world.js)
   if (e.reaction) { e.reaction.age += dt; if (e.reaction.age >= e.reaction.total) e.reaction = null; }
   if (e.stun > 0) { e.stun -= dt; e.moving = false; return; }
+  // Control is reaching for them (src/agents.js reinforce): stopped dead, turned to her.
+  if (e.turning) { e.moving = false; e.facing = Math.atan2(p.y - e.y, p.x - e.x); return; }
   if (Math.abs(e.kx) + Math.abs(e.ky) > 4) { moveEntity(e, e.kx * dt, e.ky * dt); const k = Math.exp(-9 * dt); e.kx *= k; e.ky *= k; }
   e.moving = false;
   // Control's mass look: stand still, turned with everyone else, then carry on (src/grip.js).
@@ -322,9 +340,12 @@ function step(e, dt, bad, seen) {
   // Stood still out in the road: off it to the kerb first (src/traffic.js offRoad).
   if (offRoad(e, dt, e.speed)) return;
   // Trouble: out of it, briskly, away from where it is. A curfew: indoors.
+  // Some duck into the nearest doorway that is not towards it, and are gone indoors; the rest run (close by) or hurry
+  // (further off) well away, after a startled look at it (nearer, sooner).
   if (bad && act.type !== 'leave') {
     leaveSpot(e);
-    e.act = { type: 'leave', t: 0, to: awayFrom(e, bad), run: Math.hypot(e.x - bad.x, e.y - bad.y) < 400 };
+    const d = Math.hypot(e.x - bad.x, e.y - bad.y), door = rnd() < .4 ? doorAway(e, bad, buildings.map(b => b.door), 220) : null;
+    e.act = { type: 'leave', t: 0, to: door ? { x: door.x, y: door.y } : awayFrom(e, bad), run: d < 400, door: !!door, start: Math.min(.6, d / 1200) + r(.05, .25) };
     e.lookAt = { x: bad.x, y: bad.y }; e.lookUntil = G.t + .8;
     e.path = null;
   } else if (curfewAt(e.x) && act.type !== 'leave' && act.type !== 'home') {
@@ -345,6 +366,7 @@ function step(e, dt, bad, seen) {
       const s = e.act.spot;
       if ((e.act.start -= dt) > 0) { e.lookAt = { x: s.x, y: s.y }; e.lookUntil = G.t + .5; return; }
       if (irisOn(s) && Math.hypot(s.x - e.x, s.y - e.y) < 60) { go(e); return; }        // she has stood on it meanwhile
+      if (e.wedgeT > 1.5) { e.wedgeT = 0; e.squeeze = 0; e.passT = 0; go(e); return; }  // wedged against her, no way round: another way
       // Getting nowhere (Iris, or a knot of people, stood in the one way through, a pavement a body wide beside a
       // shop): under 6 px in a second, they think better of it and go somewhere else. Not while waiting
       // to cross.
@@ -400,16 +422,25 @@ function step(e, dt, bad, seen) {
     case 'leave': {
       const a = e.act;
       a.t += dt;
-      // The street calm again (eight seconds without trouble): back to the day, wherever they have got to. (Those who
-      // fled in plain sight stood where they stopped, frozen, until the camera looked away.)
+      // The street calm again (eight seconds without trouble): back to the day, wherever they have got to.
       if (!bad && EX.calmT <= 0) { go(e); return; }
+      if ((a.start -= dt) > 0) { if (bad) { e.lookAt = { x: bad.x, y: bad.y }; e.lookUntil = G.t + .3; } return; }
+      // Into the doorway, and indoors: gone, even in plain sight (that is what a door is for).
+      if (a.door && Math.hypot(a.to.x - e.x, a.to.y - e.y) < 14) { e.out = true; return; }
       // There, or getting nowhere (under 6 px in 2 s): with the trouble still close, further off; else they stand and
       // watch it from where they are.
       const g = a.got || (a.got = { x: e.x, y: e.y, t: 0 });
       let there = Math.hypot(a.to.x - e.x, a.to.y - e.y) < 16 && tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) !== ROAD;
       if ((g.t += dt) >= 2) { if (Math.hypot(e.x - g.x, e.y - g.y) < 6) there = true; Object.assign(g, { x: e.x, y: e.y, t: 0 }); }
       if (there && bad && Math.hypot(e.x - bad.x, e.y - bad.y) < 400) { const to = awayFrom(e, bad); if (Math.hypot(to.x - e.x, to.y - e.y) > 40) { a.to = to; e.path = null; there = false; } }
-      if (there) { if (bad) { e.lookAt = { x: bad.x, y: bad.y }; e.lookUntil = G.t + .5; } return; }
+      // Where they stopped: hunched and watching it, shifting from foot to foot (never a statue in the street), and a
+      // step further back now and then while it goes on.
+      if (there) {
+        e.cower = !!bad;
+        if (bad) { e.lookAt = { x: bad.x, y: bad.y }; e.lookUntil = G.t + .5; e.facing += angDiff(Math.atan2(bad.y - e.y, bad.x - e.x), e.facing) * Math.min(1, 4 * dt); }
+        return;
+      }
+      e.cower = false;
       walkTo(e, dt, a.to, a.run ? 95 : e.speed * 1.3);
       return;
     }
@@ -420,25 +451,6 @@ function step(e, dt, bad, seen) {
   }
 }
 
-// Where to hurry off to, away from trouble: somewhere to walk to on this side of the map's edge (straight away from it
-// at the edge of town is off the map: no route there, and they would stand in the edge road, in shot, for ever). As
-// far off as there is, turning aside if need be (along the edge), and well back from the kerb; failing all, where they
-// stand.
-export function awayFrom(e, bad) {
-  const a = Math.atan2(e.y - bad.y, e.x - bad.x), from = Math.hypot(e.x - bad.x, e.y - bad.y);
-  for (const d of [600, 450, 320, 200]) for (const turn of [0, .5, -.5, 1, -1, 1.5, -1.5, 2, -2]) {
-    const x = e.x + Math.cos(a + turn) * d, y = e.y + Math.sin(a + turn) * d, tx = Math.floor(x / T), ty = Math.floor(y / T), t = tileAt(tx, ty);
-    if (Math.hypot(x - bad.x, y - bad.y) < from + 100) continue;                    // (always well away from it)
-    const clear = [[-12, 0], [12, 0], [0, -12], [0, 12]].every(([ox, oy]) => tileAt(Math.floor((x + ox) / T), Math.floor((y + oy) / T)) !== ROAD);
-    if (tx >= 2 && ty >= 2 && tx < W - 2 && ty < H - 2 && (t === PAVE || t === PLAZA || t === GRASS) && clear && roomAt(x, y, 9)) return { x, y };
-  }
-  // Nowhere well away (hemmed in at the edge of town): anywhere round them no nearer to it, closest first.
-  for (const d of [120, 200, 320]) for (let k = 0; k < 16; k++) {
-    const x = e.x + Math.cos(k * Math.PI / 8) * d, y = e.y + Math.sin(k * Math.PI / 8) * d, tx = Math.floor(x / T), ty = Math.floor(y / T), t = tileAt(tx, ty);
-    if (Math.hypot(x - bad.x, y - bad.y) >= from && tx >= 1 && ty >= 1 && tx < W - 1 && ty < H - 1 && (t === PAVE || t === PLAZA || t === GRASS) && roomAt(x, y, 9)) return { x, y };
-  }
-  return { x: e.x, y: e.y };
-}
 // Along a pedestrian route to `to`; true on arrival. Routes are shared out, two a frame across the crowd.
 function walkTo(e, dt, to, speed) {
   if (!e.path || e.pathTo !== to) {

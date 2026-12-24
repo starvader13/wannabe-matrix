@@ -9,6 +9,10 @@
 // corner: Iris stands still at the kerb end of a zebra, by a junction's corner, four minutes at a time (the play-test's
 // gridlock beside her). SOLIDS=1 lays down the 3D street's furniture (and the café's table), as in the browser, and the planner's map
 // with it (src/nav.js), as src/main.js does while the loading screen is up.
+// fight: a fight in a busy street every minute (Iris, two Watchers on her, half a minute; then half a minute's calm),
+// in step 4, so Control reaches for bystanders too (src/agents.js reinforce). Running is no excuse here: everyone who
+// flees or scatters counts in the road metrics, and it also prints how much of the street ran (scatterMin), how many
+// were taken (turned), and the longest anyone hid after the street went quiet (hideAfter).
 // tests/traffic-soak.test.mjs runs it for several seeds and holds it to the bar.
 const mem = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
@@ -82,7 +86,10 @@ for (let ty = 2; ty < world.H - 2; ty++) for (let tx = 2; tx < world.W - 2; tx++
 let rs = SEED * 7 + 3; const pr = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
 const onRoad = e => world.tileAt(Math.floor(e.x / T), Math.floor(e.y / T)) === ROAD;
 // A fight, a run or a grab happens where it happens (src/agents.js ROAD_OK): those are not idling.
-const FREE = e => !['fight', 'flee', 'steal'].includes(e.act.type);
+const FIGHT = VARIANT === 'fight';
+const FREE = e => !(FIGHT ? ['fight', 'steal'] : ['fight', 'flee', 'steal']).includes(e.act.type);
+const fx = { scatter: [], turned: 0, hideAfter: 0, hideWho: '', ep: null };
+if (FIGHT) G.stage = 4;
 
 const gain = new Map(), wStill = new Map(), inCar = new Map(), odo = new Map(), was = new Map(), idle = new Map(), on = new Map(), still = new Map(), held = new Map();
 const worst = { idle: [0, ''], on: [0, ''], stuck: [0, ''], kerbEx: [0, ''], kerbRes: [0, ''], carOverlap: [0, ''], inCar: [0, ''], wStill: [0, ''], wNoGain: [0, ''], wDither: [0, ''], held: [0, ''] };
@@ -127,12 +134,36 @@ function behindStep() {
   }
 }
 let i0 = 0;
+// The fight variant: each minute Iris is put on a pavement near a resident (the street round her busy), and two
+// Watchers come at her for 30 s; then they are gone and the street has 30 s to come back.
+function fightStep() {
+  const t = (i0 * dt) % 60;
+  if (i0 % (60 / dt) === 0) {
+    const rs2 = G.residents.filter(r => r.alive && !r.away && !r.dazed && !r.bot);
+    const r0 = rs2[Math.floor(pr() * rs2.length)];
+    const near = pave.filter(q => Math.hypot(q[0] - r0.x, q[1] - r0.y) < 200);
+    const [x, y] = near.length ? near[Math.floor(pr() * near.length)] : pave[Math.floor(pr() * pave.length)];
+    p.x = x; p.y = y; p.stand = { x, y };
+    for (let k = 0; k < 2; k++) { const g = ag.spawnGuard(p); if (g) { g.spawnT = 0; g.relentless = true; } }
+    fx.ep = { at: i0, measured: false, n0: G.ushers.length };
+  }
+  if (fx.ep && !fx.ep.measured && t >= 4) {
+    // 4 s in: of the ordinary residents within the fight's reach, how many are getting out of it.
+    const z = { x: p.x, y: p.y }, inR = G.residents.filter(r => r.alive && !r.away && !r.dazed && !r.awake && !r.bot && !r.kin && Math.hypot(r.x - z.x, r.y - z.y) < 400);
+    if (inR.length >= 2) fx.scatter.push(inR.filter(r => ['scatter', 'flee'].includes(r.act.type) || Math.hypot(r.x - z.x, r.y - z.y) > 300).length / inR.length);
+    fx.ep.measured = true;
+  }
+  if (t >= 30 && G.ushers.length) { for (const u of G.ushers) { u.alive = false; G.ents = G.ents.filter(x => x !== u); } G.ushers.length = 0; }
+  p.x = p.stand.x; p.y = p.stand.y;
+  if (t >= 30) for (const r of G.residents) if (r.act.type === 'scatter' && t - 30 > fx.hideAfter) { fx.hideAfter = t - 30; fx.hideWho = `${r.name} ${r.act.phase} at ${Math.round(r.x)},${Math.round(r.y)}`; }
+}
 // How long any car near Iris (in the camera's reach, 700 px) has stood without moving, at a stretch. (From 30 s in:
 // the first seconds the cars are where they were dealt and the crowd is all just made round her, crossing at once.)
 const carStood = new Map(); let carStill = [0, ''];
 for (let i = 0; i < 60 * mins / dt; i++) {
   i0 = i;
-  if (VARIANT === 'behind') behindStep();
+  if (FIGHT) fightStep();
+  else if (VARIANT === 'behind') behindStep();
   // (Back on her spot if shoved 40 px off it, or over the kerb: a Watcher of Control's shoves her as it likes, and a
   // car rightly waits on her out in its lane. Idle on the pavement is the case here.)
   else if (ZEBRA) {
@@ -247,7 +278,8 @@ for (let i = 0; i < 60 * mins / dt; i++) {
 frames.sort((a, b) => a - b);
 const r3 = x => +x.toFixed(3), n = frames.length;
 console.log(JSON.stringify({
-  seed: SEED, variant: VARIANT, solids: !!process.env.SOLIDS, mins, ...(zebraHead ? { head: zebraHead.map(Math.round), irisMoved: zebraMoved } : {}),
+  seed: SEED, variant: VARIANT, solids: !!process.env.SOLIDS, mins,
+  ...(FIGHT ? { scatterMin: fx.scatter.length ? +Math.min(...fx.scatter).toFixed(2) : null, scatterAvg: fx.scatter.length ? +(fx.scatter.reduce((a, b) => a + b, 0) / fx.scatter.length).toFixed(2) : null, turned: ag.RF.turnedTotal || 0, hideAfter: +fx.hideAfter.toFixed(1), hideWho: fx.hideWho } : {}), ...(zebraHead ? { head: zebraHead.map(Math.round), irisMoved: zebraMoved } : {}),
   carStill: +carStill[0].toFixed(1), carStillWho: carStill[1], ...(VARIANT === 'behind' ? { trials } : {}), knots: tr.knots.n, knotPass: tr.knots.pass, gaveUp: { extras: tr.kerbLog.extras, residents: tr.kerbLog.residents },
   carOverlap: Math.round(worst.carOverlap[0]), carOverlapWho: worst.carOverlap[1], inCar: +worst.inCar[0].toFixed(1), inCarWho: worst.inCar[1], flowMin: +flowMin.toFixed(2),
   roadIdle: +worst.idle[0].toFixed(1), roadIdleWho: worst.idle[1], onRoad: +worst.on[0].toFixed(1), onRoadWho: worst.on[1],

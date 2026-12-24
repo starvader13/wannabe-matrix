@@ -1,9 +1,9 @@
 import { G, feed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
-import { setBodies, T, PW, PH, places, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, tickIdle, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
+import { setBodies, T, PW, PH, places, buildings, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, tickIdle, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
 import { navFollow, navSpot } from './nav.js';
 import { lightFor, kerbWait, offRoad, kerbLog, slipCar } from './traffic.js';
-import { rand, pick, dist, clamp, TAU } from './util.js';
+import { rand, pick, dist, clamp, TAU, angDiff } from './util.js';
 import { knockedDown } from './reactions.js';
 import { ATK, startAttack, updateAttack, hooks, newFighter, live, targetable } from './combat.js';
 import { mod } from './deep.js';
@@ -19,8 +19,9 @@ import { pull, dayPart } from './mind/schedule.js';
 import { FRIEND, CASS_BEFORE, CASS_AFTER, ADRIAN_GREET, adrianLine } from './script/spine.js';
 import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from './mind/fight.js';
 import { SB, ST, setupStreet, wireStreet, updateStreet, streetSays, tickPerson, claimSpot, workStep, pickCafe, tailSpot, joinQueue, queueStep, mealStep,
-  coverLunch, companion, freeToMeet, unstaffed, paceWith, meetPlan, meetStep, afterChat, afterTheft, filmStep, filmed, alarmFrom, say, LINES as SAYS } from './street.js';
+  coverLunch, companion, freeToMeet, unstaffed, paceWith, meetPlan, meetStep, afterChat, afterTheft, filmStep, filmed, alarmFrom, say, crowdOn, LINES as SAYS } from './street.js';
 import { Nm, poss } from './names.js';
+import { fightZone, sinceFight, awayFrom, doorAway, PANIC } from './panic.js';
 import { sendHome, curfewToken, closedAt, homeSpot, updateCivic, homePace, offWork, civicHarm, lingering } from './civic.js';
 
 // Slots 1 to 6 are the six authored sleepers (src/script/rescues.js SLOT); everyone else is a name in the street.
@@ -71,7 +72,7 @@ export const relOf = (a, o) => a.rel.get(o.id) || 0;
 export function addRel(a, o, d) { a.rel.set(o.id, clamp(relOf(a, o) + d, -100, 100)); }
 const eff = a => (a.awake ? 1.3 : 0.8);          // sleepers are calmer: Lethe is playing them
 const nearestPlace = (list, a) => list.reduce((b, s) => (!b || dist(s.door, a) < dist(b.door, a) ? s : b), null);
-const BUSY = ['fight', 'flee', 'steal', 'chat', 'listen'];
+const BUSY = ['fight', 'flee', 'steal', 'chat', 'listen', 'scatter'];
 // Lethe plays every sleeper, and it deals with the woken through its Shades: sleepers leave them alone.
 // Free to be talked to: not in the middle of something, and not standing in a café queue (they would lose their place).
 const available = o => live(o) && !o.dazed && !BUSY.includes(o.act.type) && !(o.act.type === 'eat' && o.act.phase === 'queue');
@@ -100,6 +101,7 @@ export function describe(a) {
     case 'steal': return o ? 'eyeing ' + o.name : 'up to something';
     case 'fight': return o ? 'fighting ' + o.name : 'fighting';
     case 'flee': return them ? 'running from ' + them : a.act.from ? 'running from ' + a.act.from : 'running';
+    case 'scatter': return a.act.phase === 'do' ? (a.act.door ? 'pressed into a doorway, out of the fight' : 'keeping well back from the fight') : 'getting away from the fight';
     case 'avoid': return 'keeping well clear of you';
     case 'goto': return o ? (doing ? 'standing with ' : 'making for ') + them : (doing ? 'waiting at the ' : 'on the way to the ') + a.act.label;
     case 'follow': return 'following ' + them;
@@ -463,7 +465,8 @@ function chase(a, o, dt, speed) {
   // to striking distance: a planter between them is walked round, not pushed against. A resident walking over to
   // someone for a word (not after them in a fight or a grab, not keeping up with Iris) goes as anyone on foot does:
   // by the pavement, over the road at a zebra when the lights say so, never down the middle of it.
-  const calm = a.kind === 'resident' && (a.act.type === 'chat' || a.act.type === 'goto');
+  // (Trailing someone, too: Tobiah after Ines spent ten seconds at a time out in the road. By the zebras now.)
+  const calm = a.kind === 'resident' && (a.act.type === 'chat' || a.act.type === 'goto' || a.act.type === 'follow');
   const straight = d < 150 && !(a.around > 0) && lineClear(a, o) && !(calm && G.is3d && roadBetween(a, o))
     && (!bump || d < 34 || legClear(a, { x: a.x + (o.x - a.x) * (d - 30) / d, y: a.y + (o.y - a.y) * (d - 30) / d }, r))
     && !(a.kind === 'usher' && o.kind === 'resident' && o.dazed && !stepIn(a, o));      // (one to take hold of: right up to them)
@@ -525,7 +528,9 @@ function chase(a, o, dt, speed) {
 // another stood on never got there, and a resident walked through them.
 const both = [null, null];
 setBodies(() => { both[0] = G.ents; both[1] = G.extras; return both; });
-const ROAD_OK = new Set(['fight', 'flee', 'steal']);
+// (Not a run: someone running from trouble still waits at the kerb for the lights and the cars, and steps off the road
+// if they stop in it. A fight in a busy street sent its residents straight over the junction, and the cars waited.)
+const ROAD_OK = new Set(['fight', 'steal']);
 // Waiting longer than a full turn of the lights to cross, an errand given up counts as given up at the kerb (kerbLog).
 const KERB_STARVED = 12;
 // Keeping by Iris, or by someone on the move (walking with her, going to someone, listening to her), out in the road:
@@ -541,6 +546,9 @@ const dayPace = a => DAY_PACE[dayPart(a)] || 1;
 
 export function updateResident(a, dt) {
   if (a.away) return;               // Lethe is driving this body directly right now
+  a.cower = false;                  // (set again below while they hide from a fight: the hunch, src/render3d.js)
+  // Control is reaching for them (reinforce): they stop dead, and shake, and turn to face her.
+  if (a.turning) { a.moving = false; a.path = null; const p = G.player; if (p) a.facing = Math.atan2(p.y - a.y, p.x - a.x); return; }
   tickIdle(a, dt);                  // the squeeze runs down when no route is walked too (src/world.js)
   mindTick(a, dt);                  // a few times a second: look, listen, remember, maybe react
   if (a.raiseT > 0 && a.act.type !== 'report') a.raiseT = 0;
@@ -558,6 +566,8 @@ export function updateResident(a, dt) {
   // Stood still out in the road: off it to the kerb first, then on with the day (src/traffic.js offRoad).
   if (ROAD_OK.has(a.act.type) || withHer(a)) a.kerbTo = null;
   else if (offRoad(a, dt, a.speed)) return;
+  // Wedged against Iris where there is no way round her (src/world.js slideRound): they turn back, another way.
+  if (a.wedgeT > 3 && !a.dazed) { a.wedgeT = 0; a.squeeze = 0; a.passT = 0; if (a.act.spot && a.act.spot.who === a) a.act.spot.who = null; planMiss(a, a.act.type); decide(a); return; }
   if (a.bot) watch(a, dt);
   updateAttack(a, dt);
   const act = a.act;
@@ -662,7 +672,9 @@ export function updateResident(a, dt) {
 
     case 'flee':
       act.t -= dt;
-      if (followPath(a, dt, a.speed * 1.4) || act.t <= 0) {
+      const kerb = atKerb(a);
+      if (kerb) { a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x); if (a.kerbT > SCATTER.kerbMax) act.t = 0; }
+      if ((!kerb && followPath(a, dt, a.speed * 1.4)) || act.t <= 0) {
         // Clear of it: a look back, then home if hurt, or off to find whoever they belong with, or on with the day.
         const al = a.alarm; a.alarm = null;
         if (al) { a.lookAt = { x: al.x, y: al.y }; a.lookUntil = G.t + 1.6; }
@@ -677,6 +689,8 @@ export function updateResident(a, dt) {
       act.t -= dt;
       if (followPath(a, dt, a.speed * 1.15) || act.t <= 0) decide(a);
       break;
+
+    case 'scatter': scatterAct(a, act, dt); break;
 
     // Sent somewhere by name: a place, a point, or after a person.
     case 'goto':
@@ -778,7 +792,9 @@ export function wake(a) {
 // slower than hers). Past `slow` the line between them warns her (src/ui/field.js); past `lost` for `grace` seconds they
 // stop, and come again inside `regain`. Holding her hand they keep her pace, which she keeps to `hand`.
 export const HAND_STAGGER = 0.8;          // seconds a follower reels when a Watcher knocks their hand out of Iris's
-export const FOLLOW = { near: 1.8, far: 2.6, farAt: 160, slow: 350, lost: 600, grace: 5, regain: 350, hand: 120 };
+// A follower lost for `grace` seconds does not wait to be passed by: they make for the nearest doorway (within `door`)
+// and wait there, out of the street, until Iris comes right up to them (`fetch`) or asks them along.
+export const FOLLOW = { near: 1.8, far: 2.6, farAt: 160, slow: 350, lost: 600, grace: 5, regain: 350, hand: 120, fetch: 80, door: 320, gap: 56, gain: 2.2 };
 function dazed(a, dt) {
   const p = G.player;
   if (a.act.type !== 'dazed') a.act = { type: 'dazed', t: 0.5 };
@@ -793,17 +809,34 @@ function dazed(a, dt) {
     a.facing = f; a.lostT = 0;
     return;
   }
+  // Lost and waiting in a doorway: there first, then they stay, until she is right beside them (or asks them along:
+  // anything that lets them go again clears the wait). Before, one lost re-attached the moment she passed within
+  // 350 px, and they piled up behind her.
+  if (a.lostWait && !a.stay) { a.lostWait = false; a.waitAt = null; }
+  if (a.lostWait && live(p) && dist(a, p) < FOLLOW.fetch) { a.lostWait = false; a.waitAt = null; a.stay = false; a.follow = true; a.lostT = 0; feed(`${a.name} sees you and comes.`, 'good'); }
+  if (a.lostWait && a.waitAt && dist(a, a.waitAt) > 8) { chase(a, a.waitAt, dt, a.speed * FOLLOW.near); return; }
   // Hidden in a doorway, or before the Watchers are dealt with, they stay put. Once steady, they keep up unasked.
-  if (!a.steady || a.stay || a.hidden > 0 || !live(p)) { if (live(p) && dist(a, p) < 120 && !(a.hidden > 0)) a.facing = Math.atan2(p.y - a.y, p.x - a.x); return; }
+  if (!a.steady || a.stay || a.hidden > 0 || !live(p)) { if (live(p) && dist(a, p) < 120 && !(a.hidden > 0)) a.facing = Math.atan2(p.y - a.y, p.x - a.x); else if (a.lostWait) a.facing = Math.PI / 2; return; }
   const d = dist(a, p);
   if (a.follow && d > FOLLOW.lost) {
     a.lostT = (a.lostT || 0) + dt;
-    if (a.lostT >= FOLLOW.grace) { a.follow = false; a.lostT = 0; feed(`${a.name} lost sight of you and stopped. Go back for them.`, 'warn'); }
+    if (a.lostT >= FOLLOW.grace) {
+      a.follow = false; a.lostT = 0; a.stay = true; a.lostWait = true;
+      let door = null, bd = FOLLOW.door;
+      for (const b of buildings) { const k = dist(b.door, a); if (k < bd && tileAt(Math.floor(b.door.x / T), Math.floor(b.door.y / T)) !== ROAD) { bd = k; door = b.door; } }
+      a.waitAt = door ? { x: door.x, y: door.y } : null;
+      feed(`${a.name} lost sight of you and is waiting ${door ? 'in a doorway' : 'where they are'}. Go back for them.`, 'warn');
+    }
   } else a.lostT = 0;
   if (!a.follow && d < FOLLOW.regain) { a.follow = true; feed(`${a.name} sees you again and is coming.`, 'good'); }
   if (!a.follow) return;
-  if (d > 46) chase(a, p, dt, a.speed * (d > FOLLOW.farAt ? FOLLOW.far : FOLLOW.near));
-  else a.facing = Math.atan2(p.y - a.y, p.x - a.x);
+  // Close behind her at her pace: her own speed, plus a catch-up for every pixel over `gap`; never under their brisk
+  // walk nor over their run (still slower than her sprint: leave them behind on purpose and they fall back). The old
+  // fixed brisk walk was slower than her jog, so they trailed 124 px on average and up to 226.
+  if (d > 46) {
+    const her = Math.hypot(p.vx || 0, p.vy || 0), want = her + FOLLOW.gain * (d - FOLLOW.gap);
+    chase(a, p, dt, d > FOLLOW.farAt ? a.speed * FOLLOW.far : clamp(want, a.speed * FOLLOW.near, a.speed * FOLLOW.far));
+  } else a.facing = Math.atan2(p.y - a.y, p.x - a.x);
 }
 
 // Someone walked out of the game for good. Their cot in the Hall is empty now.
@@ -955,6 +988,7 @@ hooks.onHit = (f, t) => {
   if (f === p) p.focus = Math.min(100, p.focus + 8);
   const ev = f && (f === p || f.kind === 'resident' || t === p) ? stir('fight', t.x, t.y, { who: f, on: t }) : null;     // a blow in the street is heard
 
+  if (t.turning) unturn(t, f === p);              // a blow breaks Control's reach for them
   if (t.kind === 'resident') {
     addRel(t, f, -50);
     if (f.kind === 'usher') {
@@ -1336,6 +1370,8 @@ const heldHeat = () => !!G.player && ((G.control === 'tick' && G.player.away) ||
 let tallyT = 0;
 export function updateTally(dt) {
   tickWorld(dt);                                  // the minds' clock, the town's grid, and bullet time seen from the street
+  scatterStep(dt);                                // a fight in the street: everyone else gets out of it
+  reinforce(dt);                                  // and Control reaches for whoever is standing round it
   updateStreet(dt);                               // the café counters, the workplaces' places, a beat of the street's talk
   updateCivic(dt);                                // the three parts of town: Calm, Watched, Curfew (src/civic.js)
   // Iris hidden while Max is played, and for a moment after she is back (src/switching.js): her Wanted neither cools
@@ -1409,3 +1445,158 @@ export function updateAlly(a, dt) {
   if (bd > ATK.npc.range + foe.r - 6) chase(a, foe, dt, a.speed);
   else { a.facing = Math.atan2(foe.y - a.y, foe.x - a.x); if (a.cool <= 0) { startAttack(a, 'npc', a.facing); a.cool = rand(0.35, 0.7); } }
 }
+
+/* ---------- a fight in the street: everyone else gets out of it ---------- */
+
+// The whole street round a fight (src/panic.js fightZone) runs from it, not just the passers-by: residents too. Some
+// duck into the nearest doorway that is not towards it and press into it; the rest get well away along the
+// pavements (waiting at the kerb for the lights and the cars like anyone: a panic is no reason to stand in a road),
+// and stand hunched, watching, until the street has been quiet PANIC.CALM seconds or so. Then back to the day.
+// Who runs: anyone ordinary. Never the woken (they keep by Iris), Adrian, a stand-in (Control's own eyes: it stands
+// and watches), anyone a story beat is moving, walking with Iris, talking to her, gripped, or already in it.
+export const SCATTER = { every: 0.25, doorReach: 240, cd: 3, kerbMax: 8 };
+const SC = { t: 0, paths: 0, gaspT: -99 };
+const SCATTER_BUSY = ['fight', 'flee', 'scatter', 'steal', 'report'];
+export function scatters(a) {
+  const p = G.player;
+  return live(a) && !a.away && !a.dazed && !a.awake && !a.kin && !a.bot && !a.out && !directed(a) && !(a.escort > 0) && !a.turning && !(a.stun > 0) && !a.grab &&
+    !(G.dialog && G.dialog.speaker === a.name) && !SCATTER_BUSY.includes(a.act.type) && a.act.other !== p && !inStep(a);
+}
+export function scatterStep(dt) {
+  SC.paths = 2;                                         // routes a frame for the running (a whole street at once)
+  if ((SC.t -= dt) > 0) return;
+  SC.t = SCATTER.every;
+  const z = fightZone();
+  if (!z || !crowdOn()) return;
+  for (const a of G.residents) if (!(a.scatterCd > MIND.now) && Math.hypot(a.x - z.x, a.y - z.y) < z.r && scatters(a)) startScatter(a, z);
+}
+const DOORS = () => buildings.map(b => b.door);
+export function startScatter(a, z) {
+  const d = Math.hypot(a.x - z.x, a.y - z.y), h = a.mind ? a.mind.h : 0.5;
+  const door = h < 0.45 || d < 180 ? doorAway(a, z, DOORS(), SCATTER.doorReach) : null;
+  const to = door ? { x: door.x, y: door.y } : awayFrom(a, z);
+  a.target = null; a.path = null; a.kerbT = 0;
+  // A startled look at it first: the nearer, the sooner they move.
+  a.act = { type: 'scatter', phase: 'start', t: Math.min(0.6, d / 1100) + 0.12 + 0.2 * ((h * 7.3) % 1), age: 0, other: null, from: { x: z.x, y: z.y }, to, door: !!door, run: d < 380, n: 0 };
+  a.lookAt = { x: z.x, y: z.y }; a.lookUntil = G.t + 0.8;
+  a.scatterCd = MIND.now + SCATTER.cd;
+  if (G.t - SC.gaspT > 1.4 && G.player && Math.hypot(a.x - G.player.x, a.y - G.player.y) < 420) { SC.gaspT = G.t; sfx('gasp', { x: a.x, y: a.y }); }
+}
+function scatterAct(a, act, dt) {
+  const z = fightZone(), from = z || act.from;
+  if (z) act.from = { x: z.x, y: z.y };
+  // The fight has come to them: further off again (a few times at most).
+  if (z && act.phase !== 'start' && act.n < 3 && Math.hypot(a.x - z.x, a.y - z.y) < 150) {
+    act.n++; act.to = awayFrom(a, z); act.door = false; act.phase = 'start'; act.t = 0.05; act.run = true; a.path = null;
+  }
+  if (act.phase === 'start') {
+    a.lookAt = from; a.lookUntil = G.t + 0.3; a.facing += angTo(a, from) * Math.min(1, 8 * dt);
+    if ((act.t -= dt) > 0 || SC.paths <= 0) return;
+    SC.paths--;
+    a.path = findPath(a.x, a.y, act.to.x, act.to.y, true);
+    act.phase = a.path ? 'travel' : 'do';
+    return;
+  }
+  if (act.phase === 'travel') {
+    if (!z && sinceFight() > PANIC.CALM) { decide(a); return; }      // over before they got there: on with the day
+    if (atKerb(a)) {
+      a.facing = Math.atan2(a.path[0].y - a.y, a.path[0].x - a.x);
+      // Kept at the kerb (a long red, a car stood over the way): they hide where they are, on the pavement.
+      if (a.kerbT > SCATTER.kerbMax) { act.phase = 'do'; act.door = false; a.path = null; }
+      return;
+    }
+    if (followPath(a, dt, a.speed * (act.run ? 1.9 : 1.35)) || act.age > 30) { act.phase = 'do'; a.path = null; }
+    return;
+  }
+  // Hiding: pressed into the doorway (facing in), or hunched and watching it from well back.
+  a.cower = !!z || sinceFight() < 2;
+  if (act.door) a.facing += angDiff(-Math.PI / 2, a.facing) * Math.min(1, 6 * dt);
+  else if (from) a.facing += angTo(a, from) * Math.min(1, 4 * dt);
+  // Quiet a while (each their own while: the brave first): back to the day.
+  const h = a.mind ? a.mind.h : 0.5;
+  if ((!z && sinceFight() > PANIC.CALM + 4 * h) || act.age > 90) { a.cower = false; decide(a); }
+}
+const angTo = (a, o) => angDiff(Math.atan2(o.y - a.y, o.x - a.x), a.facing);
+
+/* ---------- Control reaches for the bystanders ---------- */
+
+// During a fight Control takes over people standing round it as reinforcements (possess). A tell first, REINF.turn
+// seconds of world time (bullet time stretches it): the body stops dead and shakes, flickers to wire, and a red ring
+// closes on it. A blow in that time breaks the reach. Then the Watcher steps out of them. Fair: one at a time, a cap
+// per fight and a wait between, both from Iris's Wanted and how far the story has gone (none in the first fight, in
+// the Warden's, or once Control has let go); never more than REINF.most on her at once; never the woken, anyone
+// walking with her, Ruth, Max, Adrian or one of the six (only a story beat takes those), never someone right beside
+// her, and someone in shot rather than not, so the tell is seen.
+export const REINF = { turn: 0.8, min: 120, max: 460, firstAt: 4, most: 4, reset: 10 };
+export const RF = { fightT: 0, cd: 0, n: 0, pending: [] };
+export function reinforceCap(heat = G.heat.get('player') || 0, stage = G.stage, act = G.act || 1) {
+  if (stage !== 4) return 0;
+  return Math.min(3, 1 + (act >= 2 ? 1 : 0) + (heat >= 60 ? 1 : 0));
+}
+export const reinforceWait = (heat = G.heat.get('player') || 0, act = G.act || 1) => Math.max(5, 12 - 2 * (act - 1) - heat / 30);
+export function hostable(c, p = G.player) {
+  if (!c || c.turning || c.out || c.away) return false;
+  const d = Math.hypot(c.x - p.x, c.y - p.y);
+  if (d < REINF.min || d > REINF.max) return false;
+  if (c.extra) return c.alive && !c.reaction && !(c.act && c.act.door && c.act.type === 'leave' && Math.hypot(c.act.to.x - c.x, c.act.to.y - c.y) < 30);
+  return live(c) && c.kind === 'resident' && !c.dazed && !c.awake && !c.kin && !c.authored && !directed(c) && !(c.escort > 0) && !c.grab &&
+    c.act.other !== p && !(G.dialog && G.dialog.speaker === c.name) && !c.roof;
+}
+function onIris(p) { return G.ushers.filter(u => u.alive && !u.leaving && u.target === p).length; }
+export function reinforce(dt) {
+  const p = G.player;
+  // The tells running: each turns when its time is up, if it still can.
+  for (let i = RF.pending.length - 1; i >= 0; i--) {
+    const k = RF.pending[i], c = k.c;
+    k.t -= dt;
+    if (!c.turning || (c.extra ? !c.alive || c.out || !G.extras.includes(c) : !live(c) || c.dazed || c.away)) { RF.pending.splice(i, 1); c.turning = null; continue; }
+    if (k.t > 0) { if (!k.second && k.t < REINF.turn / 2) { k.second = true; G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 4, t: 0, life: 0.4, color: '#ff4a3d', owner: c }); } continue; }
+    RF.pending.splice(i, 1); c.turning = null;
+    if (!p || G.realm !== 'sim' || p.away) continue;
+    RF.turnedTotal = (RF.turnedTotal || 0) + 1;
+    if (c.extra) {
+      // A passer-by has no one inside to give back: the Watcher simply stands where they stood.
+      const u = spawnGuard(p, { quiet: true }); u.x = c.x; u.y = c.y; u.spawnT = 0.6; u.kx = u.ky = 0; u.reinforce = true;
+      c.out = true;
+      G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 6, t: 0, life: 0.5, color: '#ffffff', owner: u });
+      G.stutter = Math.max(G.stutter, 0.25); sfx('glitch');
+      feed(`${Nm.control} took a passer-by's hands.`, 'bad');
+      emit('guard', u);
+    } else { const u = possess(c, p); u.reinforce = true; }
+  }
+  if (!p || G.realm !== 'sim' || p.away || G.control !== 'wren' || G.registrar || G.dialog || G.over || G.gapStop > 0) return;
+  const z = fightZone();
+  const on = !!z && G.ushers.some(u => u.alive && !u.leaving && !u.away && u.target === p && Math.hypot(u.x - p.x, u.y - p.y) < 320);
+  if (!on) { if (sinceFight() > REINF.reset) { RF.fightT = 0; RF.n = 0; } return; }
+  RF.fightT += dt; RF.cd -= dt;
+  const heat = G.heat.get('player') || 0;
+  if (RF.fightT < REINF.firstAt || RF.cd > 0 || RF.n >= reinforceCap(heat) || RF.pending.length || onIris(p) >= REINF.most) return;
+  const c = pickHost(p);
+  if (!c) { RF.cd = 1; return; }
+  RF.n++; RF.cd = reinforceWait(heat);
+  turnHost(c, p);
+}
+// The bystander to take: in shot if any is, about a street's width from her.
+export function pickHost(p = G.player) {
+  let best = null, bs = -Infinity;
+  const score = c => { const d = Math.hypot(c.x - p.x, c.y - p.y); return (G.inView && G.inView(c.x, c.y) ? 400 : 0) - Math.abs(d - 260) + (c.extra ? -60 : 0); };
+  for (const c of G.residents) if (hostable(c, p)) { const s = score(c); if (s > bs) { bs = s; best = c; } }
+  for (const c of G.extras) if (hostable(c, p)) { const s = score(c); if (s > bs) { bs = s; best = c; } }
+  return best;
+}
+export function turnHost(c, p = G.player) {
+  c.turning = { t0: G.t };
+  c.moving = false; c.path = null;
+  if (!c.extra) { c.act = { type: 'idle', t: 2 }; c.target = null; }
+  RF.pending.push({ c, t: REINF.turn, second: false });
+  G.fx.push({ type: 'ring', x: c.x, y: c.y, r: 4, t: 0, life: REINF.turn / 2, color: '#ff4a3d', owner: c });
+  sfx('tell', { x: c.x, y: c.y });
+}
+// A blow, or anything else, broke the reach: they are themselves again (shaken).
+export function unturn(c, byIris = false) {
+  if (!c.turning) return;
+  c.turning = null;
+  const i = RF.pending.findIndex(k => k.c === c); if (i >= 0) RF.pending.splice(i, 1);
+  if (byIris) { RF.cd = Math.max(RF.cd, 3); G.floaters.push({ x: c.x, y: c.y, up: 30, owner: c, text: 'REACH BROKEN', t: 0, life: 1 }); }
+}
+export function resetReinforce() { RF.fightT = 0; RF.cd = 0; RF.n = 0; for (const k of RF.pending) k.c.turning = null; RF.pending.length = 0; }

@@ -1050,7 +1050,8 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   const area = town && (e.kind === 'resident' || e.extra) && G.civic ? G.civic.areas[areaAt(e.x)] : null;
   // Control's mass look (src/grip.js): everyone turned as one, so nobody's own fidget gets in (anim/layers.js).
   s.unison = !!(e.inStep && G.t >= e.inStep.from && G.t < e.inStep.until);
-  s.hunch = !area || e.awake ? 0 : area.phase === 2 || area.phase === 3 ? 1 : area.phase === 1 ? .45 : 0;
+  // Cowering from a fight (src/extras.js, src/agents.js scatter): hunched well down, head in the shoulders.
+  s.hunch = e.cower ? 2.5 : !area || e.awake ? 0 : area.phase === 2 || area.phase === 3 ? 1 : area.phase === 1 ? .45 : 0;
   s.film = !!o.film && !s.sit && !k;
   s.landing = e.landing;
   s.yaw = dg?.leap ? Math.atan2(dg.dx,dg.dy) : Math.PI/2-e.facing;
@@ -2201,7 +2202,8 @@ function drawCity(sw, sh) {
   for (const e of list) {
     const A = actorFor(actors, city, e);
     A.look(lookFor(e));
-    const wire = (e !== p && inSeam(e)) || e.spawnT > 0 || e.dying > 0;
+    // Control reaching for a bystander (src/agents.js reinforce): they flicker to wire and back, fast, until they turn.
+    const wire = (e !== p && inSeam(e)) || e.spawnT > 0 || e.dying > 0 || (!!e.turning && Math.floor(G.t * 15) % 3 !== 0);
     A.setWire(wire, e.dying ? 0.85 * (1 - e.dying) : 0.85);
     A.setFlash(e.hitFlash > 0 && !wire);
     A.n.Gun.visible = e.dying > 0 ? false : e.kind === 'usher' ? !!e.gun && !e.leaving : e.kind === 'player' ? e.shotCd > 0 : e.kind === 'ally' ? !!e.target : false;

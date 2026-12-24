@@ -140,3 +140,30 @@ test('seed 3: the story plays through start to finish with the cars driving and 
   const { stdout } = await run(process.execPath, [smoke], { env: { ...process.env, SEED: '3', SOLIDS: '1', TRAFFIC: '1' }, maxBuffer: 1 << 24 });
   assert.equal(stdout.trim().split('\n').pop(), 'ok');
 });
+
+// A fight in a busy street every minute (tools/traffic_soak.mjs VARIANT=fight): two Watchers on Iris for half a
+// minute, in step 4 so Control takes bystanders too, then half a minute's calm. The whole street runs from it, and
+// running is no excuse: whoever flees or scatters counts in the road metrics like anyone else. The cars keep moving,
+// nobody stands in the road, and everyone who hid is back at their day before the next fight.
+test('a fight in a busy street every minute: the street empties without gridlock or anyone standing in the road, and comes back', { timeout: 600000 }, async () => {
+  const out = await Promise.all([1, 2, 3, 7, 11].map(async seed => {
+    const { stdout } = await run(process.execPath, [tool, '10'], { env: { ...process.env, SEED: String(seed), VARIANT: 'fight', SOLIDS: '1', V: '' }, maxBuffer: 1 << 20 });
+    return JSON.parse(stdout.trim().split('\n').pop());
+  }));
+  for (const r of out) {
+    const at = `seed ${r.seed} fight`;
+    assert.ok(r.flowMin >= 0.7, `${at}: only ${Math.round(r.flowMin * 100)}% of the cars moved in the worst minute`);
+    assert.ok(r.roadIdle <= 4, `${at}: ${r.roadIdleWho} stood ${r.roadIdle}s in the road`);
+    assert.ok(r.onRoad <= 10, `${at}: ${r.onRoadWho} was ${r.onRoad}s out in the road`);
+    assert.ok(r.stuck <= 3, `${at}: ${r.stuckWho} stuck for ${r.stuck}s`);
+    assert.equal(r.carOverlap, 0, `${at}: cars overlapped (${r.carOverlapWho})`);
+    assert.ok(r.inCar <= 0.2, `${at}: ${r.inCarWho} was ${r.inCar}s inside a car`);
+    assert.ok(r.gaveUp.residents === 0, `${at}: ${r.gaveUp.residents} residents gave up an errand at a kerb`);
+    // Most of the residents round each fight got out of it, and every one who hid was back at their day well before
+    // the next fight.
+    assert.ok(r.scatterMin === null || r.scatterMin >= 0.5, `${at}: in one fight only ${Math.round(r.scatterMin * 100)}% of the residents round it ran`);
+    assert.ok(r.scatterAvg === null || r.scatterAvg >= 0.75, `${at}: on average only ${Math.round(r.scatterAvg * 100)}% ran`);
+    assert.ok(r.hideAfter < 25, `${at}: ${r.hideWho} still hiding ${r.hideAfter}s after the street went quiet`);
+    assert.ok(r.turned >= 1, `${at}: Control never took a bystander`);
+  }
+});

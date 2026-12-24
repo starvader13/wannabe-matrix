@@ -363,11 +363,17 @@ function card(a) {
   ] };
 }
 
-function wakeBlock(a) {
+// Woken and still inside (not yet walked out): each of them keeps to Iris. WAKE_MAX of them at once, and no more
+// wakes until one is out (the play-test's street had a train of the woken behind her).
+export const WAKE_MAX = 2;
+export const wokenInside = () => G.residents.filter(r => r.dazed && live(r) && !r.out).length;
+export function wakeBlock(a) {
   if (tooDeep(a)) return TOO_DEEP;
   if (a.doubt < 3) return 'needs doubt 3/3';
   if (inesAsks(a)) return 'she asked you something';
   if (G.stand) return `finish with ${G.stand.who.name} first`;
+  const n = wokenInside();
+  if (n >= WAKE_MAX) return `walk out the ${n} you woke first`;
   return '';
 }
 
@@ -584,7 +590,7 @@ function sleeperMenu(a, conv, line, lead = '') {
       G.dialog = null;
       // A blow in the first half breaks it off; past halfway it holds (src/player.js, firm).
       p.channel = { t: 0, total: a.cracked || G.rank >= 5 ? 0.35 : 1.4, label: 'Waking ' + a.name, anchor: a, firm: true, done() {
-        if (!sleeper(a) || !live(a) || G.stand) return;
+        if (!sleeper(a) || !live(a) || G.stand || wakeBlock(a)) return;
         a.cracked = false;
         if (free) letGo(a); else beginStand(a);
       } };
@@ -672,6 +678,7 @@ export const canHold = a => { const p = G.player; return !!a && a.dazed && a.ste
 export function takeHand(a) {
   if (!canHold(a)) return false;
   const p = G.player;
+  if (a.hidden > 0) a.hideCd = ESC.hideCd;          // out of the doorway by the hand: the same wait as any other way out
   p.hand = a; p.handPace = FOLLOW.hand; a.stay = false; a.follow = true; a.hidden = 0; a.lostT = 0;
   float(a, 'HOLDING HANDS'); sfx('ui');
   feed(`You have ${a.name} by the hand. They keep your pace; you cannot fight until you let go.`, 'good');
@@ -687,7 +694,8 @@ function handCheck() {
   const p = G.player, a = p?.hand;
   if (!a) return;
   if (!live(a) || !a.dazed || a.out || G.realm !== 'sim' || p.away) { dropHand(); return; }
-  if (p.ko > 0 || p.stun > 0 || p.reaction || p.auto) { dropHand('LET GO'); return; }
+  // (A light bump into a wall only turns her shoulder: the hands hold. Knocked off her feet, they part.)
+  if (p.ko > 0 || p.stun > 0 || (p.reaction && !(p.reaction.wall && !p.reaction.fall)) || p.auto) { dropHand('LET GO'); return; }
   if (p.atk.phase !== 'idle' || p.dodge || p.climb || p.roof || p.vault || p.channel || dist(p, a) > 70) dropHand('LET GO');
 }
 // Into a doorway for ESC.hide seconds. Out again, they cannot hide for ESC.hideCd seconds, and a second hide in the

@@ -71,7 +71,7 @@ export function tickWorld(dt) {
 // Nor does anyone far enough into doubt: Lethe no longer has their eyes.
 const reporter = a => !a.kin && !slipping(a) && (!!a.bot || (!a.awake && !a.dazed && !a.out));
 // Busy with something that should not be broken off for a glance.
-const BUSY = ['fight', 'flee', 'listen', 'report', 'steal'];
+const BUSY = ['fight', 'flee', 'listen', 'report', 'steal', 'scatter'];
 const free = a => !a.dazed && !directed(a) && !BUSY.includes(a.act.type) && !(a.act.type === 'chat' && a.act.phase === 'do');
 const whoId = e => (e ? (e === G.player ? 'player' : e.id) : null);
 export const hunted = () => !!G.player && G.ushers.some(u => u.target === G.player && !u.leaving && u.alive);
