@@ -542,6 +542,10 @@ function end(L, how) {
   if (G.oda) { G.oda.path = null; G.oda.moving = false; }
   if (how !== 'pass') LS.last = { id: L.id, how, t: G.t, seen: shown(L) };
   if (how === 'later' && !LS.done[L.id]) { LS.met.add(L.id); checkpoint(); }
+  // A word said as it ends (Ruth's "Not your fault", Max's "That is the job") has no card left to be quoted on.
+  if (L.line && G.t - L.line.t < 0.05 && shown(L) && how !== 'skip') {
+    if (!(L.def.teacher === 'max' && G.realm === 'sim' && tickSay(L.line.text, { dur: 5, log: true }))) feed(`${teacherOf(L)}: "${L.line.text}"`);
+  }
   // Its Watcher goes, unless the next lesson in the chain carries on with it.
   if (!(how === 'pass' && L.def.keepFoe && L.def.next)) for (const u of G.ushers) if (u.lesson && u.lessonOf === L.id) u.leaving = true;
   for (const u of G.ushers) if (u.lesson) { u.lessonSlow = 0; u.lessonHeld = false; }
