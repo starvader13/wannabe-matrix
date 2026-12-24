@@ -60,10 +60,12 @@ export function hunted() {
 // blow did to it is put back when the run ends (snap/restoreStory).
 export const WARDEN_CLEAR = 640;
 const wardenOut = () => { const K = G.registrar; return !!(K && K.alive && !K.leaving && !K.dying); };
+// Everyone walked out at step 4: Ruth's word and the Warden are on their way (src/story.js). No run starts then.
+export const wardenDue = () => G.stage === 4 && (G.freed?.length || 0) >= (G.goal || Infinity);
 export function wardenEngaged(at) {
   const K = G.registrar, q = p();
   if (!wardenOut()) return false;
-  if (K.spawnT > 0 || K.kneel || K.grip || G.filing || G.gapStop > 0 || K.stun > 0 || (K.atk && K.atk.phase !== 'idle')) return true;
+  if (K.spawnT > 0 || K.vault || K.kneel || K.grip || G.filing || G.gapStop > 0 || K.stun > 0 || (K.atk && K.atk.phase !== 'idle')) return true;
   const far = o => !o || !Number.isFinite(K.x) || Math.hypot(K.x - o.x, K.y - o.y) >= WARDEN_CLEAR;
   return !far(q) || !far(at);
 }
@@ -81,6 +83,7 @@ export function safeWhyNot(place) {
   if (G.realm !== 'sim') return WHY.realm;
   if (G.control !== 'wren') return WHY.max;
   if (wardenEngaged(placeOf(place))) return WHY.warden;
+  if (wardenDue()) return WHY.wardenDue;
   if (G.stand) return WHY.stand;
   if (G.beat) return WHY.beat;
   if (G.dialog || G.fade || q.ko > 0 || q.channel || q.away || q.auto) return WHY.scene;
@@ -202,11 +205,13 @@ function snap() {
     ushers: new Set(G.ushers.map(u => u.id)),
     // Stage 5: the Warden as it stood, and every part of the climax a run could brush (it waits meanwhile).
     warden: wardenOut() ? wardenSnap(G.registrar) : null,
+    // Her Stop (or Max's hold) freezes them all: what a run starts there ends with it. Max's jams likewise.
+    hold: G.hold || 0, t0: G.t, jams: new Set(G.hacks?.jams || []), stage: G.stage,
     climax: { filing: G.filing ?? null, keeper: G.arc?.keeper, k75: G.arc?.k75, rank: G.rank, filed: G.story?.filed, gapStop: G.gapStop || 0, wash: G.wash || 0 },
   };
 }
 const WARDEN_KEYS = ['x', 'y', 'hp', 'maxHp', 'facing', 'stun', 'cool', 'chain', 'surge', 'spawnT', 'kneel', 'grip', 'roof', 'vault', 'kx', 'ky', 'iframes'];
-function wardenSnap(K) { const o = { K }; for (const k of WARDEN_KEYS) o[k] = K[k]; return o; }
+function wardenSnap(K) { const o = { K }; for (const k of WARDEN_KEYS) o[k] = K[k]; if (o.vault) o.vault = { ...o.vault }; return o; }
 function wardenBack(w) {
   const K = w.K;
   for (const k of WARDEN_KEYS) K[k] = w[k];
@@ -225,6 +230,12 @@ function restoreStory(s) {
   deep.trace = s.trace; deep.shut = s.shut;
   if (G.heat) { if (s.heat == null) G.heat.delete('player'); else G.heat.set('player', s.heat); }
   if (G.hacks && G.hacks.up && G.hacks.up !== s.up) G.hacks.up = null;      // (an upload the run started never lands)
+  G.hold = Math.max(0, s.hold - (G.t - s.t0));
+  if (G.hacks?.jams) {
+    const gone = G.hacks.jams.filter(j => !s.jams.has(j));
+    for (const j of gone) for (const car of j.cars || []) car.held = 0;
+    if (gone.length) G.hacks.jams = G.hacks.jams.filter(j => s.jams.has(j));
+  }
   if (s.warden) wardenBack(s.warden);
   const c = s.climax;
   if (c) {
@@ -437,6 +448,14 @@ export function runKO() {
   for (const u of G.ushers) if ((u.lesson || u.trial) && u.target === p()) { u.atk.phase = 'idle'; u.atk.t = 0; u.hold = Math.max(u.hold || 0, 2.5); }
   return KO_STAND;
 }
+// The story moved on under a run (the Warden walked in, the step changed: everyone was out and Ruth spoke while the
+// notes were up). The run ends, and what the story did since is kept: never the step, the Warden or the climax as
+// they stood before it (r.story).
+function storyMoved(r) {
+  r.story = true; r.snap.warden = null; r.snap.climax = null; G.wardenWait = false;
+  if (r.phase === 'out') return;
+  if (r.kind === 'replay') leave(r, 'off'); else settle(r, 'off');
+}
 // The story wants the street (a stand, a set piece, a real Watcher on her): the run gives way. (The Warden waits
 // while a run is on: G.wardenWait. One that is somehow on her all the same still ends it.)
 function intruded(r) {
@@ -449,7 +468,8 @@ function intruded(r) {
 export function updateMastery(dt) {
   const r = MS.run;
   if (MS.bet) betTick(MS.bet, dt);
-  G.wardenWait = !!r;
+  if (r && !r.story && (G.stage !== r.snap.stage || (!r.snap.warden && wardenOut()))) storyMoved(r);
+  G.wardenWait = !!r && !r.story;
   if (!r) { LS.busy = false; return; }
   if (r.phase === 'in') { if (!G.fade) leave(r, 'off'); return; }          // (the fade was taken over: nothing began)
   if (r.phase === 'out') { if (!G.fade) { MS.run = null; LS.busy = false; G.wardenWait = false; } return; }

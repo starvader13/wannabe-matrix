@@ -126,8 +126,13 @@ function staticLabels(s) {
   return out;
 }
 // Spots farther out round a marker, nearest first: beside it either way, then above and below, then the corners.
+const rings = new Map();
 function wideRing(tw, th) {
-  const out = [];
+  const key = Math.round(tw) * 64 + th;
+  let out = rings.get(key);
+  if (out) return out;
+  if (rings.size > 256) rings.clear();
+  rings.set(key, out = []);
   for (const r of [1, 1.5]) {
     const ax = tw / 2 + 10 * r, ay = (th + 4) * r;
     out.push([ax, 0], [-ax, 0], [0, -ay], [0, ay], [ax, -ay], [-ax, -ay], [ax, ay], [-ax, ay]);
@@ -155,7 +160,9 @@ function place(c, items, w, h, keepOut, soft = []) {
     // a mark: its marker, the legend and (the goal's way out) the heading's "Head for" still say what it is.
     const ring = it.prio === 0 && soft.length ? wideRing(tw, th) : [];
     for (const strict of it.prio === 0 && soft.length ? (it.drop ? [true] : [true, false]) : [false]) {
-      for (const [dx, dy] of strict ? spots.concat(ring) : spots) {
+      const n = spots.length + (strict ? ring.length : 0);
+      for (let i = 0; i < n; i++) {
+        const [dx, dy] = i < spots.length ? spots[i] : ring[i - spots.length];
         const x = it.x + dx, y = it.y + dy;
         const b = it.up ? { x0: x - th / 2, x1: x + th / 2, y0: y - tw / 2, y1: y + tw / 2 } : { x0: x - tw / 2, x1: x + tw / 2, y0: y - th / 2, y1: y + th / 2 };
         if (b.x0 < 2 || b.y0 < 2 || b.x1 > w - 2 || b.y1 > h - 2 || over(b, boxes) || (strict && over(b, soft))) continue;

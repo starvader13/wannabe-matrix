@@ -255,3 +255,72 @@ test('the walk-home card (a talk with no doubt card) is headed as a conversation
   G.dialog = null;
   assert.doesNotMatch(out, /REGISTRY|FORM 7|STATEMENT/); assert.match(out, /CONVERSATION/);
 });
+
+/* ---------- Batch F review (Grok): stage-5 practice edges ---------- */
+
+test('review HIGH: everyone out at step 4 (the Warden on its way): no run starts; one under way when it walks in ends, and the arrival stands', () => {
+  stage5(); G.registrar.alive = false; G.ents = G.ents.filter(e => e !== G.registrar); G.registrar = null;
+  G.stage = 4; G.arc.keeper = 0; G.goal = 6; G.freed = Array.from({ length: 6 }, (_, i) => ({ id: 'r' + i }));
+  assert.equal(MA.replayWhyNot('gap'), W.wardenDue); assert.equal(MA.startTrial('answer'), null);
+  // A run that began before (the notes were up when the last one walked out): the step moves on under it.
+  G.freed = [];
+  assert.ok(MA.startReplay('gap')); throughFade(); assert.ok(MS.run && LS.active?.replay);
+  G.freed = Array.from({ length: 6 }, (_, i) => ({ id: 'r' + i }));
+  G.stage = 5; G.arc.keeper = 1; const K = ag.spawnKeeper(); K.spawnT = 0;      // (setStage(5) and keeperArrives)
+  MA.updateMastery(0.1);
+  assert.equal(G.wardenWait, false, 'the Warden does not wait for a run the story ended');
+  throughFade(); MA.updateMastery(0.1);
+  assert.equal(MS.run, null, 'the run ended');
+  assert.equal(G.stage, 5); assert.equal(G.registrar, K); assert.ok(K.alive); assert.equal(G.arc.keeper, 1, 'the climax as it now stands, not as it was');
+  G.freed = [];
+});
+
+test('review MEDIUM: a Warden halfway over a car is engaged; in a run it stays put, and its vault comes back as it was', () => {
+  let K = stage5();
+  K.vault = { t: 0.1, total: 0.6, on: { x: K.x, y: K.y }, ax: 0, ay: 0, bx: 10, by: 0 };
+  assert.equal(MA.replayWhyNot('gap'), W.warden, 'mid-vault: engaged');
+  K = stage5(); assert.ok(MA.startReplay('gap')); throughFade();
+  const at = { x: K.x, y: K.y };
+  K.vault = { t: 0.1, total: 0.6, on: { x: K.x, y: K.y }, ax: 0, ay: 0, bx: 10, by: 0 };      // (as if it began one)
+  for (let i = 0; i < 20; i++) ag.updateKeeper(K, 0.05);
+  assert.equal(K.vault.t, 0.1, 'no vault motion while it waits'); assert.ok(Math.hypot(K.x - at.x, K.y - at.y) < 1);
+  MA.leaveRun(); throughFade(); MA.updateMastery(0.1);
+  assert.equal(K.vault ?? null, null, 'back as it was: not mid-vault');
+  // The snapshot keeps a copy of a vault, not the live object a slide would move on.
+  K = stage5(); assert.ok(MA.startReplay('gap')); const w = MS.run.snap.warden; MA.leaveRun(); throughFade(); MA.updateMastery(0.1);
+  K.vault = { t: 0.2 }; const live = K.vault; w.vault && (w.vault.t = 9);
+  assert.equal(live.t, 0.2);
+  K.vault = null;
+});
+
+test('review MEDIUM: her Stop and Max\'s jams in a stage-5 run end with it: the Warden is not left frozen or slowed, the cars go on', () => {
+  const K = stage5();
+  G.hacks.jams = []; G.hold = 0;
+  assert.ok(MA.startReplay('gap')); throughFade();
+  G.hold = 4;                                                         // (her Stop: src/player.js)
+  const car = { held: 6 };
+  G.hacks.jams.push({ at: {}, x: K.x, y: K.y, r: 150, t: 6, cars: [car] });     // (STOP TRAFFIC on the waiting Warden)
+  MA.leaveRun(); throughFade(); MA.updateMastery(0.1);
+  assert.equal(G.hold, 0, 'no freeze left running'); assert.equal(G.hacks.jams.length, 0, 'the jam the run made is gone'); assert.equal(car.held, 0, 'its cars let go');
+  // A hold and a jam from before the run are kept (less the time the run took).
+  stage5(); const before = { at: {}, x: 0, y: 0, r: 150, t: 60, cars: [] }; G.hacks.jams = [before]; G.hold = 30;
+  assert.ok(MA.startReplay('gap')); throughFade(); MA.leaveRun(); throughFade(); MA.updateMastery(0.1);
+  assert.deepEqual(G.hacks.jams, [before]); assert.ok(G.hold > 0 && G.hold < 30);
+  G.hold = 0; G.hacks.jams = [];
+});
+
+test('review: the whole state round a stage-5 run (story, the Warden, the climax, jams, hold) is the same before and after', () => {
+  const K = stage5(); G.hacks.jams = []; G.hold = 0;
+  const wardenState = () => JSON.stringify(['x', 'y', 'hp', 'maxHp', 'facing', 'stun', 'cool', 'chain', 'surge', 'spawnT', 'kneel', 'grip', 'vault'].map(k => K[k] ?? null));
+  const climax = () => JSON.stringify([G.filing, G.arc.keeper, G.arc.k75, G.rank, G.story.filed ?? null, G.gapStop, G.hold, G.hacks.jams.length, G.registrar === K, G.stage]);
+  const b = [story(), wardenState(), climax()];
+  for (const start of [() => MA.startReplay('gap'), () => MA.startTrial('answer')]) {
+    assert.ok(start()); throughFade();
+    // Everything a run could do to it: blows, a hot hack's surge, her Stop, a jam, a knock aside.
+    K.hp -= 80; K.stun = 0.5; K.surge = 6; K.x += 40; G.hold = 4;
+    G.hacks.jams.push({ at: {}, x: K.x, y: K.y, r: 150, t: 6, cars: [] });
+    for (let i = 0; i < 20; i++) { G.t += 0.05; ag.updateKeeper(K, 0.05); C.updateClimax(0.05); MA.updateMastery(0.05); }
+    MA.leaveRun(); throughFade(); MA.updateMastery(0.1);
+    assert.deepEqual([story(), wardenState(), climax()], b);
+  }
+});

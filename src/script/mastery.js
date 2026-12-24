@@ -31,6 +31,7 @@ export const WHY = {
   stand: 'not while you stand over someone',
   beat: 'not during a count or a seam run',
   warden: `not with the ${Nm.warden} this close`,
+  wardenDue: `not with the ${Nm.warden} on its way`,
   betLate: `only before the ${Nm.warden} comes`,
   hunted: 'not while you are hunted',
   follow: 'not while someone follows you',

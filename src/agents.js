@@ -1435,6 +1435,8 @@ export function updateKeeper(r, dt) {
   if (r.spawnT > 0) { r.spawnT -= dt; return; }
   // Holding her up in the Filing, or on its knees at the end (src/climax.js): it does nothing else.
   if (r.grip || r.kneel) { r.atk.phase = 'idle'; r.moving = false; return; }
+  // Waiting out her practice (src/mastery.js G.wardenWait): it stands, even halfway over a car (put back after).
+  if (G.wardenWait) { r.atk.phase = 'idle'; r.moving = false; return; }
   // Over a car it was wedged against (chase): the vault plays out, as a Shade's does, wherever Iris is. (Before the
   // Hall's wait below: with her gone out mid-vault it hung over the car, and when she came back it jumped the 194 px
   // the car had rolled on meanwhile.)
@@ -1442,9 +1444,8 @@ export function updateKeeper(r, dt) {
     if (r.stun > 0) { const v = r.vault, back = v.t < v.total / 2; r.x = v.on.x + (back ? v.ax : v.bx); r.y = v.on.y + (back ? v.ay : v.by); r.vault = null; }
     else { slide(r, dt); return; }
   }
-  // Iris is out in the Hall: it cannot find her, so it waits where it is, its swing let go. So it does while she
-  // practises (a replay or a Trial, src/mastery.js G.wardenWait).
-  if (G.player.away || G.wardenWait) { r.atk.phase = 'idle'; r.moving = false; return; }
+  // Iris is out in the Hall: it cannot find her, so it waits where it is, its swing let go.
+  if (G.player.away) { r.atk.phase = 'idle'; r.moving = false; return; }
   r.moving = false; r.cool -= dt;
   updateAttack(r, dt);
   const o = G.player;
