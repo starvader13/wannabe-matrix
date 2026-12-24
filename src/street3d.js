@@ -12,7 +12,7 @@ const S = 1 / T;
 
 /* ---------- the lens ---------- */
 
-export const lens = { uWren: { value: new THREE.Vector3(0, 0, -5) }, uLens: { value: 0 } };
+export const lens = { uWren: { value: new THREE.Vector3(0, 0, -5) }, uLens: { value: 0 }, uFoe: { value: new THREE.Vector3(0, 0, -5) }, uFoeOn: { value: 0 } };
 // The hole's shape, shared by the shader below and lensKeep() (the same sum on the CPU, for the tests and tools/cam).
 // It is cut on the screen, not in the world: an upright oval around Iris's own outline, the same size in the picture
 // however near the camera the thing in the way is. A tree that stands beside her in the picture is not touched.
@@ -24,16 +24,26 @@ export const HOLE = { IN: 0.3, OUT: 0.62, TALL: 2.2, GAP: 0.4, FADE: 0.45, NEAR:
 export const DITHER = `
   float lensB2(vec2 a) { a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
   float lensB8(vec2 a) { return lensB2(.25 * a) * .0625 + lensB2(.5 * a) * .25 + lensB2(a); }\n`;
-const sight = { eye: new THREE.Vector3(), to: new THREE.Vector3(), sx: 0, sz: 0, on: false, air: false, dt: 0, last: 0 };
-const wp = new THREE.Vector3();
+const sight = { eye: new THREE.Vector3(), to: new THREE.Vector3(), sx: 0, sz: 0, on: false, air: false, dt: 0, last: 0, foe: false, foeTo: new THREE.Vector3(), fx: 0, fz: 0 };
+const wp = new THREE.Vector3(), fp = new THREE.Vector3();
 // air: she is in a jump, a slide, a climb or a fall. The camera sweeps past things then; they only cross the view.
-export function aimLens(camera, x, y, z, on, air = false) {
+export function aimLens(camera, x, y, z, on, air = false, foe = null) {
   wp.set(x, y, z); sight.eye.copy(camera.position); sight.on = !!on; sight.air = !!air;
   // The hole has half faded in by GAP + FADE / 2 short of her; the sight line stops there too.
   const d = wp.distanceTo(sight.eye); sight.to.copy(wp).lerp(sight.eye, Math.min(1, (HOLE.GAP + HOLE.FADE * 0.5) / Math.max(d, 1e-3)));
   // Across the picture, flat on the ground: where her shoulders are.
   const ax = sight.to.x - sight.eye.x, az = sight.to.z - sight.eye.z, al = Math.hypot(ax, az) || 1; sight.sx = -az / al; sight.sz = ax / al;
   lens.uWren.value.copy(wp.applyMatrix4(camera.matrixWorldInverse)); lens.uLens.value = on ? 1 : 0;
+  // The one she is fighting gets a hole of its own (foe: its chest, in the world): a traffic light between the lens and the
+  // Warden hid the whole of the boss fight while Iris herself stood clear.
+  sight.foe = !!(on && foe);
+  if (sight.foe) {
+    fp.set(foe.x, foe.y, foe.z); const fd = fp.distanceTo(sight.eye);
+    sight.foeTo.copy(fp).lerp(sight.eye, Math.min(1, (HOLE.GAP + HOLE.FADE * 0.5) / Math.max(fd, 1e-3)));
+    const bx = sight.foeTo.x - sight.eye.x, bz = sight.foeTo.z - sight.eye.z, bl = Math.hypot(bx, bz) || 1; sight.fx = -bz / bl; sight.fz = bx / bl;
+    lens.uFoe.value.copy(fp.applyMatrix4(camera.matrixWorldInverse));
+  }
+  lens.uFoeOn.value = sight.foe ? 1 : 0;
 }
 
 // Give any lit material a hole along the line from the eye to Iris, plus a fade right at the glass.
@@ -53,24 +63,30 @@ export function seeThrough(m, see = NONE) {
       #else
         vSee = uSee;
       #endif`);
-    s.fragmentShader = 'uniform vec3 uWren; uniform float uLens; varying float vSee;\n' + DITHER + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    s.fragmentShader = 'uniform vec3 uWren; uniform vec3 uFoe; uniform float uLens; uniform float uFoeOn; varying float vSee;\n' + DITHER + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       { vec3 q = vec3(-vViewPosition.xy, vViewPosition.z); float far = -uWren.z, k = q.z / max(far, .1);
         float hole = smoothstep(${f(HOLE.IN)}, ${f(HOLE.OUT)}, length((q.xy / max(k, .02) - uWren.xy) * vec2(1., ${f(1 / HOLE.TALL)})));
         float deep = smoothstep(${f(HOLE.GAP)}, ${f(HOLE.GAP + HOLE.FADE)}, far - q.z);
-        float keep = min(mix(1., hole, deep * clamp(vSee, 0., 1.)), smoothstep(${f(HOLE.NEAR[0])}, ${f(HOLE.NEAR[1])}, q.z));
+        float farF = -uFoe.z, kF = q.z / max(farF, .1);
+        float holeF = smoothstep(${f(HOLE.IN)}, ${f(HOLE.OUT)}, length((q.xy / max(kF, .02) - uFoe.xy) * vec2(1., ${f(1 / HOLE.TALL)})));
+        float deepF = smoothstep(${f(HOLE.GAP)}, ${f(HOLE.GAP + HOLE.FADE)}, farF - q.z) * uFoeOn;
+        float keep = min(min(mix(1., hole, deep * clamp(vSee, 0., 1.)), mix(1., holeF, deepF * clamp(vSee, 0., 1.))), smoothstep(${f(HOLE.NEAR[0])}, ${f(HOLE.NEAR[1])}, q.z));
         if (uLens > .5 && keep < .999 && keep < .02 + .98 * lensB8(gl_FragCoord.xy)) discard; }`);
   };
-  m.customProgramCacheKey = () => key + '|lens4';
+  m.customProgramCacheKey = () => key + '|lens5';
   return m;
 }
 // The shader's sum for one point. q: the point seen from the camera (x right, y up, z depth ahead), wren: lens.uWren.value,
 // see: how far this thing's hole has opened. Returns what is left of it, 1 whole to 0 gone.
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export function lensKeep(q, wren, see) {
-  const far = -wren.z, k = q.z / Math.max(far, 0.1);
-  const hole = sm(HOLE.IN, HOLE.OUT, Math.hypot(q.x / Math.max(k, 0.02) - wren.x, (q.y / Math.max(k, 0.02) - wren.y) / HOLE.TALL));
-  const deep = sm(HOLE.GAP, HOLE.GAP + HOLE.FADE, far - q.z);
-  return Math.min(1 + (hole - 1) * deep * Math.min(1, Math.max(0, see)), sm(HOLE.NEAR[0], HOLE.NEAR[1], q.z));
+export function lensKeep(q, wren, see, foe = null) {
+  const one = c => {
+    const far = -c.z, k = q.z / Math.max(far, 0.1);
+    const hole = sm(HOLE.IN, HOLE.OUT, Math.hypot(q.x / Math.max(k, 0.02) - c.x, (q.y / Math.max(k, 0.02) - c.y) / HOLE.TALL));
+    const deep = sm(HOLE.GAP, HOLE.GAP + HOLE.FADE, far - q.z);
+    return 1 + (hole - 1) * deep * Math.min(1, Math.max(0, see));
+  };
+  return Math.min(one(wren), foe ? one(foe) : 1, sm(HOLE.NEAR[0], HOLE.NEAR[1], q.z));
 }
 
 // Does this box cover any of her outline, seen from the camera? Five lines from the eye: to her chest, head, shins and
@@ -87,10 +103,14 @@ function crosses(box, at, a, b) {
   }
   return true;
 }
-function blocks(box, at, a = sight.eye, b = sight.to, sx = sight.sx, sz = sight.sz) {
+function outline(box, at, a, b, sx, sz) {
   if (crosses(box, at, a, b)) return true;
   for (const [side, up] of OUTLINE) if (crosses(box, at, a, edge.set(b.x + sx * side, b.y + up, b.z + sz * side))) return true;
   return false;
+}
+// In the way of Iris, or of the one she is fighting (seeProps; a car's own frame passes its own lines and no foe).
+function blocks(box, at, a = sight.eye, b = sight.to, sx = sight.sx, sz = sight.sz, foe = sight.foe) {
+  return outline(box, at, a, b, sx, sz) || (foe && outline(box, at, a, sight.foeTo, sight.fx, sight.fz));
 }
 const OUTLINE = [[0, 0.75], [0, -0.6], [0.22, 0.2], [-0.22, 0.2]];
 // One thing's hole, a frame on. o: { see: how far open, 0..1; dwell: seconds it has been in the way }.
@@ -131,7 +151,7 @@ const carBox = [0, 0, 0, 0, 2, 0], ce = new THREE.Vector3(), ct = new THREE.Vect
 function carBlocks(c) {                                // the same test in the car's own frame: along its length, then across
   const turn = (v, out) => { const x = v.x - c.x * S, z = v.z - c.y * S; return out.set(x * c.dx + z * c.dy, v.y, -x * c.dy + z * c.dx); };
   carBox[0] = -(carBox[3] = c.len * S / 2); carBox[2] = -(carBox[5] = c.wid * S / 2);
-  return blocks(carBox, 0, turn(sight.eye, ce), turn(sight.to, ct), sight.sx * c.dx + sight.sz * c.dy, -sight.sx * c.dy + sight.sz * c.dx);
+  return blocks(carBox, 0, turn(sight.eye, ce), turn(sight.to, ct), sight.sx * c.dx + sight.sz * c.dy, -sight.sx * c.dy + sight.sz * c.dx, false);
 }
 // Once a frame, after the camera is aimed and before the cars are drawn. Real time: a hole still opens in bullet time.
 export function seeProps() {

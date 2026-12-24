@@ -1,0 +1,97 @@
+// Batch B, camera / visuals / health slice.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { G } from '../src/state.js';
+import { makePlayer } from '../src/player.js';
+import { newFighter, startAttack, updateAttack } from '../src/combat.js';
+import { fire, updateShots } from '../src/guns.js';
+import { cars } from '../src/traffic.js';
+import { things } from '../src/things.js';
+import { T, W, tiles, BUILD, clearSolids } from '../src/world.js';
+import { CLIMB } from '../src/traversal.js';
+
+const wall = 20 * T, x = 18 * T;
+function scene() {
+  cars.length = things.length = 0; tiles.fill(0); clearSolids(); tiles.fill(BUILD, 20 * W, 26 * W);
+  const p = makePlayer(x, wall - 7);
+  Object.assign(G, { started: true, realm: 'sim', control: 'wren', is3d: true, stage: 4, rank: 2, player: p, ents: [p], ushers: [], shots: G.shots || [], slow: false, t: 0, hold: 0 });
+  G.shots.length = 0;
+  // Half way up the face: her hands not yet on the coping, her roof flag still down.
+  p.climb = { t: 0.5, total: 1, h: 7.2, face: wall, ax: false, s: 1, d0: 7 };
+  p.roof = false;
+  return p;
+}
+
+test('item 14: a Watcher at the foot of a building cannot land blows on Iris high on its wall', () => {
+  const p = scene();
+  const u = newFighter('usher', p.x, p.y - 28, { target: p, alive: true });
+  u.facing = Math.PI / 2; G.ents.push(u);
+  const hp = p.hp;
+  for (let k = 0; k < 4; k++) { startAttack(u, 'usher', u.facing); for (let i = 0; i < 60 && u.atk.phase !== 'idle'; i++) updateAttack(u, 1 / 60); }
+  assert.equal(p.hp, hp, 'no damage while she climbs');
+  // Back on the street (the climb over), the same blow lands.
+  p.climb = null;
+  startAttack(u, 'usher', u.facing); for (let i = 0; i < 60 && u.atk.phase !== 'idle'; i++) updateAttack(u, 1 / 60);
+  assert.ok(p.hp < hp, 'on the street it lands');
+});
+
+test('item 14: a recall bolt passes under Iris high on a wall', () => {
+  const p = scene();
+  const u = newFighter('usher', p.x, p.y - 120, { target: p, alive: true }); G.ents.push(u);
+  const hp = p.hp;
+  fire(u, Math.PI / 2, 600, 10);
+  for (let i = 0; i < 40; i++) updateShots(1 / 60);
+  assert.equal(p.hp, hp);
+});
+
+// ---- the camera ----
+import { Plane, Vector3, PerspectiveCamera } from '../vendor/three/three.module.js';
+import * as camMod from '../src/camera.js';
+const { cutWalls, CUT } = camMod;
+
+test('camera: a building corner right against the lens, beside the sight line, is cut away (the corner fight)', () => {
+  const planes = [0, 1, 2, 3].map(() => new Plane()), root = new Vector3(0, 0, 0), eye = new Vector3(-5, 1.6, 0);
+  // A corner a third of a tile to the lens's side, just ahead of it, and nothing on the line to Iris itself.
+  const corner = (x, y, z) => x > -4.9 && x < -3 && z > 0.3 && z < 3 && y < 8;
+  assert.equal(cutWalls(planes, corner, eye, root), true, 'cut');
+  assert.ok(planes[0].distanceToPoint(new Vector3(-4.5, 1.5, 0.4)) < 0 && planes[3].distanceToPoint(new Vector3(-4.5, 1.5, 0.4)) < 0, 'the corner is inside the cut');
+  // A building well off to the side (a street's width away) is left alone.
+  assert.equal(cutWalls(planes, (x, y, z) => z > 2 && z < 5 && y < 8, eye, root), false);
+});
+
+test('camera: the lens inside a wall (the first instant of a roof drop) is cut at once, even in the air', () => {
+  const planes = [0, 1, 2, 3].map(() => new Plane()), root = new Vector3(0, 0, 0), eye = new Vector3(-4, 1.6, 0);
+  const wall = (x, y) => x < -3.6 && x > -4.4 && y < 6;
+  const ease = { k: 0, hold: 0, seen: 0, air: true, dt: 1 / 60 };
+  assert.equal(cutWalls(planes, wall, eye, root, ease), true, 'opens on the first frame');
+  assert.ok(-(planes[2].constant + planes[3].constant) / 2 >= CUT.body);
+});
+
+test('camera: a seam turns a building to blueprint only away from the lens', () => {
+  assert.equal(typeof camMod.wireAway, 'function');
+  const eye = { x: 10, y: 2, z: 10 };
+  assert.equal(camMod.wireAway(11, 9, 14, 13, eye), false, 'the building beside the camera keeps its bricks');
+  assert.equal(camMod.wireAway(10 + camMod.WIRE_NEAR + 1, 9, 30, 13, eye), true, 'one down the street flickers');
+});
+
+test('lens: a tree crown between the camera and Iris thins only round her, not across the whole picture', async () => {
+  await import('../tools/cam/probe.mjs');
+  const fol = await import('../src/foliage.js');
+  assert.equal(typeof fol.crownVeil, 'function');
+  const wren = new Vector3(0, 0, -5);
+  assert.ok(Math.abs(fol.crownVeil(new Vector3(0, 0.2, 3), wren, 1) - fol.CROWN_VEIL) < 1e-9, 'over her: the full veil');
+  for (const z of [1.5, 3]) assert.equal(fol.crownVeil(new Vector3(2.5 * z / 5, 0, z), wren, 1), 0, `far to her side at depth ${z}: whole`);
+});
+
+test('lens: the one Iris is fighting gets a hole of its own (a traffic light in front of the Warden)', async () => {
+  const st = await import('../src/street3d.js');
+  const wren = new Vector3(0, 0, -5), foe = new Vector3(1.5, 0, -6);
+  const inFront = new Vector3(1.5 * 3 / 6, 0, 3);           // on the line to the foe, half way
+  assert.equal(st.lensKeep(inFront, wren, 1), 1, 'Iris alone: the post in front of the foe stays');
+  assert.equal(st.lensKeep(inFront, wren, 1, foe), 0, 'with the foe: it opens');
+  const c = new PerspectiveCamera(50, 1.6, 0.1, 100); c.position.set(0, 2, 6); c.lookAt(0, 0.75, 0); c.updateMatrixWorld();
+  st.aimLens(c, 0, 0.75, 0, true, false, { x: 1, y: 0.75, z: -1 });
+  assert.equal(st.lens.uFoeOn.value, 1);
+  st.aimLens(c, 0, 0.75, 0, true, false);
+  assert.equal(st.lens.uFoeOn.value, 0);
+});

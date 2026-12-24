@@ -29,7 +29,7 @@ import { miniMap } from './render.js';
 import { step } from './audio.js';
 import { loadEnvironment, loadSurfaces, surface, worldUV, limits, capTextures, textureMB, SURF } from './pbr.js';
 import { strikes, mix, smooth } from './anim/motion.js';
-import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep } from './camera.js';
+import { clearance, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep, wireAway } from './camera.js';
 import { getSetting } from './settings.js';
 import { ruleLines } from './rules.js';
 import { EDGE } from './roofs.js';
@@ -2023,7 +2023,9 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   cutEase.dt = dt; cutEase.air = air;
   cam.cut = !!town && cutWalls(wallPlanes,solid,camera.position,cutRoot,cutEase);
   // The lens looks for her body, wherever in the air it is.
-  aimLens(camera, focus.x, (town ? cam.bodyY ?? focus.y : focus.y) + 0.75, focus.z, solid === solidCity, air);
+  // And the one she is fighting, once the shot has stood back for the fight: a post between the lens and the Warden opens too.
+  const foeAt = town && foe && cam.cf > .5 && !foe.away && !!foe.roof === !!p0.roof ? lensFoe.set(foe.x * S, (cam.bodyY ?? focus.y) + 0.75, foe.y * S) : null;
+  aimLens(camera, focus.x, (town ? cam.bodyY ?? focus.y : focus.y) + 0.75, focus.z, solid === solidCity, air, foeAt);
   if (town) seeProps();
   if (edges) {
     const I = edgeInfo; I.dt = dt; I.now = performance.now()/1000; I.still = still; I.run = down('ShiftLeft', 'ShiftRight'); I.slow = G.slow || G.seeing > .3;
@@ -2040,7 +2042,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
 // she went over, by a little over half a unit, instead of sinking into the roof behind her, and stays at least FALL_NEAR
 // from her, moving along the face to keep it; what it looks at swings onto her body as it does. Position and aim are
 // worked out together, so she is in the frame at every pitch and heading. k: how far into the shot (0 to 1).
-const FALL_NEAR = 2.2, v3c = new THREE.Vector3();
+const FALL_NEAR = 2.2, v3c = new THREE.Vector3(), lensFoe = new THREE.Vector3();
 // What the roof marks are told each frame (src/edges3d.js), kept in one object.
 const edgeInfo = { dt: 0, now: 0, still: false, run: false, slow: false, top: b => (b.roofHeight || 0)+KERB };
 export function fallShot(pos, p, f, k, look) {
@@ -2232,7 +2234,8 @@ function drawCity(sw, sh) {
 
   for (const c of cityB) {
     const b = c.b;
-    const wire = G.seams.length > 0 && G.seams.some(s => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y);
+    const wire = G.seams.length > 0 && G.seams.some(s => s.x < b.x + b.pw && s.x + s.w > b.x && s.y < b.y + b.ph && s.y + s.h > b.y) &&
+      wireAway(b.x * S, b.y * S, (b.x + b.pw) * S, (b.y + b.ph) * S, camera.position);
     if (wire !== c.wire) cityB.setWire(c, wire, wireMat);
   }
   seeRules(p);

@@ -5,6 +5,7 @@ import { moveEntity, lineClear, tileAt, T, ROAD, squeezing, slideRound } from '.
 import { sfx } from './audio.js';
 import { thingAt, strikeThing, kickBin } from './things.js';
 import { mod } from './deep.js';
+import { raised } from './roofs.js';
 
 // wind = wind-up before the blow lands, rec = recovery after it. Enemy wind-ups are long
 // on purpose: that is the window the player dodges in.
@@ -100,6 +101,9 @@ function resolve(f, kind) {
     const sleeper = f.kind === 'player' && G.stage >= 4 && t.kind === 'resident' && !t.bot && !(t.act.type === 'fight' && t.act.other === f);
     if (sleeper && f.aimT !== t) continue;
     if (!!f.roof !== !!t.roof) continue;                     // roofs and street are out of each other's reach
+    // Nor is Iris high on a wall, over a coping or well up in a fall: her roof flag is still down then, and the Watchers
+    // waiting at the foot of the building used to land their blows on her mid-climb (the play-test's 100 to 70 on a climb).
+    if (t.kind === 'player' && !f.roof && raised(t)) continue;
     const dx = t.x - f.x, dy = t.y - f.y, d = Math.hypot(dx, dy) - t.r;
     if (d > A.range * Math.sqrt(mod(f, 'size'))) continue;
     if (A.arc < 3 && Math.abs(angDiff(Math.atan2(dy, dx), f.facing)) > A.arc) continue;

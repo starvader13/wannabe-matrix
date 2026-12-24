@@ -2,7 +2,7 @@
 // clock, so in bullet time the leaves slow down with everything else.
 import * as THREE from 'three';
 import { mulberry } from './util.js';
-import { seeThrough } from './street3d.js';
+import { seeThrough, HOLE } from './street3d.js';
 
 export const wind = { value: 0 };
 
@@ -32,6 +32,18 @@ function sprayTexture() {
 
 let leafM, barkM;
 export const CROWN_VEIL = 0.5;           // the share of a crown's leaves dropped while it stands between the camera and Iris
+// Only round her in the picture, not across the whole crown: a canopy between the eye and Iris thinned all of itself,
+// and half the screen went see-through (play-test 2026-12-23). The veil is whole within IN tiles of her (measured at her
+// depth, the hole's own measure, src/street3d.js) and gone past OUT; the rest of the crown stays as it is.
+export const CROWN_REACH = { IN: 0.8, OUT: 1.6 };
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// The veil's share at a point q seen from the camera (x right, y up, z depth ahead), with Iris at wren (view space, as
+// lens.uWren) and the crown's hole open by `see`: the CPU twin of the shader line below.
+export function crownVeil(q, wren, see) {
+  const far = -wren.z, k = q.z / Math.max(far, 0.1);
+  const r = Math.hypot(q.x / Math.max(k, 0.02) - wren.x, (q.y / Math.max(k, 0.02) - wren.y) / HOLE.TALL);
+  return CROWN_VEIL * Math.min(1, Math.max(0, see)) * (1 - sm(CROWN_REACH.IN, CROWN_REACH.OUT, r));
+}
 function materials() {
   if (leafM) return;
   leafM = new THREE.MeshStandardMaterial({ map: sprayTexture(), alphaTest: 0.36, side: THREE.DoubleSide, roughness: 0.75, vertexColors: true, envMapIntensity: 0.8 });
@@ -46,9 +58,12 @@ function materials() {
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);')
       // only leaves right against the glass thin out, never a crown that merely stands near the camera
       .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n if (smoothstep(.35, 1., length(vViewPosition)) < .02 + .98 * lensB8(gl_FragCoord.xy)) discard;' +
-        // a crown standing between the camera and Iris (the lens, src/street3d.js: vSee) thins out as a whole to a light
-        // veil of leaves, as well as opening its hole around her: a canopy is wide, and the hole alone left her half hidden
-        '\n if (uLens > .5 && vSee > .001 && lensB8(gl_FragCoord.xy + vec2(3., 5.)) < CROWN_VEIL * vSee) discard;');
+        // a crown standing between the camera and Iris (the lens, src/street3d.js: vSee) thins to a light veil of leaves
+        // round her in the picture (CROWN_REACH), as well as opening its hole: a canopy is wide, and the hole alone left
+        // her half hidden; the whole crown thinned left half the screen see-through
+        '\n if (uLens > .5 && vSee > .001) { vec3 cq = vec3(-vViewPosition.xy, vViewPosition.z); float ck = cq.z / max(-uWren.z, .1);' +
+        ` float cr = length((cq.xy / max(ck, .02) - uWren.xy) * vec2(1., ${(1 / HOLE.TALL).toFixed(3)}));` +
+        ` if (lensB8(gl_FragCoord.xy + vec2(3., 5.)) < CROWN_VEIL * vSee * (1. - smoothstep(${CROWN_REACH.IN.toFixed(3)}, ${CROWN_REACH.OUT.toFixed(3)}, cr))) discard; }`);
   };
   seeThrough(leafM);
   barkM = new THREE.MeshStandardMaterial({ color: '#5b4a3b', roughness: 0.95 });

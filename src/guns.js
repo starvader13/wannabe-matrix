@@ -5,6 +5,7 @@ import { roomAt } from './world.js';
 import { hooks, targetable, interrupt } from './combat.js';
 import { sfx } from './audio.js';
 import { mod } from './deep.js';
+import { raised } from './roofs.js';
 import { thingAt, strikeThing } from './things.js';
 
 const hostile = e => e.kind === 'usher' || e.kind === 'registrar';
@@ -60,7 +61,7 @@ export function updateShots(dt, rdt = dt) {
     if (wall && wall !== s.from && !(wall.kind === 'bus_stop' && wall.hurt > 0)) { const v = Math.hypot(s.vx, s.vy) || 1; spark(s, '#ffd9a0'); strikeThing(wall, s.x, s.y, s.vx / v, s.vy / v, 0.2); s.t = s.life; continue; }
     const targets = s.foe ? [p, ...G.allies] : G.ents.filter(hostile);
     for (const t of targets) {
-      if (!targetable(t) || t.leaving || t.roof || t.iframes > 0 || Math.hypot(t.x - s.x, t.y - s.y) > t.r + 5) continue;
+      if (!targetable(t) || t.leaving || t.roof || (t.kind === 'player' && raised(t)) || t.iframes > 0 || Math.hypot(t.x - s.x, t.y - s.y) > t.r + 5) continue;
       const dmg = s.dmg * (s.owner ? mod(s.owner, 'fist') : 1) / mod(t, 'skin');
       t.hp -= dmg; t.lastHitBy = s.owner; t.hitFlash = 0.12;
       const d = Math.hypot(s.vx, s.vy) || 1;

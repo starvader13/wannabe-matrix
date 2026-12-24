@@ -124,6 +124,19 @@ export function followRun(cam, forward, vx, vy, dt) {
 // opens at all: a corner the camera only sweeps past in a dodge is
 // left standing. Without `ease` the cut is at once.
 export const CUT = { wide: 2.4, body: .4, open: .14, close: .22, hold: .3, wait: .2 };
+// What stands against the glass: a fan of points just ahead of the lens, out to about the edges of the picture there
+// (`ahead` tiles on, `side` tiles out at that distance), at the eye's height and a little below it.
+export const LENS_NEAR = { ahead: [.3, .7, 1.1], side: t => .12+.4*t, drop: [0, -.6] };
+export function lensCrowded(solid, eye, fx, fz) {
+  for (const t of LENS_NEAR.ahead) {
+    const r = LENS_NEAR.side(t), cx = eye.x+fx*t, cz = eye.z+fz*t;
+    for (const dy of LENS_NEAR.drop) for (const s of [-1, -.5, 0, .5, 1]) {
+      const y = eye.y+dy;
+      if (y > .05 && solid(cx-fz*r*s, y, cz+fx*r*s)) return true;
+    }
+  }
+  return false;
+}
 export function cutWalls(planes, solid, eye, root, ease) {
   const dx = root.x-eye.x, dz = root.z-eye.z, d = Math.hypot(dx,dz) || .001;
   const fx = dx/d, fz = dz/d;
@@ -133,10 +146,15 @@ export function cutWalls(planes, solid, eye, root, ease) {
     const y = eye.y+(root.y+.68-eye.y)*u, r = .30-.15*u;
     blocked = solid(x,y,z) || solid(x-r*fz,y,z+r*fx) || solid(x+r*fz,y,z-r*fx);
   }
+  // The lens itself in a wall (the first instant of a drop off a roof, before the shot has swung out past the face), or a
+  // corner standing right against the glass beside the sight line (a fight at a street corner put the eye a hand's
+  // breadth from the brick, half the picture one wall): cut as well. Inside a wall nothing waits for the air.
+  const inside = solid(eye.x,eye.y,eye.z), near = inside || lensCrowded(solid, eye, fx, fz);
+  blocked ||= near;
   let k = blocked ? 1 : 0;
   if (ease) {
     ease.seen = blocked ? (ease.seen || 0)+ease.dt : 0;
-    const open = blocked && (!ease.air || ease.k > 0 || ease.seen > CUT.wait);
+    const open = blocked && (!ease.air || inside || ease.k > 0 || ease.seen > CUT.wait);
     if (open) ease.hold = CUT.hold; else ease.hold = Math.max(0,ease.hold-ease.dt);
     const want = open || ease.hold > 0 ? 1 : 0;
     ease.k = clamp(ease.k+(want ? ease.dt/CUT.open : -ease.dt/CUT.close),0,1);
@@ -154,4 +172,14 @@ export function cutWalls(planes, solid, eye, root, ease) {
   left.constant = -left.normal.dot(root)-half;
   right.constant = -right.normal.dot(root)-half;
   return k > 0;
+}
+
+// A seam (src/story.js: the passing glitches, more of them as Control loses minds, nine at once in a stutter) turns a
+// building it touches to its cyan blueprint for a moment. One right by the camera filled the picture with cyan lines,
+// and read as a broken model rather than the city slipping. Only buildings at least WIRE_NEAR tiles from the lens
+// (its ground position to the nearest point of the footprint, x0..x1 by z0..z1 in tiles) show it.
+export const WIRE_NEAR = 6;
+export function wireAway(x0, z0, x1, z1, eye) {
+  const dx = Math.max(x0-eye.x, 0, eye.x-x1), dz = Math.max(z0-eye.z, 0, eye.z-z1);
+  return Math.hypot(dx, dz) >= WIRE_NEAR;
 }

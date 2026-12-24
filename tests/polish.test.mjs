@@ -191,7 +191,7 @@ test('the stutter shows gold seams, never rows of green code', () => {
 
 test('trees between the camera and Iris thin to a veil (as well as opening the lens hole)', () => {
   const f = src('foliage.js');
-  assert.match(f, /CROWN_VEIL \* vSee\) discard/);
+  assert.match(f, /CROWN_VEIL \* vSee \* \(1\. - smoothstep/);
   assert.match(f, /export const CROWN_VEIL = 0\.\d+/);
 });
 
