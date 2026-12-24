@@ -121,6 +121,7 @@ function flash(c, w, h) {
 export const CUE_LIFE = 20;
 function cue(c, w, h, d) {
   if (!G.switchPrompt || G.tips?.switched || G.control !== 'wren' || G.realm !== 'sim' || d.touch || G.dialog) return;
+  if (G.mastery?.run) return;                                   // (not in a replay or a Trial: practice, not the street)
   if (G.t < (G.switchPromptAt ?? G.t) || G.t - (G.switchPromptAt ?? G.t) > CUE_LIFE) return;     // (after Max's own line)
   // Its own slot: above every line at the foot of the screen (src/ui/notices.js slots), never on one.
   const y = Math.min(h - 118, slotTop(h) - 16 - 8), a = d.still ? 1 : 0.65 + 0.35 * Math.sin(G.t * 5);

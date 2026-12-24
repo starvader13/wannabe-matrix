@@ -136,3 +136,25 @@ test('stage 5: a Trial runs too, and leaves the Warden as it found it', () => {
   MA.leaveRun(); throughFade(); MA.updateMastery(0.1);
   assert.equal(MS.run, null); assert.equal(K.hp, hp0); assert.equal(story(), before);
 });
+
+const { layers } = await import(S + 'ui/layers.js');
+function drawnText(fn) {
+  const out = [];
+  const c = new Proxy({ measureText: s => ({ width: String(s).length * 7 }), getTransform: () => ({ a: 1, d: 1, e: 0, f: 0 }) }, { get: (o, k) => (k in o ? o[k] : (...a) => { if (k === 'fillText') out.push({ s: String(a[0]), x: a[1], y: a[2] }); }), set: (o, k, v) => { o[k] = v; return true; } });
+  fn(c);
+  return out;
+}
+
+test('Max\'s "Tab · see your street" cue is not drawn while a replay or a Trial runs', () => {
+  stage5(); G.registrar.alive = false; G.registrar = null; G.stage = 4;
+  G.tips = {}; G.switchPrompt = true; G.switchPromptAt = G.t - 1;
+  const d = { touch: false, still: true, fg: '#fff' };
+  const hud = () => drawnText(c => layers(c, 1280, 720, d, 1)).map(o => o.s).join('\n');
+  assert.match(hud(), /see your street/, 'on the street: asked');
+  assert.ok(MA.startReplay('gap')); throughFade();
+  assert.ok(MS.run && LS.active?.replay);
+  assert.doesNotMatch(hud(), /see your street/, 'in the replay: not');
+  MA.leaveRun(); throughFade(); MA.updateMastery(0.1);
+  assert.match(hud(), /see your street/, 'back on the street: asked again');
+  G.switchPrompt = false; G.tips = { switched: true };
+});
