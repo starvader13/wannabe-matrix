@@ -380,3 +380,55 @@ test('QA d2e2: shut out mid-lesson keeps Ruth\'s word, and the card stops pointi
   a.shutT = 0; tickFor(0.5);
   assert.match(LN.cardState().goal, /^Talk to/, 'listening again: back to them');
 });
+
+test('QA d2e2: the card waits while a story banner says the same thing (one at a time), and Max\'s line is still there after', () => {
+  fresh();
+  G.player.away = false;
+  LN.startLesson('count');
+  assert.equal(act(), 'count'); assert.ok(LN.cardUp());
+  G.banner = { t0: G.t, title: 'EVERYONE STOPS', text: 'x' };
+  assert.equal(drawn(c => lessonCard(c, 1280, 720, 46, {})).includes('LESSON 13'), false, 'no card under a fresh banner');
+  G.t += 6.5;
+  const out = drawn(c => lessonCard(c, 1280, 720, 46, {}));
+  assert.ok(out.includes('LESSON 13'), 'the card once the banner has gone');
+  assert.ok(LN.cardState().line, 'Max\'s opening line kept for the card, not used up behind the banner');
+  G.banner = null;
+});
+
+test('QA d2e2: L11\'s free offer does not tell her she is hurt when she is not ("You are at 100")', () => {
+  fresh(); G.op.slack = 100; G.op.down = 0; G.op.paused = false;
+  p.hp = p.maxHp;
+  assert.ok(TK.lessonOffer('patch'), 'the free offer is made');
+  assert.doesNotMatch(G.tickLine.text, /You are at \d+/, 'not at full health');
+  assert.match(G.tickLine.text, /\{offer\}/, 'still says which key takes it');
+  p.hp = 40; TK.lessonOffer('patch');
+  assert.match(G.tickLine.text, /You are at 40/, 'hurt: the old line');
+  p.hp = p.maxHp;
+});
+
+test('QA d2e2: the card never quotes its own goal back (Max\'s chair said each step twice)', () => {
+  fresh(); G.story.metArgus = true; G.control = 'wren'; G.realm = 'sim';
+  LN.startLesson('chair');
+  tickFor(0.2);
+  assert.equal(LS.active?.id, 'chair'); assert.equal(LS.active.def.steps[LS.active.step].id, 'switch');
+  const s = LN.cardState();
+  assert.notEqual(s.line, s.goal, 'the goal once, not again as a quote');
+  G.story = {};
+});
+
+test('QA d2e2: L10 Walk them home counts the hand taken from their menu (the conversation closes and acts at once)', () => {
+  fresh();
+  const a = sleeper(0, 3);
+  Object.assign(a, { awake: true, dazed: true, steady: true, follow: true, alive: true });
+  emit('steady', a);
+  assert.equal(act(), 'home');
+  PS.residentMenu(a);
+  assert.ok(G.dialog, 'their menu is open');
+  tickFor(0.1);                                             // a frame with the menu up: the walk waits
+  const row = opt(/^(Hold their hand|Take his hand)/);
+  assert.ok(row && !row.disabled, 'the hand row is there');
+  row.fn();
+  assert.equal(LS.active?.hand, true, 'the hand counts');
+  assert.match(LN.cardState().goal, /clock tower/, 'on to the walk');
+  p.hand = null;
+});

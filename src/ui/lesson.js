@@ -12,7 +12,7 @@
 // grade, one to three strokes) or SKIPPED for a moment, then goes.
 import { G } from '../state.js';
 import { device } from '../input.js';
-import { cardUp, cardState, lastWord } from '../lessons.js';
+import { cardUp, cardState, lastWord, bannerUp } from '../lessons.js';
 import { SKIP, ASSIST } from '../script/lessons.js';
 import { BONE, SERIF, limit, text, label, tally, shadow, measure, font } from './paint.js';
 
@@ -22,7 +22,9 @@ const DIM = '#e1d6bfcc';
 // Draws the card under `top` (where the objective ended). Returns where it ended, for what is drawn below it.
 export function lessonCard(c, w, h, top, d) {
   const word = !cardUp() ? lastWord() : null;
-  const s = cardUp() ? cardState() : null;
+  // One at a time: a story banner (EVERYONE STOPS, CONTROL HEARD) says what is happening; the card waits under it
+  // (QA d2e2). Max's chair rides on his feed, which has no banner.
+  const s = cardUp() && !(bannerUp() && !G.watch) ? cardState() : null;
   if (!s && !word) return top;
   const X = w / 2, max = Math.min(d.touch ? 400 : 480, w - 120);
   let y = Math.max(top, d.touch ? 30 : 40) + 14;

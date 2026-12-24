@@ -653,9 +653,8 @@ export function updateLessons(dt) {
   // That holds for Ruth's fight in step 3 as well (Batch E QA: the gate lessons fought on under a real Watcher).
   // The lessons about the street itself (a conversation, a wake and its defence, a walk out, the count, Max's chair)
   // are made of those moments: they run on through them. The count runs on through everything (Max may loop a camera).
-  const st = L.def.street, away = G.realm !== 'sim' || G.control !== 'wren';
-  const real = !st && LS.mode === 'teach' && realFight();
-  L.paused = !L.def.always && !!((G.dialog && !L.def.talk) || G.fade || (away && !L.def.layers) || real || (!st && LS.mode === 'teach' && (G.stand || G.beat || G.registrar)));
+  const real = !L.def.street && LS.mode === 'teach' && realFight();
+  L.paused = pausedNow(L, real);
   // Held every paused frame (not only the first): src/mind/fight.js guardMelee checks lessonHeld before any tactic, so
   // nothing in the fight mind (Focus, a flank, a rethink) can clear the hold and let it strike.
   holdOwn(L, real);
@@ -687,6 +686,11 @@ export function updateLessons(dt) {
   if (o && o.path) { if (followPath(o, dt, 78)) o.path = null; o.moving = !!o.path; }
 }
 
+function pausedNow(L, real = !L.def.street && LS.mode === 'teach' && realFight()) {
+  const st = L.def.street, away = G.realm !== 'sim' || G.control !== 'wren';
+  return !L.def.always && !!((G.dialog && !L.def.talk) || G.fade || (away && !L.def.layers) || real || (!st && LS.mode === 'teach' && (G.stand || G.beat || G.registrar)));
+}
+
 // A lesson's own Watcher stands off while a real fight is on; let go the moment it is over.
 function holdOwn(L, on) {
   const fight = FIGHT.includes(L.id);
@@ -704,7 +708,9 @@ function holdOwn(L, on) {
 
 function on(name, ...a) {
   if (!LS.on) return;
-  const L = LS.active, h = L && !L.paused && L.def.on?.[name];
+  // (Asked now, not as of the last frame: a menu row closes the conversation and acts in the same moment, so the
+  // hand taken, the doorway or the wake would otherwise land on a lesson still marked paused for it: QA d2e2.)
+  const L = LS.active, h = L && !(L.paused && pausedNow(L)) && L.def.on?.[name];
   if (h) h(L, ...a);
 }
 const count = (k, n = 1) => { LS.ev[k] = (LS.ev[k] || 0) + n; };
@@ -928,17 +934,25 @@ function ruthTo(at) {
 
 /* ---------- for the card (src/ui/lesson.js) ---------- */
 
+// A line said as a banner came up (or under one) is timed from the banner's end: the card was waiting, not showing it.
+const lineFrom = ln => (G.banner && ln.t >= G.banner.t0 - 0.5 && ln.t < G.banner.t0 + BANNER_LIFE ? Math.max(ln.t, G.banner.t0 + BANNER_LIFE) : ln.t);
+
+// A story banner is up (src/ui/notices.js announce shows one for BANNER_LIFE seconds): the card waits under it.
+const BANNER_LIFE = 6;
+export const bannerUp = () => !!(G.banner && G.t - G.banner.t0 < BANNER_LIFE);
 export function cardState() {
   const L = LS.active;
   if (!L) return null;
   const s = L.def.steps[L.step];
   const g = typeof s.goal === 'function' ? s.goal(L) : s.goal;
+  const goal = fill(L, line(g));
   const [have, need] = L.def.tally ? L.def.tally(L) : s.items ? [s.items.filter(k => L.items[k]).length, s.items.length] : [L.n, s.need || 1];
   return {
     id: L.id, n: L.def.n, teacher: teacherOf(L).toUpperCase(), title: line(L.id + '.title'),
-    goal: fill(L, line(g)), have, need,
+    goal, have, need,
     items: s.items ? s.items.map(k => ({ text: line(L.id + '.' + k), done: !!L.items[k] })) : null,
-    line: L.line && G.t - L.line.t < 7 ? L.line.text : '', age: L.t, rung: L.rung, offer: !!L.offer, steps: L.def.steps.length, step: L.step,
+    // (A step whose first word is its goal, as in Max's chair, is not quoted back under itself.)
+    line: L.line && G.t - lineFrom(L.line) < 7 && L.line.text !== goal ? L.line.text : '', age: L.t, rung: L.rung, offer: !!L.offer, steps: L.def.steps.length, step: L.step,
   };
 }
 // What just happened, for a moment after a lesson ends (the card says LEARNED, or SKIPPED, with the chalk grade).

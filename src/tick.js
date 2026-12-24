@@ -149,7 +149,8 @@ const OFFERS = [
   // Hurt, with a moment to breathe.
   { id: 'patch', label: 'PATCH YOU UP', cost: 15, gap: 30,
     when: p => p.hp < p.maxHp * 0.5 && !(p.ko > 0) && G.ents.every(e => !((e.kind === 'usher' || e.kind === 'registrar') && live(e) && !e.leaving && dist(e, p) < 130)),
-    line: p => `You are at ${Math.ceil(p.hp)}. I can paper over that from here.`,
+    // (Hurt is the only time he offers it himself; a lesson's free offer can come at full health: QA d2e2.)
+    line: p => (p.hp < p.maxHp ? `You are at ${Math.ceil(p.hp)}. I can paper over that from here.` : 'Not a scratch on you. Take a patch anyway, to learn the key.'),
     does: p => { p.hp = Math.min(p.maxHp, p.hp + 30); return 'Papered over. Do not make me do it twice.'; } },
 ];
 

@@ -102,9 +102,11 @@ test('E2-5: the street\'s small news is dropped while Iris is in the Hall, and h
   G.realm = 'real'; G.control = 'wren';
   assert.equal(streetFeed('Bas swung at Amara mid-argument.', 'warn'), false);
   assert.equal(G.feed.length, 0, 'not in the Hall');
-  G.control = 'tick';
+  G.control = 'tick'; G.watch = null;
+  assert.equal(streetFeed('Bas swung at Amara mid-argument.', 'warn'), false, 'Max stood up in the Hall: not watching the street (QA d2e2)');
+  G.watch = { x: 0, y: 0 };
   assert.equal(streetFeed('Bas swung at Amara mid-argument.', 'warn'), true, 'Max at the console watches the street');
-  G.feed.length = 0; G.control = 'wren'; G.realm = 'sim';
+  G.feed.length = 0; G.control = 'wren'; G.realm = 'sim'; G.watch = null;
   assert.equal(streetFeed('Bas swung at Amara mid-argument.', 'warn'), true);
   assert.equal(G.feed.length, 1);
 });
