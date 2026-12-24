@@ -125,6 +125,15 @@ function staticLabels(s) {
   STREETS.ns.forEach((name, n) => { for (const by of [1, 3]) out.push({ s: name, x: (n * 15 + 1.5) * T * s, y: (by * 13 + 8) * T * s, size: st, weight: 600, color: '#c8c2b2', prio: 3, up: true }); });
   return out;
 }
+// Spots farther out round a marker, nearest first: beside it either way, then above and below, then the corners.
+function wideRing(tw, th) {
+  const out = [];
+  for (const r of [1, 1.5]) {
+    const ax = tw / 2 + 10 * r, ay = (th + 4) * r;
+    out.push([ax, 0], [-ax, 0], [0, -ay], [0, ay], [ax, -ay], [-ax, -ay], [ax, ay], [-ax, ay]);
+  }
+  return out;
+}
 // Lay the words out: highest priority first, each at its spot or one of its fallbacks, never over another word, a
 // marker's own box, or past the map's edge. Returns those placed, with their boxes (for the tests: mapLayout).
 export const mapLayout = { boxes: [], dropped: 0, map: null };
@@ -140,9 +149,13 @@ function place(c, items, w, h, keepOut, soft = []) {
     const tw = c.measureText(it.s).width + 4, th = it.size + 3;
     const spots = [[0, 0], ...(it.alt || []), [0, -th - 2], [0, th + 2]];
     let ok = null;
-    // A person's name tries every spot clear of the shops' marks first, and only then one that touches a mark.
-    for (const strict of it.prio === 0 && soft.length ? [true, false] : [false]) {
-      for (const [dx, dy] of spots) {
+    // A person's name tries every spot clear of the shops' marks first, and only then one that touches a mark. Before
+    // touching one it tries a wider ring round its marker (Batch F: on a 568 x 320 phone every near spot of the way
+    // out's word touched a shop). A word that may be left out (it.drop: a way out, Home) is left out rather than laid on
+    // a mark: its marker, the legend and (the goal's way out) the heading's "Head for" still say what it is.
+    const ring = it.prio === 0 && soft.length ? wideRing(tw, th) : [];
+    for (const strict of it.prio === 0 && soft.length ? (it.drop ? [true] : [true, false]) : [false]) {
+      for (const [dx, dy] of strict ? spots.concat(ring) : spots) {
         const x = it.x + dx, y = it.y + dy;
         const b = it.up ? { x0: x - th / 2, x1: x + th / 2, y0: y - tw / 2, y1: y + tw / 2 } : { x0: x - tw / 2, x1: x + tw / 2, y0: y - th / 2, y1: y + th / 2 };
         if (b.x0 < 2 || b.y0 < 2 || b.x1 > w - 2 || b.y1 > h - 2 || over(b, boxes) || (strict && over(b, soft))) continue;
@@ -511,7 +524,8 @@ export function drawMapPanel(c, w, h, scale, create) {
   const items = [], xs = [0, EDGE[0], EDGE[1], PW], dsz = small ? 10 : 13;
   // A way out stands west of the clock face: its word goes to its far side first, then above or below, never on the face.
   for (const m of list) if (m.label && m.kind !== 'goto') items.push({ s: m.label, x: m.x * s, y: m.y * s + (m.kind === 'landmark' ? 11 : -12) * k, size: Math.round(limit(11 * k, 10, 12)), weight: 600, color: m.color, prio: 0,
-    alt: m.kind === 'exit' || m.kind === 'exitPlain' ? exitSpots(wordW(c, m.label, k) / 2, k) : [[0, 12 * k], [14 * k + 20, 0], [-14 * k - 20, 0]] });
+    alt: m.kind === 'exit' || m.kind === 'exitPlain' ? exitSpots(wordW(c, m.label, k) / 2, k) : [[0, 12 * k], [14 * k + 20, 0], [-14 * k - 20, 0]],
+    drop: m.kind === 'exit' || m.kind === 'exitPlain' || m.kind === 'home' });      // (the goal's way out: the heading names it)
   items.push(...staticLabels(s));
   const laid = place(c, items, mw, mh, keep, lm.shops);
   for (const it of laid.placed) {

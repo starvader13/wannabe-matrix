@@ -115,6 +115,33 @@ test('E2-7: on a phone\'s map the way out and Home keep off the shops\' marks, a
   }
 });
 
+// Batch F: the smallest phone (568 x 320). The way out's word tries a wider ring first; if nothing near is clear of
+// the shops' marks it is left out (its ring and the legend still say it), never laid on a mark.
+test('Batch F: on a 568 x 320 phone map no way out or Home word touches a shop\'s mark; from 640 wide the way out is named', () => {
+  for (const [w, h] of [[568, 320], [640, 360], [667, 375]]) for (const stage of [2, 4]) {
+    street(stage); useDevice('touch');
+    for (const r of G.residents.filter(r => r.authored)) r.met = true;
+    MAP.openMap();
+    MAP.drawMapPanel(recorder(), w, h, 1, (a, b) => new OffscreenCanvas(a, b));
+    const { boxes, map } = MAP.mapLayout, lm = MAP.landmarkBoxes(map.s);
+    const over = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+    for (const b of boxes.filter(b => /^Home$|^way out$/.test(b.s))) for (const g of lm.shops) assert.ok(!over(b, g), `${w}x${h} step ${stage}: "${b.s}" on a shop's mark`);
+    if (w >= 640) assert.ok(boxes.some(b => b.s === 'way out'), `${w}x${h}: the way out is named`);
+    MAP.closeMap();
+  }
+  // Walking someone out on the smallest phone: the way out is the goal; its word keeps off the marks too, and the
+  // heading still says where to head.
+  street(4); useDevice('touch');
+  const r = G.residents.find(x => !x.authored); Object.assign(r, { dazed: true, steady: true, follow: true, alive: true, out: false, dying: false, x: p.x + 20, y: p.y });
+  assert.equal(MAP.goal().kind, 'exit');
+  MAP.openMap(); const rec = recorder(); MAP.drawMapPanel(rec, 568, 320, 1, (a, b) => new OffscreenCanvas(a, b));
+  const { boxes, map } = MAP.mapLayout, lm = MAP.landmarkBoxes(map.s);
+  const over = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  for (const b of boxes.filter(b => b.s === 'way out')) for (const g of lm.shops) assert.ok(!over(b, g), 'walking: "way out" on a shop\'s mark');
+  assert.match(rec.said.map(t => t.s).join(' '), /Head for:\s+way out/, 'the heading says it');
+  MAP.closeMap(); Object.assign(r, { dazed: false, steady: false, follow: false });
+});
+
 /* ---------- 8: first-use hitches ---------- */
 
 test('E2-8: the warm frame behind the title also draws what starts hidden: the roof glow, the gold landing ring, seam patches, the gold rules', () => {
