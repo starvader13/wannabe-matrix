@@ -75,7 +75,7 @@ export const operator = {
 let W = null;                  // the real world, set by initOperator
 let clock = 0, lastHurt = -9, wired = false;
 let toWeave = Array(MAX_SLOTS).fill(null);   // text owed to the loom: saved threads before stage 4, or woven while it rests
-let loomStarted = false, calling = 0;
+let loomStarted = false, calling = 0, verbs = 0;
 
 /* ---------- shared pieces: used by the real world and by practice worlds ---------- */
 
@@ -518,7 +518,11 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
     import('./world.js').then(m => { plaza = m.plaza; }, () => {});
     W.exit = () => (plaza ? { x: plaza.tower.x - 80, y: plaza.tower.y } : null);
   }
-  const M = createMachine(makeHost(W));
+  // Every command a script gives goes through host.verb: counted, so a call key can tell afterwards whether anything
+  // answered it.
+  const host = makeHost(W), verb = host.verb;
+  host.verb = (...a) => { verbs++; return verb(...a); };
+  const M = createMachine(host);
   operator.machine = M;
   M.onLog = (slot, line, text, tone) => {
     note(`script ${slot + 1}${line ? ', line ' + line : ''}: ${text}`, tone);
@@ -551,16 +555,16 @@ export function initOperator({ hall, sfx, exit, traced } = {}) {
         return;
       }
       calling = Number(n) || 0;
-      // A key no running script answers: say so, instead of nothing at all (src/tick.js callNames reads the same way).
-      const src = operator.slots.filter(s => typeof s.woven === 'string').map(s => s.woven).join('\n');   // a draft typed over a woven one still runs the woven one
-      // (Only when that is certain: no script listens for a call at all, or every one that does names its keys, none
-      // this one, with no catch-all else.)
-      const listens = /\bon\s+call\b/.test(src), named = /\bn\s*=\s*\d/.test(src) && !/\belse\b/.test(src);
-      if (!listens || (named && !new RegExp('\\bn\\s*=\\s*' + calling + '\\b').test(src))) {
-        state.feed(`${Nm.max}: nothing I am running answers key ${calling}. A ${Nm.script} at my ${Nm.console} can.`, 'warn');
-        calling = 0; return;
+      // A key nothing answered: say so, instead of nothing at all. Decided after the fact, from what the scripts did:
+      // no handler for a call at all, or every one that ran finished without giving a single command (a refused
+      // command already says why, src/weft_host.js onLog). One still running (it waits first) is given the benefit.
+      const before = verbs;
+      let started = null;
+      try { started = M.emit('call', calling); } finally {
+        const silent = Array.isArray(started) && verbs === before && started.every(a => a.done);
+        if (silent) state.feed(`${Nm.max}: nothing I am running answers key ${calling}. A ${Nm.script} at my ${Nm.console} can.`, 'warn');
+        calling = 0;
       }
-      try { M.emit('call', calling); } finally { calling = 0; }
     });
     pass('stand', 'stand', thing);
     pass('cracked', 'cracked', thing);

@@ -17,10 +17,12 @@ export const lockEsc = (doc = globalThis.document) => !!doc && !doc.hidden && (d
 // One Esc can reach the page twice (the key itself, and the capture it let go): the second within this many ms is the
 // same press, and must not close the pause the first one opened.
 export const ESC_SAME = 400;
-// (Only an Esc from the other way in is the same press: two key presses in a row are two presses.)
+// (Only the capture's release right after a key Esc is the same press. A key press after the release is a new one:
+// with the mouse captured the browser keeps the Esc key itself, so a quick second Esc is the player closing the pause.
+// Two key presses in a row are two presses.)
 let escAt = -1e9, escFrom = '';
 export function escOnce(from = 'key', now = performance.now()) {
-  const same = from !== escFrom && now - escAt < ESC_SAME;
+  const same = from === 'lock' && escFrom === 'key' && now - escAt < ESC_SAME;
   escAt = now; escFrom = from;
   if (same) return false;
   pressed.add('Escape'); return true;

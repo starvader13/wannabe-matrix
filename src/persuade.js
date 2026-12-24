@@ -148,7 +148,7 @@ const story = () => (G.story ??= {});
 // One limit, from what they are (an authored sleeper's own number) and whether they have come to trust Iris (once, for
 // good: a.trusted), never from today's mood. The count shown is never over it ('patience 3/2' was trust won, then
 // the mood dropping under 30 while the extra point stayed).
-export const maxPatience = a => auth(a)?.patience || (a.trusted ? 3 : 2);
+export const maxPatience = a => (auth(a)?.patience || 2) + (a.trusted ? 1 : 0);      // trust adds one, for the six named too
 // How far doubt can go on its own. Elias will not wake for anything but Iris's word; Mira needs to hear Argus.
 export function doubtCap(a) {
   if (a.authored === 'elias' && !story().eliasPromise) return 2;
@@ -177,7 +177,7 @@ function ensure(a, i = 0) {
   a.argued = a.shown = a.stirred = a.steady = a.stay = a.touched = a.read = false;
   a.tried = new Set(); a.escort = 0; a.hidden = a.masked = 0; a.grab = null;
   a.trusted = !!G.player && relOf(a, G.player) >= 30 && a.authored !== 'elias';
-  a.patience = S?.patience || (a.trusted ? 3 : 2);
+  a.patience = maxPatience(a);
   a.fresh = wordOf(a).slice(1);              // how the first afternoon made them (the save leaves them out while they are)
   return a;
 }

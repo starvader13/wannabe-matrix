@@ -957,22 +957,27 @@ export function createMachine(host, opts = {}) {
     for (const th of slots.values()) if (!th.dead) cutThread(th);
   }
 
+  // Returns the acts it started (the host can tell whether anything answered); emit returns null when the event was
+  // queued behind a running one.
   function emitNow(event, payload) {
+    const started = [];
     for (const th of [...slots.values()]) {
       for (const h of th.ons) {
         if (th.dead) break;
         if (h.ev !== event) continue;
         const sc = new Scope(th.globals);
         if (h.param) sc.vars.set(h.param, norm(payload));
-        startAct(th, h.body, sc, h.line);
+        const a = startAct(th, h.body, sc, h.line);
+        if (a) started.push(a);
       }
     }
+    return started;
   }
 
   function emit(event, payload) {
     event = EVENT_ALIAS[event] ?? event;
-    if (busy > 0) { pending.push([event, payload]); return; }
-    emitNow(event, payload);
+    if (busy > 0) { pending.push([event, payload]); return null; }
+    return emitNow(event, payload);
   }
 
   function tick(dt) {

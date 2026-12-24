@@ -28,7 +28,7 @@ const { makePlayer, updatePlayer } = await import(S + 'player.js');
 const ag = await import(S + 'agents.js');
 const { physics, live, hooks, pinned, holds } = await import(S + 'combat.js');
 const { updateShots } = await import(S + 'guns.js');
-const { initStory, updateStory, tickFade, switchControl } = await import(S + 'story.js');
+const { initStory, updateStory, tickFade, switchControl, fighting } = await import(S + 'story.js');
 const { updateDialog } = await import(S + 'ui.js');
 const { hall, initHall, updateHall } = await import(S + 'hall.js');
 const { initConsole, consoleOpen } = await import(S + 'console.js');
@@ -652,10 +652,17 @@ function named(a) {
       // (Tobiah's Shade, out of him as she passed Ines, may be on her by now: dealt with first, or a blow, or the stagger
       // it leaves, breaks off the run.)
       if (foes().length) { assert(until(() => !foes().length, 40, i => { calm(); fightAll(i); }), 'nobody after her'); quiet(); if (dist(a, arc.door) > 70) put(a, beside(arc.door, 40)); }
-      shoo(arc.door, a, 50); put(p, { x: arc.door.x, y: arc.door.y + 8 }); frame();
-      // (Read once the world is moving: in a hit-stop from a blow nearby, the prompt is still the last one worked out.)
-      until(() => !(p.stun > 0) && !(G.hitstop > 0), 3, calm); frame();
-      assert.match(G.hint.text, /Lantern Run/); press('KeyE'); frame();
+      // (A Watcher after her at the door is a fight, and a fight offers no game (src/story.js findHint: no errands
+      // mid-fight): one that turns up while she settles there is dealt with first, then she stands at the door again.)
+      for (let tries = 0; tries < 4; tries++) {
+        shoo(arc.door, a, 50); put(p, { x: arc.door.x, y: arc.door.y + 8 }); frame();
+        // (Read once the world is moving: in a hit-stop from a blow nearby, the prompt is still the last one worked out.)
+        until(() => !(p.stun > 0) && !(G.hitstop > 0), 3, calm); frame();
+        if (!fighting()) break;
+        assert(until(() => !foes().length && !fighting(), 40, i => { calm(); fightAll(i); }), 'nobody after her at the arcade'); quiet();
+        if (dist(a, arc.door) > 70) put(a, beside(arc.door, 40));
+      }
+      assert.match(G.hint?.text || '', /Lantern Run/, JSON.stringify({ hint: G.hint, fight: fighting() })); press('KeyE'); frame();
       assert(until(() => G.dialog, 4), 'a run while he watches'); hear();
       assert(said(/^NEW HIGH SCORE\. For both of you\.$/, mark)); assert(a.shown && a.doubt === 3);
       assert(heard.includes(S.scored), 'that is not how a score works');

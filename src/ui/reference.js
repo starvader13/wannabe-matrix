@@ -23,7 +23,7 @@ export const LEGEND = [
   ['Red', `Danger, and only danger: a ${Nm.watcher}, a grip, a blow about to land, a pistol aimed at you.`],
   ['Gold', 'A seam in the city, or where a leap will land.'],
   ['White', 'Everything else: names, counts, someone falling behind.'],
-  ['The screen', 'It stays quiet: health and Focus come up in a fight, counts when they change. Settings › Game › More HUD info keeps everything on screen.'],
+  ['The screen', 'It stays quiet: health and Focus come up in a fight, counts when they change. Settings › Camera › More HUD info keeps everything on screen.'],
 ];
 
 export const notesFor = step => contents(step);

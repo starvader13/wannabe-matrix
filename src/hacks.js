@@ -123,6 +123,9 @@ export function unlocked(id) {
 }
 export const anyUnlocked = () => ORDER.some(unlocked);
 
+// The same target from one frame to the next: the very object, or (escort targets are built afresh each call) the same
+// id. Control's notices have no id, but are the same objects every frame.
+export const same = (a, b) => !!a && !!b && (a === b || (a.id != null && a.id === b.id && kindOf(a) === kindOf(b)));
 // How far a target is from Iris, measured to the nearer of a building's doors.
 export function reachOf(tg, p = G.player) {
   if (tg.kind === 'door') return Math.min(dist(p, tg.front), dist(p, tg.far));
@@ -406,14 +409,14 @@ function feedInput(f, dt) {
     const all = targetsInReach().sort((a, b) => reachOf(a) - reachOf(b));
     if (all.length) {
       // Targets are made fresh each time they are asked for (a walker to mask, a door out for them): match on id.
-      const i = f.sel ? all.findIndex(t => t.id === f.sel.id) : -1, step = hit('KeyQ', 'HackPrev') ? -1 : 1;
+      const i = f.sel ? all.findIndex(t => same(t, f.sel)) : -1, step = hit('KeyQ', 'HackPrev') ? -1 : 1;
       const t = all[((i < 0 ? (step > 0 ? -1 : 0) : i) + step + all.length) % all.length];
-      f.x = t.x; f.y = t.y; f.pointer = false; f.pick = t.id; sfx('ui');
+      f.x = t.x; f.y = t.y; f.pointer = false; f.pick = t; sfx('ui');
     }
   }
   // The one stepped to stays lit while the cursor rests on it, even with another target on the same spot (a walker
   // beside a camera): otherwise Q and R would land on it and the nearest would win it straight back.
-  const kept = f.pick && (mx || my || f.pointer ? null : targetsInReach().find(t => t.id === f.pick && Math.hypot(t.x - f.x, t.y - f.y) < HK.snap));
+  const kept = f.pick && (mx || my || f.pointer ? null : targetsInReach().find(t => same(t, f.pick) && Math.hypot(t.x - f.x, t.y - f.y) < HK.snap));
   if (!kept) f.pick = null;
   f.sel = kept || nearest(f.x, f.y, null, HK.snap);
   // The camera drifts after the cursor, and the wheel (or the right stick's travel) zooms.
@@ -434,20 +437,20 @@ function feedInput(f, dt) {
 
 /* ---------- each frame ---------- */
 
+// After a Continue: whatever is already his is known, not news.
+export function knowUnlocked() { if (G.hacks) for (const id of ORDER) if (unlocked(id)) G.hacks.known.add(id); }
 export function updateHacks(dt) {
   const s = G.hacks;
   if (!s) return;
   for (const id of ORDER) if (s.cool[id] > 0) s.cool[id] = Math.max(0, s.cool[id] - dt);
   // The story hands him a new one: he says so.
   // Several at once (a step that hands him two) is one line; and a Continue does not announce again what he had
-  // before the save (story.js resumeStory sets quietUntil: a moment in which whatever is his is simply known).
+  // before the save (story.js resumeStory calls knowUnlocked).
   const gained = ORDER.filter(id => !s.known.has(id) && unlocked(id));
   if (gained.length) {
     for (const id of gained) s.known.add(id);
-    if (!(G.t < (s.quietUntil ?? -1))) {
-      const what = gained.map(id => GAINED[id]), list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what.at(-1) : what[0];
-      feed(`${Nm.max} can ${list} now. Press {tick} to work her street from his ${Nm.console}.`, 'good');      // one key puts him on the line (src/switching.js)
-    }
+    const what = gained.map(id => GAINED[id]), list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what.at(-1) : what[0];
+    feed(`${Nm.max} can ${list} now. Press {tick} to work her street from his ${Nm.console}.`, 'good');      // one key puts him on the line (src/switching.js)
   }
   updateCams(dt);
   for (const d of DOORS) if (d.open > 0) d.open = Math.max(0, d.open - dt);

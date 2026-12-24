@@ -134,13 +134,16 @@ function pill(row, n, wide = 1) {
 // At 667x375 the old column beside Max's call button lay over Stop, Shoot, Kick and Interact (Batch B item 17):
 // an offer pops up by itself, so it must never cover what a fighting thumb is reaching for. Worked out once per
 // layout (the fixed buttons only move when the screen, the hand or the size does), then reused.
-const COL = { key: '', at: null };
+const COL = new Map();                       // layout number -> the column's place (columnAt)
 const clearOf = (cx, cy, w, h, x, y, r) => Math.hypot(Math.max(Math.abs(x - cx) - w / 2, 0), Math.max(Math.abs(y - cy) - h / 2, 0)) >= r;
 function columnAt(n, wide) {
   const s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, pitch = h + 6 * s, sf = pad.safe, st = pad.stick;
+  // A number for the layout (no allocation): the screen, the column, and every fixed button's place. Each layout's
+  // answer is kept (a few), so the E button coming and going does not search again.
+  let key = ((pad.w | 0) * 31 + (pad.h | 0)) * 31 + n * 7 + wide * 13 + (pad.lefty ? 1 : 0) + s * 977 + sf.l * 3 + sf.r * 5 + sf.b * 11 + sf.t * 17;
+  for (const b of pad.buttons) if (!b.pill) { key = (key * 33 + (b.x | 0) * 7 + (b.y | 0) * 13 + b.id.length * 101 + b.id.charCodeAt(0) + b.id.charCodeAt(b.id.length - 1) * 3) % 2147483647; }
+  if (COL.has(key)) return COL.get(key);
   const fixed = pad.buttons.filter(b => !b.pill);
-  const key = [pad.w, pad.h, n, wide, pad.lefty, s, sf.l, sf.r, sf.b, sf.t, ...fixed.map(b => b.id + (b.x | 0) + ',' + (b.y | 0))].join('|');
-  if (COL.key === key) return COL.at;
   const g = TOUCH.grow, top = sf.t + 100 + h / 2, bottom = pad.h - sf.b - 8 - h / 2, span = (n - 1) * pitch;
   let stickToo = true;
   const ok = (cx, y0) => {
@@ -163,13 +166,14 @@ function columnAt(n, wide) {
   // on its side; a fight button is where it is).
   for (const pass of [true, false]) {
     stickToo = pass;
-    for (let off = 0; !at && off + w <= pad.w * .78; off += 6 * s) {
+    for (let off = 0; !at && off + w <= pad.w * .78; off += 12 * s) {
       const x = edge + dir * (off + w / 2);
-      for (let y0 = bottom - span; y0 >= top - 1e-6; y0 -= 6 * s) if (ok(x, y0)) { at = { x, y0 }; break; }
+      for (let y0 = bottom - span; y0 >= top - 1e-6; y0 -= 10 * s) if (ok(x, y0)) { at = { x, y0 }; break; }
     }
     if (at) break;
   }
-  COL.key = key; COL.at = at;
+  if (COL.size >= 12) COL.delete(COL.keys().next().value);
+  COL.set(key, at);
   return at;
 }
 const FN = { mode: 'fn' };

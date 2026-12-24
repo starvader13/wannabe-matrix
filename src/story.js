@@ -20,7 +20,7 @@ import { LESSON } from './mind/fight.js';
 import { checkpoint, STEPS, writeNow } from './checkpoint.js';
 import { restoreFreed, goneForGood } from './agents.js';
 import { streetSnapshot, resumeStreet, servedIris, SAVE_ROOM, say as streetSay } from './street.js';
-import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked } from './hacks.js';
+import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked, knowUnlocked } from './hacks.js';
 import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
 import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes, campDue } from './rescues.js';
 import { freedWords } from './script/rescues.js';
@@ -212,8 +212,6 @@ function takenBack(line, quiet = false) {
 
 /* ---------- Max, the operator (the layers and their rules: src/switching.js) ---------- */
 
-// Tab (the pad's View, the MAX button): Iris hides in a doorway and the player becomes Max, put straight on the
-// street feed at his console. Tab again (or Esc, B, IRIS) to go back.
 // Ruth's lesson is a tutorial: the Watcher it sends fights plainly (src/mind/fight.js LESSON) and hits about half as hard.
 export function lessonWatcher(u) {
   if (!u) return u;
@@ -223,6 +221,8 @@ export function lessonWatcher(u) {
 
 // The refusals that say nothing in the feed still get a reason under the objective.
 const NOPE = { move: 'Let her land first.', ko: 'Get her on her feet first.' };
+// Tab (the pad's View, the MAX button): Iris hides in a doorway and the player becomes Max, put straight on the
+// street feed at his console. Tab again (or Esc, B, IRIS) to go back.
 export function switchControl() {
   const p = G.player, op = G.op;
   if (G.control === 'tick') {
@@ -723,7 +723,6 @@ export function resumeStory(s) {
   const promoted = s.stage === 1 && st.pushed === true;
   if (promoted) s = { ...s, stage: 2, dreamed: true };
   G.t = s.t; G.goal = s.goal; G.dreamed = s.dreamed; G.strikes = s.strikes; G.usherKills = s.kills;
-  if (G.hacks) G.hacks.quietUntil = s.t + 1.5;                 // what Max could do before the save is not news (src/hacks.js)
   G.clues = s.clues.filter(id => CLUES[id]);
   G.tips = Object.fromEntries(s.tips.map(k => [k, true]));
   Object.assign(p, s.wren);
@@ -766,6 +765,7 @@ export function resumeStory(s) {
   G.tallyLine = null; G.thought = null; G.dialog = null; G.feed.length = 0;     // the first afternoon's greeting is not for now
   feed(`Back where you left off: ${STEPS[s.stage]}.`, 'good');
   resumeClimax(s);
+  knowUnlocked();                                                      // what Max could do before the save is not news (src/hacks.js)
   if (promoted) checkpoint();                                          // and the save says so from now on
 }
 

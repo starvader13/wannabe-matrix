@@ -22,7 +22,7 @@ import { freedSplit } from '../script/rescues.js';
 //   counts             freed and coins for a few seconds when they change, never standing
 //   the feed           two lines at most, and only for a few seconds
 //   the keys           while the story is still teaching them (before the first fight), and the mouse-look reminder
-// Settings › Game › More HUD info (hudMore) brings every count, key and label back. REPORT-B-UI.md has the inventory.
+// Settings › Camera › More HUD info (hudMore) brings every count, key and label back. REPORT-B-UI.md has the inventory.
 export { hudMore };
 export const QUIET = { vitalsHold: 4, fade: .45, countsHold: 4, feedLife: 7, feedRows: 2, lowHp: .5 };
 
@@ -280,10 +280,14 @@ function nopeLine(c, X, y, max, fg) {
 export function objectiveRows(c, str, max, size, more = false, cap = more ? Infinity : 2) {
   const rows = wrap(c, str, max, size, 500, undefined, true);
   if (rows.length <= cap) return rows;
-  const kept = wrap(c, str, max, size, 500, undefined, false).slice(0, cap);
-  let last = kept[cap - 1];
-  while (last.length > 1 && measure(c, last + '…') > max) last = last.replace(/\s*\S+$/, '');
-  kept[cap - 1] = last.replace(/[\s.,;:·]+$/, '') + '…';
+  // What is cut is the middle, never the end: a countdown ("· 23s") or the count ("(1 of 6 freed)") stays.
+  // (A count in brackets first, else the last " · " part.)
+  const m = str.match(/\s+\([^()]*\)$/) || str.match(/\s+·\s+[^·]+$/);
+  const tail = m && measure(c, m[0]) < max * .6 ? m[0] : '', head = tail ? str.slice(0, -tail.length) : str;
+  const kept = wrap(c, head, max, size, 500, undefined, false).slice(0, cap);
+  let last = kept[kept.length - 1];
+  while (last.length > 1 && measure(c, last + '…' + tail) > max) last = last.replace(/\s*\S+$/, '');
+  kept[kept.length - 1] = last.replace(/[\s.,;:·]+$/, '') + '…' + tail;
   return kept;
 }
 // In the Hall, what the camp needs of Iris right now (src/camp.js: a meeting, someone at a cot) stands in front of the
@@ -319,7 +323,7 @@ function mission(c, w, fl, boss) {
   const active = d.cue;
   const note = wardenNote(boss);
   const height = y + rows.length * 20 + (step ? 30 : 0) + (p.auto ? 52 : 0) + (boss ? 46 + (note ? 20 : 0) : 0) + (active ? ACTION_HEIGHT : 0);
-  if (!objective && !step && !p.auto && !boss && !active) return nopeLine(c, X, 40, max, d.fg);
+  if (!objective && !step && !p.auto && !boss && !active) return nopeUp() ? nopeLine(c, X, 40, max, d.fg) : 0;     // nothing drawn: 0, as before
   shadow(c, X, height * .24, max, height * 1.36);
   const pitch = 4 + d.spread * Math.min(5.5, (max - 174) / 40);
   c.beginPath();
@@ -357,7 +361,7 @@ function mission(c, w, fl, boss) {
     if (note) { label(c, note, X, y + 8, d.fg, 'center', max, 11); y += 20; }
   }
   if (active) { drawAction(c,w,y,active); y += ACTION_HEIGHT; }
-  return nopeLine(c, X, y + 4, max, d.fg);
+  return nopeUp() ? nopeLine(c, X, y + 4, max, d.fg) : y;
 }
 
 // The quiet right-hand column: a raid's clock, Max's offer while it stands, what his help is doing right now, and the
@@ -643,7 +647,7 @@ function condensed(c, w, h, flow, floor, boss) {
     const note = wardenNote(boss);
     if (note) { label(c, note, mid, y + 8, fg, 'center', span, 11); y += 20; }
   }
-  return nopeLine(c, mid, y + 4, span, fg);
+  return nopeUp() ? nopeLine(c, mid, y + 4, span, fg) : y;
 }
 
 export function instruments(c, w, h, flow, floor) {

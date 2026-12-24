@@ -51,5 +51,5 @@ export function setSetting(name, value) {
 export const lookScale = kind => getSetting(kind + 'Sens');
 export const lookFlip = kind => getSetting(kind + 'Invert') ? -1 : 1;
 export const SETTINGS = Object.keys(TABLE);
-// More HUD info (Settings › Game): the quiet screen's switch, asked for by every part of the HUD.
+// More HUD info (Settings › Camera): the quiet screen's switch, asked for by every part of the HUD.
 export const hudMore = () => !!getSetting('hudMore');

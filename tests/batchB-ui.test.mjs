@@ -117,7 +117,7 @@ test('the quiet screen: health and Focus come up in a fight, when hurt, and go a
   // A long objective: never more than two rows on the quiet screen.
   G.objective = 'Walk Cass to the clock tower · Someone at the console wants to meet you: log out at the tower, when you can, and he will show you what he built for the walk out  (1 of 6 freed)';
   const r = recorder(), rows = I.objectiveRows(r, G.objective, 300, 16);
-  assert.ok(rows.length <= 2 && rows[1].endsWith('…'), rows.join(' / '));
+  assert.ok(rows.length <= 2 && /…\s*\(1 of 6 freed\)$/.test(rows[1]), rows.join(' / '));      // cut in the middle: the count stays
   assert.ok(I.objectiveRows(r, G.objective, 300, 16, true).length > 2, 'More HUD info: all of it');
 });
 
@@ -255,13 +255,23 @@ test('the first-time Max cue stops asking after a while', () => {
   G.switchPrompt = false; G.tips = { switched: true };
 });
 
-test('a call key no running script answers says so instead of nothing', async () => {
+test('a call key nothing answered says so, decided by what the scripts did, not by reading them', async () => {
   street();
   const { emit } = await import(S + 'state.js');
-  W.operator.slots.length = 0; W.operator.slots.push({ state: 'running', woven: 'on call n:\n  if n = 1: !hold 4 end\nend' });
-  G.feed.length = 0;
-  emit('call', 2);
-  assert.ok(G.feed.some(f => /answers key 2/.test(f.text)), G.feed.map(f => f.text).join(' / '));
+  G.op.auto = true; G.op.down = 0; G.op.slack = 100;
+  const n = W.operator.slots.length;
+  const only = src => { for (let i = 0; i < n; i++) W.cutSlot(i); const r = W.installSlot(0, src); assert.equal(r.ok, true, JSON.stringify(r.error)); };
+  const call = k => { G.feed.length = 0; G.hold = 0; G.op.slack = 100; emit('call', k); return G.feed.some(f => /answers key/.test(f.text)); };
+  only('on call n:\n  if n = 1: !hold 4 end\nend');
+  assert.ok(call(2), 'key 2: the only handler ran and gave no command');
+  assert.ok(!call(1), 'key 1 is answered');
+  // The review's three: a comparison, a handler naming its key k, a catch-all.
+  only('on call n:\n  if n > 1: !hold 3 end\nend'); assert.ok(!call(2), 'if n > 1');
+  only('on call k:\n  if k = 2: !hold 3 end\nend'); assert.ok(!call(2), 'a handler variable named k');
+  only('on call n: !hold 3 end'); assert.ok(!call(3), 'a catch-all');
+  for (let i = 0; i < n; i++) W.cutSlot(i);
+  assert.ok(call(1), 'no handler at all');
+  W.startLoom();
 });
 
 /* ---------- 6. Max once, patience, the line under the name, chatter ---------- */
@@ -279,6 +289,11 @@ test('patience never reads over its limit, and the limit does not move with the 
   assert.equal(pe.maxPatience(a), 2);
   const elias = G.residents.find(r => r.authored === 'elias');
   assert.equal(pe.maxPatience(elias), 4, 'Elias: his own four');
+  // The six named keep trust's extra point (their own number + 1), and the count still never goes over it.
+  const named = G.residents.find(r => r.authored && r.authored !== 'elias');
+  const base = pe.maxPatience({ ...named, trusted: false });
+  named.trusted = true; assert.equal(pe.maxPatience(named), base + 1, named.authored + ': trust adds one');
+  named.trusted = false;
   a.patience = 2;
 });
 
@@ -358,9 +373,11 @@ test('Esc on the street opens the pause menu (and lets the mouse go); playing Ma
 test('one Esc reaching the page twice (the key, and the capture it let go) is one press', () => {
   endFrame();
   const t = 1e6;
-  assert.ok(escOnce('lock', t)); endFrame();
-  assert.ok(!escOnce('key', t + 50), 'the same press'); assert.ok(!pressed.has('Escape'));
-  assert.ok(escOnce('key', t + ESC_SAME + 100), 'a new press later');
+  assert.ok(escOnce('key', t)); endFrame();
+  assert.ok(!escOnce('lock', t + 50), 'the capture let go for that key: the same press'); assert.ok(!pressed.has('Escape'));
+  assert.ok(escOnce('key', t + 120), 'a quick second key press after the release is a new press (it closes the pause)'); endFrame();
+  assert.ok(escOnce('lock', t + 3000)); assert.ok(escOnce('key', t + 3050), 'release first, then a key: two presses'); endFrame();
+  assert.ok(escOnce('key', t + ESC_SAME + 4000), 'a new press later');
   endFrame();
   assert.ok(escOnce('key', t + 5000)); assert.ok(escOnce('key', t + 5100), 'two key presses are two presses'); endFrame();
 });
@@ -423,14 +440,16 @@ test("the Warden's bar tells where the fight is: it will not fall before the gap
 
 test("Max's new hacks are one line, and a Continue does not announce again what he already had", () => {
   street(); G.story.metArgus = true; G.act = 3;
-  G.hacks.known.clear(); G.feed.length = 0; G.hacks.quietUntil = -1;
+  G.hacks.known.clear(); G.feed.length = 0;
   H.updateHacks(0.01);
   const said = G.feed.filter(f => /can .* now/.test(f.text));
   assert.equal(said.length, 1, said.map(f => f.text).join(' / '));
   assert.match(said[0].text, / and /);
-  G.hacks.known.clear(); G.feed.length = 0; G.hacks.quietUntil = G.t + 1;
-  H.updateHacks(0.01);
+  // A Continue (resumeStory calls knowUnlocked), with a dialog up so game time stands still: still known, not news.
+  G.hacks.known.clear(); G.feed.length = 0; G.dialog = { pages: ['x'], idx: 0 }; H.knowUnlocked();
+  for (let i = 0; i < 5; i++) H.updateHacks(0.01);
   assert.equal(G.feed.filter(f => /can .* now/.test(f.text)).length, 0, 'after a Continue: known, not news');
+  G.dialog = null;
   G.story.metArgus = false; G.act = 1;
 });
 
@@ -522,4 +541,37 @@ test('a curfew starting where Iris is says so in one short banner; Settings name
   const src = (await import('node:fs')).readFileSync(new URL('../src/civic.js', import.meta.url), 'utf8');
   assert.match(src.slice(src.indexOf('function startCurfew')), /G\.banner = \{ kicker: W\.CURFEW_BANNER/);
   assert.ok(PROMPTS.tabs, 'a tabs key');
+});
+
+/* ---------- the independent review of the UI diff ---------- */
+
+test("Q/R steps through Control's notices too (they have no id: the same objects every frame)", () => {
+  const a = { x: 1, y: 1 }, b = { x: 2, y: 2 };
+  assert.ok(H.same(a, a)); assert.ok(!H.same(a, b), 'two id-less notices are two');
+  assert.ok(H.same({ id: 'x', kind: 'mask' }, { id: 'x', kind: 'mask' }), 'an escort target rebuilt with the same id');
+});
+
+test('the one-line objective is cut in the middle: the countdown or the freed count at the end stays', () => {
+  const r = recorder();
+  const rows = I.objectiveRows(r, 'Walk Yara all the way across the district to the clock tower and stay inside the ring · 23s', 300, 15, false, 1);
+  assert.equal(rows.length, 1); assert.match(rows[0], /… · 23s$/);
+  const f = I.objectiveRows(r, 'Still asleep: Cass, Nico, Ines, Bas, Elias, Mira · talk to them  (0 of 6 freed)', 300, 15, false, 1);
+  assert.match(f[0], /…\s*\(0 of 6 freed\)$/);
+});
+
+test("the Hall's quiet footer keeps the camp's key; nothing drawn at the top returns 0", async () => {
+  const { controls } = await import(S + 'ui/notices.js');
+  street(); G.realm = 'real'; G.stage = 4; G.camp = G.camp || { members: [], queue: [] };
+  const texts = [];
+  const ctx = new Proxy({ measureText: s => ({ width: String(s).length * 7 }), fillText: s => texts.push(String(s)) }, { get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => { o[k] = v; return true; } });
+  controls(ctx, 1440, 900, { real: true, compact: false, touch: false, combat: false, fg: '#fff', dt: 0 });
+  assert.ok(texts.some(t => /Camp/.test(t)), texts.join('|'));
+  G.realm = 'sim';
+  const src = (await import('node:fs')).readFileSync(new URL('../src/ui/instruments.js', import.meta.url), 'utf8');
+  assert.match(src, /if \(!objective && !step && !p\.auto && !boss && !active\) return nopeUp\(\) \? nopeLine\(c, X, 40, max, d\.fg\) : 0/);
+});
+
+test('the field notes and the settings name the tab the switch is really on', async () => {
+  const fs = await import('node:fs');
+  for (const f of ['ui/reference.js', 'settings.js', 'ui/instruments.js']) assert.doesNotMatch(fs.readFileSync(new URL('../src/' + f, import.meta.url), 'utf8'), /Settings › Game\b.*More HUD|More HUD info \(Settings › Game\)/, f);
 });

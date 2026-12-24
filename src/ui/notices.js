@@ -27,7 +27,8 @@ export function controls(c, w, h, d) {
   // lesson), on a roof (where the leap is), and for Max on his feet only the way back and the seat. The rest is in the
   // field notes ({help}), or back with More HUD info.
   const more = hudMore();
-  if (!more && !tick && !p.roof && !(G.stage <= 3 && !d.real)) keys = [];
+  if (!more && d.real && !tick) keys = G.camp && G.stage >= 4 ? ['{CAMP}  Camp'] : [];     // the Hall keeps the camp's key: nothing else opens it
+  else if (!more && !tick && !p.roof && !(G.stage <= 3 && !d.real)) keys = [];
   else if (!more && tick) keys = [...(canSit() ? ['{WATCH}  Sit down'] : []), '{WREN}  Back to Iris' + (whyNotBack()?.short ? '  · ' + whyNotBack().short : '')];
   // Count visible time, not street age. Esc starts a fresh interval.
   const remind = G.is3d && !onPad() && !locked() && look.hint > 0;   // a pad needs no mouse
