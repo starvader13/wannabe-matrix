@@ -150,7 +150,12 @@ test('the objective: the one to see is green; in step 0 the lead is a gold ring,
   // Someone else (a lesson) pins a place: gold, at once.
   G.goHere = { x: 500, y: 500, label: 'the Quiet Yard' };
   assert.ok(MAP.marks(false, false).some(x => x.kind === 'goto' && x.x === 500));
-  G.goHere = null; G.clues = [];
+  G.goHere = null;
+  // The guidance half's help ladder (G.guide.mark, src/guide.js): a gold ring on both maps, at once; absent, nothing.
+  G.guide = { mark: { x: 640, y: 320, label: 'the clock tower' } };
+  for (const full of [false, true]) assert.ok(MAP.marks(full, false).some(x => x.kind === 'goto' && x.x === 640 && x.color === MAP.SEAM), 'the guide\'s mark, gold' + (full ? ' (full map)' : ''));
+  G.guide = { mark: null }; assert.doesNotThrow(() => MAP.marks(false, false));
+  delete G.guide; G.clues = [];
 });
 
 test('the full map: districts, streets, parks, landmarks, a legend, known homes; never in the Hall', () => {

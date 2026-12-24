@@ -123,12 +123,11 @@ function names(c, w, h, s) {
   // Parks and the tower.
   const big = limit(T * s * 1.35, 10, 15);
   parks.forEach((p, i) => text(c, PARKS[i] || 'Park', (p.ix + 6) * T * s, (p.iy + 2.2) * T * s, big, BONE, 600, 'center'));
-  text(c, 'Clock tower', plaza.tower.x * s, (plaza.tower.y + 2.6 * T) * s, big, BONE, 700, 'center');
+  text(c, 'Clock tower', plaza.tower.x * s, (plaza.tower.y - 3.1 * T) * s, big, BONE, 700, 'center');
   // Every shop, named on its roof.
   for (const b of buildings) if (b.type !== 'home') text(c, BLOCK[b.type].word, (b.x + b.pw / 2) * s, (b.y + b.ph * .82) * s, limit(T * s, 8, 11), BONE, 600, 'center');
-  // The parts of town, last and largest.
-  for (let i = 0; i < 3; i++) label(c, Up[['west', 'square', 'east'][i]], (xs[i] + xs[i + 1]) / 2 * s, 14, DISTRICT[i], 'center', 4096, limit(T * s * 1.4, 10, 14));
 }
+// The parts of town's names go over the map, outside it (drawMapPanel), clear of the street names.
 
 // Every size the city has been asked for, kept (a fight shrinks the mini-map and back: neither redraws it). Keyed by
 // the bitmap's size and the world's own stamp, so a new city (a test laying another) draws afresh.
@@ -164,7 +163,10 @@ export function exitSpot() { return { x: plaza.tower.x - 80, y: plaza.tower.y };
 export function goal() {
   const p = G.player;
   if (!p || G.realm === 'real') return null;
-  if (G.goHere && isFinite(G.goHere.x)) return { x: G.goHere.x, y: G.goHere.y, kind: 'place', label: G.goHere.label || '' };
+  // The help ladder's own "go here" (src/guide.js, the guidance half: G.guide.mark), then anyone else's (G.goHere).
+  const gm = G.guide?.mark, at = gm && (isFinite(gm.x) ? gm : gm.ref || gm.at);
+  if (at && isFinite(at.x) && isFinite(at.y)) return { x: at.x, y: at.y, kind: 'place', label: gm.label || gm.text || '', ladder: true };
+  if (G.goHere && isFinite(G.goHere.x)) return { x: G.goHere.x, y: G.goHere.y, kind: 'place', label: G.goHere.label || '', ladder: true };
   if (G.stage === 0) {
     const next = LEADS.find(([id]) => !G.clues.includes(id));
     if (!next || G.clues.length >= 4) return null;
@@ -202,7 +204,7 @@ export const LADDER_IDLE = 45;
 const ladder = { key: '', since: 0 };
 export function goalShown(g, full) {
   if (!g) return false;
-  if (full || g.kind !== 'place' || G.goHere) return true;
+  if (full || g.kind !== 'place' || g.ladder) return true;          // the guide's mark has climbed its own ladder already
   const key = g.label + '/' + G.stage + '/' + (G.clues?.length || 0);
   if (key !== ladder.key) { ladder.key = key; ladder.since = G.t; }
   return G.stage === 1 || G.t - ladder.since >= LADDER_IDLE;
@@ -319,7 +321,8 @@ function marker(c, m, s, full) {
       c.restore(); break;
     }
   }
-  if (m.label && full) text(c, m.label, x, y - (m.kind === 'home' ? 15 : 14), 12, m.color, 600, 'center');
+  // (A lead's name is in the heading over the map; a landmark's goes under its dot, clear of the shop's own name.)
+  if (m.label && full && m.kind !== 'goto') text(c, m.label, x, y + (m.kind === 'landmark' ? 13 : m.kind === 'home' ? -15 : -14), 12, m.color, 600, 'center');
 }
 
 /* ---------- the mini-map ---------- */
@@ -384,7 +387,7 @@ export function updateMapPanel(m) {
 
 export function drawMapPanel(c, w, h, scale, create) {
   rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, '#070a0bf2');
-  const legendW = w > 900 ? 230 : 0, pad = 26, top = 64;
+  const legendW = w > 900 ? 230 : 0, pad = 26, top = 92;
   const availW = w - pad * 2 - legendW - (legendW ? 20 : 0), availH = h - top - 46;
   const mw = Math.max(120, Math.min(availW, availH * PW / PH)), mh = mw * PH / PW, s = mw / PW;
   const x0 = pad + (availW - mw) / 2, y0 = top + (availH - mh) / 2;
@@ -393,6 +396,8 @@ export function drawMapPanel(c, w, h, scale, create) {
   const here = G.player ? areaName(G.player.x < EDGE[0] ? 0 : G.player.x < EDGE[1] ? 1 : 2) : '';
   const g = goal();
   text(c, (here ? 'You are in ' + here : '') + (g && g.label ? '  ·  ' + (g.kind === 'place' ? 'try: ' : '') + g.label : ''), pad, 52, 13, '#d8ceb8', 500, 'left', w - pad * 2);
+  const xs = [0, EDGE[0], EDGE[1], PW];
+  for (let i = 0; i < 3; i++) label(c, Up[['west', 'square', 'east'][i]], x0 + (xs[i] + xs[i + 1]) / 2 * s, y0 - 13, DISTRICT[i], 'center', 4096, 13);
   c.save(); c.translate(x0, y0);
   if (create) c.drawImage(layer(mw, mh, scale, true, create), 0, 0, mw, mh); else drawCity(c, mw, mh, true);
   c.strokeStyle = '#fff5dc66'; c.lineWidth = 1; c.strokeRect(.5, .5, mw - 1, mh - 1);

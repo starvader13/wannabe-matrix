@@ -56,7 +56,7 @@ export function buildWayfinding(scene, kerb) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
-  const blades = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex }));
+  const blades = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, color: '#dedad2' }));      // unlit: a name must read in any light
   blades.name = 'corner signs'; blades.receiveShadow = true;
   scene.add(blades);
 
