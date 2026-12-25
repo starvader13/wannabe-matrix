@@ -44,12 +44,13 @@ export const WHY = {
   moving: 'once both feet are down',
 };
 
-// Ruth's Trials and Max's Bets. title, intro (said as it starts), goal (the card), pass, fail.
+// Ruth's Trials and Max's Bets. title, intro (said as it starts), goal (the card), pass, fail; fails: a fail line for
+// each reason it can end (the reason floated over her: src/trials.js api.fail), where it needs its own.
 export const TRIAL_LINES = {
   'five-clean': {
-    title: 'Five without a mark',
+    title: 'Three without a mark',
     intro: 'Three ordinary ones this time. Not one mark on you.',
-    goal: `Beat all three ${Nm.watchers}. Do not get hit`,
+    goal: `Beat all three ${Nm.watchers}. One hit ends it`,
     pass: 'Not a mark. I will count that one twice.',
     fail: 'A mark. Again, whenever you like.',
   },
@@ -59,6 +60,7 @@ export const TRIAL_LINES = {
     goal: 'Roofs only to the café, under thirty seconds',
     pass: 'Never touched the street. They never look up.',
     fail: 'The street had you. Again from the tower.',
+    fails: { 'TOO SLOW': 'Too slow. Again from the tower.' },
   },
   between: {
     title: 'Between two ticks',
@@ -66,6 +68,7 @@ export const TRIAL_LINES = {
     goal: ['Beat both inside Focus ({focus}). Out a second, it ends', 'Beat both inside Focus ({focus}). Out a second, it ends', 'Beat both inside Focus ({focus}). Out a second, it ends'],
     pass: 'Two, and you never left the gap.',
     fail: 'You stepped out of the gap. It ticked.',
+    fails: { 'NO FOCUS': 'You never went in. Focus first, then them.', DOWN: 'Down. Again, inside the gap.' },
   },
   shoestring: {
     title: 'Shoestring',
@@ -76,18 +79,20 @@ export const TRIAL_LINES = {
   },
   blind: {
     title: 'Three blind corners',
-    intro: 'Next walk out: three cameras frozen, under sixty. Bet?',
-    goal: [`Freeze three cameras ({ask1}), next one out, under 60`, `Freeze three cameras ({ask1}), next one out, under 60`, `Freeze three cameras, next one out, under 60`],
+    intro: 'Three cameras before the next walk out. Under a hundred. Bet?',
+    goal: [`Freeze three cameras ({ask1}), next one out, under 100`, `Freeze three cameras ({ask1}), next one out, under 100`, `Freeze three cameras, next one out, under 100`],
     pass: 'Three blind corners. It never saw a thing.',
-    fail: 'It saw you. The bet stands for next time.',
+    fail: 'It saw you. Bet\'s off.',
+    fails: { ONLY: 'Short of three. It saw you. Bet\'s off.', 'OVER BUDGET': 'Too dear. Bet\'s off.' },
   },
   // Batch D-3a: the later powers.
   'no-street': {
     title: 'Never touch the street',
-    intro: 'Over two cars, then kick one off a dodge. One minute.',
-    goal: ['Over two cars ({run}), then a flying kick', 'Over two cars ({run}), then a flying kick', 'Over two cars, then a flying kick'],
+    intro: 'Feet off the road. Over two cars, then a flying kick. One minute.',
+    goal: 'Off the road. Two cars ({run}), then flying kick: {dodge} then {strike}',
     pass: 'The street never had you. Not once.',
-    fail: 'Too slow. The cars will still be there.',
+    fail: 'Not this time. The cars will still be there.',
+    fails: { 'TOO SLOW': 'Too slow. The cars will still be there.', 'THE STREET': 'Your feet found the road. Again, when you like.', DOWN: 'Down. The cars will still be there.' },
   },
   'into-wall': {
     title: 'Into the wall',
@@ -101,7 +106,8 @@ export const TRIAL_LINES = {
     intro: 'Three of them. One Stop. Not a mark on you.',
     goal: [`One Stop ({stop}), three ${Nm.watchers} down, no marks`, `One Stop ({stop}), three ${Nm.watchers} down, no marks`, `One Stop ({stop}), three ${Nm.watchers} down, no marks`],
     pass: 'One hand. That is all it took.',
-    fail: 'A mark, or a second hand. Again, when you like.',
+    fail: 'Not this time. Again, when you like.',
+    fails: { 'ONE HAND': 'A second hand. One was the deal.', MARKED: 'A mark. Again, when you like.', 'NO STOP': 'Three down, but no Stop. Use the hand.' },
   },
 };
 

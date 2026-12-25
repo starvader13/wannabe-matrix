@@ -19,6 +19,7 @@ import { LS, DEFS, ORDER, replayBegin, endReplay, lessonGuard, quietYard, lesson
 import { REPLAYS, TRIALS, trialOf, towerFoot } from './trials.js';
 import { spawnGuard } from './agents.js';
 import { CAMS } from './hacks.js';
+import { practiceBegin, practiceEnd } from './mind/senses.js';
 import { deep } from './deep.js';
 import { live } from './combat.js';
 import { walkPx } from './world.js';
@@ -199,7 +200,7 @@ function snap() {
     kills: G.usherKills, strikes: G.strikes, slack: G.op?.slack, tips: { ...(G.tips || {}) }, ev: { ...LS.ev },
     coins: q.coins, ammo: q.ammo, hadGun: q.hadGun, hp: q.hp, focus: q.focus, x: q.x, y: q.y, facing: q.facing, stopCd: q.stopCd || 0,
     roof: !!q.roof, roofHeight: q.roofHeight,
-    cool: G.hacks?.cool ? { ...G.hacks.cool } : null, oda: o ? { x: o.x, y: o.y, hidden: o.hidden } : null,
+    cool: G.hacks?.cool ? { ...G.hacks.cool } : null, fired: G.hacks?.fired ? { ...G.hacks.fired } : null, oda: o ? { x: o.x, y: o.y, hidden: o.hidden } : null,
     // Max's side of it: the cameras he could loop, TRACE and a cut line, Wanted, an upload already on its way.
     cams: CAMS.map(c => [c.frozen, c.spot]), trace: deep.trace, shut: deep.shut, heat: G.heat?.get('player'), up: G.hacks?.up || null,
     ushers: new Set(G.ushers.map(u => u.id)),
@@ -226,6 +227,7 @@ function restoreStory(s) {
   LS.ev = { ...s.ev };
   q.coins = s.coins; q.ammo = s.ammo; q.hadGun = s.hadGun;
   if (s.cool && G.hacks?.cool) Object.assign(G.hacks.cool, s.cool);
+  if (s.fired && G.hacks?.fired) Object.assign(G.hacks.fired, s.fired);
   CAMS.forEach((c, i) => { if (s.cams[i]) [c.frozen, c.spot] = s.cams[i]; });
   deep.trace = s.trace; deep.shut = s.shut;
   if (G.heat) { if (s.heat == null) G.heat.delete('player'); else G.heat.set('player', s.heat); }
@@ -301,6 +303,7 @@ function fadeThen(then) { G.fade = { t: 0, dur: 1.2, to: 'here', done: false, th
 function begin(kind, id, def, place) {
   const r = { kind, id, def, place, cfg: REPLAYS[id] || {}, snap: snap(), phase: 'in', t: 0, L: null, T: null, spent: 0, lastSlack: G.op?.slack ?? 0 };
   MS.run = r; LS.busy = true; MS.holdT = 0; MS.holdArm = false; G.wardenWait = true;
+  practiceBegin();                                         // the street forgets what it sees until the run is over
   p().stopCd = 0;                                          // practice needs her Stop (Hold up a hand, One hand); restoreBody puts it back
   const go = () => { if (MS.run === r) on(r); };
   if (place === 'yard') { const y = quietYard(); fadeThen(() => { if (MS.run !== r) return; putAt(y.x, y.y); const o = G.oda; if (o && y.ruth) { o.x = y.ruth.x; o.y = y.ruth.y; o.hidden = false; o.path = null; } r.yard = y; go(); }); }
@@ -347,8 +350,11 @@ function on(r) {
   sayTrial(r, 'intro');
 }
 
-function sayTrial(r, key) {
-  const text = byDevice(TRIAL_LINES[r.def.id]?.[key]);
+// A fail says why, when the Trial has a line for that reason (fails: { 'TOO SLOW': ..., 'ONLY': ... }; a count on the
+// end of the reason is dropped to look it up), else its plain fail line.
+function sayTrial(r, key, why) {
+  const L = TRIAL_LINES[r.def.id], f = key === 'fail' && why && L?.fails;
+  const text = byDevice((f && (f[why] || f[String(why).replace(/\s*\d+$/, '')])) || L?.[key]);
   if (!text) return;
   r.line = { text, t: G.t };
   if (r.def.kind === 'bet') { if (!tickSay(text, { dur: 5, log: true })) feed(`${Nm.max}: "${text}"`); }
@@ -404,7 +410,7 @@ function settle(r, how, why) {
     checkpoint();
   } else {
     MS.last = { id: r.id, trial: r.def.id, how, t: G.t };
-    if (how === 'fail') { float(why); sayTrial(r, 'fail'); }
+    if (how === 'fail') { float(why); sayTrial(r, 'fail', why); }
     else if (how === 'lapsed') feed(`${teacher(r.id)}: "${RUN.lapsed}"`);
   }
   if (r === MS.bet) { MS.bet = null; return; }
@@ -426,7 +432,7 @@ function leave(r, how) {
     return;
   }
   restoreBody(r.snap);
-  MS.run = null; LS.busy = false; G.wardenWait = false;
+  MS.run = null; LS.busy = false; G.wardenWait = false; practiceEnd();
 }
 // Leave the run now (the page's row, Backspace held, the pause menu): nothing is graded.
 export function leaveRun() {
@@ -472,7 +478,7 @@ export function updateMastery(dt) {
   G.wardenWait = !!r && !r.story;
   if (!r) { LS.busy = false; return; }
   if (r.phase === 'in') { if (!G.fade) leave(r, 'off'); return; }          // (the fade was taken over: nothing began)
-  if (r.phase === 'out') { if (!G.fade) { MS.run = null; LS.busy = false; G.wardenWait = false; } return; }
+  if (r.phase === 'out') { if (!G.fade) { MS.run = null; LS.busy = false; G.wardenWait = false; practiceEnd(); } return; }
   if (G.dialog) return;                                                     // (a conversation: the run waits)
   r.t += dt;
   slackSeen(r);
@@ -553,7 +559,7 @@ export function masteryWord() { return ORDER.map(id => MS.best[id] | 0).join('')
 export const cleanMastery = v => (typeof v === 'string' && /^[0-3]{1,40}$/.test(v) ? v : null);
 export function initMastery() {
   Object.assign(MS, { best: {}, run: null, bet: null, sel: 0, msg: null, last: null, holdT: 0, holdArm: false });
-  LS.busy = false; G.wardenWait = false;
+  LS.busy = false; G.wardenWait = false; practiceEnd();
   G.mastery = MS;
   G.on.masteryRows = masteryRows; G.on.runSafe = runSafe; G.on.runKO = runKO; G.on.masteryCapture = masteryCapture;
 }

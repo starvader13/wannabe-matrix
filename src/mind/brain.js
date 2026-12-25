@@ -5,7 +5,7 @@
 import { G, feed } from '../state.js';
 import { findPath, randomWalkPoint } from '../world.js';
 import { live } from '../combat.js';
-import { MIND, KINDS, events, stir, rebuild, near, sees, hears, SIGHT } from './senses.js';
+import { MIND, KINDS, events, stir, rebuild, near, sees, hears, SIGHT, practiceEp, PRACTICE } from './senses.js';
 import { makeMemory, remember, forget, recall, believe, belief, fearAt, weight } from './memory.js';
 import { report, slipping } from './tally.js';
 import { DAY, CLOCK, dayPart, offlinePlan, GOALS } from './schedule.js';
@@ -99,8 +99,9 @@ export function think(a, m = mindOf(a)) {
     const saw = sees(a, { x: ev.x, y: ev.y, roof: ev.roof });
     if (!saw && !hears(a, ev)) continue;
     const sal = ev.sal * (saw ? 1 : 0.6);
-    remember(m.mem, { what: ev.kind, who: whoId(ev.who), x: ev.x, y: ev.y, t: ev.t, sal, src: saw ? 'saw' : 'heard', fear: ev.fear, seq: ev.seq }, now);
-    if (ev.who === p && saw) believe(m.mem, 'player', ev.x, ev.y, ev.t, ev.odd ? -0.25 : ev.kind === 'fight' || ev.kind === 'shot' ? -0.15 : 0);
+    // Practice (a replay or a Trial) turns heads, and is forgotten: nothing remembered, nothing thought of her for it.
+    if (!ev.practice) remember(m.mem, { what: ev.kind, who: whoId(ev.who), x: ev.x, y: ev.y, t: ev.t, sal, src: saw ? 'saw' : 'heard', fear: ev.fear, seq: ev.seq }, now);
+    if (ev.who === p && saw && !ev.practice) believe(m.mem, 'player', ev.x, ev.y, ev.t, ev.odd ? -0.25 : ev.kind === 'fight' || ev.kind === 'shot' ? -0.15 : 0);
     if (sal > bestSal) { bestSal = sal; best = { ev, saw }; }
   }
   m.seq = MIND.seq;
@@ -109,7 +110,7 @@ export function think(a, m = mindOf(a)) {
     const b0 = believe(m.mem, 'player', p.x, p.y, now, 0);
     // They remember her doing something odd: eyes follow her as she passes.
     if (b0.imp < -0.2 && !(a.lookUntil > G.t) && Math.hypot(p.x - a.x, p.y - a.y) < 160) { a.lookAt = p; a.lookUntil = G.t + 1.6; }
-    if (G.stage >= 4 && reporter(a) && m.repCd <= 0 && free(a) && hunted()) {
+    if (G.stage >= 4 && reporter(a) && m.repCd <= 0 && free(a) && hunted() && !PRACTICE.open) {      // (not a practice Watcher's fight)
       startReport(a, { what: 'seen', who: 'player', x: p.x, y: p.y, t: now, sal: 0.4 });
       return;
     }
@@ -143,7 +144,7 @@ export function reactions(a, ev, saw) {
   if ((!scary || t.temper > 0.7) && d > 70) opts.push(['investigate', t.temper * 42 + (ev.odd ? 8 : 0) + (saw ? 0 : 12) - t.timid * 30 + j(0.4)]);
   // The mood of the street they are standing in (src/civic.js): a grateful one tells more readily, a stubborn one less.
   // Only an ordinary eyewitness to something odd is moved by it: a fight, a shot, a stand-in, the story's people never.
-  if (reporter(a) && ev.who === G.player && (ev.odd || ev.fear >= 0.6)) opts.push(['report', 30 + (G.stage >= 4 ? 34 : 0) + (a.bot ? 100 : 0) + j(0.5) + (leans(a, ev, saw) ? reportLean(a) : 0)]);
+  if (reporter(a) && ev.who === G.player && !ev.practice && (ev.odd || ev.fear >= 0.6)) opts.push(['report', 30 + (G.stage >= 4 ? 34 : 0) + (a.bot ? 100 : 0) + j(0.5) + (leans(a, ev, saw) ? reportLean(a) : 0)]);
   return opts.sort((x, y) => y[1] - x[1]);
 }
 
@@ -161,7 +162,7 @@ function react(a, ev, saw) {
   if (rep && rep[1] - lean > opts[0][1]) refused(a);
   // A moment that matters: someone saw Iris do the impossible. The model may choose differently, if it answers in time.
   const f = facts(a);
-  if (f && saw && ev.odd && ev.who === G.player && modelLive() && m.askCd <= 0) {
+  if (f && saw && ev.odd && ev.who === G.player && !ev.practice && modelLive() && m.askCd <= 0) {
     m.askCd = 25;
     const seq = ev.seq, allowed = opts.map(o => o[0]);
     ask('react', { ...f, event: KINDS[ev.kind].say + ', and it was Iris', allowed }, { key: `${a.id}:react:${ev.kind}:${G.stage}`, wait: 2500 }).then(r => {
@@ -241,7 +242,7 @@ export function gossip(a, o) {
   const told = [];
   for (const [s, l] of [[a, o], [o, a]]) {
     const ms = mindOf(s), ml = mindOf(l), now = MIND.now;
-    const ep = recall(ms.mem, now, e => !ml.mem.eps.some(x => x.id === e.id) && weight(e, now) > 0.12);
+    const ep = recall(ms.mem, now, e => !ml.mem.eps.some(x => x.id === e.id) && weight(e, now) > 0.12 && !practiceEp(e));
     if (!ep) continue;
     const copy = remember(ml.mem, { ...ep, sal: ep.sal * 0.7, src: 'told', by: s.id, fear: (ep.fear || 0) * 0.5 }, now);
     if (ep.who === 'player') {

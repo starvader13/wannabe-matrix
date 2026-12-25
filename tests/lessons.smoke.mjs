@@ -16,7 +16,7 @@
 // the walk home (L10), the count (L13), Max's tour (L11), his chair after the meeting (L14) and a walk out together
 // (L15).
 // Batch D-3b adds the pass `mastery`: from a step-4 save, the LESSONS page refuses a replay while she is hunted, then
-// replays L5 in the Quiet Yard (the bot dodges late), replays the skipped Focus lesson, tries Ruth's Trial "Five without
+// replays L5 in the Quiet Yard (the bot dodges late), replays the skipped Focus lesson, tries Ruth's Trial "Three without
 // a mark" (whatever the bot manages, it ends cleanly) and arms Max's Bet; the story is the same before and after each
 // run, she is back where she stood, and the grades survive the save. The bot does each the right way (teach, prove), skips each as it starts (skip), or only plays the story
 // (ignore: the gates pass by the story's own exits, the rest let go without blocking anything).

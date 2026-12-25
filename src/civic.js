@@ -42,7 +42,7 @@
 // Policy in Max's scripts: civicQuery (?curfew).
 import { G, feed, emit, listen } from './state.js';
 import { T, places, buildings, roomAt, tileAt, ROAD } from './world.js';
-import { MIND, sees } from './mind/senses.js';
+import { MIND, sees, practiceEp, PRACTICE } from './mind/senses.js';
 import { DAY, CLOCK } from './mind/schedule.js';
 import { slipping } from './mind/tally.js';
 import { sfx } from './audio.js';
@@ -153,6 +153,8 @@ export function free() {
 export function civicReport(a, ep) {
   const C = G.civic;
   if (!C || G.stage !== 4 || !ep || ep.who !== 'player' || !LOUD[ep.what]) return false;
+  // Practice (a replay or a Trial) never changes the City, even when the report lands after the run is over.
+  if (practiceEp(ep)) return false;
   // First-hand and fresh: they saw it themselves, a moment ago. Retold news and old memories earn nothing.
   if (ep.src !== 'saw' || !(MIND.now - ep.t <= FRESH)) return false;
   if (!a || a.kind !== 'resident' || a.bot || a.kin || a.authored || a.awake || a.dazed || a.out || slipping(a)) return false;
@@ -482,6 +484,7 @@ function witnessed(at, not1, not2) {
 // own business.
 export function civicHarm(t, f, k) {
   if (!G.civic || G.stage !== 4 || f !== G.player || !t || t.kind !== 'resident' || t.bot || G.stand || G.beat || G.registrar) return;
+  if (PRACTICE.open) return;                                     // (a blow in practice is forgotten with the rest of it)
   if (!witnessed(t, t, f)) return;
   harm(areaAt(t.x), k);
 }
