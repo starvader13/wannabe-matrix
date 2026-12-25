@@ -1062,7 +1062,7 @@ hooks.onHit = (f, t, A, kind, dmg = 0) => {
   // In practice (a replay or a Trial) her blow on someone real is a shove, and nothing of it is kept: they never go down,
   // think no worse of her, tell nobody, and nobody steps in. They back off; their health comes back when the run ends.
   if (t.kind === 'resident' && f === p && PRACTICE.open) {
-    if (!PRACTICE.hurt.has(t)) PRACTICE.hurt.set(t, Math.min(t.maxHp, t.hp + (dmg ?? A?.dmg ?? 0)));   // (a shot brings its damage in A)
+    if (!PRACTICE.hurt.has(t)) PRACTICE.hurt.set(t, Math.min(t.maxHp, t.hp + (dmg || A?.dmg || 0)));   // (a shot brings its damage in A)
     t.hp = Math.max(1, t.hp);
     if (!t.authored && !t.kin && !t.dazed && !t.away && t.act.type !== 'flee') begin(t, 'flee', f);
     return;
