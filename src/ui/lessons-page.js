@@ -2,7 +2,7 @@
 // chalk on a slate, in the lesson card's manner (src/ui/lesson.js): each lesson met so far with its chalk grade, how it
 // stands (learned / skipped: replay any time / not yet), REPLAY, and its Trial or Bet with the best grade.
 //
-//    4  READ THE SHOULDER          |||    REPLAY     TRIAL  FIVE WITHOUT A MARK   ||
+//    4  READ THE SHOULDER          |||    REPLAY     TRIAL  THREE WITHOUT A MARK   ||
 //       Learned with Ruth
 //
 // Keys: up and down choose a stop (a REPLAY or a TRIAL), Enter takes it; the pad: the D-pad and A; glass: a tap.

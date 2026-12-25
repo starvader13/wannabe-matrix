@@ -28,7 +28,7 @@
 //   grade  (T) => 1..3 chalk strokes; api.pass(T) settles with it, api.fail(T, floater) ends it ungraded
 //   tally  (T) => [have, need] for the card, or omitted; clock: true shows the time.
 import { G } from './state.js';
-import { places, plaza, TOWER_HALF } from './world.js';
+import { places, plaza, TOWER_HALF, T as TILE, ROAD, tileAt } from './world.js';
 import { cars } from './traffic.js';
 
 export const REPLAYS = {
@@ -60,16 +60,18 @@ export const trialOf = lessonId => Object.values(TRIALS).find(t => t.lesson === 
 const P = () => G.player;
 const hits = T => (T.hits === 0 ? 3 : T.hits <= 1 ? 2 : 1);
 
-// L6 · "Five without a mark": three ordinary Watchers (not the slow lesson kind), finish without taking a hit.
+// L6 · "Three without a mark": three ordinary Watchers (not the slow lesson kind), all down without taking a hit. A
+// mark ends it; the grade is the time.
+export const CLEAN = { foes: 3, three: 45, two: 75 };
 addTrial({
   id: 'five-clean', lesson: 'answer', kind: 'trial', place: 'yard', window: 240,
-  setup(T, api) { T.beaten = 0; T.hits = 0; for (let i = 0; i < 3; i++) api.spawn({ ordinary: true }); },
-  tally: T => [T.beaten, 3],
+  setup(T, api) { T.beaten = 0; for (let i = 0; i < CLEAN.foes; i++) api.spawn({ ordinary: true }); },
+  tally: T => [T.beaten, CLEAN.foes],
   on: {
-    hurt(T, by, api) { if (by && by.trial) { T.hits++; api.float('MARKED'); } },
-    guardDown(T, u, by, api) { if (u.trial) { T.beaten++; api.float('|'.repeat(T.beaten)); if (T.beaten >= 3) api.pass(T); } },
+    hurt(T, by, api) { if (by && by.trial) api.fail(T, 'MARKED'); },
+    guardDown(T, u, by, api) { if (u.trial) { T.beaten++; api.float('|'.repeat(T.beaten)); if (T.beaten >= CLEAN.foes) api.pass(T); } },
   },
-  grade: hits,
+  grade: T => (T.t < CLEAN.three ? 3 : T.t < CLEAN.two ? 2 : 1),
 });
 
 // L7 · "Tower to café": from the foot of the clock tower to the café, roofs only, under 30 s, never touching the street.
@@ -137,8 +139,9 @@ addTrial({
   on: { out(T, a, api) { if (T.spent < SHOESTRING.budget) api.pass(T); else api.fail(T, 'OVER BUDGET'); } },
   grade: T => (T.spent < SHOESTRING.three ? 3 : T.spent < SHOESTRING.two ? 2 : 1),
 });
-// L14 · "Three blind corners": freeze three cameras on her route out, under 60 hack time.
-export const BLIND = { cams: 3, budget: 60, three: 30, two: 45 };
+// L14 · "Three blind corners": freeze three different cameras, then the next one out, on under 100 hack time. Three
+// cameras and nothing else (60: FREEZE CAMERA is 20, src/hacks.js) is three strokes; up to 80 (a camera wasted) two.
+export const BLIND = { cams: 3, budget: 100, three: 60, two: 80 };
 addTrial({
   id: 'blind', lesson: 'chair', kind: 'bet', place: 'live', window: 0,
   needs: () => (G.stage !== 4 ? 'while there are people to free' : !leftToFree() ? 'nobody left to walk out' : ''),
@@ -149,7 +152,7 @@ addTrial({
     hack(T, id, tg, api) { if (id === 'cam' && !T.cams.has(tg)) { T.cams.add(tg); api.float('BLIND ' + T.cams.size); } },
     out(T, a, api) { if (T.cams.size >= BLIND.cams && T.spent < BLIND.budget) api.pass(T); else api.fail(T, T.cams.size < BLIND.cams ? 'ONLY ' + T.cams.size : 'OVER BUDGET'); },
   },
-  grade: T => (T.spent < BLIND.three ? 3 : T.spent < BLIND.two ? 2 : 1),
+  grade: T => (Math.round(T.spent) <= BLIND.three ? 3 : Math.round(T.spent) <= BLIND.two ? 2 : 1),
 });
 
 // Where a 'tower' trial starts: the foot of the clock tower, on its plaza.
@@ -157,18 +160,31 @@ export const towerFoot = () => ({ x: plaza.tower.x, y: plaza.tower.y + TOWER_HAL
 
 /* ---------- Batch D-3a: the later powers' Trials (design §4 L16-L18, L21, L23) ---------- */
 
-// L16-18 · "Never touch the street": over two cars and a flying kick on a Watcher, inside a minute (where the traffic is).
-export const NO_STREET = { cars: 2, limit: 60, three: 30, two: 45 };
-const noStreetDone = (T, api) => { if (T.cars >= NO_STREET.cars && T.kick) api.pass(T); };
+// L16-18 · "Never touch the street": over two cars, then a flying kick on a Watcher, inside a minute, her feet never on
+// the road. The pavement, the cars, the roofs and the air are hers; standing on the road surface longer than a landing
+// between two cars (grace) ends it. (Started on the road, the rule holds once she is off it.) Where the traffic is: a
+// car within `near` of her.
+export const NO_STREET = { cars: 2, limit: 60, three: 30, two: 45, grace: 1, near: 700 };
+// On the road itself, both feet down (src/world.js ROAD tiles; a vault, a dodge, a leap or a landing is in the air).
+export const onRoad = q => onStreet(q) && !q.vault && !q.dodge && tileAt(Math.floor(q.x / TILE), Math.floor(q.y / TILE)) === ROAD;
 addTrial({
   id: 'no-street', lesson: 'air', kind: 'trial', place: 'here', window: NO_STREET.limit + 5, clock: true,
-  needs: () => (cars.length ? '' : 'where the traffic is'),
-  setup(T, api) { T.cars = 0; T.kick = false; api.spawn({}); },
+  needs: () => (P() && cars.some(c => Math.hypot(c.x - P().x, c.y - P().y) < NO_STREET.near) ? '' : 'where the traffic is'),
+  setup(T, api) { T.cars = 0; T.kick = false; T.road = 0; T.off = false; api.spawn({}); },
   tally: T => [Math.min(T.cars, NO_STREET.cars) + (T.kick ? 1 : 0), NO_STREET.cars + 1],
-  update(T, dt, api) { if (T.t > NO_STREET.limit) api.fail(T, 'TOO SLOW'); },
+  update(T, dt, api) {
+    if (T.t > NO_STREET.limit) { api.fail(T, 'TOO SLOW'); return; }
+    if (!onRoad(P())) { T.off = true; T.road = 0; return; }
+    if (T.off && (T.road += dt) > NO_STREET.grace) api.fail(T, 'THE STREET');
+  },
   on: {
-    vault(T, on, api) { if (on && on.len) { T.cars++; api.float('CAR ' + T.cars); noStreetDone(T, api); } },
-    landed(T, kind, counter, focus, t, api) { if (kind === 'flykick' && t?.trial && !T.kick) { T.kick = true; api.float('OFF THE GROUND'); noStreetDone(T, api); } },
+    vault(T, on, api) { if (on && on.len) { T.cars++; api.float('CAR ' + T.cars); } },
+    // The kick is the last of it: one before the two cars is a good kick, not the Trial.
+    landed(T, kind, counter, focus, t, api) {
+      if (kind !== 'flykick' || !t?.trial || T.kick) return;
+      if (T.cars < NO_STREET.cars) { api.float('CARS FIRST'); return; }
+      T.kick = true; api.float('OFF THE GROUND'); api.pass(T);
+    },
   },
   grade: T => (T.t < NO_STREET.three ? 3 : T.t < NO_STREET.two ? 2 : 1),
 });

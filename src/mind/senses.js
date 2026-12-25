@@ -33,12 +33,40 @@ export function stir(kind, x, y, o = {}) {
   if (!K || !Number.isFinite(x) || !Number.isFinite(y)) return null;
   const ev = { seq: ++MIND.seq, kind, x, y, t: MIND.now, who: o.who || null, r: o.r ?? K.r, sal: o.sal ?? K.sal, fear: K.fear, odd: K.odd, on: o.on || null,
     // Where it happened, fixed now: was it up on the roofs? A climb is seen from the street it starts in.
-    roof: o.roof ?? !!(o.who && o.who.roof) };
+    roof: o.roof ?? !!(o.who && o.who.roof),
+    practice: !!PRACTICE.open && (inPractice(o.who) || inPractice(o.on)) };
   events.push(ev);
   if (events.length > RING) events.shift();
   return ev;
 }
 listen('noise', (kind, x, y, o) => stir(kind, x, y, o));
+
+/* ---------- practice: seen in the moment, never kept ---------- */
+
+// A replay or a Trial (src/mastery.js begin to its end) never changes the story, and that includes the street: what
+// Iris (or a practice Watcher) does meanwhile turns heads, but nobody remembers it, passes it on or reports it. Its
+// events are tagged (ev.practice), and the run's span of the minds' clock is kept, so a report that was already on its
+// way, or lands after the run is over, is turned away too (src/mind/tally.js report, src/civic.js civicReport).
+export const PRACTICE = { open: null, spans: [] };
+const inPractice = e => !!e && (e === G.player || !!e.trial || !!e.lesson || !!e.replay);
+export function practiceBegin() { if (!PRACTICE.open) PRACTICE.open = { t0: MIND.now }; }
+export function practiceEnd() {
+  const o = PRACTICE.open;
+  if (!o) return;
+  PRACTICE.open = null;
+  PRACTICE.spans.push({ t0: o.t0, t1: MIND.now });
+  if (PRACTICE.spans.length > 8) PRACTICE.spans.shift();
+}
+// Was the minds' clock at t inside a run? (A span older than any memory lasts, or from before the clock was reset by a
+// new game, says nothing.)
+export function practiceAt(t) {
+  if (!Number.isFinite(t)) return false;
+  const now = MIND.now, o = PRACTICE.open;
+  if (o && o.t0 <= now + 1e-6 && t >= o.t0 - 1e-6) return true;
+  return PRACTICE.spans.some(s => s.t0 <= now + 1e-6 && t >= s.t0 - 1e-6 && t <= s.t1 + 1e-6);
+}
+// An episode about Iris from practice: tagged when it was seen, or dated inside a run.
+export const practiceEp = ep => !!ep && (!!ep.practice || (ep.who === 'player' && practiceAt(ep.t)));
 
 /* ---------- who is near whom: a coarse grid, rebuilt once a frame ---------- */
 

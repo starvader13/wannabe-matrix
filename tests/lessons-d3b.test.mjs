@@ -79,7 +79,7 @@ test('LESSONS page: each lesson met so far, its chalk grade, how it stands, Repl
   assert.equal(by.walls.state, 'notYet'); assert.equal(by.walls.word, 'Not yet');
   assert.ok(by.shoulder.replay && by.shoulder.replay.why === '', 'a calm street: Replay is open');
   assert.equal(by.listen.replay, null, 'a story moment (the first conversation) is not replayed');
-  assert.equal(by.answer.trial.title, 'Five without a mark'); assert.equal(by.answer.trial.best, 2); assert.equal(by.answer.trial.kind, 'trial');
+  assert.equal(by.answer.trial.title, 'Three without a mark'); assert.equal(by.answer.trial.best, 2); assert.equal(by.answer.trial.kind, 'trial');
   assert.equal(by.walls.trial.title, 'Tower to café');
   assert.equal(by.shoulder.trial, null, 'L4 has no Trial of its own');
   // Stops in reading order: each Replay, then the Trial.
@@ -88,7 +88,7 @@ test('LESSONS page: each lesson met so far, its chalk grade, how it stands, Repl
   for (const kind of ['keys', 'pad', 'touch']) {
     useDevice(kind);
     const t = words(drawn(drawLessonsPage));
-    for (const s of ['LESSONS', 'READ THE SHOULDER', 'REPLAY', 'TRIAL  FIVE WITHOUT A MARK', 'Skipped: replay any time', 'Learned with Ruth', 'comes again in the story', 'BEST']) assert.ok(t.includes(s), kind + ': ' + s);
+    for (const s of ['LESSONS', 'READ THE SHOULDER', 'REPLAY', 'TRIAL  THREE WITHOUT A MARK', 'Skipped: replay any time', 'Learned with Ruth', 'comes again in the story', 'BEST']) assert.ok(t.includes(s), kind + ': ' + s);
     assert.doesNotMatch(t, /\{\w+\}/, kind + ': no raw tokens');
   }
   useDevice('pad'); assert.ok(keyed(TXM.PAGE.keys[1]).includes(GLYPH.A), 'the pad says A to take a row');
@@ -235,24 +235,28 @@ test('Max\'s replay opens at his console (he is put in the chair), and puts her 
   delete G.on.toMax; delete G.on.toIris;
 });
 
-test('Trial "Five without a mark": three ordinary Watchers in the yard, graded by marks taken; best kept, saved and resumed', () => {
+test('Trial "Three without a mark": three ordinary Watchers in the yard, a mark ends it, graded by time; best kept, saved and resumed', () => {
   fresh({ shoulder: 3, gap: 3, answer: 2 });
   const before = story();
   assert.equal(MA.trialWhyNot('answer'), '');
   MA.startTrial('answer'); throughFade();
   const foes = G.ushers.filter(u => u.trial && !u.leaving);
   assert.equal(foes.length, 3); assert.ok(foes.every(u => !u.lesson && !u.gun), 'ordinary ones (not the slow lesson kind), no pistols');
-  const card = MA.trialCard(); assert.equal(card.title, 'Five without a mark'); assert.deepEqual([card.have, card.need], [0, 3]);
-  assert.match(words(drawn((c, w, h) => lessonCard(c, w, h, 40, { touch: false }))), /RUTH {2}· {2}TRIAL {2}· {2}FIVE WITHOUT A MARK/);
-  emit('hurt', foes[0]);
-  for (const u of foes) emit('guardDown', u, p);
-  assert.equal(MS.best.answer, 2, 'one mark: two strokes');
+  const card = MA.trialCard(); assert.equal(card.title, 'Three without a mark'); assert.deepEqual([card.have, card.need], [0, 3]);
+  assert.match(words(drawn((c, w, h) => lessonCard(c, w, h, 40, { touch: false }))), /RUTH {2}· {2}TRIAL {2}· {2}THREE WITHOUT A MARK/);
+  // All three down, clean, in 50 s: two strokes (under 45 is three).
+  tick(50); for (const u of foes) emit('guardDown', u, p);
+  assert.equal(MS.best.answer, 2, '50 s: two strokes');
   tick(0.2); throughFade(); tick(0.2);
   assert.equal(MS.run, null); assert.equal(story(), before, 'a Trial never changes the story');
-  // Again, clean: 3. Then worse: still 3.
+  // A mark ends it, ungraded, with its own words.
+  MA.startTrial('answer'); throughFade(); const f2 = G.ushers.filter(u => u.trial && !u.leaving); emit('guardDown', f2[0], p); emit('hurt', f2[1]);
+  assert.equal(MS.run.done, true, 'a mark: over'); assert.equal(MS.last.how, 'fail'); assert.equal(MS.best.answer, 2);
+  assert.ok(G.feed.some(f => /A mark\./.test(f.text)), JSON.stringify(G.feed.map(f => f.text))); tick(0.2); throughFade(); tick(0.2);
+  // Again, quick and clean: 3. Then slower: still 3.
   MA.startTrial('answer'); throughFade(); for (const u of G.ushers.filter(u => u.trial && !u.leaving)) emit('guardDown', u, p);
   assert.equal(MS.best.answer, 3); tick(0.2); throughFade(); tick(0.2);
-  MA.startTrial('answer'); throughFade(); const f2 = G.ushers.filter(u => u.trial && !u.leaving); emit('hurt', f2[0]); emit('hurt', f2[0]); for (const u of f2) emit('guardDown', u, p);
+  MA.startTrial('answer'); throughFade(); tick(80); for (const u of G.ushers.filter(u => u.trial && !u.leaving)) emit('guardDown', u, p);
   assert.equal(MS.best.answer, 3, 'never lowered'); tick(0.2); throughFade(); tick(0.2);
   // Saved (the checkpoint's lt), read back by clean, resumed.
   const save = CP.clean(JSON.parse(JSON.stringify(CP.capture())));
@@ -318,16 +322,27 @@ test('Max\'s Bets are armed from the page and settled by the next walk out: "Sho
   assert.equal(MS.best.voice, 3, '15 spent: under 20'); assert.equal(MS.bet, null);
   MA.startTrial('voice'); G.op.slack -= 45; tick(0.1);
   assert.equal(MS.bet, null, 'over budget: off'); assert.equal(MS.best.voice, 3);
-  // Three blind corners: three cameras frozen on the way out, under 60.
-  G.op.slack = 100; MA.startTrial('chair');
+  // Three blind corners: three different cameras frozen before the next one is out, under 100. Each freeze is paid
+  // for (FREEZE CAMERA, 20): three and nothing else is three strokes, a camera wasted two, more than that one.
+  assert.ok(HK.HACKS.cam.cost * TR.BLIND.cams <= TR.BLIND.three, 'three cameras alone earn the top grade');
+  const freeze = c => { G.op.slack -= HK.HACKS.cam.cost; tick(0.1); emit('hack', 'cam', c); };
   const cams = [{}, {}, {}];
-  emit('hack', 'cam', cams[0]); emit('hack', 'cam', cams[0]); emit('hack', 'cam', cams[1]);
+  G.op.slack = 120; MA.startTrial('chair');
+  freeze(cams[0]); freeze(cams[0]); freeze(cams[1]);
   emit('out', G.residents[0]);
-  assert.equal(MS.best.chair, undefined, 'two cameras is not three');
-  MA.startTrial('chair'); G.op.slack -= 35; tick(0.1);
-  for (const c of cams) emit('hack', 'cam', c);
+  assert.equal(MS.best.chair, undefined, 'two cameras is not three'); assert.ok(G.feed.some(f => /Short of three/.test(f.text)), JSON.stringify(G.feed.map(f => f.text)));
+  G.op.slack = 120; MA.startTrial('chair');
+  freeze(cams[0]); freeze(cams[1]); freeze(cams[0]); freeze(cams[2]);
   emit('out', G.residents[0]);
-  assert.equal(MS.best.chair, 2, '35 spent: two strokes');
+  assert.equal(MS.best.chair, 2, 'a camera wasted (80): two strokes');
+  G.op.slack = 120; MA.startTrial('chair');
+  for (const c of cams) freeze(c);
+  emit('out', G.residents[0]);
+  assert.equal(MS.best.chair, 3, 'three cameras and nothing else (60): three strokes');
+  G.op.slack = 120; MA.startTrial('chair');
+  for (const c of cams) freeze(c);
+  G.op.slack -= 40; tick(0.1);
+  assert.equal(MS.bet, null, 'a hundred spent: off before anyone is out'); assert.ok(G.feed.some(f => /Too dear/.test(f.text)), JSON.stringify(G.feed.map(f => f.text)));
   // A Bet needs someone left to walk out, and Max on the line.
   G.freed = new Array(6).fill(0).map((_, i) => ({ id: 'r' + i })); assert.equal(MA.trialWhyNot('voice'), 'nobody left to walk out'); G.freed = [];
   MA.startTrial('voice'); assert.equal(MA.masteryRows()[0].name, TXM.RUN.dropBet); MA.masteryRows()[0].go(); assert.equal(MS.bet, null);

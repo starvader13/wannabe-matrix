@@ -2,7 +2,7 @@
 // A sleeper who notices Iris tells it; a Shade who sees her tells the others. Shades are sent to where she was
 // reported, which is not always where she is. Shots are the exception: Lethe hears every one.
 import { G, tally as tallySay } from '../state.js';
-import { MIND, KINDS } from './senses.js';
+import { MIND, KINDS, practiceEp } from './senses.js';
 
 export const BOARD = new Map();                  // who -> { x, y, t, by, exact }
 export const reports = [];                       // the last few, for the map and the tests
@@ -34,6 +34,7 @@ const QUIP = [
 ];
 export function report(a, ep, heat) {
   if (G.scramble > 0) return false;              // Argus has Lethe's eyes full of static
+  if (practiceEp(ep)) return false;               // practice (a replay, a Trial) is nobody's business: src/mind/senses.js
   const r = { by: a.id, name: a.name, what: ep.what, x: ep.x, y: ep.y, t: ep.t, at: MIND.now };
   reports.push(r); if (reports.length > 12) reports.shift();
   if (ep.who === 'player') {
