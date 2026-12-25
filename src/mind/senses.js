@@ -34,7 +34,7 @@ export function stir(kind, x, y, o = {}) {
   const ev = { seq: ++MIND.seq, kind, x, y, t: MIND.now, who: o.who || null, r: o.r ?? K.r, sal: o.sal ?? K.sal, fear: K.fear, odd: K.odd, on: o.on || null,
     // Where it happened, fixed now: was it up on the roofs? A climb is seen from the street it starts in.
     roof: o.roof ?? !!(o.who && o.who.roof),
-    practice: !!PRACTICE.open && (inPractice(o.who) || inPractice(o.on)) };
+    practice: !!PRACTICE.open && inPractice(o.who) };      // (what Iris or a practice Watcher does: a real Watcher's blow is real)
   events.push(ev);
   if (events.length > RING) events.shift();
   return ev;
@@ -47,13 +47,16 @@ listen('noise', (kind, x, y, o) => stir(kind, x, y, o));
 // Iris (or a practice Watcher) does meanwhile turns heads, but nobody remembers it, passes it on or reports it. Its
 // events are tagged (ev.practice), and the run's span of the minds' clock is kept, so a report that was already on its
 // way, or lands after the run is over, is turned away too (src/mind/tally.js report, src/civic.js civicReport).
-export const PRACTICE = { open: null, spans: [] };
+// hurt: real people Iris struck in a run, and the health they had before it (src/agents.js onHit): given back at its end.
+export const PRACTICE = { open: null, spans: [], hurt: new Map() };
 const inPractice = e => !!e && (e === G.player || !!e.trial || !!e.lesson || !!e.replay);
 export function practiceBegin() { if (!PRACTICE.open) PRACTICE.open = { t0: MIND.now }; }
 export function practiceEnd() {
   const o = PRACTICE.open;
   if (!o) return;
   PRACTICE.open = null;
+  for (const [a, hp] of PRACTICE.hurt) a.hp = Math.max(a.hp, hp);
+  PRACTICE.hurt.clear();
   PRACTICE.spans.push({ t0: o.t0, t1: MIND.now });
   if (PRACTICE.spans.length > 8) PRACTICE.spans.shift();
 }

@@ -14,7 +14,7 @@ import { hunt, hunts, brief, lost, ground } from './mind/hunt.js';
 import { tell, known } from './mind/tally.js';
 import { inStep, steered } from './grip.js';
 import { SLEEPERS, IDS, SLOT, knockedLine } from './script/rescues.js';
-import { MIND, stir, near, sees } from './mind/senses.js';
+import { MIND, stir, near, sees, PRACTICE } from './mind/senses.js';
 import { pull, dayPart } from './mind/schedule.js';
 import { FRIEND, CASS_BEFORE, CASS_AFTER, ADRIAN_GREET, adrianLine } from './script/spine.js';
 import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from './mind/fight.js';
@@ -1049,7 +1049,7 @@ function kill(t, f) {
 
 /* ---------- reactions to a blow landing ---------- */
 
-hooks.onHit = (f, t) => {
+hooks.onHit = (f, t, A, kind, dmg = 0) => {
   const p = G.player;
   if (t.kind === 'ally') {
     if (t.hp <= 0 && !t.dying) { t.dying = 0.01; feed(`${t.name} was thrown out of the game. Fine, and furious.`, 'warn'); }
@@ -1059,6 +1059,14 @@ hooks.onHit = (f, t) => {
   const ev = f && (f === p || f.kind === 'resident' || t === p) ? stir('fight', t.x, t.y, { who: f, on: t }) : null;     // a blow in the street is heard
 
   if (t.turning) unturn(t, f === p);              // a blow breaks Control's reach for them
+  // In practice (a replay or a Trial) her blow on someone real is a shove, and nothing of it is kept: they never go down,
+  // think no worse of her, tell nobody, and nobody steps in. They back off; their health comes back when the run ends.
+  if (t.kind === 'resident' && f === p && PRACTICE.open) {
+    if (!PRACTICE.hurt.has(t)) PRACTICE.hurt.set(t, Math.min(t.maxHp, t.hp + (dmg || 0)));
+    t.hp = Math.max(1, t.hp);
+    if (!t.authored && !t.kin && !t.dazed && !t.away && t.act.type !== 'flee') begin(t, 'flee', f);
+    return;
+  }
   if (t.kind === 'resident') {
     addRel(t, f, -50);
     if (f.kind === 'usher') {

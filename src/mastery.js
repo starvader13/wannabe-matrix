@@ -20,6 +20,7 @@ import { REPLAYS, TRIALS, trialOf, towerFoot } from './trials.js';
 import { spawnGuard } from './agents.js';
 import { CAMS } from './hacks.js';
 import { practiceBegin, practiceEnd } from './mind/senses.js';
+import { BOARD } from './mind/tally.js';
 import { deep } from './deep.js';
 import { live } from './combat.js';
 import { walkPx } from './world.js';
@@ -202,7 +203,7 @@ function snap() {
     roof: !!q.roof, roofHeight: q.roofHeight,
     cool: G.hacks?.cool ? { ...G.hacks.cool } : null, fired: G.hacks?.fired ? { ...G.hacks.fired } : null, oda: o ? { x: o.x, y: o.y, hidden: o.hidden } : null,
     // Max's side of it: the cameras he could loop, TRACE and a cut line, Wanted, an upload already on its way.
-    cams: CAMS.map(c => [c.frozen, c.spot]), trace: deep.trace, shut: deep.shut, heat: G.heat?.get('player'), up: G.hacks?.up || null,
+    cams: CAMS.map(c => [c.frozen, c.spot]), board: BOARD.has('player') ? { ...BOARD.get('player') } : null, trace: deep.trace, shut: deep.shut, heat: G.heat?.get('player'), up: G.hacks?.up || null,
     ushers: new Set(G.ushers.map(u => u.id)),
     // Stage 5: the Warden as it stood, and every part of the climax a run could brush (it waits meanwhile).
     warden: wardenOut() ? wardenSnap(G.registrar) : null,
@@ -230,6 +231,7 @@ function restoreStory(s) {
   if (s.fired && G.hacks?.fired) Object.assign(G.hacks.fired, s.fired);
   CAMS.forEach((c, i) => { if (s.cams[i]) [c.frozen, c.spot] = s.cams[i]; });
   deep.trace = s.trace; deep.shut = s.shut;
+  if (s.board) BOARD.set('player', { ...s.board }); else BOARD.delete('player');      // (where Lethe last placed her)
   if (G.heat) { if (s.heat == null) G.heat.delete('player'); else G.heat.set('player', s.heat); }
   if (G.hacks && G.hacks.up && G.hacks.up !== s.up) G.hacks.up = null;      // (an upload the run started never lands)
   G.hold = Math.max(0, s.hold - (G.t - s.t0));

@@ -163,17 +163,20 @@ export const towerFoot = () => ({ x: plaza.tower.x, y: plaza.tower.y + TOWER_HAL
 // L16-18 · "Never touch the street": over two cars, then a flying kick on a Watcher, inside a minute, her feet never on
 // the road. The pavement, the cars, the roofs and the air are hers; standing on the road surface longer than a landing
 // between two cars (grace) ends it. (Started on the road, the rule holds once she is off it.) Where the traffic is: a
-// car within `near` of her.
-export const NO_STREET = { cars: 2, limit: 60, three: 30, two: 45, grace: 1, near: 700 };
+// car within `near` of her. Its Watcher is always there to kick: beaten early, a fresh one steps in (`again` s later).
+export const NO_STREET = { cars: 2, limit: 60, three: 30, two: 45, grace: 1, near: 700, again: 1.5 };
 // On the road itself, both feet down (src/world.js ROAD tiles; a vault, a dodge, a leap or a landing is in the air).
-export const onRoad = q => onStreet(q) && !q.vault && !q.dodge && tileAt(Math.floor(q.x / TILE), Math.floor(q.y / TILE)) === ROAD;
+const kicking = q => !!q.atk && q.atk.phase !== 'idle' && (q.atk.kind === 'flykick' || q.atk.kind === 'wallkick');
+export const onRoad = q => onStreet(q) && !q.vault && !q.dodge && !kicking(q) && tileAt(Math.floor(q.x / TILE), Math.floor(q.y / TILE)) === ROAD;
 addTrial({
   id: 'no-street', lesson: 'air', kind: 'trial', place: 'here', window: NO_STREET.limit + 5, clock: true,
   needs: () => (P() && cars.some(c => Math.hypot(c.x - P().x, c.y - P().y) < NO_STREET.near) ? '' : 'where the traffic is'),
-  setup(T, api) { T.cars = 0; T.kick = false; T.road = 0; T.off = false; api.spawn({}); },
+  setup(T, api) { T.cars = 0; T.kick = false; T.road = 0; T.off = false; T.gone = 0; api.spawn({}); },
   tally: T => [Math.min(T.cars, NO_STREET.cars) + (T.kick ? 1 : 0), NO_STREET.cars + 1],
   update(T, dt, api) {
     if (T.t > NO_STREET.limit) { api.fail(T, 'TOO SLOW'); return; }
+    if (G.ushers.some(u => u.trial && u.alive && !u.leaving && !u.dying && u.hp > 0)) T.gone = 0;
+    else if ((T.gone += dt) > NO_STREET.again) { T.gone = 0; api.spawn({}); }
     if (!onRoad(P())) { T.off = true; T.road = 0; return; }
     if (T.off && (T.road += dt) > NO_STREET.grace) api.fail(T, 'THE STREET');
   },

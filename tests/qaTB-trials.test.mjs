@@ -6,6 +6,9 @@
 //    practice (src/mind/senses.js PRACTICE): nothing remembered, passed on or reported, before or after the run ends.
 // 3. "Never touch the street" never checked the street. Now the road surface (not the pavement) ends it, the kick
 //    comes after the two cars, and it needs a car near her.
+// Review of 90a5de3: a run puts back where Lethe last placed her (BOARD); her blows on someone real in a run leave
+//    nothing behind; the no-street Watcher is always there to kick; a real Watcher's blow is not practice; the flying
+//    kick is in the air.
 // 5. A fail says why (src/script/mastery.js TRIAL_LINES[id].fails), and Max's hack count is put back after a run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,7 +30,8 @@ const TR = await import(S + 'trials.js');
 const CV = await import(S + 'civic.js');
 const SN = await import(S + 'mind/senses.js');
 const { finishReport, think, mindOf, reactions, gossip } = await import(S + 'mind/brain.js');
-const { report } = await import(S + 'mind/tally.js');
+const { report, tell, BOARD } = await import(S + 'mind/tally.js');
+const { hooks } = await import(S + 'combat.js');
 const { tickFade } = await import(S + 'story.js');
 const { LS } = LN, { MS } = MA, { MIND } = SN;
 
@@ -182,4 +186,67 @@ test('Max\'s hack count is put back after a run (what a Trial or a replay fired 
   G.hacks.fired.cam += 3;
   MA.leaveRun(); settleOut();
   assert.deepEqual(G.hacks.fired, was);
+});
+
+test('a run puts back where Lethe last placed her: a sighting made in practice is never used after it', () => {
+  fresh(); carBy(p);
+  try {
+    tell('player', 10, 20, MIND.now, 'r1', true);
+    const before = JSON.stringify(BOARD.get('player'));
+    assert.ok(MA.startTrial('air')); tick(0.1);
+    tell('player', p.x, p.y, MIND.now + 1, 'r2', true);          // (a stand-in, a camera, someone she hit: src/agents.js, src/hacks.js)
+    MA.leaveRun(); settleOut();
+    assert.equal(JSON.stringify(BOARD.get('player')), before);
+    BOARD.delete('player');
+    assert.ok(MA.startTrial('air')); tick(0.1); tell('player', p.x, p.y, MIND.now, 'r2', true);
+    MA.leaveRun(); settleOut();
+    assert.equal(BOARD.has('player'), false, 'nothing known before: nothing known after');
+  } finally { noCar(); }
+});
+
+test('her blows on someone real in a run leave nothing behind: never down, no grudge, no feed, health given back', () => {
+  fresh(); carBy(p);
+  try {
+    const r = witness(), by = G.residents.find(o => o !== r && o.kind === 'resident' && !o.bot);
+    r.hp = 5; r.act = { type: 'idle', t: 1 }; r.x = p.x + 20; r.y = p.y; by.x = p.x + 40; by.y = p.y;
+    const rel = r.rel.get('player') || 0, relBy = by.rel.get('player') || 0, heat = G.heat.get('player') || 0;
+    assert.ok(MA.startTrial('air')); tick(0.1);
+    G.feed.length = 0;
+    r.hp -= 16; hooks.onHit(p, r, { dmg: 16 }, 'jab', 16);       // (a blow that would have disconnected them)
+    assert.ok(r.hp >= 1 && !r.dying, 'still up'); assert.equal(r.act.type, 'flee', 'they back off');
+    assert.equal(r.rel.get('player') || 0, rel); assert.equal(by.rel.get('player') || 0, relBy, 'nobody takes sides');
+    assert.ok(!said(/disconnected|stepped in/), 'nothing in the feed'); assert.equal(G.heat.get('player') || 0, heat);
+    MA.leaveRun(); settleOut();
+    assert.equal(r.hp, 5, 'their health as it was');
+    // Outside a run, the same blow is real.
+    r.hp = 30; r.act = { type: 'idle', t: 1 }; r.hp -= 16; hooks.onHit(p, r, { dmg: 16 }, 'jab', 16);
+    assert.ok((r.rel.get('player') || 0) < rel, 'a real blow is remembered');
+    r.hp = r.maxHp; r.rel.set('player', rel); G.heat.clear();
+  } finally { noCar(); }
+});
+
+test('"Never touch the street": its Watcher beaten before the cars, a fresh one steps in; the flying kick is in the air', () => {
+  const k = kerb();
+  fresh(); p.x = k.pave.x; p.y = k.pave.y; carBy(k.pave);
+  try {
+    assert.ok(MA.startTrial('air')); tick(0.2);
+    const first = G.ushers.find(u => u.trial && !u.leaving);
+    first.hp = 0; first.leaving = true; first.dying = 0.01;      // (worn down by early kicks)
+    tick(TR.NO_STREET.again + 0.3);
+    const next = G.ushers.find(u => u.trial && u !== first && u.alive && !u.leaving);
+    assert.ok(next, 'someone to kick');
+    emit('vault', { len: 96 }); emit('vault', { len: 96 }); emit('landed', 'flykick', false, false, next);
+    assert.ok(MS.best.air >= 1);
+    settleOut();
+    // The kick clears her dodge, and she is still off the ground.
+    assert.equal(TR.onRoad({ ...p, x: k.road.x, y: k.road.y, dodge: null, atk: { phase: 'active', kind: 'flykick' } }), false);
+    assert.equal(TR.onRoad({ ...p, x: k.road.x, y: k.road.y, dodge: null, atk: { phase: 'idle', kind: 'flykick' } }), true);
+    // A real Watcher's blow on her in a run is not practice; hers and a practice Watcher's are.
+    assert.ok(MA.startTrial('air')); tick(0.2);
+    const real = { kind: 'usher', id: 'qa-real' }, prac = G.ushers.find(u => u.trial && !u.leaving);
+    assert.equal(SN.stir('fight', p.x, p.y, { who: real, on: p }).practice, false);
+    assert.equal(SN.stir('fight', p.x, p.y, { who: prac, on: p }).practice, true);
+    assert.equal(SN.stir('fight', p.x, p.y, { who: p, on: prac }).practice, true);
+    MA.leaveRun(); settleOut();
+  } finally { noCar(); }
 });
