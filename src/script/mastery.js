@@ -30,7 +30,7 @@ export const WHY = {
   max: `as Iris, not ${Nm.max}`,
   stand: 'not while you stand over someone',
   beat: 'not during a count or a seam run',
-  warden: `not with the ${Nm.warden} this close`,
+  warden: `not with the ${Nm.warden} on you: get clear of it first`,
   wardenDue: `not with the ${Nm.warden} on its way`,
   betLate: `only before the ${Nm.warden} comes`,
   hunted: 'not while you are hunted',
