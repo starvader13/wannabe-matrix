@@ -37,7 +37,10 @@ Object.assign(G, { started: true, realm: 'sim', control: 'wren', stage: 4, story
 G.op.unlocked = true; G.op.auto = true;
 
 const story = () => { const s = CP.capture(); for (const k of ['at', 't', 'ls', 'lt', 'street', 'camp', 'p', 'sl', 'lk', 'visits']) delete s[k]; return JSON.stringify(s); };
-const throughFade = () => { for (let i = 0; i < 20 && G.fade; i++) { G.t += 0.1; tickFade(0.1); MA.updateMastery(0.1); } };
+const { physics } = await import(S + 'combat.js');
+// As src/main.js runs a frame: the fade first, then the Warden (its update and its physics, while it waits too), then
+// the run. (Grok review: the fade-out frames once idled its swing and slid it on after the put-back.)
+const throughFade = () => { for (let i = 0; i < 20 && G.fade; i++) { G.t += 0.1; tickFade(0.1); const K = G.registrar; if (K) { ag.updateKeeper(K, 0.1); if (!G.wardenWait) physics(K, 0.1); } MA.updateMastery(0.1); } };
 
 // A walkable spot at least `d` from every point given.
 function farFrom(pts, d = MA.WARDEN_GROUND + 60) {
@@ -83,14 +86,16 @@ function at(o, d) {
   return null;
 }
 // Iris somewhere clear of the practice grounds, the Warden `d` from her.
+// (A few spots tried: on some cities the first has no clear ground d away; once 1 run in ~35 found none.)
 function setUp(d) {
   const K = stage5();
-  const spot = farFrom([LN.quietYard(), TR.towerFoot()], MA.WARDEN_GROUND + 400);
-  p.x = spot.x; p.y = spot.y;
-  const w = at(p, d);
-  if (!w) return null;
-  K.x = w.x; K.y = w.y; K.path = null;
-  return K;
+  for (let n = 0; n < 12; n++) {
+    const spot = farFrom([LN.quietYard(), TR.towerFoot()], MA.WARDEN_GROUND + 400);
+    p.x = spot.x; p.y = spot.y;
+    const w = at(p, d);
+    if (w) { K.x = w.x; K.y = w.y; K.path = null; return K; }
+  }
+  return null;
 }
 
 test('stage 5, the Warden out and walking at her a few hundred px off: practice opens (it was refused within 640)', () => {
@@ -117,7 +122,7 @@ test('stage 5, the Warden out and walking at her a few hundred px off: practice 
 test('stage 5: a run started with the Warden on its way is a pause, not a way out: she and it come back as they stood', () => {
   const K = setUp(320);
   assert.ok(K, 'a spot');
-  K.cool = 0.4; K.atk = { phase: 'recover', t: 0.21, total: 0.3, kind: 'reg' };
+  K.cool = 0.4; K.atk = { phase: 'recover', t: 0.21, total: 0.3, kind: 'reg' }; K.kx = 180; K.ky = 0;   // (still sliding from her palm)
   assert.equal(MA.replayWhyNot('gap'), '', 'its recovery after a blow, out of reach: open');
   const me = { x: p.x, y: p.y }, it = { x: K.x, y: K.y };
   assert.ok(MA.startReplay('gap')); throughFade();
@@ -126,7 +131,7 @@ test('stage 5: a run started with the Warden on its way is a pause, not a way ou
   assert.equal(MS.run, null); assert.equal(G.wardenWait, false, 'not left frozen');
   assert.ok(Math.hypot(p.x - me.x, p.y - me.y) < 1 && Math.hypot(K.x - it.x, K.y - it.y) < 1, 'both where they stood');
   assert.deepEqual(K.atk, { phase: 'recover', t: 0.21, total: 0.3, kind: 'reg' }, 'its swing exactly as it was');
-  assert.equal(K.cool, 0.4);
+  assert.equal(K.cool, 0.4); assert.equal(K.kx, 180, 'its slide kept for when it moves again, not spent while it waits');
 });
 
 test('stage 5: a run where she stands (voice) puts her back where she began: no walking off from a waiting Warden', () => {

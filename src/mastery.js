@@ -69,7 +69,7 @@ export function wardenEngaged(at) {
   const K = G.registrar, q = p();
   if (!wardenOut()) return false;
   if (K.spawnT > 0 || K.vault || K.kneel || K.grip || G.filing || G.gapStop > 0 || K.stun > 0 || K.atk?.phase === 'windup') return true;
-  if (q && q.stun > 0) return true;                        // (reeling from its blow: putAt would clear it)
+  if (q && (q.stun > 0 || Math.hypot(q.kx || 0, q.ky || 0) > 40)) return true;   // (reeling or still sliding from its blow: putAt would clear it)
   const far = (o, d) => !o || !Number.isFinite(K.x) || Math.hypot(K.x - o.x, K.y - o.y) >= d;
   return !far(q, WARDEN_CLEAR) || !far(at, WARDEN_GROUND);
 }

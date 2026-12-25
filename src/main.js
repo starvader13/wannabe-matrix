@@ -163,7 +163,7 @@ function update(dt) {
   // (One halfway over a car when the hold comes lands first: held up in the air, it rode nothing while the car drove
   // on, and jumped to it when let go.)
   for (const u of G.ushers) { if (!held || u.leaving || u.vault) inJam(u, updateGuard, wdt); physics(u, wdt); }
-  if (G.registrar) { if (!held || G.registrar.leaving || G.registrar.vault) inJam(G.registrar, updateKeeper, wdt); physics(G.registrar, wdt); if (!G.registrar.alive) G.registrar = null; }
+  if (G.registrar) { if (!held || G.registrar.leaving || G.registrar.vault) inJam(G.registrar, updateKeeper, wdt); if (!G.wardenWait) physics(G.registrar, wdt); if (!G.registrar.alive) G.registrar = null; }
   for (const a of G.allies) { updateAlly(a, wdt); physics(a, wdt); }
   if (G.allies.some(a => !a.alive)) G.allies = G.allies.filter(a => a.alive);
   updateShots(wdt, dt);
