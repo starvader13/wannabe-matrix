@@ -215,7 +215,7 @@ function land(f, t, A, kind, dx, dy) {
     G.kick = { x: dx / d, y: dy / d, amp: kAmp, at: performance.now() };
   }
   if (hooks.landed) hooks.landed(f, t, dmg);
-  if (hooks.onHit) hooks.onHit(f, t, A, kind);
+  if (hooks.onHit) hooks.onHit(f, t, A, kind, dmg);
 }
 
 // Put into a car, a bench, a shelter: worse than a wall, and the thing shows it.
@@ -235,7 +235,7 @@ function slam(e, sp, dt) {
     G.hitstop = Math.max(G.hitstop || 0, car ? 0.12 : 0.07); G.dip = Math.max(G.dip || 0, car ? 0.55 : 0.3);
     G.impact = { t: 0.1, total: 0.1, x: e.x, y: e.y }; e.lastHitBy.focus = Math.min(100, (e.lastHitBy.focus || 0) + 8);
   }
-  if (hooks.onHit) hooks.onHit(e.lastHitBy, e);
+  if (hooks.onHit) hooks.onHit(e.lastHitBy, e, null, null, dmg);
   return true;
 }
 
@@ -301,7 +301,7 @@ export function physics(e, dt) {
       G.floaters.push({ x: e.x, y: e.y, up: 10, owner: e, text: '10', t: 0, life: 0.7, tone: 'dmg' });
       G.shake = Math.max(G.shake, 6); sfx('heavy');
       emit('wallHit', e, e.lastHitBy, e.lastHitKind);            // (src/trials.js: "Into the wall")
-      if (hooks.onHit) hooks.onHit(e.lastHitBy, e);
+      if (hooks.onHit) hooks.onHit(e.lastHitBy, e, null, null, 10);
     }
     const k = Math.exp(-9 * dt);
     e.kx *= k; e.ky *= k;
