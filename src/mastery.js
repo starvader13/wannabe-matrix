@@ -54,20 +54,24 @@ export function hunted() {
   return (G.heat?.get('player') || 0) >= HUNT_HEAT;
 }
 // Stage 5 (owner call, Batch F): practice is allowed while the Warden is out but not on her. It is engaged while it
-// is still arriving, holding her (the Filing), kneeling, mid-swing or reeling from her blow, or within WARDEN_CLEAR of
-// her or of where the run would take her. During a run it waits where it stands, as it does while she is in the Hall
-// (G.wardenWait: src/agents.js updateKeeper), and nothing of the climax moves (src/climax.js, src/arc.js); what a
-// blow did to it is put back when the run ends (snap/restoreStory).
-export const WARDEN_CLEAR = 640;
+// is still arriving, holding her (the Filing), kneeling, winding up a blow, reeling from hers or vaulting a car, while
+// she reels from its blow, or within WARDEN_CLEAR of her (out of its reach with a step to spare: she can sprint clear
+// of it) or WARDEN_GROUND of where the run would take her (its frozen shape would stand in her practice). During a
+// run it waits where it stands, as it does while she is in the Hall (G.wardenWait: src/agents.js updateKeeper), and
+// nothing of the climax moves (src/climax.js, src/arc.js); it, its swing and she are put back as they stood when the
+// run ends (snap/restoreStory, leave): a run is a pause in the fight, never a way out of it.
+export const WARDEN_CLEAR = 240;
+export const WARDEN_GROUND = 640;
 const wardenOut = () => { const K = G.registrar; return !!(K && K.alive && !K.leaving && !K.dying); };
 // Everyone walked out at step 4: Ruth's word and the Warden are on their way (src/story.js). No run starts then.
 export const wardenDue = () => G.stage === 4 && (G.freed?.length || 0) >= (G.goal || Infinity);
 export function wardenEngaged(at) {
   const K = G.registrar, q = p();
   if (!wardenOut()) return false;
-  if (K.spawnT > 0 || K.vault || K.kneel || K.grip || G.filing || G.gapStop > 0 || K.stun > 0 || (K.atk && K.atk.phase !== 'idle')) return true;
-  const far = o => !o || !Number.isFinite(K.x) || Math.hypot(K.x - o.x, K.y - o.y) >= WARDEN_CLEAR;
-  return !far(q) || !far(at);
+  if (K.spawnT > 0 || K.vault || K.kneel || K.grip || G.filing || G.gapStop > 0 || K.stun > 0 || K.atk?.phase === 'windup') return true;
+  if (q && (q.stun > 0 || Math.hypot(q.kx || 0, q.ky || 0) > 40)) return true;   // (reeling or still sliding from its blow: putAt would clear it)
+  const far = (o, d) => !o || !Number.isFinite(K.x) || Math.hypot(K.x - o.x, K.y - o.y) >= d;
+  return !far(q, WARDEN_CLEAR) || !far(at, WARDEN_GROUND);
 }
 // Where a run would take her (the yard, the tower's foot), or null where she stands.
 const placeOf = place => (place === 'yard' ? quietYard() : place === 'tower' ? towerFoot() : null);
@@ -211,12 +215,12 @@ function snap() {
   };
 }
 const WARDEN_KEYS = ['x', 'y', 'hp', 'maxHp', 'facing', 'stun', 'cool', 'chain', 'surge', 'spawnT', 'kneel', 'grip', 'roof', 'vault', 'kx', 'ky', 'iframes'];
-function wardenSnap(K) { const o = { K }; for (const k of WARDEN_KEYS) o[k] = K[k]; if (o.vault) o.vault = { ...o.vault }; return o; }
+function wardenSnap(K) { const o = { K, atk: K.atk && { ...K.atk } }; for (const k of WARDEN_KEYS) o[k] = K[k]; if (o.vault) o.vault = { ...o.vault }; return o; }
 function wardenBack(w) {
   const K = w.K;
   for (const k of WARDEN_KEYS) K[k] = w[k];
   K.alive = true; K.leaving = false; K.dying = 0; K.path = null; K.moving = false; K.hitFlash = 0;
-  if (K.atk) { K.atk.phase = 'idle'; K.atk.t = 0; }
+  if (w.atk) K.atk = { ...w.atk };                         // (a recovery it was in plays on)
   if (G.registrar !== K) { G.registrar = K; if (!G.ents.includes(K)) G.ents.push(K); G.byId?.set(K.id, K); }
 }
 function restoreStory(s) {
@@ -420,7 +424,8 @@ function leave(r, how) {
   if (r.mark && G.goHere === r.mark) G.goHere = null;
   restoreStory(r.snap); settleSlack(r);
   if (G.control === 'tick') G.on.toIris?.();
-  if (r.place === 'yard' || r.place === 'tower') {
+  // (Stage 5, where she stood too: else a run in the street walks her off from a Warden kept waiting.)
+  if (r.place === 'yard' || r.place === 'tower' || (r.place === 'here' && r.snap.warden)) {
     r.phase = 'out';
     fadeThen(() => { putAt(r.snap.x, r.snap.y, r.snap.facing); p().roof = r.snap.roof; p().roofHeight = r.snap.roofHeight; restoreBody(r.snap); restoreStory(r.snap); });
     return;

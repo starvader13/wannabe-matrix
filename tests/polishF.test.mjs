@@ -42,7 +42,7 @@ const story = () => { const s = CP.capture(); for (const k of ['at', 't', 'ls', 
 const throughFade = () => { for (let i = 0; i < 20 && G.fade; i++) { G.t += 0.1; tickFade(0.1); MA.updateMastery(0.1); } };
 
 // A walkable spot at least `d` from every point given.
-function farFrom(pts, d = MA.WARDEN_CLEAR + 60) {
+function farFrom(pts, d = MA.WARDEN_GROUND + 60) {
   for (let i = 0; i < 4000; i++) {
     const q = world.randomWalkPoint(world.PW / 2, world.PH / 2, Math.max(world.PW, world.PH));
     if (q && pts.every(o => Math.hypot(q.x - o.x, q.y - o.y) >= d)) return q;

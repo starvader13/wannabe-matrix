@@ -1436,7 +1436,8 @@ export function updateKeeper(r, dt) {
   // Holding her up in the Filing, or on its knees at the end (src/climax.js): it does nothing else.
   if (r.grip || r.kneel) { r.atk.phase = 'idle'; r.moving = false; return; }
   // Waiting out her practice (src/mastery.js G.wardenWait): it stands, even halfway over a car (put back after).
-  if (G.wardenWait) { r.atk.phase = 'idle'; r.moving = false; return; }
+  // (A swing winding up is dropped; a recovery is kept, frozen, so what the run put back plays on: Grok review F2.)
+  if (G.wardenWait) { if (r.atk.phase === 'windup') r.atk.phase = 'idle'; r.moving = false; return; }
   // Over a car it was wedged against (chase): the vault plays out, as a Shade's does, wherever Iris is. (Before the
   // Hall's wait below: with her gone out mid-vault it hung over the car, and when she came back it jumped the 194 px
   // the car had rolled on meanwhile.)
