@@ -81,3 +81,26 @@ test('another line of his while the offer stands: one line at a time, then the "
   assert.ok(G.tick.offer); assert.equal(shown(), null, 'nothing pushed it aside, so nothing to give back');
   G.tick.offer = null; G.tickLine = null;
 });
+
+test('review fixes: a mashed line cannot hold the offer for ever; the re-shown line fades in; the Tab cue waits for it', async () => {
+  const { CUE_LIFE } = await import(S + 'ui/layers.js');
+  G.tickLine = null; G.tick.offerT = 99; G.switchPrompt = false; idle();
+  offer(9);
+  // "I am dry" every 2 s (a line that never goes idle): the clock waits only so long, then the offer runs out.
+  let gone = false;
+  for (let i = 0; i < 40 * 60 && !gone; i++) { if (i % 120 === 0) TK.tickSay('I am dry.', { dur: 3 }); idle(); gone = !G.tick.offer; }
+  assert.ok(gone, 'withdrawn in the end (its clock held at most OFFER_FOR more)');
+  // Re-shown: it fades in again rather than snapping on at full.
+  G.tickLine = null; G.tick.offerT = 99; offer(9); idle(1);
+  TK.tickSay('Behind you!', { dur: 1 }); for (let i = 0; i < 62; i++) idle();
+  assert.match(shown(), PROMPT); assert.ok(G.t - G.tickLine.t0 < 0.2, 'its fade starts again');
+  // The first-time Tab cue (due as the other line ended) waits until the re-shown line is done.
+  G.tickLine = null; G.tick.offer = null; G.tick.offerT = 99; offer(9); idle(1);
+  G.switchPrompt = true; G.tips = { ...(G.tips || {}) }; delete G.tips.switched;
+  TK.tickSay('Press {tick}. I will show you your street from up here.', { dur: 2 }); G.switchPromptAt = G.tickLine.until;
+  for (let i = 0; i < 2 * 60 + 2; i++) idle();
+  assert.match(shown(), PROMPT);
+  assert.ok(G.switchPromptAt >= G.tickLine.until - 1e-9, 'the cue waits for the line, one at a time');
+  assert.ok(CUE_LIFE === 20, 'CUE_FOR in src/tick.js follows CUE_LIFE');
+  G.switchPrompt = false; G.tick.offer = null; G.tickLine = null;
+});

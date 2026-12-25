@@ -30,6 +30,9 @@ export const OFFER_GRACE = 0.35, OFFER_STALE = 0.25;
 // screen (one line at a time; a warning or a story beat matters more), but the offer's clock stops while its line is
 // off, and the line comes back when the other ends, for the time it had left and at least OFFER_RESHOW seconds.
 export const OFFER_RESHOW = 2.5;
+// Its clock waits at most OFFER_FOR more seconds in all (a key mashed for "I am dry" must not hold it for ever), and
+// the first-time "Tab  Max" cue (src/ui/layers.js, CUE_LIFE 20 s) waits for the line again rather than sit beside it.
+const CUE_FOR = 20;
 const ready = () => G.op.unlocked && G.op.auto && !(G.op.down > 0);
 const compass = (from, to) => {
   const a = Math.atan2(to.y - from.y, to.x - from.x);
@@ -209,8 +212,10 @@ function hush(f) { if (f?.said && G.tickLine === f.said) G.tickLine.until = Math
 function reshow(f) {
   if (!f.owed || !f.said || (G.tickLine && G.tickLine.until > G.t)) return;
   const until = G.t + Math.max(f.owed, OFFER_RESHOW);
-  f.owed = 0; f.said.until = until; f.until = Math.max(f.until, until);
+  f.owed = 0; f.said.until = until; f.said.t0 = G.t; f.until = Math.max(f.until, until);
   G.tickLine = f.said;
+  const cueAt = G.switchPromptAt;                   // (one at a time: the cue asks again once this line is done)
+  if (G.switchPrompt && !G.tips?.switched && cueAt != null && cueAt < until && G.t - cueAt <= CUE_FOR) G.switchPromptAt = until;
 }
 function take(k, p) {
   const late = !k.offer && k.gone && G.t - k.gone.at <= OFFER_GRACE ? k.gone.f : null;
@@ -275,7 +280,7 @@ export function updateTick(dt) {
   if (hit('KeyY')) take(k, p);
   const f = k.offer;
   if (f) f.stale = !f.lesson && !f.o.when(p) ? (f.stale || 0) + dt : 0;
-  if (f?.owed) f.until += dt;                       // its line is off the screen: its clock waits
+  if (f?.owed && (f.held || 0) < OFFER_FOR) { f.until += dt; f.held = (f.held || 0) + dt; }   // its line is off: its clock waits (a while)
   if (f && (G.t > f.until || !ready() || f.stale > OFFER_STALE)) withdraw(k, f.stale > OFFER_STALE ? 'stale' : G.t > f.until ? 'time' : 'down');
   if (k.offer) reshow(k.offer);
   if (!k.offer && ready()) {
