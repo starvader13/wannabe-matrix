@@ -25,6 +25,11 @@ const OFFER_FOR = 9, OFFER_GAP = 10;
 // offer that stops holding (no door in their band now, a door already open) is withdrawn within OFFER_STALE seconds,
 // its "Press Y" line with it, so the button never stands for something Y can no longer do.
 export const OFFER_GRACE = 0.35, OFFER_STALE = 0.25;
+// Low pass (Y): his offer's "Press Y" line lives and dies with the offer. Withdrawn for any reason (run out, stale, Max
+// down, his scripts paused, Iris off the street), the line ends then too. Any other line of his may still take the
+// screen (one line at a time; a warning or a story beat matters more), but the offer's clock stops while its line is
+// off, and the line comes back when the other ends, for the time it had left and at least OFFER_RESHOW seconds.
+export const OFFER_RESHOW = 2.5;
 const ready = () => G.op.unlocked && G.op.auto && !(G.op.down > 0);
 const compass = (from, to) => {
   const a = Math.atan2(to.y - from.y, to.x - from.x);
@@ -45,6 +50,8 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false } = {}
   const k = G.tick || (initTick(), G.tick);
   if (!G.op.unlocked || G.op.down > 0) return false;        // down, he says nothing: the silence is the cost
   if (key) { if (G.t - (k.said.get(key) ?? -999) < gap) return false; k.said.set(key, G.t); }
+  const f = k.offer, was = G.tickLine;              // his offer's line put aside: what it had left is owed to it
+  if (f?.said && was === f.said && was.until > G.t) f.owed = Math.max(f.owed || 0, was.until - G.t);
   G.tickLine = { text, until: G.t + dur, t0: G.t };
   if (log) feed(`${Nm.max}: ` + text);
   return true;
@@ -193,8 +200,17 @@ function withdraw(k, why) {
   const f = k.offer;
   k.offer = null; k.offerT = why === 'stale' ? 3 : OFFER_GAP;
   k.gone = why === 'time' ? { f, at: G.t } : null;
-  if (why === 'stale' && f.said && G.tickLine === f.said) G.tickLine.until = Math.min(G.tickLine.until, G.t + 0.2);
+  hush(f);                                          // whatever the reason (it once stayed up when his scripts paused)
   emit('offerGone', f.id);
+}
+// The offer's line ends with it (in a blink, so it does not snap off mid-word); another line of his is left alone.
+function hush(f) { if (f?.said && G.tickLine === f.said) G.tickLine.until = Math.min(G.tickLine.until, G.t + 0.2); }
+// Another line took the screen while the offer stands: once that line is done, the offer's line is back.
+function reshow(f) {
+  if (!f.owed || !f.said || (G.tickLine && G.tickLine.until > G.t)) return;
+  const until = G.t + Math.max(f.owed, OFFER_RESHOW);
+  f.owed = 0; f.said.until = until; f.until = Math.max(f.until, until);
+  G.tickLine = f.said;
 }
 function take(k, p) {
   const late = !k.offer && k.gone && G.t - k.gone.at <= OFFER_GRACE ? k.gone.f : null;
@@ -239,7 +255,7 @@ let wired = false;
 export function updateTick(dt) {
   const p = G.player, k = G.tick || (initTick(), G.tick);
   if (!wired) { wired = true; wire(); }
-  if (!G.op.unlocked || G.stage < 4 || G.realm !== 'sim' || !p || p.away) { k.offer = null; return; }
+  if (!G.op.unlocked || G.stage < 4 || G.realm !== 'sim' || !p || p.away) { hush(k.offer); k.offer = null; return; }
   const us = onWren(), heat = G.heat.get('player') || 0;
   // A blow winding up where she is not looking.
   for (const u of us) {
@@ -259,7 +275,9 @@ export function updateTick(dt) {
   if (hit('KeyY')) take(k, p);
   const f = k.offer;
   if (f) f.stale = !f.lesson && !f.o.when(p) ? (f.stale || 0) + dt : 0;
+  if (f?.owed) f.until += dt;                       // its line is off the screen: its clock waits
   if (f && (G.t > f.until || !ready() || f.stale > OFFER_STALE)) withdraw(k, f.stale > OFFER_STALE ? 'stale' : G.t > f.until ? 'time' : 'down');
+  if (k.offer) reshow(k.offer);
   if (!k.offer && ready()) {
     k.offerT -= dt; k.scanT -= dt;
     if (k.offerT <= 0 && k.scanT <= 0) { k.scanT = 0.5; scanOffers(k, p); }
