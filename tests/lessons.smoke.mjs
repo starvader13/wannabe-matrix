@@ -40,6 +40,8 @@ if (!process.env.PASS) {
 /* ---------- one pass, in a fresh city ---------- */
 
 const PASS = process.env.PASS;
+// Real Watchers turning up mid-lesson (later(): the pauses are measured, and only a long one is ended for the bot).
+var STALL_HELP = 30, NOHELP = !!process.env.NOHELP, stalls = {}, helped = {};
 const mem = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
 let seed = SEED;
@@ -202,11 +204,10 @@ if (PASS === 'teach' || PASS === 'prove') {
   roundTrip('L6');
   readAll(); quietStreet();
   // Step 4. I've played: she already climbed and leapt before the walls lesson could start: it passes on its own.
-  // (Batch H: it waits for the first one out, or WALLS_AFTER seconds of step 4: here nobody is out yet, and the wait
-  // is stood in for.)
-  LN.step4Seconds(LN.WALLS_AFTER);
+  // (Batch H: it waits for the first one out, or WALLS_AFTER seconds of step 4: here nobody is out yet, so it is waited
+  // out, on a quiet street.)
   if (PASS === 'prove') for (const k of ['vault', 'climb', 'roof', 'leap', 'down']) emit(k);
-  assert(until(() => act() === 'walls' || LS.done.walls, 20, calmly), 'the walls lesson comes at a calm moment');
+  assert(until(() => act() === 'walls' || LS.done.walls, 20 + LN.WALLS_AFTER, calmly), 'the walls lesson comes at a calm moment');
   if (PASS === 'teach') {
     assert.equal(act(), 'walls');
     run(1); for (const k of ['vault', 'climb', 'roof', 'leap', 'down']) { emit(k); run(0.3); }
@@ -252,8 +253,8 @@ if (PASS === 'skip') {
   assert(!act(), 'skipped');
   for (const id of LN.FIGHT) assert(LS.skipped.has(id), id + ' skipped');
   assert(until(() => G.stage === 4, 60, fightDumb), 'the story goes on: the Watcher beaten');
-  readAll(); quietStreet(); LN.step4Seconds(LN.WALLS_AFTER);          // (the walls lesson's wait, stood in for: Batch H)
-  assert(until(() => act() === 'walls', 20, calmly), 'walls: ' + why());
+  readAll(); quietStreet();          // (the walls lesson waits WALLS_AFTER seconds of step 4 with nobody out: Batch H)
+  assert(until(() => act() === 'walls', 20 + LN.WALLS_AFTER, calmly), 'walls: ' + why());
   // The pause menu's row (pad and glass).
   const row = lessonRows().find(r => r.name === 'Skip this lesson'); assert(row, 'the pause menu offers the skip'); row.go();
   assert(LS.skipped.has('walls'));
@@ -275,8 +276,8 @@ if (PASS === 'ignore') {
   readAll(); run(0.2);
   assert(kills === 2, 'one extra Watcher, once: ' + kills);
   assert(!LS.done.shoulder && !LS.done.gap, 'not learned'); assert(LS.done.answer >= 1, 'the Watcher beaten is the answer');
-  readAll(); quietStreet(); LN.step4Seconds(LN.WALLS_AFTER);          // (the walls lesson's wait, stood in for: Batch H)
-  assert(until(() => act() === 'walls', 20, calmly), 'walls: ' + why());
+  readAll(); quietStreet();          // (the walls lesson waits WALLS_AFTER seconds of step 4 with nobody out: Batch H)
+  assert(until(() => act() === 'walls', 20 + LN.WALLS_AFTER, calmly), 'walls: ' + why());
   // (Its 180 s window stops while a real Watcher is on her (Batch E: src/lessons.js realFight). Standing still, as this
   // bot does, a Watcher that finds her near the end beats her down first, about 25 s more: SOLIDS=1 seed 3.)
   let held = 0;
@@ -588,14 +589,22 @@ function later(mode, h) {
   function calmOne(id, doFn, secs = 60) {
     quietStreet();
     LS.practiceT = -1e9;          // (the practice fights' spacing is tested in lessons-d3fix; here they come in turn)
-    assert(until(() => act() === id || LS.done[id], 40, calmly), id + ' at a calm moment: ' + why());
+    if (!until(() => act() === id || LS.done[id], 40, calmly) && process.env.DEBUG) say('DBG', id, JSON.stringify({ when: LN.DEFS[id]?.when?.(), freed: G.freed.map(r => [r.role, r.idle]), banner: G.banner?.title, bt: G.t - (G.banner?.t0 ?? 0), q: G.realm, c: G.control, practice: LS.practiceT, busy: LS.busy, gap: G.t - (LS.endT ?? 0) }));
+    assert(act() === id || LS.done[id], id + ' at a calm moment: ' + why());
     if (LS.done[id]) { how[id] = 'known'; return; }
     if (mode === 'skip') { skipLesson(); assert(LS.skipped.has(id)); how[id] = 's'; return; }
     if (mode === 'ignore') { ignoreIt(id); how[id] = 'm'; return; }
-    // (Teach me practises on the lesson's own Watcher: a real one turning up meanwhile is sent off, as quietStreet does
-    // before each lesson. The street's timing shifts with every change elsewhere, and a real fight pauses the lesson.)
-    const calmFight = () => { if (mode !== 'prove') { G.heat.clear(); for (const u of G.ushers) if (!u.lesson && !u.trial) u.leaving = true; } };
-    assert(until(() => act() !== id, secs, i => { readAll(); calmFight(); doFn(i); }), id + ' done: ' + JSON.stringify({ step: LS.active?.step, n: LS.active?.n, rung: LS.active?.rung }));
+    // A real Watcher turning up mid-lesson pauses it (src/lessons.js realFight) until it is dealt with. The bot does
+    // not fight it: the pause is measured (STALLS=1 prints it; tools/ux/stalls.mjs runs the seeds), and only a pause
+    // longer than STALL_HELP seconds is ended for it (the Watcher sent off), as a player would have dealt with it.
+    // NOHELP=1: never helped, for the measurement.
+    let paused = 0;
+    const stall = () => {
+      if (mode === 'prove' || !(LS.active?.id === id && LS.active.paused && LN.realFight())) { paused = 0; return; }
+      paused += 1 / 30; stalls[id] = (stalls[id] || 0) + 1 / 30;
+      if (!NOHELP && paused > STALL_HELP) { paused = 0; helped[id] = (helped[id] || 0) + 1; G.heat.clear(); for (const u of G.ushers) if (!u.lesson && !u.trial) u.leaving = true; }
+    };
+    assert(until(() => act() !== id, secs + (NOHELP ? 600 : STALL_HELP * 2), i => { readAll(); stall(); doFn(i); }), id + ' done: ' + JSON.stringify({ step: LS.active?.step, n: LS.active?.n, rung: LS.active?.rung }));
     assert(LS.done[id] >= 1, id + ' learned: ' + JSON.stringify(LS.last));
     how[id] = LS.done[id];
   }
@@ -717,7 +726,7 @@ function later(mode, h) {
   }
   else { assert.equal(act(), 'pistol'); ignoreIt('pistol'); how.pistol = 'm'; }
   readAll(); quietStreet();
-  if (G.freed[0]) G.freed[0].role = 'fighter';
+  { const f = G.freed.find(r => !r.idle) || G.freed[0]; if (f) { f.role = 'fighter'; f.idle = false; } }     // (someone well: one sick at the camp does not fight)
   calmOne('fighters', () => { G.allyCd = 0; press('KeyG'); });
   for (const a of G.ents.filter(e => e.kind === 'ally')) a.leaving = true;
   // Logged out: the camp, in the Hall.
@@ -742,6 +751,7 @@ function later(mode, h) {
   const back = roundTrip('D-3a');
   const word = id => back.ls[1 + LN.ORDER.indexOf(id)];
   say(`${mode}: later · ${D3.map(id => id + ' ' + (how[id] ?? word(id))).join(' · ')} · card shown ${(LS.cardShownT - shown0).toFixed(1)}s`);
+  if (process.env.STALLS || Object.keys(helped).length) say(`STALLS ${mode} seed ${SEED}: ${JSON.stringify(Object.fromEntries(Object.entries(stalls).map(([k, v]) => [k, Math.round(v)])))} helped ${JSON.stringify(helped)}`);
   for (const id of D3) if (how[id] !== 'no run') assert(word(id) !== undefined, id + ' in the save');
   if (mode === 'teach') { for (const id of D3) if (how[id] !== 'no run') assert(LS.done[id] >= 1, id + ' learned'); assert(LS.cardShownT - shown0 > 5, 'Teach me shows the card'); }
   if (mode === 'prove') { for (const id of D3) if (how[id] !== 'no run') assert(LS.done[id] >= 1, id + " passed on her own play"); assert(LS.cardShownT - shown0 === 0 || Object.values(LS.done).some(g => g === 1), "I've played: no card unless she stalls"); }

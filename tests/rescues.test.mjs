@@ -43,7 +43,7 @@ function fresh(id, extra = {}) {
 const open = a => { G.dialog = null; put(p, { x: a.x + 20, y: a.y }); pe.residentMenu(a); return G.dialog; };
 const opt = re => G.dialog.options.find(o => re.test(o.label));
 const pick = re => { const o = opt(re); assert(o, 'no option ' + re + ' in ' + G.dialog.options.map(o => o.label).join(' | ')); assert(!o.disabled, `${re} disabled: ${o.note}`); o.fn(); };
-const reset = () => { G.story = {}; G.dialog = null; G.stand = null; G.stage = 4; G.realm = 'sim'; for (const u of G.ushers) u.alive = false; G.ushers = []; };
+const reset = () => { G.story = { maxNamed: true }; G.dialog = null; G.stand = null; G.stage = 4; G.realm = 'sim'; for (const u of G.ushers) u.alive = false; G.ushers = []; };
 
 test('the six are fixed people in fixed slots, each with their own hold and camp job', () => {
   for (const id of IDS) {

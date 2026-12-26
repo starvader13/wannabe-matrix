@@ -73,14 +73,16 @@ test('a rescue\'s news takes the screen from a lesson banner; news waits behind 
   assert.equal(G.banner.title, 'ANOUK IS STEADY', 'news does not cut news short');
   bannersFor(6.1); assert.equal(G.banner.title, 'BAS IS AWAKE', 'news before the lesson banner');
   bannersFor(6.1); assert.equal(G.banner.title, 'STOP');
-  // An urgent banner over news: the news is not brought back (the feed and Max keep it).
+  // An urgent banner over unread news: the news comes back after it (review: it was dropped).
   fresh();
   BN.banner({ title: 'SUNNIVA WAS PUT BACK TO SLEEP', text: 'x' }, 'news'); bannersFor(1);
   BN.banner({ title: 'CONTROL HEARD · 1 Watcher coming for Petra', text: 'y' }, 'urgent');
-  assert.equal(BN.bannersWaiting(), 0);
-  // A new emergency over an older one: the new one, now.
+  assert.equal(BN.bannersWaiting(), 1);
+  // A new emergency over an older one: the new one, now (the older one is not brought back).
   BN.banner({ title: 'RUN', text: 'z' }, 'urgent');
   assert.equal(G.banner.title, 'RUN');
+  assert.equal(BN.bannersWaiting(), 1);
+  bannersFor(6.1); assert.equal(G.banner.title, 'SUNNIVA WAS PUT BACK TO SLEEP');
 });
 
 test('a teaching banner waits out a defence; a banner drawn straight over one is caught and re-queued', () => {

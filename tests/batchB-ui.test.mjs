@@ -69,7 +69,7 @@ function street() {
   G.stage = 4; G.act = 1; G.rank = 2; G.realm = 'sim'; G.control = 'wren'; G.watch = null; G.dialog = null; G.help = false; G.menu = null; G.over = null; G.code = false;
   G.registrar = null; G.stand = null; G.fade = null; G.banner = null; G.won = false; G.hint = null; G.tallyLine = null; G.tickLine = null; G.thought = null; G.voice = null;
   G.raid = null; G.hold = 0; G.scramble = 0; G.tempExit = 0; G.marks = []; G.feed.length = 0; G.is3d = true; G.campGoal = ''; G.slow = false; G.ts = 1; G.bt = 0; G.nope = null;
-  G.op.unlocked = true; G.op.down = 0; G.op.slack = 100; G.op.auto = true; G.tick = null; G.swapCd = 0; G.switchPrompt = false; G.tips = { switched: true };
+  G.op.unlocked = true; G.op.down = 0; G.op.slack = 100; G.op.auto = true; G.tick = null; G.swapCd = 0; G.switchPrompt = false; G.tips = { switched: true }; (G.story ??= {}).maxNamed = true;
   G.freed.length = 0; G.woken = 0; G.goal = 6; G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower  (0 of 6 freed)';
   for (const u of G.ushers) { if (u.host) u.host.away = false; u.alive = false; }
   G.ushers = []; G.ents = G.ents.filter(e => e.alive && e.kind !== 'usher' && e.kind !== 'registrar');

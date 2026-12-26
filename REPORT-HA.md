@@ -103,3 +103,27 @@ off in Teach me, as `quietStreet` does before each lesson), plus uxA-hk's and ux
   earlier while the machine ran at a 100+ load average; they pass once it is quieter).
 - Smokes on the final commit, all exit 0: SEED=7 and SEED=2 story, SEED=7 lessons, SOLIDS=1 SEED=3 lessons,
   TRAFFIC=1 SOLIDS=1 SEED=2 story, SEED=7 resume.
+
+## Review fixes (after the stream review)
+
+- M1 step 3: `story.js fightObjective` puts back the plain fight line once no lesson step stands (skip, ignore, the extra
+  Watcher), after 1.5 s between parts; never while Ruth talks.
+- M2 banners: Max's warnings (`tickSay urgent`, or ≤2 s) are drawn at the foot under a banner and never held
+  (`turn.now`). The interact prompt stays on desktop under a banner. The next non-urgent banner waits up to
+  `CHAIN_WAIT` = 6 s for a line the last banner held back (`line.held`).
+- M3 the 25 s rule: lines with a key, `again` or `urgent` are exempt. Urgent now: "Behind you!", the Caller, the Big one,
+  "It just put on…", "Seen again…", the countdown, "They are on you", "One of them is heading her way". Tab refusal: again.
+- M4 lessons smoke: there is no per-frame help any more. A real Watcher is sent off only after a 30 s pause, and the
+  walls wait is played out in real time. `tools/ux/stalls.mjs` measures unhelped pauses (seeds 1 2 3 7 11): one pause in
+  five seeds (seed 7, the air lesson, 82 s); SOLIDS=1, none. Since they can be long, the card now says why it waits:
+  "Deal with the Watcher on you first. The lesson waits."
+- L5 the offer clock waits with its line. L6 a reload keeps: the chips' time (mv `a0.9`), whom she chose (`story.ch`), the
+  camp news Max passed on (`camp.rl`) and teaching banners not yet read (`bq`). A save from before the chips shows no
+  chips for moves she already had. `metVisit` is not saved: it resets anyway on leaving the Hall, and Continue starts
+  outside it.
+- L7 Max's first non-urgent line in step 4 says who he is ("Max here, on your line. …"), and `maxNamed` is set only
+  when a line actually played.
+- L8 "near Clock Square". L9 skipped: the Trials need lessons on (`trialWhyNot` → off). L10 news pushed off by an urgent
+  banner comes back once (no chime); newer news may cut it short.
+- reference.js: "marks" → "doubt".
+- Tests: tests/uxA-review.test.mjs (11), 20/20. Full suite 1208/1208. All six smokes exit 0.
