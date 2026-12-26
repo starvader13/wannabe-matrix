@@ -71,3 +71,18 @@ test('a slip, never a crouch: the hips stay up, then the settle brings her back 
     assert.ok(Math.abs(end - stand) < .02, `settled back to the stance (${end.toFixed(3)} against ${stand.toFixed(3)})`);
   }
 });
+
+test('a first dodge with no stride clock set still has a stride, and its shoes are anchored by her', { skip: missing }, async () => {
+  await load();
+  const { people } = await import('../tools/anim/headless.mjs');
+  const { Motion, character } = await import('../src/anim/motion.js');
+  const m = new Motion(character('Iris', 'player'));
+  m.slipping = true;                                            // as if left so by an earlier frame
+  m.advance(1/60, { v: 3, yaw: 0, dodge: true, dodgeU: .3, dodgeDir: 0 }, 1);
+  assert.ok(Number.isFinite(m.phase), 'the stride clock is a number');
+  // Anchors are taken on the first frame even when the shoes are busy elsewhere that frame.
+  const b = new people.Body('wren', 'Iris', 'player');
+  for (let i = 0; i < 30; i++) { b.g.position.z += 3/60; b.update(1/60, { v: 3, yaw: 0, travel: 0, go: true, travelSpeed: 3 }); }
+  b.update(1/60, { v: 3, yaw: 0, travel: 0, dodge: true, dodgeU: .08, dodgeDir: 0, dodgeRest: 3, dodgeFloor: 0 });
+  for (const f of b.feet) assert.ok(f.dgAnchor.distanceTo(b.g.position) < 1, 'anchored by her, not at the world origin');
+});

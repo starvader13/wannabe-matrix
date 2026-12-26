@@ -75,6 +75,7 @@ export class Motion {
   turn = 0; bank = 0; push = 0; stop = 0; guard = 0; moving = 0;
   press = 0; lift = 0;
   takeoff = null; lead = 1;
+  slipping = false; slipFrom = 0; slipGo = 0; slipU = 0;     // the dodge's run of the stride clock (advance)
   clock = 1; launch = 0; brake = 0; opening = 1; stopping = 0; settle = 0; brace = 1; carry = 0;
   doubt = 0; daze = 0; sit = 0; talk = 0; side = 0; back = 0; twist = 0;
   glance = 0; nod = 0; chest = 0; eyes = 0; alert = 0;

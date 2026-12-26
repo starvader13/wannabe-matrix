@@ -376,6 +376,21 @@ function wallFeet(body, s) {
 // really was last frame, so nothing jumps going in. Both are handed back to the stride by d.w. Returns how far the
 // hips must come down for the legs to reach (world units), as Foot.plan does.
 const dir = vector(), want = vector(), hipAt = vector(), kneeAt = vector(), ankleAt = vector();
+// The first frame of a dodge: where each shoe really is (last frame's solve). Always taken, whatever else the frame
+// does with the shoes, so a dodge never starts from stale anchors.
+function dodgeFresh(body, s, d) {
+  const g = body.g, k = g.scale.y, root = g.position;
+  const floor = d.floor ?? (s.ground ? s.ground(root.x,root.z) : root.y);
+  for (const f of body.feet) {
+    const ground = floor+Math.max(f.sole*k-f.offs.y,f.heel*k-.009*k);
+    f.dgAnchor.copy(f.seen ? f.ankle : f.raw);
+    f.dgPlanted = f.dgAnchor.y < ground+.04*k;
+    if (f.dgPlanted) f.dgAnchor.y = ground;
+    // Off the ground, a shoe goes on with her from where it was against her last frame.
+    f.dgStart.subVectors(f.dgAnchor,f.seen ? f.base : root);
+    f.dgDown = false;
+  }
+}
 function dodgeFeet(body, s, d) {
   const g = body.g, k = g.scale.y, root = g.position, u = d.r == null ? d.u : 1;
   const floor = d.floor ?? (s.ground ? s.ground(root.x,root.z) : root.y);
@@ -384,14 +399,6 @@ function dodgeFeet(body, s, d) {
   for (const f of body.feet) {
     // The ankle's height with the shoe on the pavement, as the shoe is turned now (Foot.plan keeps the toe there).
     const ground = floor+Math.max(f.sole*k-f.offs.y,f.heel*k-.009*k);
-    if (d.fresh) {
-      f.dgAnchor.copy(f.seen ? f.ankle : f.raw);
-      f.dgPlanted = f.dgAnchor.y < ground+.04*k;
-      if (f.dgPlanted) f.dgAnchor.y = ground;
-      // Off the ground, a shoe goes on with her from where it was against her last frame.
-      f.dgStart.subVectors(f.dgAnchor,f.seen ? f.base : root);
-      f.dgDown = false;
-    }
     if (f.sign === d.lead) {
       // On the run it comes down as the dodge ends, onto the stride's own catch, so the run's next plant is this one.
       const touch = d.moving > .5 ? 1 : TOUCH;
@@ -470,6 +477,7 @@ export function feet(body, s, dt, strength) {
   const l = left.plan(body, s, dt, strength), r = right.plan(body, s, dt, strength*(1-kick));
   let need = Math.max(l,r);
   const d = body.dg;
+  if (d?.fresh) dodgeFresh(body,s,d);
   if (d && d.w > .001 && !kick) need = lerp(need,dodgeFeet(body,s,d),d.w);
   const drop = Math.min(.125,need / body.g.scale.y) * strength * (1-body.aimWeight);
   body.lower = Math.max(drop,mix(body.lower,drop,21,dt));

@@ -225,3 +225,70 @@ test('losing the window forgets a held Space: no run carries on alone', () => {
   assert.ok(!runHeld() && hold.space === 0);
   assert.ok(p);
 });
+
+// Review fixes (2026-12-26).
+const { holdTick } = await import('../src/input.js');
+const { resetAction } = await import('../src/player.js');
+
+test('under fire a roof press leaps on the press itself (the save is never a tap late)', () => {
+  const fps = 60, p = street(); tiles.fill(BUILD); p.roof = true; p.roofHeight = 3;
+  const u = { kind: 'usher', alive: true, x: p.x + 30, y: p.y, r: 11, target: p, stun: 0, hp: 50, atk: { phase: 'windup', kind: 'npc', t: 0 }, kx: 0, ky: 0 };
+  u.roof = true; G.ents.push(u);
+  keyDown('Space'); frame(fps);
+  assert.ok(p.dodge?.leap && !p.roofTap, 'leapt on the press, Space still held');
+});
+
+test('a hold counts only from a press seen in play: release and re-press while the game was away is not a run', () => {
+  const p = street(); jog(p, 60);
+  keyDown('Space'); for (let i = 0; i < 30; i++) frame(60);
+  assert.ok(runHeld());
+  // A dialog comes up (no play): Space is let go and pressed again to close it, still held as play comes back.
+  for (let i = 0; i < 5; i++) { holdTick(1/60, 'off'); endFrame(); }
+  keys.delete('Space'); holdTick(1/60, 'off'); endFrame();
+  keyDown('Space'); holdTick(1/60, 'off'); endFrame();       // the press that closed it was the dialog's
+  frame(60);
+  assert.ok(!runHeld() && hold.space === 0, 'first frame back: not a run');
+  for (let i = 0; i < 30; i++) frame(60);
+  assert.ok(!runHeld(), 'and the held key never becomes one without a fresh press');
+  // A hit-pause keeps a held run held, and counts nothing.
+  keys.delete('Space'); frame(60); keyDown('Space'); for (let i = 0; i < 20; i++) frame(60);
+  const held = hold.space;
+  assert.ok(runHeld());
+  for (let i = 0; i < 6; i++) holdTick(1/60, 'hold');           // (main.js: no endFrame in a hit-pause)
+  assert.equal(hold.space, held);
+  endFrame(); frame(60);
+  assert.ok(runHeld(), 'held through the pause: still the run');
+});
+
+test('a fresh press always restarts the count, and the count is in the seconds it is given (real time)', () => {
+  street();
+  keyDown('Space'); holdTick(.1); endFrame();
+  holdTick(.08); endFrame();
+  assert.ok(!spaceRun() && Math.abs(hold.space - .18) < 1e-9);
+  holdTick(.03); endFrame();
+  assert.ok(spaceRun());
+  pressed.add('Space'); holdTick(.01); endFrame();               // pressed again (the key never seen up: a pad, a finger)
+  assert.ok(!spaceRun() && Math.abs(hold.space - .01) < 1e-9);
+});
+
+test('a roof press left waiting is forgotten: a reset, a lost window, or waiting too long never leaps later', async () => {
+  const fps = 60, roof = () => { const p = street(); tiles.fill(BUILD); p.roof = true; p.roofHeight = 3; return p; };
+  let p = roof();
+  keyDown('Space'); frame(fps); assert.ok(p.roofTap);
+  resetAction(p); p.roof = true; keys.delete('Space'); frame(fps);
+  assert.ok(!p.dodge && !p.roofTap, 'reset: forgotten');
+  p = roof();
+  keyDown('Space'); frame(fps); assert.ok(p.roofTap);
+  p.roofTap -= 1000;                                            // (as if play was away for a second: playing Max, a pause)
+  keys.delete('Space'); frame(fps);
+  assert.ok(!p.dodge && !p.roofTap, 'stale: forgotten');
+});
+
+test('the winded tip never asks for a fresh hold of Space (that would start with a dodge)', () => {
+  const fps = 60, p = street(); jog(p, fps);
+  keys.add('ShiftLeft'); p.stamina = 2;
+  let n = 0; while (!p.winded && n < 120) { frame(fps); n++; }
+  n = 0; while (p.winded && n < 900) { frame(fps); n++; }
+  const tip = G.feed.map(f => f.text).find(t => /Breath back/.test(t));
+  if (tip) assert.ok(!/\{run\}|press|hold/i.test(tip), tip);
+});

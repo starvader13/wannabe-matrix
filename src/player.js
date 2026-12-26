@@ -30,6 +30,7 @@ export const DROP = .42; // flat view, where buildings have no measured height
 // winded; set again, they hold off pressing run until her breath is back, which makes that the fresh press.
 // up/down: seconds for the run to build to a sprint and to ease back to a jog (never a step in speed).
 export const DODGE_BUFFER = .2;   // seconds an early dodge press is held for
+const ROOF_TAP = 350;              // ms a roof press may wait to be told a tap from a hold (RUN_HOLD, and some slack)
 // climb: what going up a wall costs (vaults are free, as in the free-running games; a climb is real work). A climb
 // needs that much breath, and is refused while she is winded.
 // How long she must keep pushing into a building's face before she goes up it: held from a standstill or a jog,
@@ -46,10 +47,11 @@ function tire(p, dt) {
   const held = runHeld();
   if (p.winded && p.stamina >= STAMINA.back) {
     p.winded = false;
-    // Still holding run: say once that the breath is back, and the first time, how to have the sprint again.
+    // Still holding run: say once that the breath is back, and the first time, that the sprint is there again (a fresh
+    // hold: on Space that starts with a dodge, so the words do not ask for one).
     if (held && p.spent && !p.auto) {
       say(p, 'BREATH BACK', .9, 'wind');
-      if (!taught) { taught = true; feed(device.kind === 'touch' ? 'Breath back. Ease the stick inside the ring, then push past it again to sprint.' : 'Breath back. Let go of {run} and hold it again to sprint.', 'info'); }
+      if (!taught) { taught = true; feed('Breath back. Run again when you like.', 'info'); }
     }
   }
   if (!held && !p.winded) p.spent = false;     // let go with breath to spare: the next press is a sprint
@@ -291,7 +293,7 @@ function say(p, text, life, key) {
 export function resetAction(p, ground = false) {
   if (p.vault) { const v = p.vault; p.x = v.on.x + v.bx; p.y = v.on.y + v.by; }      // over to the clear side
   settleAction(p);
-  p.vaultQ = p.dodge = p.vault = p.wallRun = p.landing = p.kickAt = p.climb = p.wallOff = p.dropFrom = null;
+  p.vaultQ = p.dodge = p.vault = p.wallRun = p.landing = p.kickAt = p.climb = p.wallOff = p.dropFrom = null; p.roofTap = 0;
   p.dropT = p.dropTotal = p.dropSpeed = p.roofHeight = 0; p.climbT = 0; p.bumpCd = 0;
   p.overEdge = null; p.edge = p.aim = p.clear = p.fell = null; p.edgePush = 0; p.pushKey = null;
   if (p.reaction?.wall) {
@@ -552,7 +554,7 @@ function pushingWall(p, dx, dy) {
 
 export function updatePlayer(dt) {
   const p = G.player;
-  holdTick(dt);                                    // how long Space has been held: a dodge, then the run (src/input.js)
+  holdTick(dt);                                    // (if src/main.js has not already, this frame: src/input.js)
   p.moving = false;
   // Held up in the Warden's hand (src/climax.js): nothing she presses moves her, until the one thing that does.
   if (G.filing && G.filing.phase === 'held') { G.on.heldFrame(p, dt); return; }
@@ -591,11 +593,14 @@ export function updatePlayer(dt) {
   // Up on the roofs a press of Space is a leap, and no leap is a last-moment save: there a press waits to see what it
   // is. Let go within RUN_HOLD, it was a tap and she leaps now; still held, it is the run, which takes the leap the
   // gold ring shows at the edge by itself (roofEdge). On the street a press dodges at once (src/input.js runHeld).
+  // Under fire it does not wait: a leap then is the last-moment save (a perfect dodge), on the press. A press left
+  // waiting longer than a tap could be (a pause, a switch to Max) is forgotten, never a leap out of nowhere later.
   let press = hit('Space') && !knockedDown(p);
-  if (press && p.roof && !p.dodge && down('Space')) { p.roofTap = true; press = false; }
+  const now = performance.now();
+  if (press && p.roof && !p.dodge && down('Space') && !threatened(p)) { p.roofTap = now; press = false; }
   else if (p.roofTap) {
-    if (!p.roof || knockedDown(p) || spaceRun()) p.roofTap = false;
-    else if (!down('Space')) { p.roofTap = false; press = true; }
+    if (!p.roof || knockedDown(p) || spaceRun() || now - p.roofTap > ROOF_TAP) p.roofTap = 0;
+    else if (!down('Space') || threatened(p)) { p.roofTap = 0; press = true; }
   }
   p.dodgeBuf = press ? DODGE_BUFFER : Math.max(0, (p.dodgeBuf || 0) - dt);
   if (p.perfectT > 0) p.perfectT -= dt;

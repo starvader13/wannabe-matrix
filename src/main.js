@@ -1,6 +1,6 @@
 import { G, feed } from './state.js';
 import { gen, places } from './world.js';
-import { initInput, hit, endFrame, anyPressed, pressed } from './input.js';
+import { initInput, hit, endFrame, anyPressed, pressed, holdTick } from './input.js';
 import { initPad, pollPad, padState } from './pad.js';
 import { initTouch, pollTouch } from './touch.js';
 import { updateMenu, openSettings, toggleCalm, menuKeys, escPause } from './ui/menu.js';
@@ -132,9 +132,10 @@ function look(dt) {
   if (G.bt < 0.001) G.bt = 0;
 }
 
-let tickT = 0;
+let tickT = 0, realDt = 0;
 function update(dt) {
   const p = G.player;
+  holdTick(realDt, G.realm === 'sim' ? 'play' : 'off');      // how long Space has been held, in real seconds (src/input.js)
   const inSim = G.realm === 'sim';
   G.slow = inSim && (p.perfectT > 0 || p.focusOn || !!p.wallRun) && !(p.ko > 0);
   // Process input before choosing the world rate. A perfect dodge
@@ -243,17 +244,18 @@ function step(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   const wdt = dt * worldRate();               // Settings › Slower world: the City's own step (src/mastery.js)
+  realDt = dt;                                 // (Space held is counted in real seconds: update below)
   pollPad(now);                                // the gamepad presses its keys before anything reads them
   pollTouch(now);                              // and so do fingers
   for (const code of menuKeys()) pressed.add(code);   // what a menu row asked for, now that the menu has closed
   // The pad was pulled out mid-game: everything waits until it is back, or a key says to carry on without it.
   if (G.padLost) {
     if (anyPressed() || !G.started || G.over) G.padLost = false;
-    render(); endFrame(); next();
+    holdTick(dt, 'off'); render(); endFrame(); next();
     return;
   }
   // The graphics context was taken away (a phone short of memory): hold the world still until the picture is back.
-  if (G.gfxLost) { render(); endFrame(); next(); return; }
+  if (G.gfxLost) { holdTick(dt, 'off'); render(); endFrame(); next(); return; }
   // The game clock runs only while the game is being played: not on the title, the help, the loom editor or the ending.
   if (G.started && !G.code && !G.help && !G.over) G.t += wdt;
   if (!G.over) tickFade(dt);
@@ -261,6 +263,7 @@ function step(now) {
   // A blow that lands stops the world for a few frames. Keys pressed in that moment wait for it: they are not lost.
   if (G.started && !G.over && !G.help && !G.code && !G.dialog && G.hitstop > 0) {
     G.hitstop = Math.max(0, G.hitstop - dt);   // never below zero: everyone tests hitstop > 0
+    holdTick(dt, 'hold');                      // a run held through the pause is still held after it
     look(dt);
     render();
     next();
@@ -306,6 +309,7 @@ function step(now) {
   else if (G.dialog) { updateDialog(); ageEffects(dt); if (extrasGone() && G.extras.length) clearExtras(); }    // a scene: no passers-by
   else if (wasHelp) ageEffects(dt);                // the frame a menu closed: its key is spent
   else update(wdt);
+  holdTick(dt, 'off');                         // (no play this frame: the count is let go)
   updateCheckpoint(dt);
   look(dt);
   updateAudio(dt, cars);

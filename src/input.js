@@ -93,6 +93,7 @@ export function initInput(canvas, onFirst) {
   // Losing the window (Cmd-Tab, another tab) never delivers the key-ups: forget every held key, or Iris runs on alone.
   const forget = () => {
     keys.clear(); pressed.clear(); keyPressed.clear(); look.dx = look.dy = look.wheel = 0; hold.space = 0;
+    if (G.player) G.player.roofTap = 0;
     for (const s of sources) s.clear();
     for (const fn of forgetters) fn();
     if (G.player) { G.player.vaultQ = null; G.player.holdT = 0; G.player.charging = false; }
@@ -169,7 +170,7 @@ export function initInput(canvas, onFirst) {
 export const down = (...codes) => codes.some(c => keys.has(c) || sources.some(s => s.held.has(c)));
 export const hit = (...codes) => codes.some(c => pressed.has(c));
 export const anyPressed = () => pressed.size > 0;
-export const endFrame = () => { pressed.clear(); keyPressed.clear(); };
+export const endFrame = () => { pressed.clear(); keyPressed.clear(); hold.ticked = false; };
 
 // Space is both the dodge and the run (owner, 2026-12-26). Pressed, she dodges at once: nothing waits to tell a tap
 // from a hold, because a dodge left to the last moment must still be a dodge (src/player.js DODGE_BUFFER). Still held
@@ -177,10 +178,21 @@ export const endFrame = () => { pressed.clear(); keyPressed.clear(); };
 // and the run ends; pressed again while running, it is a fresh dodge. Every device's dodge holds Space (a pad's A,
 // the Dodge button on glass), so this one rule serves them all. Shift is still a run of its own (a pad's trigger and
 // the stick pushed past its ring on glass hold it too).
-// holdTick(dt) is called once a frame of play (src/player.js updatePlayer), in real seconds.
+// holdTick(dt, mode) is called once a frame, in real seconds (src/main.js; src/player.js updatePlayer calls it itself
+// when nothing has this frame, as a test does). Only a press seen in play counts up: a fresh press always starts the
+// count again, and outside play ('off': a dialog, the notes, the console, playing Max) the count is let go, so a key
+// let go and pressed again while the game was away is never taken for a run the moment play comes back. Through a
+// hit-pause ('hold') a run held stays held, and nothing counts.
 export const RUN_HOLD = .2;
-export const hold = { space: 0 };
-export function holdTick(dt) { hold.space = down('Space') ? hold.space + Math.max(0, dt || 0) : 0; }
+export const hold = { space: 0, ticked: false };
+export function holdTick(dt, mode = 'play') {
+  if (hold.ticked) return;
+  hold.ticked = true;
+  if (!down('Space') || mode === 'off') hold.space = 0;
+  else if (mode === 'hold') return;
+  else if (hit('Space')) hold.space = Math.max(0, dt || 0);
+  else if (hold.space > 0) hold.space += Math.max(0, dt || 0);
+}
 export const spaceRun = () => hold.space >= RUN_HOLD && down('Space');
 // Is she being told to run, by any device?
 export const runHeld = () => down('ShiftLeft', 'ShiftRight') || spaceRun();

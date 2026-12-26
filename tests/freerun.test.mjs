@@ -97,7 +97,7 @@ test('winded: a re-press made too early does not count; one made after the breat
   keys.add('ShiftLeft'); for (let i=0;i<60;i++) frame();
   assert.ok(speed(q)>139);
   // The first time she is held on through it, the feed says how to sprint again; only that once a visit.
-  assert.equal(G.feed.filter(f=>/hold it again/.test(f.text)).length, 1);      // (2026-12-26: the run is held: Space)
+  assert.equal(G.feed.filter(f=>/Run again when you like/.test(f.text)).length, 1);      // (2026-12-26: a fresh hold of Space would start with a dodge)
 });
 
 test('held Shift still vaults while winded and spent: a vault never needs breath', () => {

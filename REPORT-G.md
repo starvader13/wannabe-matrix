@@ -41,3 +41,16 @@ Gameplay is untouched: the same clock, distance, i-frames, cooldowns and hop cur
 - The bullet-time perfect-dodge "evade" capture is unchanged.
 - On touch, `Hold {RUN}` shows the stick-past-ring glyph. That is accurate, but check that it reads well.
 - Roofs: the tap-to-leap now goes off on release.
+
+## Review fixes (after 906e443)
+- **Roof press under fire:** when she is threatened (a blow winding up, or a bolt near), a roof press leaps on the press itself, as the perfect dodge it is. A pending tap also fires at once if a threat turns up.
+- **Hold timer:**
+  - `holdTick(dt, mode)` now runs once a frame from `main.js`, in real seconds (not world rate). Mode is 'play', 'hold' (hit-pause: a held run stays held and nothing counts) or 'off' (dialog, notes, console, menu, playing Max: the count is let go).
+  - Only a press seen in play counts up, and a fresh press always restarts the count. A key let go and pressed again while play was away is never a run on the first frame back.
+  - `render3d` reads the same state, so while paused it sees no Space run.
+  - `updatePlayer` still ticks it itself when nothing else has that frame (tests).
+- **`p.roofTap`** is now a timestamp. It expires after 350 ms and is cleared by `resetAction` and when the window loses focus.
+- **Winded tip** is now "Breath back. Run again when you like." on every device. It no longer asks for a fresh hold, which on Space would start with a dodge.
+- **`motion.js`:** `slipping`, `slipFrom`, `slipGo` and `slipU` start at 0 and false (no NaN stride).
+- **`ik.js`:** a new dodge's foot anchors are taken on its first frame even when a kick has the shoes that frame (`dodgeFresh`).
+- **New tests:** 5 input, 1 animation. `freerun.test.mjs` now checks the new tip text.
