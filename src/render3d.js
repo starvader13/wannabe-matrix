@@ -2,6 +2,7 @@
 // this file only decides how that is shown: x stays x, the map's y becomes depth, and height is new.
 // Models come from assets/models, which tools/build_models.py makes with Blender.
 import { loadAsset } from './assets.js';
+import { still as stillView } from './switching.js';
 import * as THREE from 'three';
 import { mod } from './deep.js';
 import { GLTFLoader } from '../vendor/three/loaders/GLTFLoader.js';
@@ -1365,7 +1366,7 @@ const IMPACT = IMPACT_INK + IMPACT_TINT, IMPACT_INVERT = IMPACT_INK + ' invert(1
 function impactFrame(sw, sh) {
   const I = G.impact;
   if (I && I !== lastImpact) {
-    lastImpact = I; impBig = !!I.big; impFrames = G.calm ? 0 : I.big ? 4 : 2;
+    lastImpact = I; impBig = !!I.big; impFrames = calmView() ? 0 : I.big ? 4 : 2;
     G.wave = { x: I.x, y: I.y, at: performance.now(), big: I.big };
   }
   if (impFrames > 0) {
@@ -1391,7 +1392,7 @@ function impactFrame(sw, sh) {
 // (A 2D stand-in for a distortion pass: the ring is the same frame drawn larger, clipped to an annulus.)
 function shockwave(sw, sh) {
   const Wv = G.wave;
-  if (!Wv || G.calm) return;
+  if (!Wv || calmView()) return;
   const life = Wv.big ? 0.6 : 0.42, age = (performance.now() - Wv.at) / 1000;
   if (age > life) { G.wave = null; return; }
   const k = age / life, e = 1 - (1 - k) * (1 - k), q = project(Wv.x, Wv.y, 0.7);
@@ -1839,6 +1840,9 @@ function drawCallouts() {
 const F = makeFeel();
 const cam = { yaw: -1.1, pitch: 0.26, want: 5.4, zoomTo: null, cur: 5.4, lastT: 0, cf: 0, fx: 0, fz: 0, foe: null, bt: 0, bf: 0, btOn: false, btSide: 1, dive: 0 };
 const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+// Calm camera or the system's reduced motion (Batch H stream C: the system setting stopped the swing and the vault lift
+// but not the shake, the punch-in, the impact frames or the shockwave). One test for all of them: src/switching.js still.
+function calmView() { return stillView(); }
 
 // Set shots for two scenes. The follow camera eases over to them and back out again; with Calm camera or reduced
 // motion it cuts instead. The clock: Charon's choice at the tower (src/story.js marks the pages shot 'clock'), held
@@ -2011,10 +2015,10 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   const yawB = cam.yaw + (cam.btSide || 1) * btE * 1.55;
   cam.view = G.camYaw = G.moveYaw = yawB;
   // A calm camera does not punch in on a blow either.
-  const punch = G.impact && !G.calm ? (G.impact.big ? 0.9 : 0.35) * clamp(G.impact.t / G.impact.total, 0, 1) : 0;
+  const punch = G.impact && !calmView() ? (G.impact.big ? 0.9 : 0.35) * clamp(G.impact.t / G.impact.total, 0, 1) : 0;
   // A heavy hit already has a freeze and a kick. Let the lens
   // follow over a few frames instead of cutting into the freeze.
-  cam.punch = snap || G.calm ? 0 : mix(cam.punch || 0,punch,24,dt);
+  cam.punch = snap || calmView() ? 0 : mix(cam.punch || 0,punch,24,dt);
   cam.fightRange = mix(cam.fightRange || 0,(near ? -.38 : .8) * cam.cf,6,dt);
   const stand = Math.max(2.1, cam.want + cam.fightRange - 1.1 * btE - .48 * cam.bf - .55*cam.punch);
   const lean = 0.38 * cam.cf * (1 - cam.dive), want = stand + (3.55 - stand) * cam.dive;
@@ -2089,7 +2093,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   // Keep the impact flash immediate. Build the displacement over the
   // freeze, scaled for the closer two-person shot, so the first visible
   // contact stays where the strike was aimed.
-  const calm = !!G.calm, tr = calm ? 0 : clamp(G.shake / 12, 0, 1), tn = performance.now() / 1000;
+  const calm = calmView(), tr = calm ? 0 : clamp(G.shake / 12, 0, 1), tn = performance.now() / 1000;
   const power = tr*tr*(near ? .64 : 1);
   cam.shock = snap || calm ? 0 : Math.min(power,mix(cam.shock || 0,power,23,dt));
   const amt = cam.shock;

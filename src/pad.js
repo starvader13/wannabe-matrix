@@ -259,12 +259,13 @@ const flipped = () => getSetting('padInvert');
 /* ---------- rumble ---------- */
 
 // One short buzz. strong is the heavy motor (a thud), weak the light one (a tick); both 0 to 1.
-// A buzz never cuts off a harder one that is still playing. Off with the calm camera, like the shake.
+// A buzz never cuts off a harder one that is still playing. Rumble is its own setting (Settings › Game): the calm
+// camera, which is about the picture, leaves it alone (Batch H stream C).
 let buzzUntil = 0, buzzAt = 0;
 export function rumble(gp, strong, weak, ms) {
   const a = gp && (gp.vibrationActuator || gp.hapticActuators?.[0]);
   const g = getSetting('rumble');                                  // the player's Vibration strength, 0 to 1
-  if (!a || G.calm || device.kind !== 'pad' || !getSetting('vibrate') || !(g > 0)) return false;
+  if (!a || device.kind !== 'pad' || !getSetting('vibrate') || !(g > 0)) return false;
   strong = Math.min(1, strong * g); weak = Math.min(1, weak * g);
   const now = lastT, level = Math.max(strong, weak);              // the frame's own clock
   if (now < buzzUntil && level < buzzAt) return false;
