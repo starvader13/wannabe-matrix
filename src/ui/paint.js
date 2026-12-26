@@ -28,14 +28,53 @@ export function dot(c, x, y, r, color, stroke = 0) {
 export function rect(c, x, y, w, h, color) {
   c.fillStyle = color; c.fillRect(x, y, w, h);
 }
+// Readable on any screen (Batch H stream C): no lettering under TEXT_FLOOR CSS pixels, and the player's Text size
+// (Settings › Game: 100, 115 or 130%) scales the small and middling text (under 20 units: subtitles, names, the
+// objective, notes); headings are big enough already. drawHUD says how many CSS pixels a unit is (textUnit) each frame.
+export const TEXT_FLOOR = 12;
+const ts = { floor: 0, k: 1, unit: 1 };
+export function textUnit(unit, k = 1) { ts.floor = unit > 0 ? TEXT_FLOOR / unit : 0; ts.k = k > 0 ? k : 1; ts.unit = unit > 0 ? unit : 1; }
+// A thumb's least: 44 CSS pixels, in this frame's HUD units (menus, the conversation's choices, sliders).
+export const TAP = 44;
+export const tapUnits = (px = TAP) => px / ts.unit;
+export const textK = () => ts.k;
+// Lettering laid out in screen pixels (the thumbs' layer) sizes itself: for the length of it, plain sizes, floor 12.
+// Lettering drawn under a further scale z (the title sheet on a phone): the floor stays 12 real CSS px.
+export function zoomText(z, fn) {
+  const f = ts.floor, u = ts.unit;
+  if (z > 0) { ts.floor = f / z; ts.unit = u * z; }
+  try { return fn(); } finally { ts.floor = f; ts.unit = u; }
+}
+export function screenText(fn) {
+  const f = ts.floor, k = ts.k;
+  ts.floor = TEXT_FLOOR; ts.k = 1;
+  try { return fn(); } finally { ts.floor = f; ts.k = k; }
+}
+// The size a request for size units is really set at. Small and middling text takes the whole Text size; headings
+// and big numbers take half of it, but never less than 20 units scaled, so a heading always stays at least as large
+// as the body under it (review of stream C). Monotonic in size; the floor applies to all.
+export const fit = size => {
+  const k = ts.k;
+  if (size < 20) return Math.max(size * k, ts.floor);
+  if (k === 1) return Math.max(size, ts.floor);
+  if (size >= 60) return Math.max(size, 60 * (1 + (k - 1) / 2), ts.floor);      // (very large lettering: no bigger, only not smaller than below it)
+  return Math.max(20 * k, size * (1 + (k - 1) / 2), ts.floor);
+};
+// How much a line pitch (or a box sized for lettering) of this size of text grows: the same factor as its text.
+export const lineK = size => fit(size) / size;
 const fonts = new Map();
 export function font(c, size, weight = 500, face = SANS) {
+  size = fit(size);
   let family = fonts.get(face);
   if (!family) fonts.set(face, family = new Map());
   let sizes = family.get(weight);
   if (!sizes) family.set(weight, sizes = new Map());
   let f = sizes.get(size);
-  if (!f) sizes.set(size, f = weight + ' ' + size + 'px ' + face);
+  if (!f) {
+    // (A size the floor or Text size made: kept, but never without bound: a family's sizes are dropped past 48.)
+    if (sizes.size >= 48) sizes.clear();
+    sizes.set(size, f = weight + ' ' + size + 'px ' + face);
+  }
   c.font = f; lastSize = size;
 }
 // Key hints: a line may name actions ('{dodge}'), and on a pad those become drawn buttons (src/prompts.js).
@@ -65,7 +104,7 @@ function mixed(c, str, x, y, size, color, align, max) {
   c.restore();
 }
 export function text(c, str, x, y, size, color, weight = 500, align = 'left', max = 4096, face = SANS) {
-  font(c, size, weight, face);
+  font(c, size, weight, face); size = lastSize;
   str = keyed(str);
   if (typeof str === 'string' && hasGlyph(str)) return mixed(c, str, x, y, size, color, align, max);
   c.textAlign = align;
@@ -85,7 +124,7 @@ export function label(c, str, x, y, color, align = 'left', max = 4096, size = 11
 const linesCache = new Map();
 export function wrap(c, str, max, size, weight = 500, family = SANS, balance = false) {
   str = keyed(str);
-  const key = size + '/' + weight + family + max + (balance ? '+' : '/') + str;
+  const key = fit(size) + '/' + weight + family + max + (balance ? '+' : '/') + str;
   if (linesCache.has(key)) return linesCache.get(key);
   font(c, size, weight, family);
   const lines = [];
@@ -175,8 +214,10 @@ export function plate() {
   let bitmap, key, W, H, ratio;
   return (ctx, w, h, scale, id, draw, create) => {
     if (!create) { ctx.save(); draw(ctx, w, h); ctx.restore(); return; }
-    if (!bitmap || W !== w || H !== h || ratio !== scale || key !== id) {
-      W = w; H = h; ratio = scale; key = id;
+    // (The text's own state is part of the key: a new Text size, or the floor at another unit, redraws it.)
+    const k = id + '|' + ts.k + '/' + ts.floor;
+    if (!bitmap || W !== w || H !== h || ratio !== scale || key !== k) {
+      W = w; H = h; ratio = scale; key = k;
       const pw = Math.ceil(w * scale), ph = Math.ceil(h * scale);
       if (!bitmap || bitmap.width !== pw || bitmap.height !== ph) bitmap = create(pw, ph);
       const c = bitmap.getContext('2d');

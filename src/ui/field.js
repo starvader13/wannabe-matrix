@@ -8,7 +8,8 @@ import { FOLLOW } from '../agents.js';
 import { ESC } from '../persuade.js';
 import { hudMore } from '../settings.js';
 import { setMapWho } from './map.js';
-import { pad as touchPad } from '../touch.js';
+import { pad as touchPad, captionAt } from '../touch.js';
+import { claimed } from './boxes.js';
 
 // THE MARKERS' COLOURS (owner, 2026-12-24: one language, said in the field notes' legend, src/ui/reference.js):
 //   GOAL   green   your goal, and help on your side: the way out, the one to see next, someone following well, ready
@@ -40,22 +41,43 @@ function over(e, meters, pixels) {
 function visible(q) {
   return !q.behind && q.x > 24 && q.x < width - 24 && q.y > 76 && q.y < height - 50;
 }
+// A ring on the ground. Its colour says what it is, and so does its shape (Batch H stream C: red-green colour blindness
+// cannot tell the goal's green from plain white or from a seam's gold): the goal is a solid ring with chevrons pointing
+// in; a seam (gold) is dashed with diamonds on it; danger (red) is a jagged rim; anything else plain, with ticks.
+export const RING = { goal: 'goal', seam: 'seam', danger: 'danger', plain: 'plain' };
+export const ringKind = color => color === GOAL ? RING.goal : color === SEAM ? RING.seam : color === RED ? RING.danger : RING.plain;
 function ground(c, x, y, r, color, dashed = false) {
+  const kind = ringKind(color), P = (rr, a, b, t = 0) => G.toScreen(x + a * rr - b * t, y + b * rr + a * t, .05);
+  if (kind === RING.seam) dashed = true;
   c.beginPath();
   for (let i = 0; i <= 40; i++) {
     const a = XY[i * 2], b = XY[i * 2 + 1];
-    const q = G.toScreen(x + a * r, y + b * r, .05);
+    const q = P(kind === RING.danger && i % 2 ? r + 5 : r, a, b);
     if (q.behind) return;
     const X = q.x / unit - safe.l, Y = q.y / unit - safe.t;
     if (!i || dashed && i % 2) c.moveTo(X, Y); else c.lineTo(X, Y);
-    if (i % 5 === 0) {
-      const t = G.toScreen(x + a * (r + 7), y + b * (r + 7), .05);
-      if (t.behind) return;
-      c.lineTo(t.x / unit - safe.l, t.y / unit - safe.t); c.moveTo(X, Y);
+    if (i % 5 === 0 && i < 40) {
+      if (kind === RING.goal) {
+        // a chevron pointing in: this is where to go
+        const p1 = P(r + 11, a, b, 6), p2 = P(r + 3, a, b), p3 = P(r + 11, a, b, -6);
+        if (p1.behind || p2.behind || p3.behind) return;
+        c.moveTo(p1.x / unit - safe.l, p1.y / unit - safe.t); c.lineTo(p2.x / unit - safe.l, p2.y / unit - safe.t); c.lineTo(p3.x / unit - safe.l, p3.y / unit - safe.t);
+      } else if (kind === RING.seam) {
+        // a diamond on the ring: the city's stitching
+        const d = [P(r + 5, a, b), P(r, a, b, 4), P(r - 5, a, b), P(r, a, b, -4)];
+        if (d.some(q => q.behind)) return;
+        c.moveTo(d[0].x / unit - safe.l, d[0].y / unit - safe.t);
+        for (const q of [d[1], d[2], d[3], d[0]]) c.lineTo(q.x / unit - safe.l, q.y / unit - safe.t);
+      } else if (kind === RING.plain) {
+        const t = P(r + 7, a, b);
+        if (t.behind) return;
+        c.lineTo(t.x / unit - safe.l, t.y / unit - safe.t);
+      }
+      c.moveTo(X, Y);
     }
   }
   c.lineWidth = 4; c.strokeStyle = '#101310a6'; c.stroke();
-  c.lineWidth = 2; c.strokeStyle = color; c.stroke();
+  c.lineWidth = kind === RING.danger ? 2.4 : 2; c.strokeStyle = color; c.stroke();
 }
 export const tagTop = () => Math.max(108, (G.hudTop || 0) + 22);
 // What the tags must keep clear of this frame (QA, Batch C): the interact prompt (reserved before anything else is
@@ -66,23 +88,52 @@ let thumbsOn = false;
 // A round button has a radius and no width (Batch E QA: the edge tag sat under the floating ⇄ MAX button, whose box was
 // NaN and so never in the way); its name under it is counted too.
 export const BUTTON_NAME = 18;
-const thumbBoxes = () => !thumbsOn ? [] : touchPad.buttons.filter(b => b && isFinite(b.x) && isFinite(b.y)).map(b => {
-  const hw = (b.w ?? 2 * (b.r || 0)) / 2 / unit, hh = (b.h ?? 2 * (b.r || 0)) / 2 / unit, under = b.w == null && b.r ? BUTTON_NAME / unit : 0;
-  return [b.x / unit - safe.l - hw - 6, b.y / unit - safe.t - hh - 6, b.x / unit - safe.l + hw + 6, b.y / unit - safe.t + hh + under + 6];
-});
+// And what a button says beside it (Batch H stream C, the root of "the edge label sits on Rest at home"): on a phone the
+// interact button's caption is a plate up to 230 px wide drawn over everything in a later pass, and it was never
+// counted, so labels stepped onto it. Its box comes from the same place the plate is drawn from (src/touch.js captionAt).
+// (Worked out once a frame, not once a tag: readOthers drops it.)
+let thumbCache = null;
+const thumbBoxes = () => {
+  if (!thumbsOn) return [];
+  if (thumbCache) return thumbCache;
+  const out = thumbCache = [];
+  for (const b of touchPad.buttons) {
+    if (!b || !isFinite(b.x) || !isFinite(b.y)) continue;
+    const hw = (b.w ?? 2 * (b.r || 0)) / 2 / unit, hh = (b.h ?? 2 * (b.r || 0)) / 2 / unit, under = b.w == null && b.r ? BUTTON_NAME / unit : 0;
+    out.push([b.x / unit - safe.l - hw - 6, b.y / unit - safe.t - hh - 6, b.x / unit - safe.l + hw + 6, b.y / unit - safe.t + hh + under + 6]);
+    if (b.label && !b.pill) { const a = captionAt(b); out.push([a.x / unit - safe.l - 4, a.y / unit - safe.t - 4, (a.x + a.w) / unit - safe.l + 4, (a.y + a.h) / unit - safe.t + 4]); }
+  }
+  return out;
+};
+// What the rest of the HUD claimed last frame (src/ui/boxes.js: the subtitles, a phone's thought, another stream's
+// strip or chevrons), in HUD units. Read once a frame.
+let others = [];
+function readOthers() {
+  others = []; thumbCache = null;
+  if (!unit) return;
+  for (const b of claimed()) others.push([b.x0 / unit - safe.l, b.y0 / unit - safe.t, b.x1 / unit - safe.l, b.y1 / unit - safe.t]);
+}
+const avoidAll = () => taken.concat(thumbBoxes(), others);
 const clash = (bx, list) => list.some(o => bx[0] < o[2] && bx[2] > o[0] && bx[1] < o[3] && bx[3] > o[1]);
 // A name and its shade stay whole on the glass (Batch F: "THE WAY OUT · 12m" was cut at the screen's edge). The words
 // keep TAG_EDGE from it, and the shade behind them is narrowed near it, so its dark middle is never cut off square.
 export const TAG_EDGE = 28;
 export const shadeRx = (x, tw, w = width) => Math.max(tw / 2 + 12, Math.min(tw + 44, Math.min(x, w - x) / 0.82));
-function tag(c, str, x, y, color = BONE, interact = false, fixed = false) {
+// A tag's width and where it may stand across the screen: tag() and everything that reserves a tag's place ahead of
+// it use these, so the reserved box is the drawn box (Batch H stream C: the prompt's reservation was clamped 40 from
+// the edge while the prompt itself was drawn clamped clear of the thumbs, up to ~100 units apart).
+function tagWidth(c, str) {
   font(c, 14, 600);
-  const tw = Math.min(c.measureText(str).width, keepL + keepR ? width - keepL - keepR - 70 : width * .5);
-  x = tw ? limit(x, keepL + tw / 2 + (interact ? 48 : TAG_EDGE), width - keepR - tw / 2 - TAG_EDGE) : limit(x, 30, width - 30);     // a bare marker stays over its thing
+  return Math.min(c.measureText(str).width, keepL + keepR ? width - keepL - keepR - 70 : width * .5);
+}
+const tagX = (x, tw, interact = false) => tw ? limit(x, keepL + tw / 2 + (interact ? 48 : TAG_EDGE), width - keepR - tw / 2 - TAG_EDGE) : limit(x, 30, width - 30);     // a bare marker stays over its thing
+function tag(c, str, x, y, color = BONE, interact = false, fixed = false) {
+  const tw = tagWidth(c, str);
+  x = tagX(x, tw, interact);
   // Below whatever the top of the HUD drew last frame (the objective, a refusal under it): a world label never sits on it.
   y = limit(y, tagTop(), height - 68);
   if (tw > 0 && !fixed) {
-    const half = tw / 2 + (interact ? 40 : 14), avoid = taken.concat(thumbBoxes()), box = Y => [x - half, Y - 15, x + half, Y + 15];
+    const half = tw / 2 + (interact ? 40 : 14), avoid = avoidAll(), box = Y => [x - half, Y - 15, x + half, Y + 15];
     let dir = -1;
     for (let i = 0; i < 12 && clash(box(y), avoid); i++) {
       const ny = y + dir * 32;
@@ -144,21 +195,27 @@ function drawArrow(c, dx, dy, color, str) {
     tg = taken[taken.length - 1];
   }
   c.save(); c.translate(x, y); c.rotate(Math.atan2(dy, dx));
-  c.beginPath(); c.moveTo(-6, -10); c.lineTo(6, 0); c.lineTo(-6, 10);
-  c.moveTo(-10, 0); c.lineTo(-27, 0);
+  arrowShape(c, ringKind(color));
   c.strokeStyle = DARK; c.lineWidth = 6; c.stroke(); c.strokeStyle = color; c.lineWidth = 3; c.stroke();
   c.restore();
   return { x, y, tag: tg ? [(tg[0] + tg[2]) / 2, (tg[1] + tg[3]) / 2] : null };
 }
+// The edge arrow's shape says what it points at, as the rings do: the goal a double chevron, a seam a chevron with a
+// diamond for its tail, anything else a plain arrow.
+export function arrowShape(c, kind) {
+  c.beginPath(); c.moveTo(-6, -10); c.lineTo(6, 0); c.lineTo(-6, 10);
+  if (kind === RING.goal) { c.moveTo(-16, -10); c.lineTo(-4, 0); c.lineTo(-16, 10); c.moveTo(-14, 0); c.lineTo(-27, 0); }
+  else if (kind === RING.seam) { c.moveTo(-10, 0); c.lineTo(-17, 0); c.moveTo(-17, 0); c.lineTo(-22, -5); c.lineTo(-27, 0); c.lineTo(-22, 5); c.lineTo(-17, 0); }
+  else { c.moveTo(-10, 0); c.lineTo(-27, 0); }
+}
 // A name's box as tag() lays it out at (x, y): the same clamps, the same padding.
 function tagBox(c, str, x, y) {
-  font(c, 14, 600);
-  const tw = Math.min(c.measureText(str).width, keepL + keepR ? width - keepL - keepR - 70 : width * .5), half = tw / 2 + 14;
-  x = limit(x, keepL + tw / 2 + TAG_EDGE, width - keepR - tw / 2 - TAG_EDGE); y = limit(y, tagTop(), height - 68);
+  const tw = tagWidth(c, str), half = tw / 2 + 14;
+  x = tagX(x, tw); y = limit(y, tagTop(), height - 68);
   return [x - half, y - 15, x + half, y + 15];
 }
 function besideArrow(c, str, ax, ay, tx, ty) {
-  const avoid = taken.concat(thumbBoxes()), arrowBox = [ax - 32, ay - 14, ax + 10, ay + 14];
+  const avoid = avoidAll(), arrowBox = [ax - 32, ay - 14, ax + 10, ay + 14];
   const away = Math.sign(tx - ax) || -1;               // the side of the arrow the name is on: farther that way, if need be
   let best = null, bd = Infinity;
   for (const oy of [0, 32, -32, 64, -64, 96, -96]) for (const ox of [0, 40, 80]) {
@@ -173,9 +230,10 @@ function besideArrow(c, str, ax, ay, tx, ty) {
 export function placeArrow(c, dx, dy, str, w, h, u = 1, touch = false) {
   width = w; height = h; unit = u; thumbsOn = touch;
   keepL = touch ? 196 : 0; keepR = touch ? 232 : 0;
+  readOthers();
   return drawArrow(c, dx, dy, '#fff', str);
 }
-export const thumbBoxesNow = () => thumbBoxes();
+export const thumbBoxesNow = () => { thumbCache = null; return thumbBoxes(); };
 
 const exit = { x: 0, y: 0 }, link = [2, 7], stretched = [10, 6], none = [];
 // A way out: its ring, a beam and its name. Off screen, an arrow (only for the nearest: arrow false). Someone already
@@ -390,7 +448,7 @@ function progress(c, x, y, r, f, color) {
 }
 // For the tests: one tag drawn as the street would draw it (a phone's thumbs counted when touch), and its box.
 export function placeTag(c, str, x, y, touch = false, w = width || 1440, h = height || 900, u = unit || 1) {
-  width = w; height = h; unit = u; thumbsOn = touch;
+  width = w; height = h; unit = u; thumbsOn = touch; readOthers();
   tag(c, str, x, y); return taken[taken.length - 1];
 }
 // Where the interact prompt's label goes, and what it says.
@@ -417,7 +475,8 @@ export function field(c, w, h, scale, d, fl) {
   // The interact prompt is drawn last but placed first: everything else keeps off it.
   taken.length = 0; thumbsOn = !!d.touch;
   const ht = hint && (!p.channel || d.real) && !turn.banner ? hintTag(c, hint, d, w, h) : null;
-  if (ht) { font(c, 14, 600); const tw = c.measureText(ht.str).width, x = limit(ht.x, 40, w - 40), y = limit(ht.y, tagTop(), h - 68); taken.push([x - tw / 2 - (ht.key ? 48 : 22), y - 18, x + tw / 2 + 22, y + 30]); }
+  readOthers();
+  if (ht) { const tw = tagWidth(c, ht.str), x = tagX(ht.x, tw, ht.key), y = limit(ht.y, tagTop(), h - 68); taken.push([x - tw / 2 - (ht.key ? 48 : 22), y - 18, x + tw / 2 + 22, y + 30]); }
   if (!d.real && G.stage >= 4) residents(c, fl, d);
   if (!d.real) guideMark(c, d);
   if (!d.real) lessonMark(c, d);

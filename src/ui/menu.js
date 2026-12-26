@@ -12,7 +12,7 @@ import { forget, quitToTitle } from '../checkpoint.js';
 import { layout, fingers, canFullscreen, isFullscreen, goFullscreen, leaveFullscreen } from '../touch.js';
 import { drawTouch } from './touchpad.js';
 import { zone } from './zones.js';
-import { BONE, RED, ICE, MUTED, DARK, FACE, limit, text, rect, line, label, tally, safe } from './paint.js';
+import { BONE, RED, ICE, MUTED, DARK, FACE, limit, text, rect, line, label, tally, safe, tapUnits } from './paint.js';
 import { drawIcon, rr } from './glyphs.js';
 import { padState } from '../pad.js';
 import { openCamp, updateCampPanel, drawCampPanel } from './camp.js';
@@ -100,10 +100,11 @@ function pauseRows() {
 const TAB_IDS = { touch: ['touch', 'camera', 'game', 'play', 'sound', 'progress'], other: ['camera', 'game', 'play', 'sound', 'progress', 'touch'] };
 const tabIds = () => TAB_IDS[device.kind === 'touch' ? 'touch' : 'other'];
 export const settingsTabs = () => tabIds().map(id => id.toUpperCase());
-const STEP = { touchSize: .05, touchOpacity: .05, padDead: .01, volMaster: .05, volMusic: .05, volEffects: .05 };
+const STEP = { touchSize: .05, touchOpacity: .05, padDead: .01, rumble: .1, volMaster: .05, volMusic: .05, volEffects: .05 };
 const slider = (name, key, show, preview = false) => ({ name, key, kind: 'slider', show, preview });
 const DIST = { 3.3: 'Close', 5.4: 'Normal', 8.2: 'Far' };            // src/camera.js ZOOM.stops
 const toggle = (name, key, note, preview = false) => ({ name, key, kind: 'switch', note, preview });
+const TEXT_SIZES = ['100%', '115%', '130%'];
 const RATES = ['30', '60', 'Unlimited'], cap1 = w => w[0].toUpperCase() + w.slice(1);
 const times = v => v.toFixed(1) + '×', percent = v => Math.round(v * 100) + '%';
 function settingsRows(tab) {
@@ -134,14 +135,18 @@ function settingsRows(tab) {
     slider('Camera drag', 'touchSens', times),
   ];
   if (id === 'camera') return [
-    { name: 'Touch', kind: 'look', key: 'touchSens', flip: 'touchInvert', show: times },
-    { name: 'Mouse', kind: 'look', key: 'mouseSens', flip: 'mouseInvert', show: times },
-    { name: 'Controller', kind: 'look', key: 'padSens', flip: 'padInvert', show: times },
+    // Only the devices there are (Batch H stream C): a phone lists no mouse and no controller (one plugged in still
+    // shows); a desktop lists touch only where the screen takes fingers.
+    ...(device.kind === 'touch' || fingers() ? [{ name: 'Touch', kind: 'look', key: 'touchSens', flip: 'touchInvert', show: times }] : []),
+    ...(device.kind !== 'touch' ? [{ name: 'Mouse', kind: 'look', key: 'mouseSens', flip: 'mouseInvert', show: times }] : []),
+    ...(device.kind !== 'touch' || padState().id ? [{ name: 'Controller', kind: 'look', key: 'padSens', flip: 'padInvert', show: times }] : []),
     // Only for someone who has a controller: a phone or a keyboard has no stick to drift.
     ...(padState().id || device.kind === 'pad' ? [slider('Stick dead zone', 'padDead', percent)] : []),
     { name: 'Camera distance', kind: 'choice', options: ['Close', 'Normal', 'Far'],
       get note() { return device.kind === 'pad' ? 'how far back it stands; R3 swings it behind her' : device.kind === 'touch' ? 'how far back the camera stands' : 'how far back it stands; the wheel zooms too'; },
       get: () => DIST[getSetting('camDist')] || 'Normal', set: v => setSetting('camDist', +Object.keys(DIST).find(k => DIST[k] === v)) },
+    // A camera thing, so with the camera (it was under GAME, which now keeps five phone-sized rows).
+    { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
     // What else is on screen (src/ui/instruments.js): the street keeps a quiet screen by default; this brings every
     // count, key and label back. (Here, with what you see, so the GAME tab keeps phone-sized rows.)
     toggle('More HUD info', 'hudMore', 'every count, key and label on screen; off shows only what matters now'),
@@ -156,9 +161,12 @@ function settingsRows(tab) {
     // Raising the level sharpens shadows at once; textures keep their loaded size until the page is reloaded.
     { name: 'Graphics', kind: 'choice', options: QUALITY_LEVELS, get: getQuality, set: setQuality,
       get note() { const why = reloadReason(); return why === 'textures' ? 'reload the page for sharper textures' : why === 'edges' ? 'reload the page for smoother edges' : 'Auto steps down by itself if frames run slow'; } },
-    toggle('Vibration', 'vibrate', 'the phone buzzes and the controller rumbles on a hit'),
-    slider('Vibration strength', 'rumble', percent),
-    { name: 'Calm camera', kind: 'switch', get: () => !!G.calm, set: toggleCalm, note: 'no shake, no impact flashes' },
+    // Text size (Batch H stream C): the small and middling HUD text at 100, 115 or 130% (src/ui/paint.js fit).
+    { name: 'Text size', kind: 'choice', options: TEXT_SIZES, note: 'subtitles, names, the objective and the notes',
+      get: () => TEXT_SIZES[Math.round((getSetting('textSize') - 1) / .15)] || '100%', set: v => setSetting('textSize', 1 + .15 * TEXT_SIZES.indexOf(v)) },
+    // Rumble, a setting of its own: Calm camera no longer silences it. At 0 it is off (the old Vibration switch).
+    { name: 'Rumble', kind: 'slider', key: 'rumble', show: v => v > 0 ? percent(v) : 'Off', note: 'the phone buzzes and the controller rumbles on a hit',
+      get: () => getSetting('vibrate') ? getSetting('rumble') : 0, set: v => { setSetting('rumble', v); setSetting('vibrate', v > 0); } },
     // 60 is the default whatever the display: a 120 Hz screen would otherwise draw every frame twice for the battery's sake.
     { name: 'Frame rate', kind: 'choice', options: RATES, get: () => RATES[[30, 60, 0].indexOf(getFrameRate())], set: v => setFrameRate([30, 60, 0][RATES.indexOf(v)]),
       get note() { return saverOn() ? 'the battery saver holds 30 for now' : getFrameRate() === 0 ? 'as fast as the display goes: more power' : 'frames a second'; } },
@@ -240,8 +248,10 @@ export const SAVE_FAILED = 'Could not save here: not quitting';
 function drawPause(c, w, h, fg, dim) {
   const m = G.menu, rows = pauseRows();
   head(c, w, G.control === 'tick' ? `Paused  /  ${Nm.max}` : 'Paused', fg);
-  const top = 70, room = h - top - 12, cols = room / rows.length < PAUSE_ROW_MIN ? 2 : 1, per = Math.ceil(rows.length / cols);
-  const step = Math.min(50, room / per), cw = cols > 1 ? (w - 16) / 2 : w;
+  // (44 CSS px on the glass, whatever the HUD's unit: Batch H stream C, the rows were 42 px at 568x320.)
+  const least = Math.max(PAUSE_ROW_MIN, tapUnits());
+  const top = 70, room = h - top - 12, cols = room / rows.length < least ? 2 : 1, per = Math.ceil(rows.length / cols);
+  const step = Math.min(Math.max(50, least), room / per), cw = cols > 1 ? (w - 16) / 2 : w;
   rows.forEach((r, i) => {
     const col = Math.floor(i / per), y = top + (i % per) * step, x0 = col * (cw + 16);
     const armed = r.kind === 'action' && (performance.now() < m.armed && m.armedRow === r.name || performance.now() < (m.saveFail || 0));
@@ -263,20 +273,31 @@ function drawPause(c, w, h, fg, dim) {
   });
 }
 
-function track(c, x, y, w, f, fg, key, r) {
+function track(c, x, y, w, f, fg, key, r, zone = rowZone) {
   // A scale like every other meter in the game: short strokes, a long one every fifth, and a hand on it.
   c.beginPath();
   for (let i = 0; i <= 20; i++) { const X = x + w * i / 20; c.moveTo(X, y + 7); c.lineTo(X, y + 7 - (i / 20 <= f + .001 ? i % 5 ? 9 : 14 : 3)); }
   c.strokeStyle = fg; c.lineWidth = 2; c.stroke();
   rect(c, x + w * f - 1.5, y - 13, 3, 24, RED);
-  const g = range(key);
-  zone(c, x, y - 24, w, 48, { key: 'drag' + key, drag(t) { change(r, g.min + t * (g.max - g.min)); } });
+  const g = range(key), H = Math.max(48, tapUnits());
+  zone(c, x, y - H / 2, w, H, { key: 'drag' + key, drag(t) { change(r, g.min + t * (g.max - g.min)); } });
 }
 function box(c, x, y, on, fg) {
   c.strokeStyle = fg; c.lineWidth = 1.5; c.strokeRect(x, y - 10, 20, 20);
   if (on) rect(c, x + 4, y - 6, 12, 12, RED);
 }
 
+const tabH = () => Math.max(42, tapUnits());
+// A tab with more rows than fit at 44 CSS px (a phone with a controller plugged in: the Camera tab has six) scrolls
+// instead of shrinking its rows: a finger drags the list, keys and the pad bring the chosen row into view. The rows'
+// zones are cut to the visible band and carry the drag. (review of stream C)
+const band = { y0: 0, y1: 1e9, m: null, max: 0, step: 1 };
+function rowZone(c, x, y, w, h, on) {
+  const y0 = Math.max(y, band.y0), y1 = Math.min(y + h, band.y1);
+  if (y1 - y0 < 1) return null;
+  const m = band.m, max = band.max, k = Math.max(1e-6, (c.getTransform?.()?.d || 1) / (G.dpr || 1));      // screen px per unit, now
+  return zone(c, x, y0, w, y1 - y0, max > 0 ? Object.assign({ scroll(dy) { if (m) m.off = limit((m.off || 0) - dy / k, 0, max); } }, on) : on);
+}
 export const KEY_HINT = '{TABS}  TABS     {NAV}  CHOOSE     ← →  CHANGE';
 function drawSettings(c, w, h, fg, dim) {
   const m = G.menu, rows = settingsRows(m.tab), now = performance.now(), sel = show();
@@ -284,21 +305,32 @@ function drawSettings(c, w, h, fg, dim) {
   if (!previewing) {
     head(c, w, 'Settings', fg);
     // Tabs. Only the device in hand is not obvious, so every tab is always there.
-    const TABS = settingsTabs(), tw = Math.min(150, w / TABS.length);
+    // A tab is 44 CSS px tall on the glass, whatever the HUD's unit (Batch H stream C: 35 px at 568x320).
+    const TABS = settingsTabs(), tw = Math.min(150, w / TABS.length), th = tabH();
     TABS.forEach((name, i) => {
       const x = i * tw;
-      if (sel === -1 && i === m.tab) rect(c, x, 64, tw - 6, 36, '#fff5dc1c');
-      label(c, name, x + 10, 83, i === m.tab ? fg : dim, 'left', tw - 20, 13);
-      if (i === m.tab) rect(c, x, 99, tw - 6, 3, RED);
-      zone(c, x, 62, tw, 42, { key: 'tab' + i, tap() { m.tab = i; m.sel = limit(m.sel, -1, settingsRows(i).length - 1); m.armed = 0; click(); } });
+      if (sel === -1 && i === m.tab) rect(c, x, 62, tw - 6, th - 4, '#fff5dc1c');
+      label(c, name, x + 10, 60 + th / 2 + 1, i === m.tab ? fg : dim, 'left', tw - 20, 13);
+      if (i === m.tab) rect(c, x, 60 + th - 3, tw - 6, 3, RED);
+      zone(c, x, 60, tw, th, { key: 'tab' + i, tap() { m.tab = i; m.sel = limit(m.sel, -1, settingsRows(i).length - 1); m.armed = 0; click(); } });
     });
     // The keys, readable: the tab key named (it was missing, and the pad's bumpers were a smudge at 11 px in the dim ink).
     // On a line of their own at the foot of the panel: beside the tabs they were squeezed into the last few pixels.
     if (!onTouch()) text(c, KEY_HINT, w / 2, h - 14, 13, fg, 600, 'center', w - 8);
   }
-  const foot = onTouch() ? 8 : 30, top = 108, step = Math.min(56, (h - top - foot) / Math.max(4, rows.length));
+  // Rows of 44 CSS px or more: where they do not all fit, the list scrolls (rowZone).
+  const foot = onTouch() ? 4 : 30, top = Math.max(108, 60 + tabH() + 1), room = h - top - foot;
+  let step = Math.min(56, room / Math.max(4, rows.length));
+  if (step < tapUnits()) step = tapUnits();
+  const over = Math.max(0, rows.length * step - room);
+  m.off = limit(m.off || 0, 0, over);
+  if (over && sel >= 0) m.off = limit(m.off, (sel + 1) * step - room, sel * step);      // keys and the pad: the chosen row in view
+  if (m.tab !== m.offTab) { m.offTab = m.tab; m.off = 0; }
+  Object.assign(band, { y0: top, y1: top + room, m, max: over, step });
+  const scrolled = over > 0;
+  if (scrolled) { c.save(); c.beginPath(); c.rect(-14, top, w + 28, room); c.clip(); }
   rows.forEach((r, i) => {
-    const y = top + i * step, mid = y + step / 2, v = value(r), armed = r.kind === 'action' && now < m.armed && m.armedRow === r.name;
+    const y = top + i * step - m.off, mid = y + step / 2, v = value(r), armed = r.kind === 'action' && now < m.armed && m.armedRow === r.name;
     if (previewing && r.key !== m.changed) return;          // only the control being changed stays, over the real buttons
     if (!previewing) marker(c, y, step - 2, w, i === sel, false);
     else { c.beginPath(); rr(c, -14, y + 3, w + 28, step - 6, 6); c.fillStyle = '#080b0cf2'; c.fill(); }      // its own plate, so it reads over the buttons it is changing
@@ -312,25 +344,30 @@ function drawSettings(c, w, h, fg, dim) {
       if (look) {
         const on = getSetting(r.flip);
         box(c, x1 - 112, mid, on, fg); text(c, 'Invert Y', x1 - 84, mid, 14, on ? fg : dim, 500, 'left', 84);
-        zone(c, x1 - 122, y, 130, step, { key: 'flip' + r.flip, tap() { setSetting(r.flip, !getSetting(r.flip)); click(); } });
+        rowZone(c, x1 - 122, y, 130, step, { key: 'flip' + r.flip, tap() { setSetting(r.flip, !getSetting(r.flip)); click(); } });
       }
     } else if (r.kind === 'switch') {
       box(c, x1 - 20, mid, v, fg); text(c, v ? 'On' : 'Off', x1 - 30, mid, 15, v ? fg : dim, 500, 'right');
-      zone(c, -12, y, w + 24, step, { key: 'sw' + i, tap() { change(r, !value(r)); click(); } });
+      rowZone(c, -12, y, w + 24, step, { key: 'sw' + i, tap() { change(r, !value(r)); click(); } });
     } else if (r.kind === 'choice') {
       const n = r.options.length, cw = Math.min(92, (x1 - x0) / n), left = x1 - cw * n;
       r.options.forEach((o, j) => {
         const on = o === v, x = left + j * cw;
         if (on) rect(c, x + 2, mid - 15, cw - 4, 30, fg); else { c.strokeStyle = '#fff5dc55'; c.lineWidth = 1; c.strokeRect(x + 2.5, mid - 14.5, cw - 5, 29); }
         label(c, o.toUpperCase(), x + cw / 2, mid + 1, on ? DARK : dim, 'center', cw - 10, 12);
-        zone(c, x, y, cw, step, { key: i ? 'opt' + i + '_' + j : 'opt' + j, tap() { r.set(o); click(); } });
+        rowZone(c, x, y, cw, step, { key: i ? 'opt' + i + '_' + j : 'opt' + j, tap() { r.set(o); click(); } });
       });
     } else if (r.kind === 'action') {
       label(c, armed ? 'SURE?' : r.verb || 'WIPE', x1, mid + 1, armed ? RED : fg, 'right', 120, 13);
-      zone(c, -12, y, w + 24, step, { key: 'act' + i, tap() { act(r, m); click(); } });
+      rowZone(c, -12, y, w + 24, step, { key: 'act' + i, tap() { act(r, m); click(); } });
     }
     if (!previewing) line(c, 0, y + step - 1, w, y + step - 1, '#fff5dc22');
   });
+  if (scrolled) {
+    c.restore();
+    // How far down the list is, on its right edge.
+    rect(c, w + 4, top + room * m.off / (rows.length * step), 3, room * room / (rows.length * step), '#fff5dc66');
+  }
 }
 
 // The whole screen: a dark sheet over the frozen street, then the list. While a control setting is being changed

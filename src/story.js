@@ -1002,7 +1002,7 @@ export function updateStory(dt) {
     }
   } else if (G.stage === 4) {
     const fl = flow(); G.flowWho = fl.who || null;                 // (Control never possesses this one: src/agents.js spared)
-    G.objective = stepFourLine(fl);
+    G.objective = G.rescueLine = stepFourLine(fl);      // (rescueLine: the phone may say the step short when it will not fit, src/ui/instruments.js)
     // All six out: Lethe is losing the district. Charon has one thing to say before the Warden walks in.
     // She waits for the last one's words on the way out (src/rescues.js), and the Warden comes once her own dialog is
     // gone, however it went (read through, or pushed aside by another), so nothing can strand the story here.

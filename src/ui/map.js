@@ -400,7 +400,9 @@ function marker(c, m, s, full) {
       line(c, x - 3 * k, y - 3 * k, x + 3 * k, y + 3 * k, m.color, 2 * k); line(c, x + 3 * k, y - 3 * k, x - 3 * k, y + 3 * k, m.color, 2 * k); break;
     case 'warden': rect(c, x - 4 * k, y - 4 * k, 8 * k, 8 * k, m.color); rect(c, x - 2 * k, y - 2 * k, 4 * k, 4 * k, INK); break;
     case 'told': c.setLineDash([2, 2]); dot(c, x, y, 5 * k, m.color, 1.2); c.setLineDash([]); break;
-    case 'seam': dot(c, x, y, 5 * k, m.color, 1.6); break;
+    // A seam is a diamond, never a ring like the way out (Batch H stream C: gold and green are one colour to a
+    // red-green colour-blind eye; the shapes keep them apart).
+    case 'seam': { const r = 6 * k; c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.lineWidth = 3.4; c.strokeStyle = INK; c.stroke(); c.lineWidth = 1.6; c.strokeStyle = m.color; c.stroke(); break; }
     case 'mark': dot(c, x, y, 5 * k, m.color, 1.2); break;
     case 'stranger': dot(c, x, y, 3.5 * k, m.color, 1.7); break;
     case 'goto': {        // gold: go here. A ring and a slow pulse, with ticks like the street's rings.
@@ -439,7 +441,7 @@ let warm = false;
 // The mini-map in the corner. Returns where the HUD above it may reach down to (as field.js's map() did).
 export function miniMap(c, w, h, mini, d, scale, create) {
   if (d.real || G.dialog) return h - 42;
-  const mw = d.touch ? SIZES.touch : d.compact ? SIZES.compact : d.combat ? SIZES.combat : mini?.width || SIZES.wide, mh = mw * PH / PW, s = mw / PW;
+  const mw = d.touch ? (d.mapW || SIZES.touch) : d.compact ? SIZES.compact : d.combat ? SIZES.combat : mini?.width || SIZES.wide, mh = mw * PH / PW, s = mw / PW;
   // On a phone the bottom corners belong to the thumbs: the map goes up beside the menu button, smaller.
   const left = d.touch ? (d.lefty ? d.corner + 2 : w - mw - d.corner - 2) : w - mw - 30, top = d.touch ? 18 : h - mh - 30;
   c.save(); c.translate(left, top);

@@ -5,7 +5,7 @@ const TABLE = {
   mouseSens: ['lookMouse', 1, .3, 2.5], mouseInvert: ['mouseInvertY', false],
   padSens: ['lookPad', 1, .3, 2.5], padInvert: ['padInvertY', false],
   touchSens: ['lookTouch', 1, .3, 2.5], touchInvert: ['touchInvertY', false],
-  vibrate: ['padRumble', true],                       // the pad's rumble and the phone's buzz are one switch
+  vibrate: ['padRumble', true],                       // the pad's rumble and the phone's buzz are one switch (Settings › Game › Rumble at 0 is off); Calm camera leaves it alone
   rumble: ['padRumbleLevel', 1, 0, 1],
   padDead: ['padDeadZone', .15, .05, .3],               // a worn stick drifts: raise it (src/pad.js PAD.dead is the default)
   camDist: ['cameraDistance', 5.4, 3.3, 8.2],          // how far back the camera stands (src/camera.js ZOOM.stops)                // how hard the pad rumbles (src/pad.js PAD.rumble is 100%)
@@ -17,6 +17,7 @@ const TABLE = {
   assistSlow: ['assistSlow', false],                  // Slower world (Settings › Play): the City at four-fifths speed (src/mastery.js worldRate)
   volMaster: ['volMaster', 1, 0, 1], volMusic: ['volMusic', 0.8, 0, 1], volEffects: ['volEffects', 1, 0, 1],   // Settings › SOUND (src/audio.js mix)
   hudMore: ['hudMore', false],                         // More HUD info: every count, key and label back on screen (src/ui/instruments.js)
+  textSize: ['textSize', 1, 1, 1.3],                   // Text size (Settings › Game): 100, 115 or 130% for the small and middling HUD text (src/ui/paint.js fit)
 };
 const spare = new Map();                              // where there is no local storage (a private window, a test)
 // (Node has a local storage of its own that only warns when touched; a test that wants one defines a plain one.)
