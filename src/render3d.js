@@ -34,6 +34,7 @@ import { clearance, roofStop, cutWalls, frameFight, followRun, zoomStep, centreS
 import { getSetting } from './settings.js';
 import { headMark, floatAt } from './marks.js';
 import { arrange, clearOf, inChannel } from './ui/callouts.js';
+import { edgeThreats, drawThreat } from './ui/threats.js';
 import { ruleLines } from './rules.js';
 import { EDGE } from './roofs.js';
 import { makeEdges, updateEdges } from './edges3d.js';
@@ -1609,7 +1610,8 @@ function overlayCity(list, heights) {
       ctx.fillStyle = `rgba(${ink},${0.06 + prog * 0.16})`;
       groundArc(e.x, e.y, R, e.facing - A.arc, e.facing + A.arc, hh + 0.04, true); ctx.fill();
       // The edge counts round toward the moment it lands: when the last stroke is lit, it hits.
-      tickArc(e.x, e.y, R, e.facing - A.arc, e.facing + A.arc, hh + 0.05, 5, ink, 0.95, 2 * u, prog);
+      // A firm wind-up (src/combat.js HURT: a jab does not break it) draws its edge heavier: dodge this one.
+      tickArc(e.x, e.y, R, e.facing - A.arc, e.facing + A.arc, hh + 0.05, 5, ink, 0.95, (a.firm ? 3.4 : 2) * u, prog);
     }
     const k = a.kind;
     if (a.phase === 'recover' && (k === 'round' || k === 'sweep' || k === 'slam' || k === 'flykick' || k === 'wallkick')) {
@@ -1624,7 +1626,7 @@ function overlayCity(list, heights) {
   if (!paused) for (const e of list) {
     if (!telling(e, p) || gone(e) || frozen(e)) continue;
     const a = e.atk;
-    if (!a.told) { a.told = true; sfx('tell'); }
+    if (!a.told) { a.told = true; sfx('tell', e); }       // panned to where it is coming from (src/audio.js tellPan)
     if (!sees(e)) continue;
     const k = clamp(a.t / TELL, 0, 1), q = project(e.x, e.y, (heights.get(e) || 0) + 1.15 * tallOf(e));
     const r = (5 + 16 * k) * u, w = 1.6 * u;
@@ -1800,6 +1802,19 @@ function overlayCity(list, heights) {
   return amt;
 }
 
+// Off the screen, a blow winding up at her or a pistol aimed at her: a small red chevron at the edge (src/ui/threats.js).
+// After the HUD, like the callouts, so it can keep clear of this frame's prompts and tags (G.tagBoxes).
+function drawEdgeThreats() {
+  const p = G.player;
+  if (!p || !G.is3d || G.realm !== 'sim' || p.ko > 0 || G.dialog || G.help || G.code || G.over) return;
+  const foes = G.registrar ? [...G.ushers, G.registrar] : G.ushers, sw = view.w, sh = view.h;
+  const where = e => {
+    const h = floorOf(e) + 0.9, q = project(e.x, e.y, h);
+    if (!q.behind) return q.x > 6 && q.x < sw - 6 && q.y > 6 && q.y < sh - 6 ? { on: true } : { dx: q.x - sw / 2, dy: q.y - sh / 2 };
+    inView(e.x, e.y, h, cA); return { dx: cA.x, dy: Math.abs(cA.z) + 0.01 };      // behind the camera: towards the bottom, on its side
+  };
+  for (const t of edgeThreats(p, foes, where, sw, sh, G.tagBoxes || [])) drawThreat(ctx, t, RED_RGB);
+}
 // The fight's callouts, after the HUD has laid out this frame's prompts and tags (src/ui/field.js G.tagBoxes): the newest
 // word large, an older one fading in a blink, one number per person, one overlay in slow motion (src/ui/callouts.js).
 const late = { u: 1, on: false };
@@ -3014,7 +3029,7 @@ export function render() {
   if (G.fade) { ctx.fillStyle = `rgba(234,246,249,${1 - Math.abs(2 * G.fade.t / G.fade.dur - 1)})`; ctx.fillRect(0, 0, sw, sh); }
   ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
   drawHUD(ctx, sw, sh, mini);
-  if (!G.fade) { ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); drawCallouts(); } else late.on = false;     // after the HUD: clear of this frame's prompts (src/ui/field.js)
+  if (!G.fade) { ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); drawEdgeThreats(); drawCallouts(); } else late.on = false;     // after the HUD: clear of this frame's prompts (src/ui/field.js)
   crosshair(sw, sh);
 }
 

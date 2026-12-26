@@ -61,5 +61,6 @@ test('only fight words, lesson marks and numbers are callouts: NO OFFER, a hack 
 
 test('the callouts are drawn after the HUD, against this frame\'s prompt boxes', () => {
   const R = readFileSync(new URL('../src/render3d.js', import.meta.url), 'utf8');
-  assert.match(R, /drawHUD\(ctx, sw, sh, mini\);\n  if \(!G\.fade\) \{ ctx\.setTransform\(G\.dpr, 0, 0, G\.dpr, 0, 0\); drawCallouts\(\); \}/);
+  // (The off-screen danger chevrons share the pass, just before the words: src/ui/threats.js, Batch H.)
+  assert.match(R, /drawHUD\(ctx, sw, sh, mini\);\n  if \(!G\.fade\) \{ ctx\.setTransform\(G\.dpr, 0, 0, G\.dpr, 0, 0\); drawEdgeThreats\(\); drawCallouts\(\); \}/);
 });
