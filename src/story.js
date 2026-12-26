@@ -799,6 +799,7 @@ export function wardenHealth(wh) {
   const K = G.registrar;
   if (!K || !(wh > 0 && wh < 1)) return;
   K.hp = Math.max(1, Math.round(K.maxHp * wh));
+  if (wh <= 0.75 && G.arc) G.arc.k75 = true;                // its three-quarter lines were heard before the save (src/climax.js)
   if (wh <= 0.5 && G.arc) { G.arc.keeper = 2; G.arc.owed = 1; }
 }
 export function resumeStory(s) {

@@ -12,6 +12,7 @@ export const hurtLog = [];
 // Which of the answers a blow calls for. `f` the one who struck, `kind` the blow (src/combat.js ATK) or 'shot'.
 export function causeOf(f, kind, p = G.player) {
   if (kind === 'shot') return 'shot';
+  if (!kind) return 'wall';                                   // thrown into a car or a bench (src/combat.js slam)
   if (f && f.kind === 'registrar') return kind === 'slam' ? 'slam' : 'warden';
   if (kind === 'snap') return 'snap';
   if (f && p && isFinite(f.x) && isFinite(p.facing) && Math.abs(angDiff(Math.atan2(f.y - p.y, f.x - p.x), p.facing)) > KO_CARD.behind) return 'behind';
@@ -26,6 +27,7 @@ export function noteHurt(f, kind, dmg, p = G.player) {
 
 export const CAUSE = {
   shot: () => 'Pistol shots',
+  wall: () => 'Thrown into cars and benches',
   slam: () => `The ${poss(Nm.warden)} big swing`,
   warden: () => `The ${poss(Nm.warden)} quick blows`,
   snap: () => 'Quick stop-hits',
@@ -34,6 +36,7 @@ export const CAUSE = {
 };
 export const TIP = {
   shot: () => 'Break its line of sight, or take the pistol from it.',
+  wall: () => 'Keep open street behind you when they press: a blow can drive you into a car or a bench.',
   slam: () => 'The big swing is slow and wide: dodge away from it with a direction held, then hit it while it recovers.',
   warden: () => 'It swings twice: dodge each blow, then hit it while it recovers.',
   snap: () => 'One hovering just out of reach is waiting for your kick: dodge first, then strike.',

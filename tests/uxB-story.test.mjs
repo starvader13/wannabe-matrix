@@ -149,3 +149,60 @@ test('a save in the Warden fight keeps its health; a reload does not hand it bac
   K.hp = K.maxHp; assert.equal(CP.capture().wh, undefined, 'unhurt: nothing written');
   G.registrar = null; K.alive = false; G.ents = G.ents.filter(e => e !== K); G.stage = 4; G.arc.keeper = 0; G.arc.owed = 0; quiet();
 });
+
+// ---- the review of Batch H stream B ----
+const CB2 = await import(S + 'combat.js');
+function herBlow(u, kind) {
+  p.atk = { phase: 'idle', t: 0, total: 1, kind: null }; p.stun = 0; p.iframes = 0;
+  p.facing = Math.atan2(u.y - p.y, u.x - p.x);
+  CB2.startAttack(p, kind, p.facing); CB2.updateAttack(p, CB2.ATK[kind].wind + 1e-6);
+}
+test('a Watcher gripping someone lets go at the first blow that lands, braced or not, jab or kick', () => {
+  for (const kind of ['jab', 'round']) {
+    for (const poise of [0, 2, 5]) {
+      const a = walker(); a.steady = false;
+      const u = usherAt(a, -20); hooks.onHit(u, a);
+      assert.ok(a.grab && u.grabbing, 'held');
+      u.poise = poise; u.poiseT = 1.4; u.atk = { phase: 'windup', t: 0.3, total: 0.55, kind: 'usher', firm: true };
+      put(p, { x: u.x - 24, y: u.y });
+      const hp = u.hp; herBlow(u, kind);
+      assert.ok(u.hp < hp, 'the blow lands');
+      assert.ok(!a.grab, `${kind} at poise ${poise} frees them`);
+      quiet();
+    }
+  }
+});
+
+test('knocked out outside a defence, the stand ends: no wave comes for someone hidden', () => {
+  const a = walker(); a.steady = false;
+  G.stand = { id: 'wK', who: a, phase: 'wave', t: 0, n: 2, spawned: 1, plain: false };
+  const u = usherAt(a, -20); u.wave = 'wK'; u.target = a;
+  pe.hideOnKO();
+  assert.equal(G.stand, null, 'the stand is over');
+  assert.ok(u.leaving, 'its Watcher goes');
+  quiet();
+});
+
+test('the second act: the first wave of two brings the Caller, the Bulwark waits for the next', () => {
+  const freed = G.freed; G.freed = [{}, {}, {}]; G.act = 2; G.bigWaves2 = 0; G.stage = 4;
+  const ks = [];
+  for (let i = 0; i < 2; i++) {
+    const a = walker(); a.steady = false;
+    assert.ok(a.dazed, 'woken and dazed');
+    pe.beginStand(a); ks.push(G.stand && [G.stand.n, G.stand.k]);
+    quiet();
+  }
+  assert.deepEqual(ks, [[2, 0], [2, 1]]);
+  assert.equal(pe.bulwarkFirst(2, 2, 0, ks[0][1]), false); assert.equal(pe.bulwarkFirst(2, 2, 0, ks[1][1]), true);
+  G.act = 1; G.bigWaves2 = 0; G.freed = freed;
+});
+
+test('reloaded under three quarters, the Warden does not say its three-quarter lines again', () => {
+  const K = wardenFight();
+  G.arc.k75 = false;
+  ST.wardenHealth(0.6);
+  assert.equal(G.arc.k75, true);
+  G.arc.k75 = false; ST.wardenHealth(0.9);
+  assert.equal(G.arc.k75, false, 'above it, they are still to come');
+  G.registrar = null; K.alive = false; G.ents = G.ents.filter(e => e !== K); G.stage = 4; G.arc.keeper = 0; G.arc.owed = 0; quiet();
+});

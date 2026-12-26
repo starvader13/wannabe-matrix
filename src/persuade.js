@@ -721,6 +721,7 @@ function handCheck() {
 // and shown them gone. Out again, they wait there for her. Returns their names.
 export function hideOnKO() {
   const names = [];
+  endStand();                                       // no wave goes on coming for someone hidden while she is away
   for (const r of G.residents) {
     if (!live(r) || !r.dazed || r.out) continue;
     if (r.grab) { if (r.grab.u && r.grab.u.grabbing === r) r.grab.u.grabbing = null; r.grab = null; }
@@ -786,18 +787,21 @@ export function beginStand(a) {
   a.hp = a.maxHp;
   if (G.stage === 6) return;                 // Lethe has let go: no wave comes, and they are steady at once
   const n = waveSize();
-  G.stand = { id: 'w' + (++waveId), who: a, phase: 'warn', t: 4, n, spawned: 0, plain: false };
+  const k = G.act === 2 && n >= 2 ? (G.bigWaves2 = (G.bigWaves2 || 0) + 1) - 1 : 0;      // (src/persuade.js bulwarkFirst)
+  G.stand = { id: 'w' + (++waveId), who: a, phase: 'warn', t: 4, n, spawned: 0, plain: false, k };
   G.banner = { title: `${Up.control} HEARD · ${n} ${Nm.watcher}${n > 1 ? 's' : ''} coming for ${a.name}`, text: `Stay close to ${a.name} and keep the ${Nm.watchers} off them. They cannot run yet.`, t0: G.t, kicker: 'DEFEND' };
   sfx('alarm');
   emit('stand', a, n);
 }
 
 // The Bulwark (the Watcher a jab does not stagger) comes from the second act, first of a wave of two or more, so the
-// Warden's rule (it does not flinch: dodge, then hit) is met long before the Warden (Batch H: the curve).
-export const bulwarkFirst = (act, n, i) => i === 0 && (act >= 3 || (act === 2 && n >= 2));
+// Warden's rule (it does not flinch: dodge, then hit) is met long before the Warden (Batch H: the curve). Not in the
+// first such wave of the act, which brings the first Caller: one new Watcher (and one lesson) at a time. k: how many
+// waves of two or more the second act has sent before this one.
+export const bulwarkFirst = (act, n, i, k = 1) => i === 0 && (act >= 3 || (act === 2 && n >= 2 && k >= 1));
 function sendNext(s) {
   const a = s.who, i = s.spawned++;
-  const variant = bulwarkFirst(G.act, s.n, i) ? 'bulwark' : G.act >= 2 && s.n >= 2 && i === s.n - 1 ? 'caller' : null;
+  const variant = bulwarkFirst(G.act, s.n, i, s.k) ? 'bulwark' : G.act >= 2 && s.n >= 2 && i === s.n - 1 ? 'caller' : null;
   if (!variant && !s.plain) {
     s.plain = true;
     const host = Math.random() < 0.5 ? hostFor(a) : null;

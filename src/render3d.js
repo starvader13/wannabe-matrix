@@ -1806,14 +1806,15 @@ function overlayCity(list, heights) {
 // After the HUD, like the callouts, so it can keep clear of this frame's prompts and tags (G.tagBoxes).
 function drawEdgeThreats() {
   const p = G.player;
-  if (!p || !G.is3d || G.realm !== 'sim' || p.ko > 0 || G.dialog || G.help || G.code || G.over) return;
+  // (Not while Max holds them still, nor while he is the one being played.)
+  if (!p || !G.is3d || G.realm !== 'sim' || p.ko > 0 || G.dialog || G.help || G.code || G.over || G.hold > 0 || G.control === 'tick') return;
   const foes = G.registrar ? [...G.ushers, G.registrar] : G.ushers, sw = view.w, sh = view.h;
   const where = e => {
     const h = floorOf(e) + 0.9, q = project(e.x, e.y, h);
     if (!q.behind) return q.x > 6 && q.x < sw - 6 && q.y > 6 && q.y < sh - 6 ? { on: true } : { dx: q.x - sw / 2, dy: q.y - sh / 2 };
     inView(e.x, e.y, h, cA); return { dx: cA.x, dy: Math.abs(cA.z) + 0.01 };      // behind the camera: towards the bottom, on its side
   };
-  for (const t of edgeThreats(p, foes, where, sw, sh, G.tagBoxes || [])) drawThreat(ctx, t, RED_RGB);
+  for (const t of edgeThreats(p, foes.filter(e => !frozen(e)), where, sw, sh, G.tagBoxes || [])) drawThreat(ctx, t, RED_RGB);
 }
 // The fight's callouts, after the HUD has laid out this frame's prompts and tags (src/ui/field.js G.tagBoxes): the newest
 // word large, an older one fading in a blink, one number per person, one overlay in slow motion (src/ui/callouts.js).

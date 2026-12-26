@@ -563,7 +563,7 @@ export const DEFS = {
     grade: rankGrade,
     passLine: 'palm.pass',
   },
-  // L22 · Heavy (act 3, the first Bulwark). Down it with at least one heavy blow on it (a kick, a palm, a counter).
+  // L22 · Heavy (from act 2, the first Bulwark). Down it with at least one heavy blow on it (a kick, a palm, a counter).
   // Light blows only: TOO LIGHT over it, and the lesson waits for the next one. Max offers STOP TRAFFIC if he has it.
   heavy: {
     n: 22, teacher: 'ruth', street: true, holds: true, ladder: 'fight',
