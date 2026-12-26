@@ -5,7 +5,7 @@ import { zone } from './zones.js';
 import { title as saved, titleRows, hasChoice, pickRow, doneText } from '../checkpoint.js';
 import { drawIcon } from './glyphs.js';
 import { footer } from '../script/climax.js';
-import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe, tapUnits } from './paint.js';
+import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe, tapUnits, zoomText } from './paint.js';
 import { Nm, Up } from '../names.js';
 
 // Two lines cut to the same measure. The I shares the proportions of the sweep hand.
@@ -188,6 +188,10 @@ function titleChoice(c, w, h) {
 const titlePlate = plate();
 let titleW = 0;
 export function title(c, w, h, time, still, scale, create) {
+  // (Drawn under a further scale: the 12 px floor is kept in real CSS px there, review of stream C.)
+  return zoomText(Math.min(w / 1152, h / (onTouch() ? 560 : 720)), () => titleBody(c, w, h, time, still, scale, create));
+}
+function titleBody(c, w, h, time, still, scale, create) {
   // A phone's short screen gets a larger share of the sheet (there is no strip of keys along its foot to fit).
   const z = Math.min(w / 1152, h / (onTouch() ? 560 : 720));
   titleW = w;

@@ -9,7 +9,7 @@ import { pick, onTouch } from '../prompts.js';
 import { zone } from './zones.js';
 import { drawIcon } from './glyphs.js';
 import { openSettings } from './menu.js';
-import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate, measure, safe, tapUnits } from './paint.js';
+import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate, measure, safe, tapUnits, fit } from './paint.js';
 let notePages = 1;                                  // how many pages the notes ran to when last laid out (the page-turn buttons)
 import { Nm, Cap, Up, poss, up } from '../names.js';
 import { NOTES as CIVIC, NOTES_MORE as CIVIC_MORE } from '../script/civic.js';
@@ -137,7 +137,7 @@ function draw(c, w, h) {
   const red = real ? MUTED : RUST, rule = real ? '#445159' : '#bcb49f';
   const margin = Math.round(w*.039), gap = 42, usable = w - 2*margin;
   const touch = onTouch(), small = h < 540, count = w >= (touch ? 700 : 970) ? 2 : 1, cw = (usable-gap*(count-1))/count;
-  const size = small ? 14 : 16, lh = size+5, top = small ? 82 : 111, floor = h-(touch ? 44 : 56);
+  const size = small ? 14 : 16, lh = fit(size)+5, top = small ? 82 : 111, floor = h-(touch ? Math.max(44, Math.max(44, tapUnits()) + 18) : 56);      // (a phone's foot holds the page-turn buttons under the rule)
   const columns = [[]];
   let y = top;
   for (const group of contents(activeStep)) {
@@ -188,7 +188,7 @@ function draw(c, w, h) {
     }
   }
   line(c,margin,floor+6,w-margin,floor+6,rule);
-  if (touch) { label(c,pages > 1 ? pad(page+1)+'  /  '+pad(pages)+'     TAP ‹ ›  OR SWIPE TO TURN THE PAGE' : '01  /  01',margin,h-20,red,'left',w-2*margin-120,13); return; }
+  if (touch) { label(c,pages > 1 ? pad(page+1)+'  /  '+pad(pages)+'     TAP ‹ ›  OR SWIPE TO TURN THE PAGE' : '01  /  01',margin,h-20,red,'left',w-2*margin-2*Math.max(44, tapUnits())-20,13); return; }
   label(c,pages > 1 ? pick('←   '+pad(page+1)+'  /  '+pad(pages)+'   →', '{page}   '+pad(page+1)+'  /  '+pad(pages))+'     TURN PAGE' : '01  /  01',margin,h-25,red);
   label(c,'{SETTINGS}   SETTINGS          {CLOSE}   TO CLOSE',w-margin,h-25,ink,'right');
 }

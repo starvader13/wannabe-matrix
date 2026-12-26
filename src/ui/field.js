@@ -91,9 +91,12 @@ export const BUTTON_NAME = 18;
 // And what a button says beside it (Batch H stream C, the root of "the edge label sits on Rest at home"): on a phone the
 // interact button's caption is a plate up to 230 px wide drawn over everything in a later pass, and it was never
 // counted, so labels stepped onto it. Its box comes from the same place the plate is drawn from (src/touch.js captionAt).
+// (Worked out once a frame, not once a tag: readOthers drops it.)
+let thumbCache = null;
 const thumbBoxes = () => {
   if (!thumbsOn) return [];
-  const out = [];
+  if (thumbCache) return thumbCache;
+  const out = thumbCache = [];
   for (const b of touchPad.buttons) {
     if (!b || !isFinite(b.x) || !isFinite(b.y)) continue;
     const hw = (b.w ?? 2 * (b.r || 0)) / 2 / unit, hh = (b.h ?? 2 * (b.r || 0)) / 2 / unit, under = b.w == null && b.r ? BUTTON_NAME / unit : 0;
@@ -106,7 +109,7 @@ const thumbBoxes = () => {
 // strip or chevrons), in HUD units. Read once a frame.
 let others = [];
 function readOthers() {
-  others = [];
+  others = []; thumbCache = null;
   if (!unit) return;
   for (const b of claimed()) others.push([b.x0 / unit - safe.l, b.y0 / unit - safe.t, b.x1 / unit - safe.l, b.y1 / unit - safe.t]);
 }
@@ -230,7 +233,7 @@ export function placeArrow(c, dx, dy, str, w, h, u = 1, touch = false) {
   readOthers();
   return drawArrow(c, dx, dy, '#fff', str);
 }
-export const thumbBoxesNow = () => thumbBoxes();
+export const thumbBoxesNow = () => { thumbCache = null; return thumbBoxes(); };
 
 const exit = { x: 0, y: 0 }, link = [2, 7], stretched = [10, 6], none = [];
 // A way out: its ring, a beam and its name. Off screen, an arrow (only for the nearest: arrow false). Someone already

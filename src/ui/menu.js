@@ -273,7 +273,7 @@ function drawPause(c, w, h, fg, dim) {
   });
 }
 
-function track(c, x, y, w, f, fg, key, r) {
+function track(c, x, y, w, f, fg, key, r, zone = rowZone) {
   // A scale like every other meter in the game: short strokes, a long one every fifth, and a hand on it.
   c.beginPath();
   for (let i = 0; i <= 20; i++) { const X = x + w * i / 20; c.moveTo(X, y + 7); c.lineTo(X, y + 7 - (i / 20 <= f + .001 ? i % 5 ? 9 : 14 : 3)); }
@@ -288,6 +288,16 @@ function box(c, x, y, on, fg) {
 }
 
 const tabH = () => Math.max(42, tapUnits());
+// A tab with more rows than fit at 44 CSS px (a phone with a controller plugged in: the Camera tab has six) scrolls
+// instead of shrinking its rows: a finger drags the list, keys and the pad bring the chosen row into view. The rows'
+// zones are cut to the visible band and carry the drag. (review of stream C)
+const band = { y0: 0, y1: 1e9, m: null, max: 0, step: 1 };
+function rowZone(c, x, y, w, h, on) {
+  const y0 = Math.max(y, band.y0), y1 = Math.min(y + h, band.y1);
+  if (y1 - y0 < 1) return null;
+  const m = band.m, max = band.max, k = Math.max(1e-6, (c.getTransform?.()?.d || 1) / (G.dpr || 1));      // screen px per unit, now
+  return zone(c, x, y0, w, y1 - y0, max > 0 ? Object.assign({ scroll(dy) { if (m) m.off = limit((m.off || 0) - dy / k, 0, max); } }, on) : on);
+}
 export const KEY_HINT = '{TABS}  TABS     {NAV}  CHOOSE     ← →  CHANGE';
 function drawSettings(c, w, h, fg, dim) {
   const m = G.menu, rows = settingsRows(m.tab), now = performance.now(), sel = show();
@@ -308,12 +318,19 @@ function drawSettings(c, w, h, fg, dim) {
     // On a line of their own at the foot of the panel: beside the tabs they were squeezed into the last few pixels.
     if (!onTouch()) text(c, KEY_HINT, w / 2, h - 14, 13, fg, 600, 'center', w - 8);
   }
-  // Rows of 44 CSS px or more where they fit (five to a tab on a 568x320 phone: no tab has more on touch).
+  // Rows of 44 CSS px or more: where they do not all fit, the list scrolls (rowZone).
   const foot = onTouch() ? 4 : 30, top = Math.max(108, 60 + tabH() + 1), room = h - top - foot;
   let step = Math.min(56, room / Math.max(4, rows.length));
-  if (step < tapUnits()) step = Math.min(tapUnits(), room / Math.max(1, rows.length));
+  if (step < tapUnits()) step = tapUnits();
+  const over = Math.max(0, rows.length * step - room);
+  m.off = limit(m.off || 0, 0, over);
+  if (over && sel >= 0) m.off = limit(m.off, (sel + 1) * step - room, sel * step);      // keys and the pad: the chosen row in view
+  if (m.tab !== m.offTab) { m.offTab = m.tab; m.off = 0; }
+  Object.assign(band, { y0: top, y1: top + room, m, max: over, step });
+  const scrolled = over > 0;
+  if (scrolled) { c.save(); c.beginPath(); c.rect(-14, top, w + 28, room); c.clip(); }
   rows.forEach((r, i) => {
-    const y = top + i * step, mid = y + step / 2, v = value(r), armed = r.kind === 'action' && now < m.armed && m.armedRow === r.name;
+    const y = top + i * step - m.off, mid = y + step / 2, v = value(r), armed = r.kind === 'action' && now < m.armed && m.armedRow === r.name;
     if (previewing && r.key !== m.changed) return;          // only the control being changed stays, over the real buttons
     if (!previewing) marker(c, y, step - 2, w, i === sel, false);
     else { c.beginPath(); rr(c, -14, y + 3, w + 28, step - 6, 6); c.fillStyle = '#080b0cf2'; c.fill(); }      // its own plate, so it reads over the buttons it is changing
@@ -327,25 +344,30 @@ function drawSettings(c, w, h, fg, dim) {
       if (look) {
         const on = getSetting(r.flip);
         box(c, x1 - 112, mid, on, fg); text(c, 'Invert Y', x1 - 84, mid, 14, on ? fg : dim, 500, 'left', 84);
-        zone(c, x1 - 122, y, 130, step, { key: 'flip' + r.flip, tap() { setSetting(r.flip, !getSetting(r.flip)); click(); } });
+        rowZone(c, x1 - 122, y, 130, step, { key: 'flip' + r.flip, tap() { setSetting(r.flip, !getSetting(r.flip)); click(); } });
       }
     } else if (r.kind === 'switch') {
       box(c, x1 - 20, mid, v, fg); text(c, v ? 'On' : 'Off', x1 - 30, mid, 15, v ? fg : dim, 500, 'right');
-      zone(c, -12, y, w + 24, step, { key: 'sw' + i, tap() { change(r, !value(r)); click(); } });
+      rowZone(c, -12, y, w + 24, step, { key: 'sw' + i, tap() { change(r, !value(r)); click(); } });
     } else if (r.kind === 'choice') {
       const n = r.options.length, cw = Math.min(92, (x1 - x0) / n), left = x1 - cw * n;
       r.options.forEach((o, j) => {
         const on = o === v, x = left + j * cw;
         if (on) rect(c, x + 2, mid - 15, cw - 4, 30, fg); else { c.strokeStyle = '#fff5dc55'; c.lineWidth = 1; c.strokeRect(x + 2.5, mid - 14.5, cw - 5, 29); }
         label(c, o.toUpperCase(), x + cw / 2, mid + 1, on ? DARK : dim, 'center', cw - 10, 12);
-        zone(c, x, y, cw, step, { key: i ? 'opt' + i + '_' + j : 'opt' + j, tap() { r.set(o); click(); } });
+        rowZone(c, x, y, cw, step, { key: i ? 'opt' + i + '_' + j : 'opt' + j, tap() { r.set(o); click(); } });
       });
     } else if (r.kind === 'action') {
       label(c, armed ? 'SURE?' : r.verb || 'WIPE', x1, mid + 1, armed ? RED : fg, 'right', 120, 13);
-      zone(c, -12, y, w + 24, step, { key: 'act' + i, tap() { act(r, m); click(); } });
+      rowZone(c, -12, y, w + 24, step, { key: 'act' + i, tap() { act(r, m); click(); } });
     }
     if (!previewing) line(c, 0, y + step - 1, w, y + step - 1, '#fff5dc22');
   });
+  if (scrolled) {
+    c.restore();
+    // How far down the list is, on its right edge.
+    rect(c, w + 4, top + room * m.off / (rows.length * step), 3, room * room / (rows.length * step), '#fff5dc66');
+  }
 }
 
 // The whole screen: a dark sheet over the frozen street, then the list. While a control setting is being changed

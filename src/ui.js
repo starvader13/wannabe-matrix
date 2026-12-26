@@ -16,7 +16,7 @@ import { initPaint, rect, safe, label, BONE, RED, textUnit } from './ui/paint.js
 import { getSetting } from './settings.js';
 import { turnBoxes } from './ui/boxes.js';
 import { clearZones } from './ui/zones.js';
-import { pad as thumbs } from './touch.js';
+import { pad as thumbs, captionAt } from './touch.js';
 import { drawTouch } from './ui/touchpad.js';
 import { campCorner } from './ui/camp.js';
 import { drawMenu } from './ui/menu.js';
@@ -135,7 +135,9 @@ export function drawHUD(ctx, w, h, mini) {
     // it was given there, and the objective keeps clear of the button. And whether a fight is on, for the button names.
     const mx = touch ? thumbs.buttons.find(b => b.id === 'max') : null;
     d.mapW = touch && thumbs.mapW ? thumbs.mapW / unit : 0;
-    d.maxBox = mx ? [(mx.x - mx.r - thumbs.safe.l) / unit, (mx.x + mx.r - thumbs.safe.l) / unit] : null;
+    // (Its reason, when it is dimmed — SEEN, DOWN 12s — is a plate under it: counted too.)
+    const mc = mx && mx.label ? captionAt(mx) : null, mx0 = mx ? Math.min(mx.x - mx.r, mc ? mc.x : Infinity) : 0, mx1 = mx ? Math.max(mx.x + mx.r, mc ? mc.x + mc.w : -Infinity) : 0;
+    d.maxBox = mx ? [(mx0 - thumbs.safe.l) / unit, (mx1 - thumbs.safe.l) / unit] : null;
     d.stickTop = touch ? (thumbs.stick.restY - thumbs.stick.r - thumbs.safe.t) / unit : 0;
     // Argus's unfolded calls and his offer cover part of the foot of the screen: what is left of it, for the subtitles.
     d.clear = null; d.lift = 0;

@@ -4,7 +4,7 @@ import { operator } from '../weft_host.js';
 import { active, SHOWN } from '../deep.js';
 import { hackRows } from '../hacks.js';
 import { latest, spoken } from './notices.js';
-import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow, slab, measure } from './paint.js';
+import { BONE, RED, ICE, DARK, BLUE, MUTED, FACE, MONO, limit, pad, clock, text, rect, line, label, tally, marks, wrap, shadow, slab, measure, lineK } from './paint.js';
 import { campStamp } from './camp.js';
 import { Nm, Up } from '../names.js';
 import { AREAS, levelOf, levelWord, moodOf, moodWord } from '../civic.js';
@@ -284,6 +284,9 @@ function nopeLine(c, X, y, max, fg) {
 // still will not fit, the current step is shown instead (with "or the door Max opened" left off where that is what it
 // takes): the cut in the middle took the instruction itself ("Convince someone, wake them, defend them, and… (2 of 6)").
 const shortCount = s => s.replace(/\s+\((\d+) of (\d+) freed(?: · (\d+) others?)?\)$/, (m, a, b, o) => ` · ${a}/${b}` + (o ? ` +${o}` : ''));
+// The shorter way to say it, on a phone: only while the objective is the rescue's own line (src/story.js rescueLine),
+// never in place of a lesson's, the Warden's, the climax's or anything else (review of stream C). '' : say the count short.
+export const rescueAlt = fl => G.realm !== 'real' && G.stage === 4 && G.objective && G.objective === G.rescueLine && goalText() === G.objective ? (fl && fl.text) || '' : null;
 export function objectiveRows(c, str, max, size, more = false, cap = more ? Infinity : 2, alt = null) {
   const rows = wrap(c, str, max, size, 500, undefined, true);
   if (rows.length <= cap) return rows;
@@ -337,7 +340,7 @@ function mission(c, w, fl, boss) {
   let y = 49;
   const active = d.cue;
   const note = wardenNote(boss);
-  const height = y + rows.length * 20 + (step ? 30 : 0) + (p.auto ? 52 : 0) + (boss ? 46 + (note ? 20 : 0) : 0) + (active ? ACTION_HEIGHT : 0);
+  const height = y + rows.length * 20 * lineK(16) + (step ? 30 : 0) + (p.auto ? 52 : 0) + (boss ? 46 + (note ? 20 : 0) : 0) + (active ? ACTION_HEIGHT : 0);
   if (!objective && !step && !p.auto && !boss && !active) return nopeUp() ? nopeLine(c, X, 40, max, d.fg) : 0;     // nothing drawn: 0, as before
   shadow(c, X, height * .24, max, height * 1.36);
   const pitch = 4 + d.spread * Math.min(5.5, (max - 174) / 40);
@@ -348,7 +351,7 @@ function mission(c, w, fl, boss) {
   }
   c.strokeStyle = d.fg; c.lineWidth = 1.2; c.stroke();
   if (!d.real) rect(c, X + (d.phase - .5) * pitch * 40 - 1.5, 13, 3, 21, RED);
-  for (const row of rows) { text(c, row, X, y, 16, d.fg, 500, 'center', max); y += 20; }
+  for (const row of rows) { text(c, row, X, y, 16, d.fg, 500, 'center', max); y += 20 * lineK(16); }
   if (step) {
     if (defend) {
       const line = warn ? G.stand.n + ' coming   /   ' + Math.ceil(G.stand.t) + 's' : fl.left + ' left';
@@ -569,7 +572,7 @@ function pocket(c, w) {
     const room = Math.max(1, Math.floor(((d.stickTop || 1e9) - 6 - y) / 19)), lines = wrap(c, marks(f.text), wide - 10, 14, 500, undefined, true);
     if (lines.length > room) { lines.length = room; lines[room - 1] = lines[room - 1].replace(/[\s.,;:]*\S*$/, '') + '…'; }
     y += 2;
-    for (const str of lines) { text(c, str, x, y, 14, fg, 500, 'left', wide - 10); y += 19; }
+    for (const str of lines) { text(c, str, x, y, 14, fg, 500, 'left', wide - 10); y += 19 * lineK(14); }
   } else if (d.more ? !d.combat || d.detail : d.counts) {
     const f = freedSplit(G.freed, G.goal);
     if (G.stage >= 2) row(f.named + ' of ' + f.goal + ' freed' + (f.others ? ' · +' + f.others : ''), 500);
@@ -670,8 +673,8 @@ function condensed(c, w, h, flow, floor, boss) {
     c.save(); c.globalAlpha *= 1 - cardCover();          // under a notice card (src/ui/civic.js) it steps back
     shadow(c,mid,y+7,span,82);
     // On a phone it stays clear of Max's button, high in the right-hand arc: one line under the action cue, two without.
-    for (const line of objectiveRows(c,goalText(),span,15,d.more,d.card && !d.more ? 1 : d.touch ? (active ? 1 : 2) : d.more ? Infinity : 2,d.touch && G.realm !== 'real' ? flow.text || '' : null)) {      // one line over a lesson card
-      text(c,line,mid,y+9,15,fg,500,'center',span); y += 19;
+    for (const line of objectiveRows(c,goalText(),span,15,d.more,d.card && !d.more ? 1 : d.touch ? (active ? 1 : 2) : d.more ? Infinity : 2,d.touch ? rescueAlt(flow) : null)) {      // one line over a lesson card
+      text(c,line,mid,y+9,15,fg,500,'center',span); y += 19 * lineK(15);
     }
     if (flow.step && d.more) { label(c,STEPS[flow.step-1],mid,y+10,fg,'center',span); y += 22; }
     c.restore();

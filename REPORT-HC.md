@@ -87,3 +87,24 @@ interact caption are not claimed: they are known the same frame from `src/touch.
 - Text size 130% on menus/notes: line pitches are fixed; text was checked only by harness, not by eye.
 - Ring chevrons/diamonds and jagged danger rims need a look in 3D perspective (sizes in world px: chevrons ±6 at r+3..11).
 - The canvas measurer in `captionAt` uses an OffscreenCanvas; in node it estimates (0.56 em per letter).
+
+## Review fixes (second pass)
+
+1. HIGH: the phone's shorter objective (`rescueAlt`, instruments.js) is used only while `G.objective` is the rescue line
+   story.js sets (`G.rescueLine`, set beside `stepFourLine`); any other objective (Warden, climax, lessons, stream A's new
+   words) is fitted by the plain cut.
+2. Line pitches grow with the text: `lineK(size)` (paint.js) scales desktop and phone subtitle pitches, names and slots,
+   thoughts, objective rows and the notes' line height. `fit()` is monotonic: headings take half the Text size but never
+   fall under scaled body text.
+3. `plate()` keys include the Text size and the floor: notes, title and camp plates redraw on a change.
+4. Paging: `wait()` moves a line's stored start too; each page gets time for its words (≥ 2.6 s, `PAGE_MIN`), and a line
+   too short for its pages is held on.
+5. MAX's reason plate stays off the mini-map (reaches inward), and `d.maxBox` counts it, so the objective clears it.
+6. MAX's near-miss margin stops at the mini-map (`buttonAt`): a tap on the map opens it.
+7. `columnAt`'s cache key includes the buttons' name widths.
+8. In a fight, never-pressed buttons keep their names even with a lesson spotlight.
+9. Settings tabs with more rows than fit (phone + controller, Camera) scroll with 44 px rows (drag, or keys bring the
+   chosen row into view; a bar shows the position). Notes on a phone reserve the foot for the page-turn buttons.
+11. The font-string cache is bounded; the thumbs' boxes are worked out once a frame, not once a tag.
+12. The title sheet keeps the 12 px floor in real CSS px (`zoomText`).
+Tests: 10 more in tests/uxC-layout.test.mjs (26 in all, 20/20 runs).

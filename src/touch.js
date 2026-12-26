@@ -92,7 +92,7 @@ function wear(b) {
   b.fresh = age >= 0 && age < TOUCH.intro ? 1 - age / TOUCH.intro : 0;
   // In a fight the cluster is not a page of names (Batch H stream C): only the button a lesson is pointing at, one
   // just given, and any not yet pressed once keep theirs; the rest come back when it is over, until learned.
-  const n = used[b.id] || 0, fightQuiet = pad.fight && (spotlit() ? spotlit() !== b.id : n > 0);
+  const n = used[b.id] || 0, fightQuiet = pad.fight && n > 0 && spotlit() !== b.id;
   b.want = getSetting('touchLabels') || b.fresh > 0 || (n < TOUCH.learn && !fightQuiet) ? 1 : 0;
   b.show = fade.get(b.id) ?? b.want;
 }
@@ -129,7 +129,11 @@ export function captionAt(b) {
   const str = String(b.label || '');
   if (b.id === 'max') {
     const tw = Math.min(200 * s, capWidth(str, size)), w = tw + 22 * s, h = 30 * s, below = b.y + b.r + 3 + (b.name ? nameAt(b).h + 3 : 0);
-    const x = Math.min(pad.w - pad.safe.r - 4 - w, Math.max(pad.safe.l + 4, b.x - w / 2));
+    // Under MAX, kept off the mini-map beside it (it reaches inward instead: the objective keeps clear of it, src/ui.js).
+    const m = mapBox();
+    let x = b.x - w / 2;
+    if (pad.lefty) x = Math.max(x, m.x + m.w + 2); else x = Math.min(x, m.x - 2 - w);
+    x = Math.min(pad.w - pad.safe.r - 4 - w, Math.max(pad.safe.l + 4, x));
     return { x, y: below, w, h, tw, size, cx: x + w / 2, cy: below + h / 2 };
   }
   const max = Math.min(230 * s, Math.max(90, pad.lefty ? pad.w - b.x - b.r - 30 : b.x - b.r - 30));
@@ -219,7 +223,7 @@ function columnAt(n, wide) {
   // A number for the layout (no allocation): the screen, the column, and every fixed button's place. Each layout's
   // answer is kept (a few), so the E button coming and going does not search again.
   let key = ((pad.w | 0) * 31 + (pad.h | 0)) * 31 + n * 7 + wide * 13 + (pad.lefty ? 1 : 0) + s * 977 + sf.l * 3 + sf.r * 5 + sf.b * 11 + sf.t * 17;
-  for (const b of pad.buttons) if (!b.pill) { key = (key * 33 + (b.x | 0) * 7 + (b.y | 0) * 13 + b.id.length * 101 + b.id.charCodeAt(0) + b.id.charCodeAt(b.id.length - 1) * 3) % 2147483647; }
+  for (const b of pad.buttons) if (!b.pill) { key = (key * 33 + (b.x | 0) * 7 + (b.y | 0) * 13 + b.id.length * 101 + b.id.charCodeAt(0) + b.id.charCodeAt(b.id.length - 1) * 3 + (b.name ? Math.round(nameAt(b).w) * 17 + b.name.length : 0)) % 2147483647; }      // (a name's width too: Text size changes it)
   if (COL.has(key)) return COL.get(key);
   const fixed = pad.buttons.filter(b => !b.pill);
   const g = TOUCH.grow, top = sf.t + 100 + h / 2, bottom = pad.h - sf.b - 8 - h / 2, span = (n - 1) * pitch;
@@ -358,6 +362,8 @@ function buttonAt(x, y) {
     let d;
     if (b.pill) { if (Math.abs(x - b.x) > b.w / 2 + g * .6 || Math.abs(y - b.y) > b.h / 2 + g * .3) continue; d = Math.hypot(x - b.x, y - b.y) * .5; }
     else { d = Math.hypot(x - b.x, y - b.y); if (d > b.r + g) continue; }
+    // MAX sits beside the mini-map: its near-miss margin stops at the map, which a tap opens (review of stream C).
+    if (b.id === 'max') { const m = mapBox(); if (x >= m.x && x <= m.x + m.w && y >= m.y && y <= m.y + m.h) continue; }
     if (d < bd) { bd = d; best = b; }
   }
   return best;

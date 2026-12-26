@@ -1,7 +1,7 @@
 import { look, locked, device } from '../input.js';
 import { onPad } from '../prompts.js';
 import { G } from '../state.js';
-import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow, measure, safe, textK } from './paint.js';
+import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow, measure, safe, lineK } from './paint.js';
 import { claim } from './boxes.js';
 import { pad as thumbs, captionAt, nameAt } from '../touch.js';
 import { drawAction } from './action.js';
@@ -61,7 +61,7 @@ export function controls(c, w, h, d) {
 // keeps all of its time and is shown when its turn comes. Desktop and tablet-size windows show them together.
 export const turn = { banner: false, voice: false, feed: false, on: false, cine: false };
 let turnT = 0;
-const wait = (line, dt) => { if (line && G.t < line.until) { line.until += dt; if (line.t0 != null) line.t0 += dt; } };
+const wait = (line, dt) => { if (line && G.t < line.until) { line.until += dt; if (line.t0 != null) line.t0 += dt; else if (begun.has(line)) begun.set(line, begun.get(line) + dt); } };
 export function takeTurns(d) {
   const dt = Math.max(0, Math.min(.1, G.t - turnT)); turnT = G.t;
   turn.on = !!d.touch;
@@ -159,17 +159,29 @@ export function ceiling(left, right, unit) {
 function underCaption(left, right, bottom, unit, per) {
   const top = ceiling(left, right, unit);
   if (!isFinite(top)) return per;
-  const room = bottom - top - STRIP.gap - STRIP.name - 10;
-  return Math.max(1, Math.min(per, Math.floor(room / STRIP.pitch) + 1));
+  const K = lineK(16), room = bottom - top - STRIP.gap - STRIP.name * K - 10;
+  return Math.max(1, Math.min(per, Math.floor(room / (STRIP.pitch * K)) + 1));
 }
-// The page of a long line showing now: its lines are shared out over the line's own time.
+// The page of a long line showing now. Each page gets time for its words, and never less than PAGE_MIN seconds; a line
+// too short for that is held on until its last page has had its time (review of stream C: a 7 s line in three-line
+// pages flipped every 2.3 s). Its start is the line's t0, or the moment it was first shown (moved on with it while
+// it waits its turn: wait()).
+export const PAGE_MIN = 2.6, PER_WORD = .3;
 const begun = new WeakMap();
 export function page(line, rows, per) {
   if (rows.length <= per) return rows;
   let t0 = line.t0;
   if (t0 == null) { t0 = begun.get(line); if (t0 == null || t0 > G.t) begun.set(line, t0 = G.t); }
-  const pages = Math.ceil(rows.length / per), life = Math.max(.1, line.until - t0);
-  const i = Math.max(0, Math.min(pages - 1, Math.floor((G.t - t0) / life * pages)));
+  const pages = Math.ceil(rows.length / per), need = [];
+  let total = 0;
+  for (let i = 0; i < pages; i++) {
+    const words = rows.slice(i * per, i * per + per).join(' ').split(/\s+/).filter(Boolean).length;
+    need.push(Math.max(PAGE_MIN, .6 + words * PER_WORD)); total += need[i];
+  }
+  if (line.until - t0 < total) line.until = t0 + total;
+  const life = Math.max(.1, line.until - t0), k = life / total;
+  let at = 0, i = 0;
+  for (; i < pages - 1; i++) { at += need[i] * k; if (G.t - t0 < at) break; }
   return rows.slice(i * per, i * per + per);
 }
 function phoneMessages(c, w, h, d, unit, footer) {
@@ -184,26 +196,26 @@ function phoneMessages(c, w, h, d, unit, footer) {
   // Her thoughts go up under the objective, as before (the foot of the picture is thumbs and buttons).
   if (th && G.t < th.until && !turn.voice && !turn.feed && !cine) {
     const tmax = Math.min(600, w - 440), rows = wrap(c, th.text, tmax, 19, 'italic 400', SERIF, true);
-    const y = Math.max(d.head + 40, h * .27) + (rows.length - 1) * 12;
+    const T = lineK(19), y = Math.max(d.head + 40, h * .27) + (rows.length - 1) * 12 * T;
     c.globalAlpha = d.still ? 1 : limit((th.until - G.t) / 1.2);
-    shadow(c, w / 2, y, tmax, rows.length * 24 + 21);
-    claimHud('thought', w / 2 - tmax / 2, y - (rows.length - 1) * 12 - 14, w / 2 + tmax / 2, y + (rows.length - 1) * 12 + 14);
-    for (let i = 0; i < rows.length; i++) text(c, rows[i], w / 2, y + (i - (rows.length - 1) / 2) * 24, 19, d.fg, 'italic 400', 'center', tmax, SERIF);
+    shadow(c, w / 2, y, tmax, rows.length * 24 * T + 21);
+    claimHud('thought', w / 2 - tmax / 2, y - (rows.length - 1) * 12 * T - 14, w / 2 + tmax / 2, y + (rows.length - 1) * 12 * T + 14);
+    for (let i = 0; i < rows.length; i++) text(c, rows[i], w / 2, y + (i - (rows.length - 1) / 2) * 24 * T, 19, d.fg, 'italic 400', 'center', tmax, SERIF);
     c.globalAlpha = 1;
   }
   // From the foot up: Control (or a loudspeaker), Max's radio above, a voice above that. Each block: its name over its
   // first line (beside it there is no room on a phone), a bar down its left side, its lines.
-  let y = bottom, pitch = STRIP.pitch * Math.min(1.25, Math.max(1, textK()));
+  let y = bottom; const pitch = STRIP.pitch * lineK(16), nameH = STRIP.name * lineK(16);
   const block = (who, name, ink, line, rows, size, weight, face, bar) => {
     const shown = page(line, rows, per), top = y - (shown.length - 1) * pitch;
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - (line.t0 ?? G.t - 1)) / .2, (line.until - G.t) / .6));
-    label(c, name, x, top - STRIP.name, ink, 'left', max);
+    label(c, name, x, top - nameH, ink, 'left', max);
     rect(c, x - 10, top - 9, 2, (shown.length - 1) * pitch + 18, bar);
     for (let i = 0; i < shown.length; i++) text(c, shown[i], x, top + i * pitch, size, ink, weight, 'left', max, face);
     const more = rows.length > shown.length;
-    slot(who, top - STRIP.name - 8, y + 10, x - 12, x + max);
+    slot(who, top - nameH - 8, y + 10, x - 12, x + max);
     c.globalAlpha = 1;
-    y = top - STRIP.name - 14;
+    y = top - nameH - 14;
     return more;
   };
   if (speaking) block('control', tl.who || Up.control, BONE, tl, wrap(c, tl.text, max, 16, 500, undefined, true), 16, 500, undefined, d.accent);
@@ -218,26 +230,28 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   if (turn.banner) return;                     // the banner has the screen
   if (d.touch) { d.head = head; return phoneMessages(c, w, h, d, unit, footer); }
   const th = G.thought, tl = G.tallyLine, cine = cineUp(d);
+  // Line pitches grow with the text (Text size, and the floor): L for 16-unit lines, T for her 19-unit thoughts.
+  const K = lineK(16), L = 20 * K, T = lineK(19);
   const speaking = tl && G.t < tl.until && !d.real && !cine;
   // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons. Argus's calls unfold
   // over the acting side of it, so while they are open the lines are set in what is left (d.clear).
   let max = d.compact ? w-252 : Math.min(600,w-680), left = (w-max)/2;
   const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
-  const bottom = h-footer-(d.lift || 0)-(unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
+  const bottom = h-footer-(d.lift || 0)-(unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)* L;
   // Argus's line sits where Lethe's does, or stacked above it when both are talking. He is only heard inside the game.
   const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away && !cine;
   const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];
-  const over = speaking && tl.who ? 48 : 34;            // a loudspeaker's line carries its name above it: clear that too
-  const tickTop = (speaking ? top-over : bottom)-(said.length-1)*20;
+  const over = (speaking && tl.who ? 48 : 34) * K;            // a loudspeaker's line carries its name above it: clear that too
+  const tickTop = (speaking ? top-over : bottom)-(said.length-1)* L;
   if (th && G.t < th.until && !turn.voice && !turn.feed && !cine) {
     const max = Math.min(600, w - (d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
-    const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31 : speaking ? top-(tl.who ? 45 : 31) : h-footer-20);
-    const y = base - (rows.length - 1) * 12;
+    const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31*K : speaking ? top-(tl.who ? 45 : 31)*K : h-footer-20);
+    const y = base - (rows.length - 1) * 12 * T;
     c.globalAlpha = d.still ? 1 : limit((th.until - G.t) / 1.2);
-    shadow(c, w / 2, y, max, rows.length * 24 + 21);
-    slot('thought', y - (rows.length - 1) * 12 - 12, y + (rows.length - 1) * 12 + 12, w / 2 - max / 2, w / 2 + max / 2);
+    shadow(c, w / 2, y, max, rows.length * 24 * T + 21);
+    slot('thought', y - (rows.length - 1) * 12 * T - 12, y + (rows.length - 1) * 12 * T + 12, w / 2 - max / 2, w / 2 + max / 2);
     for (let i = 0; i < rows.length; i++) {
-      text(c, rows[i], w / 2, y + (i - (rows.length - 1) / 2) * 24, 19, d.fg, 'italic 400', 'center', max, SERIF);
+      text(c, rows[i], w / 2, y + (i - (rows.length - 1) / 2) * 24 * T, 19, d.fg, 'italic 400', 'center', max, SERIF);
     }
     c.globalAlpha = 1;
   }
@@ -245,31 +259,31 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   if (calling) {
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - tk.t0) / .15, (tk.until - G.t) / .6));
     label(c, Up.max, x - 23, tickTop + 1, BLUE, 'right');
-    rect(c, x - 14, tickTop - 9, 2, (said.length-1)*20 + 18, BLUE);
-    for (let i = 0; i < said.length; i++) text(c, said[i], x, tickTop + i * 20, 16, ICE, 500, 'left', max);
-    slot('max', tickTop - 10, tickTop + (said.length - 1) * 20 + 10, x - 90, x + max);
+    rect(c, x - 14, tickTop - 9, 2, (said.length-1)* L + 18, BLUE);
+    for (let i = 0; i < said.length; i++) text(c, said[i], x, tickTop + i * L, 16, ICE, 500, 'left', max);
+    slot('max', tickTop - 10, tickTop + (said.length - 1) * L + 10, x - 90, x + max);
     c.globalAlpha = 1;
   }
   const vo = G.voice;
   if (vo && G.t < vo.until && !d.real && !turn.feed && !vo.cine) {
     // Adrian is a thought-coloured line (it is him, and it is not); Charon speaks plainly, from somewhere else.
     const adrian = vo.who === 'Adrian', ink = adrian ? '#f2c46b' : BONE, rows = wrap(c, vo.text, max, 16, adrian ? 'italic 500' : 500, adrian ? SERIF : undefined, true);
-    const vy = (calling ? tickTop : speaking ? top : bottom) - (calling ? 34 : speaking ? over : 0) - (rows.length - 1) * 20;
+    const vy = (calling ? tickTop : speaking ? top : bottom) - (calling ? 34 * K : speaking ? over : 0) - (rows.length - 1) * L;
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - vo.t0) / .25, (vo.until - G.t) / .6));
     label(c, vo.who.toUpperCase(), x - 23, vy + 1, ink, 'right');
-    rect(c, x - 14, vy - 9, 2, (rows.length - 1) * 20 + 18, ink);
-    for (let i = 0; i < rows.length; i++) text(c, rows[i], x, vy + i * 20, 16, ink, adrian ? 'italic 500' : 500, 'left', max, adrian ? SERIF : undefined);
-    slot('voice', vy - 10, vy + (rows.length - 1) * 20 + 10, x - 90, x + max);
+    rect(c, x - 14, vy - 9, 2, (rows.length - 1) * L + 18, ink);
+    for (let i = 0; i < rows.length; i++) text(c, rows[i], x, vy + i * L, 16, ink, adrian ? 'italic 500' : 500, 'left', max, adrian ? SERIF : undefined);
+    slot('voice', vy - 10, vy + (rows.length - 1) * L + 10, x - 90, x + max);
     c.globalAlpha = 1;
   }
   if (!speaking) return;
   c.globalAlpha = d.still ? 1 : limit((tl.until - G.t) / .6);
   // The loudspeakers (src/civic.js) say so, over the line: the longer name would run into the keys beside it.
-  if (tl.who) label(c, tl.who, x, top - 21, BONE, 'left', max);
+  if (tl.who) label(c, tl.who, x, top - 21 * K, BONE, 'left', max);
   else label(c, Up.control, x - 23, top + 1, BONE, 'right');
   rect(c, x - 14, top - 9, 2, bottom - top + 18, d.accent);
-  for (let i = 0; i < lines.length; i++) text(c, lines[i], x, top + i * 20, 16, BONE, 500, 'left', max);
-  slot('control', top - (tl.who ? 29 : 10), bottom + 10, x - 90, x + max);
+  for (let i = 0; i < lines.length; i++) text(c, lines[i], x, top + i * L, 16, BONE, 500, 'left', max);
+  slot('control', top - (tl.who ? 29 * K : 10), bottom + 10, x - 90, x + max);
   c.globalAlpha = 1;
 }
 

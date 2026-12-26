@@ -263,3 +263,126 @@ test('Settings on a phone: no mouse or controller rows; Text size under GAME; no
   assert.ok(zones().some(z => z.key === 'opt1_2'), 'Text size: three choices on GAME');
   G.help = false; G.menu = null;
 });
+
+/* ---------- the review of stream C ---------- */
+
+test('review 1: the phone only says the rescue step instead of the objective while the objective is the rescue line', () => {
+  street(568, 320);
+  const fl = { step: 1, text: 'Convince a sleeper: talk, make your case  (2 of 6 freed)' };
+  G.stage = 5; G.objective = 'The Warden has come to reconcile you'; G.rescueLine = 'Walk Amara to the clock tower  (2 of 6 freed)';
+  assert.equal(I.rescueAlt(fl), null, 'stage 5: never the rescue step');
+  G.stage = 4; G.objective = "Ruth's lesson: beat the Watcher";
+  assert.equal(I.rescueAlt(fl), null, "a lesson's objective: never the rescue step");
+  G.objective = G.rescueLine;
+  assert.equal(I.rescueAlt(fl), fl.text, 'the rescue line itself: the step may stand in');
+  // any objective text still fits one row by the old cut (stream A may rewrite the words)
+  const c = rec(); const rows = I.objectiveRows(c, 'The Warden has come to reconcile you, and it will not stop until you are filed', 160, 15, false, 1, I.rescueAlt(fl) === null ? null : '');
+  assert.equal(rows.length, 1); assert.match(rows[0], /^The Warden/);
+  G.stage = 4; G.rescueLine = null;
+});
+
+test('review 2: line pitches grow with Text size; headings stay at least as big as the body; sizes are monotonic', () => {
+  for (const k of [1, 1.15, 1.3]) for (const u of [.7, 1, 2]) {
+    P.textUnit(u, k);
+    let last = 0;
+    for (let s = 8; s <= 70; s += .5) { const f = P.fit(s); assert.ok(f >= last - 1e-9, `k ${k} unit ${u}: fit(${s}) ${f} < ${last}`); last = f; }
+  }
+  P.textUnit(1, 1.3); assert.ok(Math.abs(P.lineK(16) - 1.3) < 1e-9); P.textUnit(1, 1);
+  // Desktop subtitles at 130%: consecutive lines are at least a font size apart.
+  street(1280, 720, 'keys', { text: 1.3 }); const r = frames(1280, 720, 'keys', 2);
+  const lines = r.said.filter(t => LONG.includes(t.s) && t.s.length > 8).sort((a, b) => a.box[1] - b.box[1]);
+  assert.ok(lines.length >= 2, 'two lines or more');
+  for (let i = 1; i < lines.length; i++) assert.ok(lines[i].box[1] - lines[i - 1].box[1] >= lines[i].px - 1e-6, `line gap ${(lines[i].box[1] - lines[i - 1].box[1]).toFixed(1)} vs ${lines[i].px.toFixed(1)} px`);
+});
+
+test('review 3: a cached plate is drawn again when the Text size (or the floor) changes', () => {
+  const pl = P.plate(); let n = 0;
+  const ctx = { save() {}, restore() {}, drawImage() {} }, make = () => ({ width: 0, height: 0, getContext: () => ({ setTransform() {}, clearRect() {}, save() {}, restore() {}, textBaseline: '' }) });
+  P.textUnit(1, 1); pl(ctx, 10, 10, 1, 'k', () => n++, make); pl(ctx, 10, 10, 1, 'k', () => n++, make);
+  assert.equal(n, 1, 'kept');
+  P.textUnit(1, 1.3); pl(ctx, 10, 10, 1, 'k', () => n++, make); assert.equal(n, 2, 'a new Text size redraws');
+  P.textUnit(1, 1);
+});
+
+test('review 4: pages get time for their words (at least PAGE_MIN each), the line is held on if needed, and waiting moves the page start', () => {
+  const rows = ['one two three four', 'five six seven eight', 'nine ten', 'eleven twelve', 'thirteen', 'fourteen'];
+  G.t = 100; const line = { text: 'x', until: 107 };          // a flat 7 s tally line, no t0
+  assert.deepEqual(N.page(line, rows, 2), rows.slice(0, 2));
+  assert.ok(line.until - 100 >= 3 * N.PAGE_MIN - 1e-9, 'held on so each of three pages has its time: ' + (line.until - 100));
+  G.t = 100 + N.PAGE_MIN - .1; assert.deepEqual(N.page(line, rows, 2), rows.slice(0, 2), 'not turned before its minimum');
+  // a cinema line holds it: takeTurns' wait moves until and the start together, so the page does not jump
+  const d = { touch: true, real: false };
+  G.cine = null; G.voice = { cine: true, until: G.t + 10, text: 'x', who: 'Adrian', t0: G.t };
+  G.tallyLine = line; const before = line.until;
+  for (let i = 0; i < 20; i++) { G.t += .1; N.takeTurns(d); }
+  assert.ok(line.until > before + 1.5, 'until moved on');
+  assert.deepEqual(N.page(line, rows, 2), rows.slice(0, 2), 'still the first page after waiting');
+  G.voice = null; G.tallyLine = null;
+});
+
+test("review 5: MAX's reason plate keeps off the mini-map, and the objective keeps off the plate", () => {
+  for (const [w, h] of PHONES) for (const lefty of [false, true]) {
+    street(w, h, 'touch', { lefty }); T.layout('play', true);
+    const m = T.pad.buttons.find(b => b.id === 'max'); m.label = 'DOWN 12s';
+    const a = T.captionAt(m), mb = T.mapBox();
+    assert.ok(!clash([a.x, a.y, a.x + a.w, a.y + a.h], [mb.x, mb.y, mb.x + mb.w, mb.y + mb.h]), `${w}x${h}${lefty ? ' lefty' : ''}: reason off the map`);
+    const unit = T.hudUnit(w, h), W = w / unit;
+    const d = { touch: true, lefty, maxBox: [(Math.min(m.x - m.r, a.x)) / unit, (Math.max(m.x + m.r, a.x + a.w)) / unit] };
+    const [span, mid] = I.objectiveSpan(W, d);
+    if (!lefty) assert.ok(mid + span / 2 <= d.maxBox[0] - 8 + 1e-6, `${w}x${h}: objective ends before the plate`);
+    else assert.ok(mid - span / 2 >= d.maxBox[1] + 8 - 1e-6, `${w}x${h} lefty: objective starts after the plate`);
+  }
+  // and ui.js counts the plate in d.maxBox
+  assert.match(readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8'), /mx && mx\.label \? captionAt\(mx\)/);
+});
+
+test("review 6: a tap on the mini-map beside MAX opens the map, it is not MAX's near miss", () => {
+  street(568, 320); frames(568, 320, 'touch', 2);
+  const m = T.pad.buttons.find(b => b.id === 'max'), mb = T.mapBox();
+  const x = m.lefty ? m.x - m.r - 4 : mb.x + 3, y = m.y;      // inside the map, within MAX's margin
+  assert.ok(Math.hypot(x - m.x, y - m.y) <= m.r + T.TOUCH.grow, 'the point is within MAX\'s old margin');
+  const pt = T.touchDown(77, x, y); assert.notEqual(pt.role, 'button', 'not a press on MAX'); T.touchUp(77, x, y);
+});
+
+test("review 7: Max's calls never lie over a button's name when the Text size grows after a layout", () => {
+  for (const text of [1, 1.3]) {
+    street(667, 375, 'touch', { text: 1 }); G.op.unlocked = true; G.op.slack = 100; G.tick = { offer: { label: 'RING THE NEXT STREET', cost: 20, until: G.t + 9 } };
+    T.pad.fan = true; T.layout('play', true); S.setSetting('textSize', text); T.layout('play', true);
+    const pills = T.pad.buttons.filter(b => b.pill);
+    for (const b of T.pad.buttons.filter(b => !b.pill && b.name)) { const n = T.nameAt(b); for (const q of pills) assert.ok(!clash([n.x, n.y, n.x + n.w, n.y + n.h], [q.x - q.w / 2, q.y - q.h / 2, q.x + q.w / 2, q.y + q.h / 2]), `${text}: ${q.id} over ${b.id}'s name`); }
+    T.pad.fan = false; G.tick = null;
+  }
+});
+
+test('review 8: in a fight with a lesson spotlight, a never-pressed button keeps its name', () => {
+  street(844, 390); T.layout('play', true);
+  const b = T.pad.buttons.find(x => x.id === 'strike'); T.touchDown(9, b.x, b.y); T.touchUp(9, b.x, b.y);
+  T.pad.fight = true; T.spotlight('dodge'); T.layout('play', true);
+  const want = id => !!T.pad.buttons.find(x => x.id === id)?.want;
+  assert.ok(want('dodge'), 'the spotlit one'); assert.ok(want('kick'), 'never pressed: kept'); assert.ok(!want('strike'), 'pressed: quiet in the fight');
+  T.spotlight(null); T.pad.fight = false;
+});
+
+test('review 9: a Settings tab with more rows than fit scrolls at 44 px rows; the notes page turns sit under the rule', () => {
+  street(568, 320, 'pad'); openSettings('pause'); G.menu.tab = 0;
+  frames(568, 320, 'pad', 1);
+  const rows = zones().filter(z => /^(sw|drag|opt|act|flip)/.test(z.key));
+  assert.ok(rows.every(z => z.h >= 44 - 1e-6 || z.y + z.h >= 320 - 34 || z.y <= 120), 'rows 44 px (or cut at the list edge)');
+  assert.ok(zones().some(z => z.scroll), 'the rows carry a drag that scrolls them');
+  // keys or the pad on the last row: it is brought into view, whole
+  G.menu.sel = 5; frames(568, 320, 'pad', 1);
+  assert.ok(G.menu.off > 0, 'the list scrolled'); const last = zones().find(z => z.key === 'sw5');
+  assert.ok(last && last.h >= 44 - 1e-6, 'the last row in reach, 44 px tall');
+  G.help = false; G.menu = null;
+  // notes on a phone: the page buttons below every line of the page
+  street(568, 320); G.tallyLine = null; G.help = true; G.menu = null; G.notesPage = 0; const r = frames(568, 320, 'touch', 2);
+  const pb = zones().filter(z => z.key === 'pagePrev' || z.key === 'pageNext');
+  for (const z of pb) for (const t of r.said) if (!/TAP|01/.test(t.s)) assert.ok(!clash(t.box, [z.x, z.y, z.x + z.w, z.y + z.h]), `"${t.s.slice(0, 20)}" under a page button`);
+  G.help = false;
+});
+
+test('review 12: the title on a phone keeps the 12 px floor in real CSS px', () => {
+  street(568, 320); G.started = false; const r = frames(568, 320, 'touch', 2); G.started = true;
+  const min = Math.min(...r.said.map(t => t.px));
+  assert.ok(min >= 12 - 1e-6, 'smallest title text ' + min.toFixed(1) + ' px');
+});
