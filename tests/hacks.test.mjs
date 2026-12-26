@@ -106,8 +106,9 @@ test('gating: cameras when Max comes on, doors and traffic with the first rescue
   assert(!H.unlocked('notice'), 'but the City is frozen under the Warden: no notice to change');
   G.stage = 4; G.op.unlocked = false; assert(!H.unlocked('cam'), 'not before Max is on the line');
   // The street is told when a new one comes.
-  reset(); G.act = 2; const n = G.feed.length; H.updateHacks(0.01);
-  assert(G.feed.slice(0, G.feed.length - n + 2).some(f => /open a building/.test(f.text)));
+  // (Batch H: one short line each, NEWS_GAP seconds apart: "New: {ask2} Open door".)
+  reset(); G.act = 2; const n = G.feed.length; H.updateHacks(0.01); G.t += H.NEWS_GAP; H.updateHacks(0.01);
+  assert(G.feed.slice(0, G.feed.length - n + 2).some(f => f.text === 'New: {ask2} Open door'));
   assert.equal(H.refusal('traffic', H.JUNCS[0]).startsWith('not yet'), true);
 });
 
