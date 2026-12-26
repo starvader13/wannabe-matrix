@@ -472,7 +472,7 @@ test('every hint follows the device in hand, at once, from one table', () => {
   assert.equal(padStyle('Some Unknown Pad'), 'xbox'); assert.equal(padStyle(undefined), 'xbox');
   const ps = street({ id: PS }); tap(ps.gp, 'X');
   assert.equal(device.style, 'ps');
-  assert.equal(spoken('{dodge} {strike} {kick} {use} {run} {focus} {help}'), 'Cross Square Triangle Circle R2 L2 Options');
+  assert.equal(spoken('{dodge} {strike} {kick} {use} {run} {focus} {help}'), 'Cross Square Triangle Circle Cross L2 Options');   // run is A held (tap dodge, hold run: owner 2026-12-26)
   useDevice('pad', 'nintendo');
   assert.equal(spoken('{dodge} {use}'), 'B A', 'a Nintendo pad is lettered by where the button is');
 
@@ -497,7 +497,7 @@ test('every hint follows the device in hand, at once, from one table', () => {
   const plain = measure(m.c, 'Press  to dodge'), withButton = measure(m.c, 'Press {dodge} to dodge');
   assert.ok(Math.abs(withButton - plain - 1.42 * 13) < 1e-9);
   const rows = wrap(m.c, 'Hold {run} and keep pushing straight into the wall to climb. Up there, {run} carries you across.', 200, 13);
-  assert.ok(rows.length > 1 && rows.every(r => measure(m.c, r) <= 200) && rows.join(' ').includes(GLYPH.RT));
+  assert.ok(rows.length > 1 && rows.every(r => measure(m.c, r) <= 200) && rows.join(' ').includes(GLYPH.A));   // run: A held;
 
   // The cue over the action bar names the action; it is the same cue on either device.
   p.focusOn = true; G.player = p; G.rank = 1;

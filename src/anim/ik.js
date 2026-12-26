@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from '../../vendor/three/three.module.js';
 import { clamp, lerp } from '../util.js';
 import { PUSH, CLIMB } from '../traversal.js';
 import { climbFoot, wallFoot, climbPose } from './climb.js';
+import { PUSH_OFF, TOUCH } from './dodge.js';
 import { smooth, mix, cycle } from './motion.js';
 
 const vector = () => new Vector3(), rotation = () => new Quaternion();
@@ -63,6 +64,8 @@ export class Foot {
   correction = vector(); pinned = false;
   brakeFrom = vector(); braking = false;
   catchToe = vector(); braced = false;
+  raw = vector(); offs = vector(); ankle = vector(); base = vector(); seen = false;   // the captured ankle (and its toe) this frame; the solved ankle and the root last frame
+  dgAnchor = vector(); dgStart = vector(); dgLand = vector(); dgPlanted = false; dgDown = false;
   locked = false; slide = 0; support = 0; valid = false; weight = 0;
   constructor(bones, side, sign) {
     this.sign = sign;
@@ -109,10 +112,11 @@ export class Foot {
     }
     this.toe.updateWorldMatrix(true,false);
     position(this.foot,raw); position(this.toe,tip);
+    this.raw.copy(raw);
     position(this.foot.parent.parent,hip); position(this.foot.parent,knee);
     const loaded = p.runner && (m.stopping || s.dodge || m.stop > .24 || Math.abs(m.turn) > .34);
     const reach = (hip.distanceTo(knee) + knee.distanceTo(raw)) * (body.brace ? .999-.039*body.brace : loaded ? .98 : .999-.02*smooth(0,.27,fast));
-    offset.subVectors(tip, raw);
+    offset.subVectors(tip, raw); this.offs.copy(offset);
     local.subVectors(raw,g.position).applyQuaternion(inv.copy(yawQ).invert()).divideScalar(k);
 
     // A shuffle carries the foot along the line of travel. The chest stays square.
@@ -308,8 +312,9 @@ export class Foot {
     this.landed = this.locked && !this.valid;
     this.valid = this.locked;
     this.last.copy(this.ball);
+    position(this.foot,this.ankle); this.base.copy(body.g.position); this.seen = true;
   }
-  release() { this.braced = this.braking = this.pinned = false; this.weight = this.slide = this.support = 0; this.landed = this.valid = this.locked = false; this.free = true; }
+  release() { this.seen = false; this.braced = this.braking = this.pinned = false; this.weight = this.slide = this.support = 0; this.landed = this.valid = this.locked = false; this.free = true; }
 }
 
 // A shoe on a building's face (src/anim/climb.js says when, and at what height): the sole rolled flat onto the wall,
@@ -365,6 +370,89 @@ function wallFeet(body, s) {
   }
 }
 
+// Iris's shoes through a dodge (src/anim/dodge.js): the push shoe holds its place on the pavement and drives, then
+// gathers under her; the near shoe comes up at once (up before it moves, so it never skates), rides with her reaching
+// the way she goes, and comes down where she will stop, which it holds through the settle. Each starts from where it
+// really was last frame, so nothing jumps going in. Both are handed back to the stride by d.w. Returns how far the
+// hips must come down for the legs to reach (world units), as Foot.plan does.
+const dir = vector(), want = vector(), hipAt = vector(), kneeAt = vector(), ankleAt = vector();
+function dodgeFeet(body, s, d) {
+  const g = body.g, k = g.scale.y, root = g.position, u = d.r == null ? d.u : 1;
+  const floor = d.floor ?? (s.ground ? s.ground(root.x,root.z) : root.y);
+  dir.set(Math.sin(d.dir),0,Math.cos(d.dir));
+  let need = 0;
+  for (const f of body.feet) {
+    // The ankle's height with the shoe on the pavement, as the shoe is turned now (Foot.plan keeps the toe there).
+    const ground = floor+Math.max(f.sole*k-f.offs.y,f.heel*k-.009*k);
+    if (d.fresh) {
+      f.dgAnchor.copy(f.seen ? f.ankle : f.raw);
+      f.dgPlanted = f.dgAnchor.y < ground+.04*k;
+      if (f.dgPlanted) f.dgAnchor.y = ground;
+      // Off the ground, a shoe goes on with her from where it was against her last frame.
+      f.dgStart.subVectors(f.dgAnchor,f.seen ? f.base : root);
+      f.dgDown = false;
+    }
+    if (f.sign === d.lead) {
+      // On the run it comes down as the dodge ends, onto the stride's own catch, so the run's next plant is this one.
+      const touch = d.moving > .5 ? 1 : TOUCH;
+      // Where it lands: under her where she stops, as the stance (or the stride) has it; until that is within a
+      // leg's reach, as far on as it can (the body travels on over the planted shoe).
+      // (On the run the stride's own catch already reaches ahead. Not down yet when the dodge's clock ran out, at a low
+      // frame rate: it comes down in her stance where she has stopped.)
+      if (!f.dgDown) {
+        f.dgLand.subVectors(f.raw,root).addScaledVector(dir,Math.min(d.rest,(.12-.1*d.moving)*k)).add(root); f.dgLand.y = ground;
+      }
+      if (!f.dgDown && d.r == null && u < touch) {
+        // Up first, then along: carried with her, reaching out the way she goes, toward where it will come down.
+        want.subVectors(f.raw,root).addScaledVector(dir,(.12-.1*d.moving)*k*smooth(.1,.6,u));
+        want.lerpVectors(f.dgStart,want,smooth(0,.4,u)).add(root);
+        if (f.dgPlanted) {
+          const along = smooth(.05,.3,u);
+          want.x = lerp(f.dgAnchor.x,want.x,along); want.z = lerp(f.dgAnchor.z,want.z,along);
+        }
+        const come = smooth(.72,touch,u), air = (.08*Math.sin(Math.PI*smooth(0,touch,u))+.04*smooth(0,.17,u))*k;
+        want.y = Math.max(want.y,ground+air);
+        // Over its landing, still just off the pavement until it is set down on it.
+        want.x = lerp(want.x,f.dgLand.x,come); want.z = lerp(want.z,f.dgLand.z,come);
+        want.y = lerp(want.y,ground+air*.5*(touch < 1 ? 1-smooth(touch-.07,touch,u) : 1),come);
+      } else {
+        f.dgDown = true;
+        want.copy(f.dgLand);
+        // Standing, the stance takes this shoe over where it is: its plant is this one (no slide as the shoes are
+        // handed back). On the run the stride plants it itself, here, on its catch.
+        if (d.moving <= .5) { f.anchor.copy(f.dgLand).add(f.offs); f.anchor.y = floor+f.sole*k; f.locked = true; f.free = false; }
+      }
+    } else {
+      // Drive off the pavement, then gather under her (on the run the stride's own swing carries it).
+      // At this pace the drive is over in a moment: the heel is up at once, the toe leaves as she goes.
+      const lift = (d.r == null ? .055*smooth(0,PUSH_OFF+.08,u)+.05*smooth(PUSH_OFF,.5,u) : .105*(1-smooth(0,.55,d.r)))*(1-.6*d.moving)*k;
+      want.copy(f.raw); want.y = Math.max(want.y,ground+lift);
+      if (f.dgPlanted) {
+        const go = d.r == null ? smooth(PUSH_OFF*.6,.5,u) : 1;
+        want.x = lerp(f.dgAnchor.x,want.x,go); want.z = lerp(f.dgAnchor.z,want.z,go);
+      } else want.lerp(ankleAt.copy(f.dgStart).add(root),1-smooth(0,.3,u));
+    }
+    want.y = Math.max(want.y,ground);
+    const knee = f.foot.parent, hip = knee.parent;
+    position(hip,hipAt); position(knee,kneeAt); position(f.foot,ankleAt);
+    const reach = (hipAt.distanceTo(kneeAt)+kneeAt.distanceTo(ankleAt))*.985;
+    if (f.sign !== d.lead) {
+      // The push leg straightens as she goes and the shoe rolls up off its toe: past full stretch it follows her
+      // (up and off the ground), never dragging the hips down after it.
+      // (Never quite straight: a locked knee would snap as it unlocked.)
+      const gap = want.distanceTo(hipAt), most = .93*reach;
+      if (gap > most) want.sub(hipAt).multiplyScalar(most/gap).add(hipAt);
+      f.goal.lerp(want,d.w);
+      continue;
+    }
+    f.goal.lerp(want,d.w);
+    // How far down the hips must come for the near leg to reach its landing.
+    const dx = f.goal.x-hipAt.x, dz = f.goal.z-hipAt.z;
+    need = Math.max(need,hipAt.y-f.goal.y-Math.sqrt(Math.max(0,reach*reach-dx*dx-dz*dz)));
+  }
+  return need;
+}
+
 export function feet(body, s, dt, strength) {
   const left = body.feet[0], right = body.feet[1];
   const kick = body.strike?.keys[4] === 'RightFoot' ? body.strike.weight : 0;
@@ -380,7 +468,10 @@ export function feet(body, s, dt, strength) {
   }
   if (flight) strength *= 1-kick;
   const l = left.plan(body, s, dt, strength), r = right.plan(body, s, dt, strength*(1-kick));
-  const drop = Math.min(.125,Math.max(l,r) / body.g.scale.y) * strength * (1-body.aimWeight);
+  let need = Math.max(l,r);
+  const d = body.dg;
+  if (d && d.w > .001 && !kick) need = lerp(need,dodgeFeet(body,s,d),d.w);
+  const drop = Math.min(.125,need / body.g.scale.y) * strength * (1-body.aimWeight);
   body.lower = Math.max(drop,mix(body.lower,drop,21,dt));
   body.model.position.y -= body.lower * (1-body.aimWeight);
   left.plant(body,dt);

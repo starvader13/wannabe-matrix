@@ -28,7 +28,7 @@ export function actionCue(p) {
   if (p.moving && speed > 35 && !p.roof && !p.dodge && p.dodgeCd <= 0 &&
       p.atk.phase === 'idle' && !p.reaction && !p.landing && !(p.dropT > 0)) {
     const over = vaultFrom(p,p.vx/speed,p.vy/speed,vaultReach(p));
-    // Shift takes her over it as she arrives. (Space still does it on demand.)
+    // The run (Space held) takes her over it as she arrives; a press of Space does it on demand.
     if (over && (!over.on.len || G.rank >= 2)) return ['{RUN}',over.on.len ? 'Car vault' : 'Hop',null];
   }
   return null;

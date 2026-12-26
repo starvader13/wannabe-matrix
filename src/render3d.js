@@ -10,8 +10,8 @@ import { G } from './state.js';
 import { view, onView } from './view.js';
 import { writeNow } from './checkpoint.js';
 import { TOWER_HALF, T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUILD, TOWER, buildings, trees, plaza, tileAt, addSolid, solidList, lampPosts, LAMP_R } from './world.js';
-import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y, shouldRelease, letGo } from './input.js';
-import { DODGE, LEAP, dodgeHeight, dropHeight, airHeight, vaultDistance, leapDistance, CLIMB, climbHeight, climbSteps, wallRise, WALL, kickHeight } from './traversal.js';
+import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y, shouldRelease, letGo, runHeld } from './input.js';
+import { DODGE, LEAP, dodgeHeight, dodgeDistance, dropHeight, airHeight, vaultDistance, leapDistance, CLIMB, climbHeight, climbSteps, wallRise, WALL, kickHeight } from './traversal.js';
 import { DROP, canSprint } from './player.js';
 import { dressStreet, aimLens, watchProps, seeProps, detail as streetDetail } from './street3d.js';
 import { plantTrees, wind, setLeaves, crownClear } from './foliage.js';
@@ -1021,6 +1021,11 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
   s.blocked = !!dg?.blocked;
   s.dodge = !!dg && !dg.leap;
   s.dodgeU = s.dodge ? clamp(1-dg.t/DODGE,0,1) : 0;
+  // Which way the dodge goes (a yaw, as s.yaw), how much ground it has still to cover and the pavement under its hop:
+  // the near shoe lands where she will stop (src/anim/dodge.js, src/anim/ik.js dodgeFeet).
+  s.dodgeDir = s.dodge ? Math.atan2(dg.dx,dg.dy) : null;
+  s.dodgeRest = s.dodge && !dg.blocked ? (dodgeDistance(1)-dodgeDistance(s.dodgeU))*S*(G.slow ? .62 : 1) : 0;
+  s.dodgeFloor = s.dodge ? (o.y || 0)+A.h : null;
   // On the wall: up it in three steps, then down into the coil. Off it: the kick's floating arc to the landing.
   let air = wr ? wallRise(s.wall)-WALL.sink*smooth(WALL.coil,1,s.wall) : 0;
   if (s.dodge && !s.blocked && !(e.perfectT > 0)) air = dodgeHeight(s.dodgeU);
@@ -1099,7 +1104,9 @@ function poseBody(A,e,o,dx,dz,dt,reset) {
     s.look = s.yaw + .35*clamp(angDiff(s.look,s.yaw),-1,1);
   }
   if (s.reaction && !s.reaction.fall) s.yaw = body.motion.yaw ?? s.yaw;
-  if (t && guard && !s.reaction && !dg && !wr && !k && !s.aim && !recoil && s.range < 4) s.yaw = s.look;
+  // In a fight a dodge on the ground keeps her eyes and chest on the one she is slipping (a sidestep, a lean back),
+  // instead of whipping round to face the way she goes and back again.
+  if (t && guard && !s.reaction && !dg?.leap && !wr && !k && !s.aim && !recoil && s.range < 4) s.yaw = s.look;
   // A shot fired while running away: the body holds the way it fired for the moment the pistol is up; the feet keep travelling.
   if (me && o.aim && typeof e.shotYaw === 'number' && !dg && !wr && !e.vault) s.yaw = s.look = Math.PI/2-e.shotYaw;
   if (speed > .12) A.travel = Math.atan2(dx,dz);
@@ -1964,7 +1971,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   const threat = !!p0 && (p0.atk.phase !== 'idle' || p0.shotCd > 0 || p0.charging || p0.hitFlash > 0 || p0.stun > 0 || boltNear(p0) ||
     (foe && ((foe.atk.phase !== 'idle' && foe.target === p0) || foe.aimT > 0)));
   feel(F, {
-    vx: town && cam.clipped ? cam.vx : p0?.vx || 0, vy: town && cam.clipped ? cam.vy : p0?.vy || 0, shift: down('ShiftLeft', 'ShiftRight') && !!p0 && canSprint(p0), go: steering(),
+    vx: town && cam.clipped ? cam.vx : p0?.vx || 0, vy: town && cam.clipped ? cam.vy : p0?.vy || 0, shift: runHeld() && !!p0 && canSprint(p0), go: steering(),
     clipped: town && cam.clipped, yaw: cam.yaw, roof: !!(p0 && p0.roof), leap: p0 && p0.dodge && p0.dodge.leap ? clamp(1 - p0.dodge.t / LEAP, 0, 1) : null,
     hold: !!(dodging || (p0 && p0.vault)), landing: !!p0?.landing, attacking: threat && !!p0 && (p0.atk.phase !== 'idle' || p0.shotCd > 0 || p0.charging),
     slow: G.slow || !!(p0 && (p0.focusOn || p0.perfectT > 0 || p0.wallRun)),
@@ -2132,7 +2139,7 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   aimLens(camera, focus.x, (town ? cam.bodyY ?? focus.y : focus.y) + 0.75, focus.z, solid === solidCity, air, foeAt);
   if (town) seeProps();
   if (edges) {
-    const I = edgeInfo; I.dt = dt; I.now = performance.now()/1000; I.still = still; I.run = down('ShiftLeft', 'ShiftRight'); I.slow = G.slow || G.seeing > .3;
+    const I = edgeInfo; I.dt = dt; I.now = performance.now()/1000; I.still = still; I.run = runHeld(); I.slow = G.slow || G.seeing > .3;
     updateEdges(edges, town ? p0 : null, I);
   }
   // How many pixels a tile is, measured across the screen (along the camera's right), so it does not change with heading.

@@ -4,7 +4,7 @@ import { clearCars } from './traffic.js';
 import { DODGE, LEAP, dodgeDistance, leapDistance, leapAt, descent, dropTime, CLIMB, climbTime, climbHeight, climbOut, KICK_AIR, WALL, wallRise } from './traversal.js';
 import { leapPlan, leapTime, edgesAhead, firstOf, EDGE, AIM, OVER, holds, sound, roofSpot } from './roofs.js';
 import { response } from './anim/velocity.js';
-import { down, hit, anyPressed, mouse, moveAxes, device, keys, keyPressed } from './input.js';
+import { down, hit, anyPressed, mouse, moveAxes, device, keys, keyPressed, holdTick, runHeld, spaceRun } from './input.js';
 import { getSetting } from './settings.js';
 import { girth, moveEntity, findPath, followPath, places, parkSpots, roomAt } from './world.js';
 import { ATK, startAttack, updateAttack, newFighter, live, targetable, TELL } from './combat.js';
@@ -20,13 +20,13 @@ import { think, tally, emit, feed } from './state.js';
 const COMBO = ['jab', 'cross', 'uppercut', 'hook', 'round'];   // left, right, left, right, then the kick
 export const DROP = .42; // flat view, where buildings have no measured height
 
-// Stamina, out of 100. Only a sprint she chooses with Shift on the street spends it: about seven seconds
+// Stamina, out of 100. Only a sprint she chooses (Space held, or Shift) on the street spends it: about seven seconds
 // flat out. It comes back after a short breath, faster when she walks or stands. Run it dry and she is
 // winded: a jog only, until `back` has returned, so the sprint cannot flicker on and off at empty.
 // And a run held through all that stays a jog: the sprint comes back only on a fresh press of run made once
 // the breath is back (p.spent until then), so a held key never gives two-second bursts at empty. This is the
-// one rule for every run input, because they all hold ShiftLeft: the keys, a pad's trigger and the stick
-// pushed past its ring on a phone. The two run locks (L3 on a pad, a double tap on glass) let go when she is
+// one rule for every run input (src/input.js runHeld): Space held, Shift, a pad's A or trigger, the Dodge button
+// held or the stick pushed past its ring on a phone. The two run locks (L3 on a pad, a double tap on glass) let go when she is
 // winded; set again, they hold off pressing run until her breath is back, which makes that the fresh press.
 // up/down: seconds for the run to build to a sprint and to ease back to a jog (never a step in speed).
 export const DODGE_BUFFER = .2;   // seconds an early dodge press is held for
@@ -43,19 +43,19 @@ function tire(p, dt) {
   if (G.fade || p.auto || p.channel || p.stun > 0 || p.ko > 0 || knockedDown(p)) p.gear = Math.max(0, p.gear - dt/STAMINA.down);
   p.restT += dt;
   if (p.restT > STAMINA.wait) p.stamina = Math.min(100, p.stamina + (Math.hypot(p.vx || 0, p.vy || 0) > 50 ? STAMINA.jog : STAMINA.rest)*dt);
-  const held = down('ShiftLeft', 'ShiftRight');
+  const held = runHeld();
   if (p.winded && p.stamina >= STAMINA.back) {
     p.winded = false;
     // Still holding run: say once that the breath is back, and the first time, how to have the sprint again.
     if (held && p.spent && !p.auto) {
       say(p, 'BREATH BACK', .9, 'wind');
-      if (!taught) { taught = true; feed(device.kind === 'touch' ? 'Breath back. Ease the stick inside the ring, then push past it again to sprint.' : 'Breath back. Let go of {run} and press it again to sprint.', 'info'); }
+      if (!taught) { taught = true; feed(device.kind === 'touch' ? 'Breath back. Ease the stick inside the ring, then push past it again to sprint.' : 'Breath back. Let go of {run} and hold it again to sprint.', 'info'); }
     }
   }
   if (!held && !p.winded) p.spent = false;     // let go with breath to spare: the next press is a sprint
 }
 let taught = false;
-// Can Shift be a sprint right now?
+// Can the run be a sprint right now?
 export const canSprint = p => !p.winded && !p.spent && p.stamina > 0;
 
 // Touching down. A big drop is a three-point landing: down low, held a moment, the street kicking up around her.
@@ -200,7 +200,7 @@ function hitFace(p) {
 // is not), and it belongs to one face: turning onto another starts it again.
 function roofEdge(p, dt, moving, dx, dy, amt) {
   if (p.overEdge) return;
-  const all = moving ? edgesAhead(p.x, p.y, dx, dy, 64) : [], run = down('ShiftLeft', 'ShiftRight');
+  const all = moving ? edgesAhead(p.x, p.y, dx, dy, 64) : [], run = runHeld();
   // Up against a wall and still pushing into it (sliding along it counts, if she is a good way into it). At a corner,
   // the face she is squarer to.
   let at = null;
@@ -457,11 +457,11 @@ function breakOff(p, why = '') {
   if (c && c.anchor) { say(p, 'BROKEN OFF', 0.9); sfx('deny'); if (why) feed(`${c.label} broken off: ${why}.`, 'warn'); emit('wakeOff', c.anchor, why); }
 }
 
-// Include the run-up when W, Shift and Space go down together.
+// Include the run-up when she is already told to run (Shift held) as Space goes down.
 // The prompt and the buffered press must agree on the approach distance.
 export function vaultReach(p) {
   const speed = Math.hypot(p.vx || 0,p.vy || 0);
-  const starting = down('ShiftLeft','ShiftRight') && !G.slow ? 95 : 0;
+  const starting = runHeld() && !G.slow ? 95 : 0;
   return 30 + .46 * Math.max(speed,starting);
 }
 
@@ -505,7 +505,7 @@ function streetStep(p, dt, moving, runs, oldX, oldY) {
   if (speed < 48 || closing < 24 || -(nx*oldX+ny*oldY) < 32) return;
   // A building can stop a run without starting a climb. Let her slide
   // along the face. Only a sustained push after contact counts below.
-  if (G.stage >= 3 && down('ShiftLeft','ShiftRight') &&
+  if (G.stage >= 3 && runHeld() &&
       tileAt(Math.floor((p.x-nx*(p.r+4))/T),Math.floor((p.y-ny*(p.r+4))/T)) === BUILD) return;
   // Only a wall or a car floors her. A planter, a bin or a post at her shins is a stumble.
   const prop = thingAt(p.x-nx*(p.r+4),p.y-ny*(p.r+4),3);
@@ -552,6 +552,7 @@ function pushingWall(p, dx, dy) {
 
 export function updatePlayer(dt) {
   const p = G.player;
+  holdTick(dt);                                    // how long Space has been held: a dodge, then the run (src/input.js)
   p.moving = false;
   // Held up in the Warden's hand (src/climax.js): nothing she presses moves her, until the one thing that does.
   if (G.filing && G.filing.phase === 'held') { G.on.heldFrame(p, dt); return; }
@@ -587,7 +588,16 @@ export function updatePlayer(dt) {
   // A dodge pressed a moment too early (still landing a vault, still cooling down) is kept for a fifth of a second
   // and fires as soon as it can, so a press is never silently swallowed.
   // Presses mashed while she is knocked down are not kept: getting up must not throw her straight into a dodge.
-  p.dodgeBuf = hit('Space') && !knockedDown(p) ? DODGE_BUFFER : Math.max(0, (p.dodgeBuf || 0) - dt);
+  // Up on the roofs a press of Space is a leap, and no leap is a last-moment save: there a press waits to see what it
+  // is. Let go within RUN_HOLD, it was a tap and she leaps now; still held, it is the run, which takes the leap the
+  // gold ring shows at the edge by itself (roofEdge). On the street a press dodges at once (src/input.js runHeld).
+  let press = hit('Space') && !knockedDown(p);
+  if (press && p.roof && !p.dodge && down('Space')) { p.roofTap = true; press = false; }
+  else if (p.roofTap) {
+    if (!p.roof || knockedDown(p) || spaceRun()) p.roofTap = false;
+    else if (!down('Space')) { p.roofTap = false; press = true; }
+  }
+  p.dodgeBuf = press ? DODGE_BUFFER : Math.max(0, (p.dodgeBuf || 0) - dt);
   if (p.perfectT > 0) p.perfectT -= dt;
   if (p.counterT > 0) p.counterT -= dt;
   if (p.raiseT > 0) p.raiseT -= dt;
@@ -778,13 +788,13 @@ export function updatePlayer(dt) {
   }
 
   const planted = !p.dodge && !p.dropT && (!p.landing || p.landing.t <= (p.landing.big ? .18 : .12));
-  // Shift is the free run. Held, she takes what is in her way without a second key: over a bench or a
+  // The run is the free run. Held, she takes what is in her way without a second key: over a bench or a
   // planter (a car at rank 2) as she reaches it, and off a roof's edge when there is a roof to land on.
-  // Space still does both on demand. With no landing roof she just steps off, as she does without Shift.
+  // A press of Space still does both on demand. With no landing roof she just steps off, as she does walking.
   let auto = false;
   if (p.roof && planted) roofEdge(p, dt, moving, dx, dy, amt);
   else { p.edge = p.aim = null; p.edgePush = 0; }
-  if (moving && down('ShiftLeft','ShiftRight') && !q && !(p.dodgeBuf > 0) && planted && p.dodgeCd <= 0 &&
+  if (moving && runHeld() && !q && !(p.dodgeBuf > 0) && planted && p.dodgeCd <= 0 &&
       p.atk.phase === 'idle' && !p.charging && !p.reaction && !p.channel) {
     if (p.roof) {
       // At the parapet, running or pushing into it, with a roof to go to (src/roofs.js: p.aim).
@@ -981,9 +991,9 @@ export function updatePlayer(dt) {
   // Jog by default. C is a measured walking pace for lining up a jump
   // or approaching a conversation without overshooting it.
   const fighting = G.stage >= 3 && G.ushers.some(u => u.target === p && !u.leaving);
-  // Roofs and fights are run pace for free. On the street Shift is a sprint while she has the breath for it.
-  const shift = down('ShiftLeft', 'ShiftRight'), sprint = shift && !p.roof && !fighting && canSprint(p);
-  // On a roof the run is free (no breath spent) but no longer forced: a jog, a walk with C, and the run with Shift.
+  // Roofs and fights are run pace for free. On the street the run (Space held, or Shift) is a sprint while she has the breath for it.
+  const shift = runHeld(), sprint = shift && !p.roof && !fighting && canSprint(p);
+  // On a roof the run is free (no breath spent) but no longer forced: a jog, a walk with C, and the run held.
   const runs = (p.roof && shift) || fighting || sprint;
   const walk = down('KeyC') && !shift;
   // The run builds into a sprint over a few steps and eases back the same way. A fight is quicker.
@@ -1028,7 +1038,7 @@ export function updatePlayer(dt) {
   if (moving) {
     const face = pushingWall(p,dx,dy);
     const wall = G.stage >= 3 && !p.roof && !p.landing && !(p.dropT > 0) && !p.wallOff &&
-      p.atk.phase === 'idle' && !p.charging && down('ShiftLeft','ShiftRight') &&
+      p.atk.phase === 'idle' && !p.charging && runHeld() &&
       againstWall(p,face) && face;
     // Run into the face at a sprint and she is already going up it: the push still has to be held, only for less.
     p.fastT = Math.hypot(oldX, oldY) > 110 ? 0 : (p.fastT ?? 1) + dt;

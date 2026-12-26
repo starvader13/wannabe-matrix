@@ -92,7 +92,7 @@ export function initInput(canvas, onFirst) {
   addEventListener('keyup', e => keys.delete(e.code));
   // Losing the window (Cmd-Tab, another tab) never delivers the key-ups: forget every held key, or Iris runs on alone.
   const forget = () => {
-    keys.clear(); pressed.clear(); keyPressed.clear(); look.dx = look.dy = look.wheel = 0;
+    keys.clear(); pressed.clear(); keyPressed.clear(); look.dx = look.dy = look.wheel = 0; hold.space = 0;
     for (const s of sources) s.clear();
     for (const fn of forgetters) fn();
     if (G.player) { G.player.vaultQ = null; G.player.holdT = 0; G.player.charging = false; }
@@ -170,6 +170,20 @@ export const down = (...codes) => codes.some(c => keys.has(c) || sources.some(s 
 export const hit = (...codes) => codes.some(c => pressed.has(c));
 export const anyPressed = () => pressed.size > 0;
 export const endFrame = () => { pressed.clear(); keyPressed.clear(); };
+
+// Space is both the dodge and the run (owner, 2026-12-26). Pressed, she dodges at once: nothing waits to tell a tap
+// from a hold, because a dodge left to the last moment must still be a dodge (src/player.js DODGE_BUFFER). Still held
+// RUN_HOLD seconds later, she runs for as long as it stays down, so a held press reads as a burst into a run; let go
+// and the run ends; pressed again while running, it is a fresh dodge. Every device's dodge holds Space (a pad's A,
+// the Dodge button on glass), so this one rule serves them all. Shift is still a run of its own (a pad's trigger and
+// the stick pushed past its ring on glass hold it too).
+// holdTick(dt) is called once a frame of play (src/player.js updatePlayer), in real seconds.
+export const RUN_HOLD = .2;
+export const hold = { space: 0 };
+export function holdTick(dt) { hold.space = down('Space') ? hold.space + Math.max(0, dt || 0) : 0; }
+export const spaceRun = () => hold.space >= RUN_HOLD && down('Space');
+// Is she being told to run, by any device?
+export const runHeld = () => down('ShiftLeft', 'ShiftRight') || spaceRun();
 
 // The sticks of every source, added up: where they point on screen, never longer than 1.
 function stick() {

@@ -161,9 +161,17 @@ export class Motion {
       } else if (p.runner && s.drop != null) {
         if (!this.dropping) this.lead = cycle(.165-this.phase) < .5 ? 1 : -1;
       } else if (p.runner && s.dodge && s.evade == null) {
-        // The low slip releases onto a shoe, never into sprint flight.
-        if (!this.slipping) this.lead = cycle(.165-this.phase) < .5 ? 1 : -1;
-        if (s.dodgeU > .4) this.phase = (this.lead > 0 ? .16 : .66)+.15*smooth(.52,1,s.dodgeU);
+        // The dodge lands on one shoe, never into sprint flight: the near shoe (src/anim/dodge.js). To a side it is the
+        // shoe on that side; ahead or back, the one swinging through to its next catch (the other is the one on the
+        // pavement, which drives). The stride's clock runs on, unbroken, to that shoe's catch (the left at .31, the
+        // right at .81), so the run carries straight on from the landing.
+        if (!this.slipping || s.dodgeU < this.slipU - 1e-6) {
+          const side = s.dodgeDir == null ? 0 : Math.sin(angDiff(s.dodgeDir,this.yaw));
+          this.lead = Math.abs(side) > .5 ? Math.sign(side) : cycle(.31-this.phase) < cycle(.81-this.phase) ? 1 : -1;
+          this.slipFrom = this.phase; this.slipGo = cycle((this.lead > 0 ? .31 : .81)-this.phase);
+        }
+        this.slipU = s.dodgeU;
+        this.phase = cycle(this.slipFrom+this.slipGo*smooth(0,1,s.dodgeU));
       } else if (p.runner && s.landing?.big && s.landing.t > .18) {
         this.phase = this.lead > 0 ? .32 : .82;
       } else if (v > .01 || this.moving > .05) {

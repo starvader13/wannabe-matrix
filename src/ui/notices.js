@@ -19,8 +19,8 @@ export function controls(c, w, h, d) {
   let keys;
   if (tick) keys = ['{MOVE}  Move','{USE}  Interact',...(canSit() ? ['{WATCH}  Sit down'] : []),'{WREN}  Back to Iris' + (whyNotBack()?.short ? '  · ' + whyNotBack().short : ''),`{LOOM}  ${G.op.auto === false ? 'Resume' : 'Pause'} ${Nm.scripts}`];
   else if (d.real) keys = G.stage <= 2 ? [] : ['{MOVE}  Move','{USE}  Interact',...(G.camp && G.stage >= 4 ? ['{CAMP}  Camp'] : []),'{HELP}  Help'];
-  else if (p.roof) keys = ['{RUN}  Leap to the gold ring','{DODGE}  Leap now','Push into the edge  Step off','{STRIKE}  Strike','{HELP}  Help'];
-  else if (G.stage < 3) keys = ['{MOVE}  Move','{RUN}  Run','{DODGE}  Dodge',`{TALLY}  Let ${Nm.control} play`,'{HELP}  Help'];
+  else if (p.roof) keys = ['Hold {RUN}  Leap to the gold ring','Tap {DODGE}  Leap now','Push into the edge  Step off','{STRIKE}  Strike','{HELP}  Help'];
+  else if (G.stage < 3) keys = ['{MOVE}  Move','Hold {RUN}  Run','Tap {DODGE}  Dodge',`{TALLY}  Let ${Nm.control} play`,'{HELP}  Help'];
   else if (p.hadGun) keys = ['{SHOOT}  Shoot ('+p.ammo+')','{DODGE}  Dodge','{HELP}  Help'];
   else if (G.stage >= 4) keys = ['{DODGE}  Dodge',...(G.op.unlocked ? [`{tick}  ${Nm.max}` + (whyNot()?.short ? '  · ' + whyNot().short : '')] : []),`{ASK}  Ask ${Nm.max}`,'{OFFER}  His offer','{HELP}  Help'];
   else keys = ['{STRIKE}  Strike','{KICK}  Kick','{DODGE}  Dodge','{HELP}  Help'];

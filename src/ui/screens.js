@@ -136,8 +136,8 @@ function titleBase(c, w, h) {
   if (!choice) prompt(c, x, h / 2 + 212, '{CONFIRM}', 'LOG IN', BONE, INK, RED);
 
   line(c, x, h - 76, w - x, h - 76, '#fff5dc66');
-  const strip = G.is3d || onPad() ? ['{MOVE}  Move', '{RUN}  Run', '{LOOK}  Look', '{USE}  Interact'] :
-    ['WASD / ARROWS  Move', 'SHIFT  Run', 'E  Interact'];
+  const strip = G.is3d || onPad() ? ['{MOVE}  Move', 'Hold {RUN}  Run', '{LOOK}  Look', '{USE}  Interact'] :
+    ['WASD / ARROWS  Move', 'HOLD SPACE  Run', 'E  Interact'];
   let tx = x;
   for (const hint of strip) {
     text(c, hint, tx, h - 42, 13, BONE, 500);

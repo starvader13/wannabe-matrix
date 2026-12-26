@@ -150,7 +150,7 @@ export const RANK_TEXT = [null,
 // The rest of rank 2, one banner each, when nothing is going on.
 export const RANK2_MORE = [
   ['WALL KICK', 'A wall is only told to be a wall. Dodge into one with {dodge} and it throws you back, faster.'],
-  ['CAR VAULT', 'A car is only told to be in the way. Run at one with {run} and you go over it.'],
+  ['CAR VAULT', 'A car is only told to be in the way. Hold {run} to run at one and you go over it.'],
 ];
 // The FOCUS banner, for whatever is in hand: press on the keyboard (or hold, Settings › Hold Q for Focus), hold the
 // pad's trigger, tap the button on glass.

@@ -89,7 +89,7 @@ export const TRIAL_LINES = {
   'no-street': {
     title: 'Never touch the street',
     intro: 'Feet off the road. Over two cars, then a flying kick. One minute.',
-    goal: 'Off the road. Two cars ({run}), then flying kick: {dodge} then {strike}',
+    goal: 'Off the road. Two cars (hold {run}), then flying kick: {dodge} then {strike}',
     pass: 'The street never had you. Not once.',
     fail: 'Not this time. The cars will still be there.',
     fails: { 'TOO SLOW': 'Too slow. The cars will still be there.', 'THE STREET': 'Your feet found the road. Again, when you like.', DOWN: 'Down. The cars will still be there.' },

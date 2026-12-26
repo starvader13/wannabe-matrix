@@ -89,7 +89,7 @@ const TIPS = {
   windup: SP.TIP_WINDUP,
   late: SP.TIP_LATE,
   hit: 'Keep going. {strike} three times is a combo. {kick} is a heavy sweeping kick.',
-  walls: 'The walls in here are only told to be walls. Face a building squarely. Hold {run} and keep pushing straight into the wall to climb. Up there, {run} carries you across to the next roof.',
+  walls: 'The walls in here are only told to be walls. Face a building squarely. Hold {run} and keep pushing straight into the wall to climb. Up there, holding {run} carries you across to the next roof.',
 };
 
 // What Iris gains as people walk out, and how many it takes.

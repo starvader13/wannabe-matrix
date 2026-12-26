@@ -2,10 +2,13 @@ import { Quaternion } from '../../vendor/three/three.module.js';
 import { DOWN, RISE, CRASH_DOWN, CRASH_RISE } from '../reactions.js';
 import { angDiff, clamp, lerp, TAU } from '../util.js';
 import { smooth, mix, strikePhase, strikes } from './motion.js';
-import { CLIMB, WALL } from '../traversal.js';
+import { CLIMB, WALL, dodgeHeight } from '../traversal.js';
 import { climbPose } from './climb.js';
+import { dodgeTrack, dodgeShape } from './dodge.js';
 
 const spin = new Quaternion();
+// Which way her spine leans and her hips go for a dodge to her left (+1). (Set from the skeleton: tests/dodgeG-anim.test.mjs.)
+const DG = { roll: -1, twist: 1, x: 1 };
 function hipsYaw(hips, angle) {
   // Up is -Z in the parent armature.
   hips.quaternion.premultiply(spin.set(0,0,-Math.sin(angle*.5),Math.cos(angle*.5)));
@@ -138,6 +141,8 @@ export function animate(b, dt, s) {
   if (s.evade == null) b.interrupted = false;
   if (s.blow || s.newHit || s.down) b.interrupted = true;
   const evade = b.interrupted ? null : s.evade;
+  // Iris's dodge and the settle after it (src/anim/dodge.js). Others keep the captured duck below.
+  const dg = dodgeTrack(b,s,dt), dgs = dg ? dodgeShape(dg,b.dgShape ||= {}) : null;
 
   const L = s.landing;
   const u = p.runner ? s.leap ?? s.vault : null;
@@ -192,7 +197,7 @@ export function animate(b, dt, s) {
   }
   const air = Math.max(u != null ? flight : rush, over, flight, climbing,
     evade != null ? smooth(0,.17,evade)*(1-smooth(.82,1,evade)) : 0);
-  const slip = dodge != null && evade == null ? Math.sin(Math.PI*dodge) : 0;
+  const slip = dgs ? .8*dgs.head : dodge != null && evade == null ? Math.sin(Math.PI*dodge) : 0;
   const attack = !fall && strikes[s.blow];
   if (!attack || b.lastBlow !== s.blow || s.blowPhase === 'windup') b.fixed = false;
   b.lastBlow = s.blow;
@@ -202,6 +207,10 @@ export function animate(b, dt, s) {
     // One low take-off, linger on the flying split, then catch the ground.
     const time = u < .2 ? lerp(1.52,1.92,u/.2) : u < .76 ? lerp(1.92,2.29,(u-.2)/.56) : lerp(2.29,2.65,(u-.76)/.24);
     stack.add('evade',time,false,smooth(0,.14,u)*(1-smooth(.83,1,u)));
+  } else if (dg) {
+    // No captured duck: the legs keep the stride or the guard under them (the shoes are placed: src/anim/ik.js), and
+    // the evasion is the lean below. On the run the arms take the burst's drive.
+    if (dg.moving > .01) stack.add('drive',(side+.12+.3*Math.min(1,dg.u))*drive.duration,true,0,.7*dgs.body*dg.moving,0);
   } else if (dodge != null) {
     const duck = p.runner ? smooth(0,.36,dodge)*(1-smooth(.61,1,dodge)) :
       smooth(0,.22,dodge)*(1-smooth(.66,1,dodge));
@@ -299,6 +308,21 @@ export function animate(b, dt, s) {
     if (s.blow === 'slam') { pitch += 1.05*f.drive-.24*f.load; y -= .21*f.drive; }
     if (s.blow === 'wallkick' || s.blow === 'flykick') y += .165*f.weight;
     if (s.blow === 'sweep') y -= .036*f.drive;
+  } else if (dg) {
+    // Head and shoulders go first, the hips after; over to a side, back from the hips straight back, low and forward
+    // on a burst. The push and the catch give a little in the knees, sharp, never a crouch; stopping, the lean carries
+    // on over the planted shoe for a moment and comes back.
+    const h = dgs.head, bd = dgs.body, run = dg.moving;
+    const ahead = Math.max(0,dg.fwd), back = Math.max(0,-dg.fwd), lean = h+.35*dgs.carry;
+    roll += .4*DG.roll*dg.left*lean;
+    twist += .14*DG.twist*dg.left*h*(1-.5*run);
+    pitch += (.2+.12*run)*ahead*(bd+.3*dgs.carry)-.3*back*lean+.08*dgs.catch;
+    x += .045*DG.x*dg.left*(bd-.5*h+.5*dgs.carry);
+    z += .04*back*bd-.025*ahead*dgs.push;
+    y -= .028*bd*(1-.4*run)+.04*ahead*bd*run+.022*dgs.push+.045*dgs.catch*(1-.4*run);
+    // Most of the hop is taken in the legs, the feet skimming up off the pavement and reaching back down to it: the
+    // hips ride a low arc of their own that leaves and comes in level (no jolt up at the push, no thump at the catch).
+    if (dg.r == null && !dg.blocked) { const t = clamp((dg.u-.15)/.85,0,1); y -= dodgeHeight(dg.u)*(1-1.92*t*(1-t)); }
   } else if (dodge != null && evade == null) {
     const a = Math.sin(dodge*Math.PI);
     pitch += .32*a; roll -= .32*(s.dodgeSide || 0)*a; y -= .038*a;
