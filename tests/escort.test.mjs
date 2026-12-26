@@ -287,14 +287,19 @@ test(`knocked out in a defence: up where she fell after ${pe.ESC.koGrace}s; nobo
   quiet();
 });
 
-test('knocked out in a defence while a Watcher has them: the grab finishing is what puts them back', () => {
+// (Batch H: the grip's clock used to run while she was down, 3 s of a 6 s grace, so a knockout in a defence nearly always
+// lost them. It waits for her now; once she is up, an unbroken grip still puts them back.)
+test('knocked out in a defence while a Watcher has them: the grip waits for her to get up, then runs on', () => {
   const a = walker(); a.steady = false;
   G.stand = { id: 'wG', who: a, phase: 'wave', t: 0, n: 1, spawned: 1, plain: true };
   const u = usherAt(a, -20); u.wave = 'wG';
   G.on.playerKO(); hooks.onHit(u, a);
   run(pe.ESC.grab + 0.4);
-  assert.ok(!a.dazed, 'put back by the grab'); assert.ok(p.ko > 0, 'while she was still down');
-  run(pe.ESC.koGrace); quiet();
+  assert.ok(a.dazed && a.grab, 'still held, not put back while she is down'); assert.ok(p.ko > 0);
+  run(pe.ESC.koGrace);
+  assert.ok(!(p.ko > 0), 'up again');
+  run(pe.ESC.grab + 0.4);
+  assert.ok(!a.dazed, 'left alone, the grip finishes'); quiet();
 });
 
 test('hand in hand: a cut or a blow lets go; a Watcher must knock the hands apart before it can grab', () => {

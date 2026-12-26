@@ -77,6 +77,9 @@ export function capture() {
     visits: 0, brief: false,
     story: storyFlags(G.story),
   };
+  // The Warden's health, as a share of its whole, mid-fight: a reload no longer hands it back full (Batch H, L1).
+  const K = G.registrar;
+  if (G.stage === 5 && K && K.alive && !K.leaving && K.maxHp > 0 && K.hp < K.maxHp) s.wh = Math.round(Math.max(0.05, K.hp / K.maxHp) * 100) / 100;
   if (G.on.capture) G.on.capture(s);                // story.js adds what only it knows
   return s;
 }
@@ -116,6 +119,7 @@ export function clean(d) {
       ...(typeof d.lk === 'string' && /^[0-9]{7}$/.test(d.lk) ? { lk: d.lk } : {}),      // the Hall's lockers (src/hall.js); none: full
       ...(typeof d.ls === 'string' && /^[TP][0-3sm]{0,40}$/.test(d.ls) ? { ls: d.ls } : {}),   // the lessons (src/lessons.js lessonsWord); none: from before lessons
       ...(typeof d.lt === 'string' && /^[0-3]{1,40}$/.test(d.lt) ? { lt: d.lt } : {}),          // best Trial/Bet grades (src/mastery.js masteryWord); none: untried
+      ...(stage === 5 && typeof d.wh === 'number' && d.wh > 0 && d.wh < 1 ? { wh: num(d.wh, 0.05, 1, 1) } : {}),     // the Warden's health share (L1); none: fresh
     };
   } catch (e) { return d && d.salvaged ? null : salvage(d); }
 }

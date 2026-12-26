@@ -219,8 +219,13 @@ export function announce(c, w, h, top, d) {
   if (p.ko > 0) {
     c.globalAlpha = d.still ? .85 : limit((2.4 - p.ko) / 1.2, .62, .93);
     rect(c, -safe.l, -safe.t, w + safe.l + safe.r, h + safe.t + safe.b, DARK); c.globalAlpha = 1;
-    tally(c, x - 12, h / 2 - 36, G.strikes, 3, d.fg, 12, 32);
-    text(c, `${Nm.control} is tidying up.`, x, h / 2 + 20, 38, d.fg, 400, 'center', w - 60, SERIF);
+    // What hit her and one thing to try (src/fair.js koCard), not a tally: nothing is counted against her (Batch H).
+    const card = G.koCard || {}, max = Math.min(w - 60, 620), tip = card.tip ? wrap(c, card.tip, max, 17) : [];
+    let y = h / 2 - 22 - (card.cause ? 14 : 0) - tip.length * 11;
+    text(c, 'Knocked down', x, y, 38, d.fg, 400, 'center', max, SERIF);
+    if (card.cause) { y += 40; text(c, card.cause, x, y, 17, d.fg, 600, 'center', max); }
+    y += 32;
+    for (const row of tip) { text(c, row, x, y, 17, ICE, 500, 'center', max); y += 23; }
     return;
   }
   const win = G.won && G.t - G.wonT < 9;

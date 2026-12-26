@@ -124,6 +124,6 @@ export const RUN = {
 
 // Settings › PLAY, the Assist rows (src/ui/menu.js). The timing assist is the one a lesson offers at its third rung.
 export const ASSIST_ROWS = {
-  timing: ['Timing assist', `wider late-dodge window, slower lesson ${Nm.watchers}; the ${Nm.warden} too`],
+  timing: ['Timing assist', `wider late-dodge window (the ${Nm.warden} too); only lesson ${Nm.watchers} slow down`],
   slow: ['Slower world', `${Nm.city} runs at four-fifths speed; the ${Nm.warden} too`],
 };
