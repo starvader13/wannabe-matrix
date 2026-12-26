@@ -187,21 +187,32 @@ function updateRun(b, dt) {
 // Called as the Warden arrives: the street turns, and every thread she pulled has made it lighter.
 export function keeperArrives(K) {
   const a = G.arc, cut = Math.min(2, a.splinters) * 0.15;
-  G.beat = null; a.queue.length = 0; a.keeper = 1;
+  G.beat = null; a.queue.length = 0; a.keeper = 1; a.owed = 0;
   if (K && cut) { K.maxHp = Math.round(K.maxHp * (1 - cut)); K.hp = K.maxHp; feed(`The Warden arrives ${Math.round(cut * 100)}% lighter: the seams you pulled were part of it.`, 'good'); }
   look({ r: 520, dur: 2.2 });
   if (K && K.host && K.host.kin) think(ARRIVAL.think, 9);           // it is wearing her father
   tickSay(ARRIVAL.argus, { dur: 9, log: true });
 }
 
+// At half health Lethe sends AT50_SEND Watcher (two had made the second half a wall: Batch H), and holds it back while
+// Iris is below AT50_HOLD health, so it never walks in on a knockout already coming.
+export const AT50_SEND = 1, AT50_HOLD = 40;
 function updateKeeper() {
   const a = G.arc, K = G.registrar, p = G.player;
+  if (a.keeper === 2 && a.owed > 0) { sendOwed(a, K, p); return; }
   if (a.keeper !== 1 || !K || !live(K) || K.spawnT > 0 || K.hp > K.maxHp * 0.5 || G.wardenWait) return;
-  a.keeper = 2;
+  a.keeper = 2; a.owed = AT50_SEND;
   look({ r: 520, dur: 1.6, speak: false });
   tally(AT50.lethe, 8);
+  sendOwed(a, K, p, true);
+}
+function sendOwed(a, K, p, first = false) {
+  if (!K || !live(K) || G.wardenWait || !(p.hp >= AT50_HOLD) || p.ko > 0) {
+    if (first) tickSay(AT50.hold, { dur: 6, log: true });
+    return;
+  }
   let n = 0;
-  for (let i = 0; i < 2; i++) { const h = hostFor(p); if (h) { possess(h, p); n++; } }
+  for (; a.owed > 0; a.owed--) { const h = hostFor(p); if (h) { possess(h, p); n++; } }
   tickSay(n ? AT50.argus : 'Half way. It is slowing. Finish it.', { dur: 6, log: true });
 }
 

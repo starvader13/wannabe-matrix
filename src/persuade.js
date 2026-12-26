@@ -716,6 +716,25 @@ function handCheck() {
 }
 // Into a doorway for ESC.hide seconds. Out again, they cannot hide for ESC.hideCd seconds, and a second hide in the
 // same walk out does not slow Control's count. Watchers already on their way go to the doorway and search it.
+// Iris knocked out and sent home (src/story.js takenBack): everyone she had woken and not yet walked out ducks into the
+// nearest doorway for ESC.hide seconds, as if told to hide, instead of being put back to sleep with all she had argued
+// and shown them gone. Out again, they wait there for her. Returns their names.
+export function hideOnKO() {
+  const names = [];
+  for (const r of G.residents) {
+    if (!live(r) || !r.dazed || r.out) continue;
+    if (r.grab) { if (r.grab.u && r.grab.u.grabbing === r) r.grab.u.grabbing = null; r.grab = null; }
+    if (G.player?.hand === r) dropHand();
+    let door = null, bd = Infinity;
+    for (const b of buildings) { const d = dist(b.door, r); if (d < bd) { bd = d; door = b.door; } }
+    if (door) { r.x = door.x; r.y = door.y; }
+    r.path = null; r.kx = r.ky = 0; r.stun = 0; r.reaction = null;
+    r.steady = true; r.stay = true; r.lostT = 0; r.hidden = ESC.hide; r.hideCd = 0;
+    for (const u of G.ushers) if (u.target === r) u.leaving = true;
+    names.push(r.name);
+  }
+  return names;
+}
 export function hideHere(a) {
   if (!a?.dazed || !a.steady || !hideSpot(a) || a.hideCd > 0 || a.hidden > 0) return false;
   if (G.player?.hand === a) dropHand();
@@ -773,9 +792,12 @@ export function beginStand(a) {
   emit('stand', a, n);
 }
 
+// The Bulwark (the Watcher a jab does not stagger) comes from the second act, first of a wave of two or more, so the
+// Warden's rule (it does not flinch: dodge, then hit) is met long before the Warden (Batch H: the curve).
+export const bulwarkFirst = (act, n, i) => i === 0 && (act >= 3 || (act === 2 && n >= 2));
 function sendNext(s) {
   const a = s.who, i = s.spawned++;
-  const variant = G.act >= 3 && i === 0 ? 'bulwark' : G.act >= 2 && s.n >= 2 && i === s.n - 1 ? 'caller' : null;
+  const variant = bulwarkFirst(G.act, s.n, i) ? 'bulwark' : G.act >= 2 && s.n >= 2 && i === s.n - 1 ? 'caller' : null;
   if (!variant && !s.plain) {
     s.plain = true;
     const host = Math.random() < 0.5 ? hostFor(a) : null;
@@ -822,7 +844,8 @@ function grip(r, dt) {
     emit('gripBroken', r, u);
     return;
   }
-  g.t += G.hold > 0 || G.gapStop > 0 ? 0 : dt * (G.ts ?? 1);
+  // (Nor while Iris is down in a defence, src/story.js playerKO: the grip waits for her to get up and break it.)
+  g.t += G.hold > 0 || G.gapStop > 0 || G.player?.ko > 0 ? 0 : dt * (G.ts ?? 1);
   if (g.t >= ESC.grab) { r.grab = null; u.grabbing = null; resettle(r); }
 }
 
