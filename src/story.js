@@ -658,7 +658,7 @@ function findHint() {
     // One wording with the conversation (src/persuade.js subFor): "held by" names what holds them, once Iris has read
     // it; before that they are only asleep.
     const hold = G.stage < 2 || r.bot || r.awake || r.dazed ? '' : slipping(r) ? 'slipping loose · ' : r.read && !r.kin ? `held by ${holdName(r.hold || 'comfort')} · ` : 'asleep · ';
-    let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${describe(r)}${civicTag(r)}`;
+    let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${doingWord(r)}${civicTag(r)}`;
     if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
     // The sleeper Iris is working on wins over a shop door or a passer-by beside them.
     // (Out past arm's length, on the wider wake reach, they count for a little less, not more: a convinced sleeper ahead
@@ -1037,6 +1037,18 @@ export function updateStory(dt) {
   }
 }
 export { findHint as streetHint };
+// What someone is doing, for the prompt, held for HINT_HOLD seconds (Batch H: "standing still" and "listening"
+// flickered as a sleeper turned to face her). Someone she woke keeps their live line (a doorway's countdown).
+const HINT_HOLD = 2;
+function doingWord(r) {
+  if (r.dazed) return describe(r);
+  const hw = r.hintWord, now = describe(r);
+  if (hw && G.t >= hw.t && G.t - hw.t < HINT_HOLD) return hw.text;
+  // Turning to listen to her is not news: what they were doing stays.
+  if (hw && now === 'listening' && G.t >= hw.t && G.t - hw.t < 30) return hw.text;
+  r.hintWord = { text: now, t: G.t };
+  return r.hintWord.text;
+}
 
 // Step 5's objective follows the fight (Batch H: it said only "The Warden has come to reconcile you", and the real
 // trick showed on the boss bar alone, under a quarter). Ruth, Max and the bar say the same thing (src/ui/instruments.js
