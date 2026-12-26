@@ -22,7 +22,12 @@ const byDevice = v => (device.kind === 'pad' ? v[1] : device.kind === 'touch' ? 
 const DIM = '#e1d6bfcc';
 
 // Draws the card under `top` (where the objective ended). Returns where it ended, for what is drawn below it.
+// What the card's goal line said last frame: the objective does not repeat it word for word under itself (src/ui/
+// instruments.js: Batch H QA, "Follow Ruth round behind the clock tower" twice, one over the other).
+let said = null;
+export const cardSays = () => said;
 export function lessonCard(c, w, h, top, d) {
+  said = null;
   const word = !cardUp() ? lastWord() : null;
   // One at a time: a story banner (EVERYONE STOPS, CONTROL HEARD) says what is happening; the card waits under it
   // (QA d2e2). Max's chair rides on his feed, which has no banner.
@@ -61,6 +66,7 @@ export function lessonCard(c, w, h, top, d) {
   y += 21;
   // The goal: the next thing on a checklist, or the step's line.
   const goal = s.items ? (s.items.find(i => !i.done) || s.items[s.items.length - 1]).text : s.goal;
+  said = goal;
   text(c, goal, X, y, d.touch ? 14 : 15, BONE, 600, 'center', max);
   y += 20;
   if (s.line) { text(c, `\u201C${s.line}\u201D`, X, y, 13, DIM, 'italic 400', 'center', max, SERIF); y += 19; }

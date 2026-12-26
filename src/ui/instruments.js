@@ -10,6 +10,7 @@ import { Nm, Up } from '../names.js';
 import { AREAS, levelOf, levelWord, moodOf, moodWord } from '../civic.js';
 import { cardCover } from './civic.js';
 import { maxPanel } from './layers.js';
+import { cardSays } from './lesson.js';
 import { maxHall, whyNot } from '../switching.js';
 import { hudMore } from '../settings.js';
 import { argusDue } from '../hall.js';
@@ -333,7 +334,7 @@ export function wardenNote(K) {
 function mission(c, w, fl, boss) {
   const d = dial, p = G.player, X = w / 2, max = Math.min(720, w - 588);
   const defend = fl.step === 3, warn = defend && G.stand?.phase === 'warn';
-  const objective = goalText();
+  const objective = d.card && cardSays() === goalText() ? '' : goalText();      // (the lesson card already says it)
   const rows = objectiveRows(c, objective, max, 16, d.more, d.card && !d.more ? 1 : undefined);      // one line over a lesson card
   // The four steps of a rescue are More HUD info; the quiet screen keeps the defence's count, which is the objective.
   const step = d.more || defend ? fl.step : 0;
@@ -671,7 +672,7 @@ function condensed(c, w, h, flow, floor, boss) {
     const warning = G.stand?.phase === 'warn';
     label(c,warning ? 'DEFEND   /   '+G.stand.n+' IN '+Math.ceil(G.stand.t)+'s' : 'DEFEND   /   '+flow.left+' LEFT',mid,y+6,fg,'center',span);
     y += 25;
-  } else if (goalText()) {
+  } else if (goalText() && !(d.card && cardSays() === goalText())) {      // (the lesson card already says it: src/ui/lesson.js)
     c.save(); c.globalAlpha *= 1 - cardCover();          // under a notice card (src/ui/civic.js) it steps back
     shadow(c,mid,y+7,span,82);
     // On a phone it stays clear of Max's button, high in the right-hand arc: one line under the action cue, two without.
