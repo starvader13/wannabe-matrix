@@ -80,7 +80,10 @@ export function realFight() {
   const q = p();
   if (!q) return false;
   if (G.registrar && live(G.registrar) && !G.registrar.leaving && !G.wardenWait) return true;     // (waiting out a replay: src/mastery.js)
-  return G.ushers.some(u => !u.lesson && live(u) && !u.leaving && !u.away && !u.dying && u.target === q);
+  if (G.ushers.some(u => !u.lesson && live(u) && !u.leaving && !u.away && !u.dying && u.target === q)) return true;
+  // A resident the City has turned on her counts too (Batch H merge: Amara, played by Control, was punching her while
+  // the touch lesson asked for a wake, and every wake broke off at the first blow).
+  return G.residents.some(r => !r.lesson && !r.trial && !r.away && r.act?.type === 'fight' && r.act.other === q && !(r.stun > 0 && r.dazed));
 }
 // (Quiet: Max does not call out a practice Watcher.)
 const spawnFoe = id => lessonGuard(spawnGuard(p(), { quiet: true }), id);
