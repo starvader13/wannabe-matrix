@@ -45,14 +45,27 @@ const onWren = () => G.ushers.filter(u => u.target === G.player && live(u) && !u
 
 export function initTick() {
   G.tick = { said: new Map(), offer: null, offerT: 6, scanT: 0, was: 0, names: null, namesT: 0 };
+  lastSaid.clear();
   G.tickLine = null;
 }
 
+// The same words twice inside this many seconds is nagging (Batch H: "Behind you!" three times in fifteen seconds,
+// his Warden offer three times). An answer to something she just pressed (again) is always given.
+export const REPEAT_GAP = 25;
+const lastSaid = new Map();
+export const saidLately = text => G.t - (lastSaid.get(text) ?? -1e9) < REPEAT_GAP;
+// Before he has said who he is (the first one out: src/persuade.js), a voice in her ear would be a stranger's.
+const introduced = () => G.stage !== 4 || !!G.story?.maxNamed || !!G.story?.metArgus;
+
 // One line from Argus. key and gap stop him repeating himself; log also writes it to the feed, for lines worth keeping.
-export function tickSay(text, { dur = 5, key = null, gap = 0, log = false } = {}) {
+// intro: the line that says who he is (it may come before he has).
+export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again = false, intro = false } = {}) {
   const k = G.tick || (initTick(), G.tick);
   if (!G.op.unlocked || G.op.down > 0) return false;        // down, he says nothing: the silence is the cost
+  if (!intro && !introduced()) return false;
+  if (!again && saidLately(text)) return false;
   if (key) { if (G.t - (k.said.get(key) ?? -999) < gap) return false; k.said.set(key, G.t); }
+  lastSaid.set(text, G.t);
   const f = k.offer, was = G.tickLine;              // his offer's line put aside: what it had left is owed to it
   if (f?.said && was === f.said && was.until > G.t) f.owed = Math.max(f.owed || 0, was.until - G.t);
   G.tickLine = { text, until: G.t + dur, t0: G.t };
@@ -108,7 +121,7 @@ export function askMax(n) {
   }
   if (ask.no) {
     const sep = ask.no.startsWith(NO_TARGET) ? ' · ' : ': ';
-    if (ask.answered) tickSay(`${ask.label}${sep}${ask.no}.`, { dur: 3, key: 'askno', gap: 2 });
+    if (ask.answered) tickSay(`${ask.label}${sep}${ask.no}.`, { again: true, dur: 3, key: 'askno', gap: 2 });
     else feed(ask.locked ? `${n} ${ask.label} unlocks ${UNLOCKS[ask.id]}.` : `${n} ${ask.label}${sep}${ask.no}.`, 'warn');
   }
   emit('asked', n, ask);                            // the lessons (src/lessons.js L11)
@@ -119,7 +132,7 @@ export function askMax(n) {
 
 const OFFERS = [
   // The Warden cannot be held for long. It can be tripped.
-  { id: 'trip', label: 'TRIP THE WARDEN', cost: 40, gap: 22,
+  { id: 'trip', label: 'TRIP THE WARDEN', cost: 40, gap: 30,
     when: p => G.registrar && live(G.registrar) && !(G.registrar.spawnT > 0) && dist(G.registrar, p) < 260,
     line: () => 'I cannot hold that thing. I can trip it. Three seconds, and it costs me most of what I have.',
     does: () => { G.hold = Math.max(G.hold, 3); return 'Now. Hit it now.'; } },
@@ -174,6 +187,7 @@ function scanOffers(k, p) {
   for (const o of OFFERS) {
     if (pin && !pin.includes(o.id)) continue;
     if (G.t - (k.said.get('offer:' + o.id) ?? -999) < o.gap || o.cost > G.op.slack || !o.when(p)) continue;
+    if (saidLately(o.line(p) + '  Press {offer}.')) continue;          // (the same offer in the same words: not yet)
     k.said.set('offer:' + o.id, G.t);
     k.offer = { id: o.id, label: o.label, cost: o.cost, until: G.t + OFFER_FOR, o };
     if (tickSay(o.line(p) + '  Press {offer}.', { dur: 6 })) k.offer.said = G.tickLine;
@@ -190,7 +204,7 @@ export function lessonOffer(id) {
   k.offer = { id, label: o.label, cost: 0, until: G.t + OFFER_FOR + 4, o: { ...o, when: () => true }, lesson: true };
   k.said.set('offer:' + id, G.t);
   k.gone = null;                                    // (a press now is for this one, never the one it replaced)
-  if (tickSay(o.line(p) + '  Press {offer}.', { dur: 6 })) k.offer.said = G.tickLine;
+  if (tickSay(o.line(p) + '  Press {offer}.', { dur: 6, again: true })) k.offer.said = G.tickLine;
   sfx('ui');
   return true;
 }
@@ -226,16 +240,16 @@ function take(k, p) {
   if (!f) {
     G.floaters = G.floaters.filter(x => !(x.owner === p && x.key === 'nooffer'));
     G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: NO_OFFER, t: 0, life: NO_OFFER_LIFE, key: 'nooffer' }); sfx('deny');
-    tickSay(`Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`, { dur: 3, key: 'none', gap: 5 }); return;
+    tickSay(`Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`, { again: true, dur: 3, key: 'none', gap: 5 }); return;
   }
-  if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { dur: 3 }); sfx('deny'); return; }
-  if (!f.o.when(p)) { if (k.offer === f) k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { dur: 3 }); return; }
+  if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { again: true, dur: 3 }); sfx('deny'); return; }
+  if (!f.o.when(p)) { if (k.offer === f) k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { again: true, dur: 3 }); return; }
   G.op.slack -= f.cost;
   k.offer = null; k.offerT = OFFER_GAP;
   emit('offerTaken', f.id);                         // the lessons (src/lessons.js L11, L15)
   const line = f.o.does(p);
   G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: `${Up.max} · ` + f.label, t: 0, life: 1 });
-  tickSay(line, { dur: 4, log: true });
+  tickSay(line, { again: true, dur: 4, log: true });
   sfx('weave');
 }
 
@@ -266,7 +280,7 @@ export function updateTick(dt) {
   for (const u of us) {
     if (u.atk.phase !== 'windup' || dist(u, p) > 130) continue;
     const a = Math.atan2(u.y - p.y, u.x - p.x) - p.facing;
-    if (Math.cos(a) < -0.2 && us.length > 1) { tickSay('Behind you!', { dur: 1.6, key: 'behind', gap: 5 }); break; }
+    if (Math.cos(a) < -0.2 && us.length > 1) { tickSay('Behind you!', { dur: 1.6, key: 'behind', gap: 20 }); break; }
   }
   if (k.was < 30 && heat >= 30) tickSay('It is looking your way. Break the line: a corner, a roof, anything. They never look up.', { key: 'heat', gap: 45 });
   k.was = heat;

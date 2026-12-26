@@ -145,7 +145,10 @@ const portion = g => (g === G && G.camp && G.on && G.on.portion) || null;
 
 export function makeHost(world) {
   const g = ensure(world.G), hall = world.hall || {}, fx = world.fx || {};
-  const say = (text, tone) => { if (fx.feed) fx.feed(text, tone); if (sink && g === G) sink(text, tone); };
+  // In step 4, before Max has said who he is (src/switching.js, src/persuade.js), his scripts' chatter stays on his
+  // console: "Max: one coming, south" from a voice she has never heard is noise (Batch H). What they do still happens.
+  const stranger = text => g === G && g.stage === 4 && !g.story?.maxNamed && !g.story?.metArgus && typeof text === 'string' && text.startsWith(`${Nm.max}:`);
+  const say = (text, tone) => { if (fx.feed && !stranger(text)) fx.feed(text, tone); if (sink && g === G) sink(text, tone); };
   const real = () => (g === G ? null : 'that only works in the real console');
   // A call that takes shows on the people it took hold of.
   const flash = (c, ref) => {
