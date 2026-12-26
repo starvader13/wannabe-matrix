@@ -136,7 +136,9 @@ export const ARGUS_MEET = [
   [Nm.max, `Born out here. On a cot, actually. Third row. ${Nm.ruth} did the delivering. I do not recommend it.`],
   [Nm.max, `No line, no account, no afternoon. ${Nm.control} cannot count me. I have never been in there. Not once.`],
   [Nm.max, 'I watch through its own cameras. Eighteen years. I know your street better than you do. You always look at the clock.'],
-  [Nm.max, `My hacks have numbers, {ask1} to {ask6}. Press one and I do that one, the same number I press at my end. {offer}, I have had an idea. It all costs ${Nm.hackTime}. ${Cap.hackTime} is how much I have left in me, and it comes back slowly.`],
+  // (Batch H: once one page with the keys, the offer and the budget in it. Two short ones; the rest is taught on use.)
+  [Nm.max, 'My hacks have numbers, {ask1} to {ask6}. Press one and I do that one, from here.'],
+  [Nm.max, `When I have an idea I will say so, and {offer} takes it. It all costs ${Nm.hackTime}, and that comes back slowly.`],
   [Nm.max, 'Go on. I will be in your ear. Try not to make me watch you lose.'],
 ];
 // Shown the first time Iris is at the console after meeting him (it was the last page of Charon's old brief).
