@@ -99,5 +99,7 @@ off in Teach me, as `quietStreet` does before each lesson), plus uxA-hk's and ux
 - New-moves chips are drawn only where the key list was (keyboard/pad); phones already label their buttons.
 - The walls lesson's 150 s fallback is a guess.
 - The lessons smoke needed help against real Watchers turning up mid-lesson: the street's timing shifts with any change.
-- Traffic soak and the nav-budget timing test timed out under heavy machine load (100+ load average from parallel
-  streams); they pass in isolation on a quiet machine (see handback).
+- Full suite on the final commit: 1197 tests, 1197 pass (the traffic soak and the nav-budget timing test had timed out
+  earlier while the machine ran at a 100+ load average; they pass once it is quieter).
+- Smokes on the final commit, all exit 0: SEED=7 and SEED=2 story, SEED=7 lessons, SOLIDS=1 SEED=3 lessons,
+  TRAFFIC=1 SOLIDS=1 SEED=2 story, SEED=7 resume.
