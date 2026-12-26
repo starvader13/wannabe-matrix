@@ -1105,7 +1105,7 @@ hooks.onHit = (f, t, A, kind, dmg = 0) => {
     }
   } else if (t === p) {
     emit('hurt', f);
-    noteHurt(f, kind, dmg, p);                                // what knocked her down, for the knockout card (src/fair.js)
+    noteHurt(f, kind, dmg || A?.dmg || 0, p);                // (a bolt brings its damage in A: src/guns.js)                                // what knocked her down, for the knockout card (src/fair.js)
     if (kind === 'shot' && p.hp > 0) p.iframes = Math.max(p.iframes || 0, HURT.guard);   // a bolt too: a breath before the next (src/combat.js land)
     if (p.hp <= 0) { G.on.playerKO(f); return; }
     for (const w of G.residents) {             // people you woke may come to your side

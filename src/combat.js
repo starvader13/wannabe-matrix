@@ -41,8 +41,10 @@ export const TELL = 0.38;
 // fist and a bolt) never land on the same breath. A Watcher braces from its HURT.brace-th blow in a row: no stagger, and
 // it gives only a little ground, so pressing one button cannot pin it. And one wind-up in HURT.firmEvery is firm: a blow
 // does not break it off, only the counter off a late dodge does (its arc on the ground is drawn heavier, src/render3d.js),
-// so the answer is a dodge, not a jab.
-export const HURT = { guard: 0.35, brace: 3, firmEvery: 3 };
+// so the answer is a dodge, not a jab. Brace and firm are for light blows from her: a kick, a palm or a flying kick
+// still staggers. (guard 0.25, not 0.35: as few piled hits in the fairness sims, and learning Watchers keep their edge,
+// tools/fight_eval.mjs.)
+export const HURT = { guard: 0.25, brace: 3, firmEvery: 3 };
 export const telling = (e, p) => !!e && e.atk.phase === 'windup' && e.target === p && e.atk.t < TELL && e.kind !== 'player';
 
 // A fallen Shade remains live for the story, waves and pursuit.
@@ -152,21 +154,29 @@ function pulled(f, t, A, kind, dx, dy) {
 function land(f, t, A, kind, dx, dy) {
   // The first blow after a late dodge is a counter and lands twice as hard.
   // So is a blow that beats an enemy's own: struck inside its tell, before it lands.
-  const counter = f.kind === 'player' && (f.counterT > 0 || telling(t, f));
+  let counter = f.kind === 'player' && (f.counterT > 0 || telling(t, f));
   const slipped = f.kind === 'player' && f.counterT > 0;           // the counter off a late dodge (not a jab that happened to land in a tell)
+  // The Batch H rules (brace at HURT.brace, firm wind-ups, a guard a jab in the glint does not break) are for the street's
+  // Watchers and light blows only. A lesson's or a Trial's Watcher keeps the old rules (Ruth's "answer" lesson teaches the
+  // strike in the glint), and so does one with its hands on someone: any blow that lands on it frees them, as ever.
+  const old = !!(t.lesson || t.trial || t.grabbing), light = A.dmg < 14;
   if (hooks.parry && hooks.parry(f, t, A)) return;
-  if (counter) { f.counterT = 0; G.floaters.push({ x: t.x, y: t.y, up: 30, owner: t, text: 'COUNTER', t: 0, life: 0.9, tone: 'fight' }); }
   // A Shade with its guard up takes a light blow on the arms: a little harm, no stagger. A kick, or the counter off a late
-  // dodge, goes through (a jab that merely lands inside its glint does not: Batch H, mashing).
-  const shelled = t.shell > 0 && A.dmg < 14 && !slipped;
+  // dodge, goes through; a jab that merely lands inside its glint does not, and is no counter (Batch H, mashing).
+  const shelled = t.shell > 0 && light && !(old ? counter : slipped);
+  if (shelled) counter = false;
+  if (counter) { f.counterT = 0; G.floaters.push({ x: t.x, y: t.y, up: 30, owner: t, text: 'COUNTER', t: 0, life: 0.9, tone: 'fight' }); }
   const dmg = (shelled ? 0.35 : 1) * A.dmg * (f.dmgMul || 1) * (counter ? 2 : 1) * mod(f, 'fist') / mod(t, 'skin'), d = Math.hypot(dx, dy) || 1, armored = t.kind === 'registrar';
   // A Bulwark only gives ground to a heavy blow.
   const bulwark = t.kind === 'usher' && t.variant === 'bulwark';
   const solid = (bulwark && A.dmg < 14) || shelled;
   const protectedRise = t.balanceT > 0;
-  // A Watcher already braced (HURT.brace blows in a row) or deep in a firm wind-up stands its ground.
-  const braced = t.kind === 'usher' && (t.poise || 0) + 1 >= HURT.brace;
-  const firm = t.kind === 'usher' && t.atk && t.atk.phase === 'windup' && !!t.atk.firm && !slipped;
+  // A Watcher already braced (HURT.brace blows in a row) or deep in a firm wind-up stands its ground against a light blow.
+  const street = t.kind === 'usher' && !old && light;
+  // (A heavy blow, or a lesson's Watcher, or one holding someone: it braces on the fourth blow in a row, as before Batch H.)
+  const braceAt = old || !light ? 4 : HURT.brace;
+  const braced = street && (t.poise || 0) + 1 >= HURT.brace;
+  const firm = street && t.atk && t.atk.phase === 'windup' && !!t.atk.firm && !slipped;
   const push = (armored || protectedRise ? 0.2 : solid || braced || firm ? 0.35 : 1) * mod(f, 'weight') / mod(t, 'weight');
   t.hp -= dmg; t.lastHitBy = f; t.lastHitKind = kind;
   // Hit, she has a breath before the next blow can land (HURT.guard): no pile of blows on the same instant.
@@ -198,9 +208,10 @@ function land(f, t, A, kind, dx, dy) {
     t.poise = (t.poise || 0) + 1; t.poiseT = 1.4;
     const firstFirm = firm && !t.atk.braced && t.poise < HURT.brace;
     if (firm) t.atk.braced = true;
-    if (t.poise === HURT.brace || firstFirm) G.floaters.push({ x: t.x, y: t.y, up: 42, owner: t, text: 'BRACED', t: 0, life: 0.9, tone: 'fight' });
+    if (t.poise === braceAt || firstFirm) G.floaters.push({ x: t.x, y: t.y, up: 42, owner: t, text: 'BRACED', t: 0, life: 0.9, tone: 'fight' });
   }
-  if (!armored && !solid && !protectedRise && !(t.poise >= HURT.brace) && !firm) {
+  const braceOn = t.kind === 'usher' && t.poise >= braceAt;
+  if (!armored && !solid && !protectedRise && !braceOn && !firm) {
     t.stun = Math.max(t.stun, 0.24);
     interrupt(t);
     if (f.kind === 'player' && t.hp > 0) {

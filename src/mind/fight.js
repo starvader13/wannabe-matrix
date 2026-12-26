@@ -210,6 +210,7 @@ export function tickFight(dt, wdt = dt) {
   if (L.quietT > 4 || G.realm === 'real') return endFight();
 }
 
+const BRACE_KEEPS = new Set(['shell', 'parry']);
 // combat.js calls this for every blow that lands.
 export function landed(f, t, dmg) {
   const L = FIGHT.log, p = G.player;
@@ -219,8 +220,9 @@ export function landed(f, t, dmg) {
   if (f === p && t.fm) { t.fm.struck = G.wt - (t.fm.hitT ?? -9) < 1.2 ? (t.fm.struck || 0) + 1 : 1; t.fm.hitT = G.wt; t.fm.rethink = t.fm.tac !== 'shell'; }
   // Braced (src/combat.js HURT.brace blows in a row): its guard comes up through the rest of her flurry, and the armoured
   // stop-hit follows (the shell). Pressing one button no longer pins a Watcher; a dodge on the stop-hit's glint, or a
-  // kick, breaks it. Not a lesson's Watcher, nor one already mid-blow.
-  if (f === p && t.fm && t.kind === 'usher' && !t.lesson && !t.trial && t.hp > 0 && (t.poise || 0) >= HURT.brace && !t.fm.committed && t.fm.tac !== 'shell' && !(t.parry > 0)) {
+  // kick, breaks it. Not a lesson's Watcher, nor one already mid-blow, nor one about to cross its arms: a parry is
+  // already its answer to her flurry (and what the learning buys against a habit, tools/fight_eval.mjs).
+  if (f === p && t.fm && t.kind === 'usher' && !t.lesson && !t.trial && !t.grabbing && t.hp > 0 && ATK[t.lastHitKind]?.dmg < 14 && (t.poise || 0) >= HURT.brace && !t.fm.committed && !BRACE_KEEPS.has(t.fm.tac) && !(t.parry > 0)) {
     t.fm.next = null; start(t, 'shell'); t.fm.rethink = false; t.fm.hurt = false; t.hold = 0; t.shell = 0.3;
   }
   if (!L) return;
@@ -357,19 +359,25 @@ export function lessonWind(u, base, extra = 0) {
 
 // Blows in flight at her: only so many at once (the playbook's aggression), so they take turns instead of queueing.
 // Crossed arms, held or decided this frame, stop every new blow: a parry is never a cover for someone else's swing.
-// Every threat counts (Batch H, the fairness audit): a pincer's two blows, and a pistol being aimed at her from out of
-// the melee, take turns like any other blow. (A quarter of her hits came within half a second of the one before.)
+// Every threat near her counts (Batch H, the fairness audit): a pincer's blows, and a pistol being aimed at her from
+// out of the melee, take turns like any other blow. (A quarter of her hits came within half a second of the one
+// before.) Only blows within TURN.near of her, pistols within their range; a pincer's own pair never block each other.
+export const TURN = { near: 260, gun: 440 };
+const pair = (u, m) => !!(u.fm && m.fm && m.fm.tac === 'pincer' && u.fm.tac === 'pincer' && (u.fm.mate === m || u.fm.lead === m || m.fm.mate === u || m.fm.lead === u));
 function token(u, o) {
   let n = 0;
   for (const m of engaged(o)) {
     if (m === u) continue;
     if (m.parry > 0 || (m.fm && m.fm.next && m.fm.next.parry !== undefined)) return false;   // arms crossed: everyone else waits
   }
-  for (const m of G.ushers) if (m !== u && m.target === o && live(m) && !m.leaving && threatening(m)) n++;
+  for (const m of G.ushers) {
+    if (m === u || m.target !== o || !live(m) || m.leaving || !threatening(m) || pair(u, m)) continue;
+    if (dist(m, o) < (m.atk.phase === 'windup' ? TURN.near : TURN.gun)) n++;
+  }
   return n < (FIGHT.play.aggression > 1.25 ? 2 : 1);
 }
-// A Watcher with a blow winding up at her, or a pistol raised at her.
-export const threatening = m => m.atk.phase === 'windup' || m.aimT > 0;
+// A Watcher with a blow winding up at her, or a pistol raised at her (a Caller's raised arm is a call, not a shot).
+export const threatening = m => m.atk.phase === 'windup' || (m.aimT > 0 && m.variant !== 'caller');
 // Whether a Shade may start on her now (agents.js asks before a pistol is raised).
 export const myTurn = (u, o) => FIGHT.legacy || o !== G.player || token(u, o);
 function blow(u, o, kind, extra = 0, track = 0) {

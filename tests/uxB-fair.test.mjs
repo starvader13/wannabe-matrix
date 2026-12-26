@@ -93,16 +93,16 @@ test('one Watcher blow in three is firm: her jab does not break it off; the coun
 
 test('after a blow lands on her she cannot be hit again for HURT.guard seconds (a bolt too)', () => {
   const p = arena(); const u = guard(p, 30, 0); const w = guard(p, -30, 0);
-  assert.equal(HURT.guard, 0.35);
+  assert.equal(HURT.guard, 0.25);
   startAttack(u, 'usher', Math.PI); updateAttack(u, 1);
-  const hp1 = p.hp; assert.ok(hp1 < 100); assert.ok(p.iframes >= 0.34, 'guarded: ' + p.iframes);
+  const hp1 = p.hp; assert.ok(hp1 < 100); assert.ok(p.iframes >= HURT.guard - 0.01, 'guarded: ' + p.iframes);
   startAttack(w, 'usher', 0); updateAttack(w, 1);
   assert.equal(p.hp, hp1, 'a second blow on the same breath misses');
-  physics(p, 0.36); assert.ok(!(p.iframes > 0)); p.x = C.x; p.y = C.y; p.kx = p.ky = 0; p.reaction = null; p.stun = 0;
+  physics(p, HURT.guard + 0.01); assert.ok(!(p.iframes > 0)); p.x = C.x; p.y = C.y; p.kx = p.ky = 0; p.reaction = null; p.stun = 0;
   w.atk.phase = 'idle'; startAttack(w, 'usher', 0); updateAttack(w, 1);
   assert.ok(p.hp < hp1, 'after it, blows land again');
   p.iframes = 0; CB.hooks.onHit(w, p, { dmg: 9 }, 'shot', 9);
-  assert.ok(p.iframes >= 0.34, 'a bolt gives the same breath');
+  assert.ok(p.iframes >= HURT.guard - 0.01, 'a bolt gives the same breath');
 });
 
 test('the stop-hit winds up in 0.30 s, no longer under a reaction time', () => {
@@ -241,4 +241,95 @@ test('the timing assist says what it does: the window is wider against everyone;
   const t = TXM.ASSIST_ROWS.timing[1];
   assert.match(t, /late-dodge window \(the Warden too\)/);
   assert.match(t, /only lesson Watchers/);
+});
+
+// ---- the review of Batch H stream B ----
+const GU = await import(S + 'guns.js');
+const { listen } = await import(S + 'state.js');
+
+test('a bolt that hits her is noted with its damage (the real src/guns.js path), and the card names the pistol', () => {
+  const p = arena(); G.t = 70; FA.hurtLog.length = 0;
+  const g = guard(p, 200, 0); g.gun = true;
+  GU.fire(g, Math.PI, 600, 9);
+  const hp = p.hp;
+  for (let i = 0; i < 60 && p.hp === hp; i++) GU.updateShots(1 / 60);
+  assert.ok(p.hp < hp, 'the bolt lands');
+  assert.equal(FA.hurtLog.length, 1); assert.equal(FA.hurtLog[0].cause, 'shot'); assert.ok(FA.hurtLog[0].dmg > 0, 'with its damage');
+  assert.match(FA.koCard(70).cause, /^Pistol shots: 100%/);
+});
+
+test('thrown into a car or bench: the card names it', () => {
+  const p = arena(); G.t = 80; FA.hurtLog.length = 0;
+  const u = guard(p, 30, 0);
+  FA.noteHurt(u, null, 16, p); FA.noteHurt(u, 'usher', 8, p);
+  const c = FA.koCard(80);
+  assert.equal(c.key, 'wall'); assert.match(c.cause, /^Thrown into cars and benches/); assert.match(c.tip, /open street behind you/);
+});
+
+test('brace and firm are for light blows only: a kick or a palm still staggers and drives it back', () => {
+  for (const kind of ['round', 'palm']) {
+    const p = arena(); const u = guard(p, 30, 0);
+    u.poise = 2; u.poiseT = 1; u.stun = 0; u.kx = u.ky = 0;
+    strike(p, u, kind);
+    assert.ok(u.stun > 0.2, kind + ' staggers a Watcher two blows in');
+    assert.ok(Math.hypot(u.kx, u.ky) > ATK[kind].knock * 0.6, kind + ' knocks it back full: ' + Math.hypot(u.kx, u.ky).toFixed(0));
+    const v = guard(p, -30, 0); v.atk = { phase: 'windup', t: 0.5, total: 0.55, kind: 'usher', firm: true }; v.stun = 0;
+    strike(p, v, kind);
+    assert.equal(v.atk.phase, 'idle', kind + ' breaks a firm wind-up');
+  }
+});
+
+test('a lesson or Trial Watcher keeps the old rules: no brace on the third jab, no firm wind-up', () => {
+  for (const flag of ['lesson', 'trial']) {
+    const p = arena(); const u = guard(p, 30, 0); u[flag] = true;
+    u.poise = 2; u.poiseT = 1; u.stun = 0; strike(p, u);
+    assert.ok(u.stun > 0.2, flag + ': the third jab staggers');
+    u.atk = { phase: 'windup', t: 0.5, total: 0.55, kind: 'usher', firm: true }; u.stun = 0; u.poise = 0;
+    strike(p, u);
+    assert.equal(u.atk.phase, 'idle', flag + ': a jab breaks the wind-up');
+  }
+});
+
+test('a jab in the glint of a Watcher with its guard up is no counter: no COUNTER, no credit, the counter is kept', () => {
+  const p = arena(); const u = guard(p, 30, 0);
+  const seen = []; let live = true; listen('landed', (kind, counter) => { if (live) seen.push(counter); });
+  u.shell = 0.3; startAttack(u, 'snap', Math.PI); u.atk.t = TELL / 2;
+  const hp = u.hp; strike(p, u);
+  assert.ok(!G.floaters.some(f => f.text === 'COUNTER'), 'no COUNTER');
+  assert.deepEqual(seen, [false], 'the lessons hear a plain blow');
+  assert.ok(hp - u.hp < ATK.jab.dmg, 'on the arms');
+  // A lesson Watcher (Ruth's "answer" lesson): the strike in the glint is still the counter it teaches.
+  const v = guard(p, -30, 0); v.lesson = true; v.shell = 0.3; startAttack(v, 'snap', 0); v.atk.t = TELL / 2;
+  const hv = v.hp; strike(p, v);
+  assert.ok(G.floaters.some(f => f.text === 'COUNTER')); assert.equal(seen.at(-1), true);
+  assert.ok(hv - v.hp >= ATK.jab.dmg * 2 - 0.01, 'and lands twice as hard');
+  live = false;
+});
+
+test('the one-blow limit: only blows near her, a Caller\'s call is not a turn, a pincer\'s pair do not block each other', () => {
+  const p = arena(); const a = guard(p, 40, 0), far = guard(p, 600, 0);
+  startAttack(far, 'usher', Math.PI);
+  assert.equal(F.myTurn(a, p), true, 'a swing at the air 600 px off takes no turn');
+  far.atk.phase = 'idle';
+  const c = guard(p, 200, 0); c.variant = 'caller'; c.aimT = 0.6;
+  assert.equal(F.myTurn(a, p), true, 'a Caller calling takes no turn');
+  const b = guard(p, -40, 0);
+  a.fm = { tac: 'pincer', t: 0, mate: b }; b.fm = { tac: 'pincer', t: 0, lead: a };
+  startAttack(b, 'usher', 0);
+  assert.equal(F.myTurn(a, p), true, 'the pincer: both sides at once is the point of it');
+  a.fm = { tac: 'press', t: 0 };
+  assert.equal(F.myTurn(a, p), false, 'anyone else waits for it');
+  assert.ok(F.TURN.near >= 200 && F.TURN.near <= 320);
+});
+
+test('the Bulwark: not in the first wave of two in act 2 (that one brings the first Caller)', () => {
+  assert.equal(PE.bulwarkFirst(2, 2, 0, 0), false, 'the first wave of two in act 2');
+  assert.equal(PE.bulwarkFirst(2, 2, 0, 1), true, 'the second');
+  assert.equal(PE.bulwarkFirst(3, 1, 0, 0), true, 'act 3: every wave');
+});
+
+test('edge chevrons are off while Max holds them still or is being played; a frozen Watcher gets none', () => {
+  const r3 = readFileSync(new URL('../src/render3d.js', import.meta.url), 'utf8');
+  const fn = r3.slice(r3.indexOf('function drawEdgeThreats'), r3.indexOf('function drawEdgeThreats') + 1500);
+  assert.match(fn, /G\.hold > 0/); assert.match(fn, /G\.control === 'tick'/); assert.match(fn, /!frozen\(e\)/);
 });

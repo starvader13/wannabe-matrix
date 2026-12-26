@@ -112,11 +112,10 @@ test('pistol shots and kicked bins pass a grounded Watcher, and can target them 
 });
 
 test('BRACED takes priority over heavy and counter reactions, lethal hits still count once', () => {
-  // (Batch H: a Watcher braces on the third blow in a row, src/combat.js HURT.brace; it was the fourth.)
-  const {p,t} = pair('usher',{poise:2,poiseT:1});
+  const {p,t} = pair('usher',{poise:3,poiseT:1});
   startAttack(t,'usher'); t.atk.t=.3;
   hit(p,t,'round',.32);
-  assert.equal(t.poise,3);
+  assert.equal(t.poise,4);
   assert.ok(G.floaters.some(f=>f.text==='BRACED'));
   assert.ok(!t.reaction && !t.stun);
   assert.equal(t.atk.phase,'windup');
