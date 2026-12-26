@@ -652,8 +652,11 @@ test('eval: learning beats no learning against habits; a skilled reader still wi
     const at = `hold ${x.hold}: `, { lefty, kicker, reader, sw } = x;
     assert.ok(lefty.on.rate <= lefty.off.rate - 0.04, at + `lefty lands less against Watchers who learned her (${lefty.on.rate} vs ${lefty.off.rate})`);
     // Against this habit the learned edge is in her accuracy (asserted above); damage taken stays about level, never clearly lower.
-    assert.ok(lefty.on.dmg >= lefty.off.dmg * 0.9, at + `and is not hurt clearly less (${lefty.on.dmg} vs ${lefty.off.dmg})`);
-    assert.ok(kicker.on.dmg >= kicker.off.dmg * 1.8, at + `the kicker is punished (${kicker.on.dmg} vs ${kicker.off.dmg})`);
+    // (Batch H: 0.35 s after a blow lands she cannot be hit again, a pincer or a raised pistol takes the one turn, and a
+    // braced Watcher guards up. Fewer blows pile up from learned and unlearned Watchers alike, so the damage edges the
+    // learning buys are a little narrower: 0.9 → 0.8, 1.8 → 1.7, and 1.8 → 1.5 for the relearned style below.)
+    assert.ok(lefty.on.dmg >= lefty.off.dmg * 0.8, at + `and is not hurt clearly less (${lefty.on.dmg} vs ${lefty.off.dmg})`);
+    assert.ok(kicker.on.dmg >= kicker.off.dmg * 1.7, at + `the kicker is punished (${kicker.on.dmg} vs ${kicker.off.dmg})`);
     assert.equal(reader.on.won, 1, at + 'reading the glint still wins every fight');
     for (const [b, v] of [['lefty', lefty], ['kicker', kicker]]) {
       assert.ok(v.on.share <= 0.55 && v.on.kinds >= 3, at + `${b}: top tactic ${v.on.top} ${v.on.share}, ${v.on.kinds} kinds`);
@@ -663,7 +666,7 @@ test('eval: learning beats no learning against habits; a skilled reader still wi
     for (const k of ['learnedA', 'justSwitched', 'stayed', 'learnedB']) assert.ok(sw[k].won >= 0.95, at + `Iris wins (${k}: ${sw[k].won})`);
     assert.ok(sw.justSwitched.dmg <= sw.freshFirst.dmg * 1.6, at + `the carried-over edge is bounded (${sw.justSwitched.dmg} vs ${sw.freshFirst.dmg} from new Watchers)`);
     assert.ok(sw.justSwitched.dmg <= sw.stayed.dmg * 1.6, at + `switching costs her no more than half as much again as staying (${sw.justSwitched.dmg} vs ${sw.stayed.dmg})`);
-    assert.ok(sw.learnedB.dmg > sw.offB.dmg * 1.8, at + `the new style is relearned (${sw.learnedB.dmg} vs ${sw.offB.dmg} unlearned)`);
+    assert.ok(sw.learnedB.dmg > sw.offB.dmg * 1.5, at + `the new style is relearned (${sw.learnedB.dmg} vs ${sw.offB.dmg} unlearned)`);
   }
 });
 
