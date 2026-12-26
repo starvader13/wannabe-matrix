@@ -160,7 +160,7 @@ test('meetings are called after the second and fourth rescue, and wait at the la
   for (const r of [a, b]) { ag.restoreFreed(r); C.joined(r); }
   assert.deepEqual(c.queue, ['two']);
   for (const r of [d, e]) { ag.restoreFreed(r); C.joined(r); }
-  assert.deepEqual(c.queue, ['two', 'four']);
+  assert.deepEqual(c.queue, ['four'], 'the fourth takes the place of the second, still waiting (Batch H: never two stacked)');
   // At the lamp, the hint says so, and E opens it.
   const m = hall.me; m.x = hall.camp.x; m.y = hall.camp.y - 40; hall.grace = 1e9;
   updateHall(0.016);

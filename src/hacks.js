@@ -32,13 +32,14 @@ import { FIX_FROM, MAX_FIX, FIX_BOUNCE } from './script/civic.js';
    cool:  seconds before the same hack can be fired again.   up: seconds of upload before it takes.   lasts: seconds it holds.
    from:  when the story hands it to him.   short: its noun, where two share a row (her HUD's list, her phone's pills). */
 // What Iris is told when she asks for one still locked (Batch E: plain, one line, no stacked colons).
-export const UNLOCKS = { cam: `when ${Nm.max} comes on the line`, door: 'after the first seam', traffic: 'in the third act',
+// (Batch H: plain reasons, in the list's own order. "Seam" is not used here: it is also the log-out stone.)
+export const UNLOCKS = { cam: `when ${Nm.max} comes on the line`, door: 'after your first rescue', traffic: 'after your first rescue',
   notice: `once you have met ${Nm.max}, while ${Nm.control} runs the City`, mask: `once you have met ${Nm.max}`, exit: `once you have met ${Nm.max}` };
 export const HACKS = {
   //        key    name             slack trace cool  up    lasts   from
   cam:     { n: 1, label: 'FREEZE CAMERA', short: 'CAMERA', cost: 20, trace: 10, cool: 8, up: 0.6, lasts: 18, from: 'from your first day on the line' },
-  door:    { n: 2, label: 'OPEN DOOR', short: 'DOOR', cost: 35, trace: 16, cool: 14, up: 0.9, lasts: 20, from: 'from the second act, or after the first seam' },
-  traffic: { n: 3, label: 'STOP TRAFFIC', short: 'TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from the third act, and against the Warden' },
+  door:    { n: 2, label: 'OPEN DOOR', short: 'DOOR', cost: 35, trace: 16, cool: 14, up: 0.9, lasts: 20, from: 'from your first rescue' },
+  traffic: { n: 3, label: 'STOP TRAFFIC', short: 'TRAFFIC', cost: 45, trace: 24, cool: 20, up: 1.2, lasts: 10, from: 'from your first rescue' },
   notice:  { n: 4, label: Up.changeNotice, short: 'NOTICE', cost: 20, trace: 10, cool: 20, up: 0.8, lasts: 0, from: FIX_FROM },
   // The escort hacks, once Iris has met him: a woken person off Control's cameras, or a door near them as a way out.
   // (The feed is only ever read as Max: "you" is him, so the wait is for Iris to come to him.)
@@ -108,8 +109,10 @@ export function initHacks() {
   G.exitDoor = null;
   G.watch = null;
 }
-const GAINED = { cam: 'loop the corner cameras', door: 'open a building for you', traffic: 'jam a junction', notice: `change ${poss(Nm.control)} notices`,
-  mask: `mask someone you woke from ${poss(Nm.control)} cameras`, exit: 'turn a door near someone you woke into a way out' };
+// One new hack, as one short line: "New: 5 Mask". The very first also says how to ask.
+export const NEWS_GAP = 4;
+const plain = l => l.charAt(0) + l.slice(1).toLowerCase();
+export const gainedLine = (id, first = false) => `New: {ask${HACKS[id].n}} ${plain(HACKS[id].label)}` + (first ? ` · ask ${Nm.max} by number` : '');
 // Who is awake, steady and still inside: the people the escort hacks are for.
 export const walkers = () => G.residents.filter(r => r.dazed && r.steady && r.alive && !r.out && !r.dying);
 // The escort targets: each walker (mask), and the doors near one (exit). Made fresh each time they are asked for.
@@ -143,13 +146,15 @@ const noneFor = id => (id === 'mask' || id === 'exit') && !listOf[id]().length;
 // What each hack can be fired at. Notices: only the ones with something to change, in a list kept between frames.
 const listOf = { cam: () => CAMS, door: () => DOORS, traffic: () => JUNCS, notice: liveNotices, mask: maskList, exit: exitList };
 
-// When the story gives each one to Argus. The cameras come with him; doors once the hunt gets serious (the second act,
-// or the first seam Lethe makes her run for); traffic for the last act and the Warden.
+// When the story gives each one to Argus, in the list's order (Batch H: they once came 1, 4-6, 2, 3). The cameras come
+// with him; doors and traffic with the first rescue (or the first seam run, the second act, the Warden: an older save
+// that had them keeps them); the notice and the escort hacks once Iris has met him, which is after the first rescue.
 export function unlocked(id) {
   if (!G.op.unlocked || G.stage < 4) return false;
   if (id === 'cam') return true;
-  if (id === 'door') return G.act >= 2 || (G.arc?.runs || 0) > 0 || G.stage >= 5;
-  if (id === 'traffic') return G.act >= 3 || G.stage >= 5;
+  const rescued = (G.freed?.length || 0) >= 1;
+  if (id === 'door') return rescued || G.act >= 2 || (G.arc?.runs || 0) > 0 || G.stage >= 5;
+  if (id === 'traffic') return rescued || G.act >= 3 || G.stage >= 5;
   // Control's notices are only up while it runs the City, and Max only offers to change one once Iris has met him.
   if (id === 'notice') return G.stage === 4 && !!G.story?.metArgus;
   if (id === 'mask' || id === 'exit') return G.stage === 4 && !!G.story?.metArgus;
@@ -484,15 +489,13 @@ export function updateHacks(dt) {
   const s = G.hacks;
   if (!s) return;
   for (const id of ORDER) if (s.cool[id] > 0) s.cool[id] = Math.max(0, s.cool[id] - dt);
-  // The story hands him a new one: he says so.
-  // Several at once (a step that hands him two) is one line; and a Continue does not announce again what he had
-  // before the save (story.js resumeStory calls knowUnlocked).
-  const gained = ORDER.filter(id => !s.known.has(id) && unlocked(id));
-  if (gained.length) {
-    for (const id of gained) s.known.add(id);
-    // Each with its number on the one list: the key she asks with is the key he hacks with.
-    const what = gained.map(id => `${GAINED[id]} ({ask${HACKS[id].n}})`), list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what.at(-1) : what[0];
-    feed(`${Nm.max} can ${list} now. Ask by number, or press {tick} to work her street from his ${Nm.console}.`, 'good');      // one key puts him on the line (src/switching.js)
+  // The story hands him a new one: he says so, one short line each, a few seconds apart (Batch H: three hacks in one
+  // long row came with everything else at once). A Continue does not announce again what he had before the save
+  // (story.js resumeStory calls knowUnlocked). The number is the key she asks with and the key he hacks with.
+  for (const id of ORDER) if (!s.known.has(id) && unlocked(id)) { s.known.add(id); (s.news || (s.news = [])).push(id); }
+  if (s.news?.length) {
+    s.news = s.news.filter(unlocked);                     // (taken away again before it was said: not news)
+    if (s.news.length && G.t - (s.newsT ?? -1e9) >= NEWS_GAP && !G.dialog) { s.newsT = G.t; feed(gainedLine(s.news.shift(), !s.told), 'good'); s.told = true; }
   }
   updateCams(dt);
   for (const d of DOORS) if (d.open > 0) d.open = Math.max(0, d.open - dt);

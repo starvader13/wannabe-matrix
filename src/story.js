@@ -30,7 +30,9 @@ import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './
 import { Nm, Up, poss } from './names.js';
 import { updateGuide, stepZeroLine, resetGuide, towerFoot, updatePlaceGuide, placeLine } from './guide.js';
 import { initMastery, updateMastery, runSafe, runKO, masteryCapture } from './mastery.js';
-import { initLessons, updateLessons, beginFight, fightDone, holdSpawn, lessonSafe, lessonFight, lessonKO, lessonsWord, lessonsOn, chairTeaches } from './lessons.js';
+import { initLessons, updateLessons, beginFight, fightDone, holdSpawn, lessonSafe, lessonFight, lessonKO, lessonsWord, lessonsOn, chairTeaches, wallsDue, fightGoal, teachesFight, fightResolved } from './lessons.js';
+import { updateNewMoves, seedKnown } from './ui/newmoves.js';
+import { banner, updateBanners, bannersWaiting, resetBanners, bannersWord, bannersBack } from './banners.js';
 import { SW, whyNot, whyNotBack, justClosed, onHer, wardenOn, swapFx, seatMax, sitDown, updateSwitching, nobodyYet } from './switching.js';
 
 /* Story stages
@@ -114,16 +116,18 @@ function setStage(s) {
     think(SP.STUTTER_IRIS, 12);
     tally(SP.STUTTER_LETHE, 8);
   } else if (s === 2) {
-    G.objective = '';                 // out here, nobody tells you what to do
-    feed('...', 'info');
+    G.objective = '';                 // out here, nobody tells you what to do (and no literal "..." row in the feed: Batch H)
   } else if (s === 3) {
     G.unlocked = true; p.focus = 100;
-    G.objective = `Beat the ${Nm.watcher}. Dodge with {dodge} just before it strikes, then hit back with {strike}`;
+    // (With Ruth's lesson to come, the objective waits for it and is then its step: src/lessons.js fightGoal.)
+    G.objective = teachesFight() ? '' : fightLine();
     // With lessons on (src/lessons.js) Ruth takes her round to the Quiet Yard first and the lesson sends the Watcher.
     say(Nm.ruth, SP.LESSON, () => { tally(SP.LESSON_LETHE, 8); look({ speak: false }); if (!beginFight()) lessonWatcher(spawnGuard(p)); });
   } else if (s === 4) {
-    G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
+    // Ruth's fight is won: a practice Watcher still about (a retry sent a moment before) goes with it (Batch H).
+    for (const u of G.ushers) if (u.lesson && !u.trial && u.target === p) u.leaving = true;
     G.op.unlocked = true;
+    G.objective = stepFourLine();             // (the step's own line at once: not a general one, then this a moment later)
     startLoom();
     say(Nm.ruth, [SP.LESSON_DONE, ...SP.ESCORT], () => tally(SP.ESCORT_LETHE, 8));
   } else if (s === 5) {
@@ -289,7 +293,7 @@ export function watchOverHer() {
   backToWren();
   p.iframes = Math.max(p.iframes || 0, SW.iframes);
   feed(wardenOn() ? `${Nm.max} pulls you back: the ${Nm.warden} is here.` : `${Nm.max} pulls you back: one of them is on her.`, 'bad');
-  tickSay('They are on you. Go. Go!', { dur: 3 });
+  tickSay('They are on you. Go. Go!', { dur: 3, urgent: true });
 }
 
 function backToWren() {
@@ -318,14 +322,8 @@ function tickCaught() {
 
 /* ---------- growing stronger, and Lethe hitting back ---------- */
 
-// One banner at a time: a new one waits for the last to finish.
-const bannerQ = [];
-function banner(b) { bannerQ.push(b); }
-function updateBanners() {
-  if (!bannerQ.length || (G.banner && G.t - G.banner.t0 < 6)) return;
-  G.banner = { ...bannerQ.shift(), t0: G.t };
-  if (!(G.t - (G.chimeAt ?? -9) < 1.2)) sfx('perfect');      // someone walking out just chimed: one chime is enough
-}
+// One banner at a time, by how much it matters: src/banners.js (a lesson's banner is never lost under a story one).
+const urgentArc = b => banner(b, /^(EVERYONE STOPS|RUN)$/.test(b.title || '') ? 'urgent' : 'news');
 
 const rankAt = r => Math.min(RANK_AT[r], G.goal);     // a shorter goal pulls the later ranks in with it
 function updateRank() {
@@ -334,15 +332,15 @@ function updateRank() {
     const r = RANKS[G.rank];
     if (G.rank === 2) { G.story.rank2 = 0; rank2At = G.t; }          // the other two skills follow, one at a time
     // (FOCUS: how to work it is worded when it is drawn, for the device in hand then: src/ui/notices.js announce)
-    banner({ title: r[0], text: r[1], kicker: 'RANK   /   ' + G.rank + ' OF 6', focusHow: G.rank === 1 });
+    banner({ title: r[0], text: r[1], kicker: 'RANK   /   ' + G.rank + ' OF 6', focusHow: G.rank === 1 }, 'teach');
   }
   // Rank 2's wall kick and car vault, each at a calm moment: no fight, no scene, no other banner, a while apart.
   const n = G.story.rank2;
-  if (G.rank >= 2 && typeof n === 'number' && n < SP.RANK2_MORE.length && G.t - rank2At > 25 && !bannerQ.length &&
+  if (G.rank >= 2 && typeof n === 'number' && n < SP.RANK2_MORE.length && G.t - rank2At > 25 && !bannersWaiting() &&
       !(G.banner && G.t - G.banner.t0 < 8) && !G.dialog && !G.fade && G.realm === 'sim' && !fighting()) {
     const [title, text] = SP.RANK2_MORE[n];
     G.story.rank2 = n + 1; rank2At = G.t;
-    banner({ title, text, kicker: 'RANK   /   2 OF 6' });
+    banner({ title, text, kicker: 'RANK   /   2 OF 6' }, 'teach');
   }
 }
 let rank2At = -1e9;
@@ -357,7 +355,7 @@ function updateActs() {
     G.act++;
     const a = ACTS[G.act];
     G.op.slots = 1 + G.act;
-    banner({ title: a.title, text: a.text, kicker: a.kicker });
+    banner({ title: a.title, text: a.text, kicker: a.kicker }, 'teach');
     feed(a.oda, 'good');
     emit('act', G.act);
   }
@@ -531,10 +529,12 @@ function updateTips(dt) {
   if (lessonsOn() && G.stage === 3) return;          // Ruth's fight is taught by the lessons (src/lessons.js)
   const tip = (id, secs = 7) => { if (tips[id]) return; tips[id] = true; think(TIPS[id], secs); };
   const mine = G.ushers.filter(u => u.target === p && !u.leaving && u.alive);
+  // Ruth's lesson taught the shoulder, the gap and the answer: the street's own tips for them would say it twice.
+  if (fightResolved()) tips.windup = tips.late = tips.hit = true;
   if (mine.some(u => u.atk.phase === 'windup' && dist(u, p) < 120)) tip('windup', 5);
   if (tips.windup && p.perfectT > 0) tip('late', 6);
   if (tips.late && mine.some(u => u.hp < u.maxHp)) tip('hit', 7);
-  if (G.stage >= 4 && !lessonsOn()) { wallsT -= dt; if (wallsT <= 0) tip('walls', 9); }      // (with lessons: L7 teaches the walls)
+  if (G.stage >= 4 && !lessonsOn() && wallsDue()) { wallsT -= dt; if (wallsT <= 0) tip('walls', 9); }      // (with lessons: L7 teaches the walls)
 }
 
 function interact() {
@@ -657,7 +657,7 @@ function findHint() {
     // One wording with the conversation (src/persuade.js subFor): "held by" names what holds them, once Iris has read
     // it; before that they are only asleep.
     const hold = G.stage < 2 || r.bot || r.awake || r.dazed ? '' : slipping(r) ? 'slipping loose · ' : r.read && !r.kin ? `held by ${holdName(r.hold || 'comfort')} · ` : 'asleep · ';
-    let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${describe(r)}${civicTag(r)}`;
+    let text = `E  ${r.name} · ${G.stage < 2 && r.friend ? 'your oldest friend · ' : G.stage < 2 && r.kin ? 'your father · ' : ''}${hold}${doingWord(r)}${civicTag(r)}`;
     if (G.stage >= 4 && !r.bot && !r.awake) text = r.shutT > 0 ? `E  ${r.name} · not listening ${Math.ceil(r.shutT)}s` : `${text} · doubt ${pips(r)}`;
     // The sleeper Iris is working on wins over a shop door or a passer-by beside them.
     // (Out past arm's length, on the wider wake reach, they count for a little less, not more: a convinced sleeper ahead
@@ -696,6 +696,7 @@ let edgeCd = 0, autoMark = 0, retryGuard = 0, bleedT = 5, erodeT = 15, warned = 
 export function initStory() {
   const p = G.player;
   G.story ??= {};
+  resetBanners();
   initHacks();
   G.on.interact = interact;
   G.on.login = () => { if (!swapLocked()) go('sim'); };
@@ -762,7 +763,7 @@ export function initStory() {
   });
   initPersuade(); initRescues(); initLessons(); initMastery(); wardenCalled = null;
   G.on.toMax = switchControl; G.on.toIris = backToWren;      // (Max's replays open at his console: src/mastery.js)
-  initGrip(); initTick(); initArc({ banner }); initClimax();
+  initGrip(); initTick(); initArc({ banner: urgentArc }); initClimax();
   initOperator({ hall, sfx, exit: exitPoint, traced: () => {
     G.op.owed = 2; G.stutter = Math.max(G.stutter, 0.8); sfx('glitch');
     feed(`${Nm.control} heard the knocking. It has cut ${poss(Nm.max)} line, and it is sending ${Nm.watchers} to ask Iris about it.`, 'bad');
@@ -779,7 +780,7 @@ export function initStory() {
   // three things: whether a scene is playing, how Max says something, and when to keep a checkpoint.
   initCivic();
   Object.assign(CV, { scenes: streetScenes, max: text => tickSay(text, { dur: 7, log: true }), save: () => checkpoint(), say: streetSay });
-  G.on.capture = snap => { const ls = lessonsWord(); if (ls) snap.ls = ls; masteryCapture(snap); snap.visits = hall.visits; snap.sl = sleepersWord(); doubterFlag(snap.story); const lk = lockersWord(); if (lk) snap.lk = lk; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
+  G.on.capture = snap => { const ls = lessonsWord(); if (ls) snap.ls = ls; masteryCapture(snap); snap.visits = hall.visits; snap.sl = sleepersWord(); doubterFlag(snap.story); const lk = lockersWord(); if (lk) snap.lk = lk; const bq = bannersWord(); if (bq.length) snap.bq = bq; snap.camp = campSnapshot(); const pol = civicSnapshot(); if (pol) snap.p = pol; const st = streetSnapshot(SAVE_ROOM - JSON.stringify(snap).length); if (st) snap.street = st; };
   G.on.resume = resumeStory;
   setStage(0);
 }
@@ -810,7 +811,9 @@ export function resumeStory(s) {
   resumeStreet(s.street);                                       // the street's people as they were (src/street.js)
   resumeCivic(s.p);                                             // the three parts of town, a curfew's time left, who was paid
   lockersBack(s.lk);                                            // what is left in the Hall's lockers
-  sleepersBack(s.sl);                                           // every conversation where it was (an older save: what its flags prove)
+  bannersBack(s.bq);                                            // teaching banners she had not read yet
+  sleepersBack(s.sl);
+  for (const id of Array.isArray(st.ch) ? st.ch : []) { const r = G.byId.get(id); if (r && r.kind === 'resident') r.chosen = true; }   // whom she chose to talk to                                           // every conversation where it was (an older save: what its flags prove)
   const sol = G.residents.find(r => r.kin);
   if (sol && s.sol) { sol.cracked = s.sol.cracked; sol.loosened = s.sol.loosened; if (sol.cracked) sol.doubt = 3; }
   G.woken = G.freed.length; G.glitchLv = Math.min(1, G.woken / G.goal);
@@ -846,6 +849,7 @@ export function resumeStory(s) {
   feed(`Back where you left off: ${STEPS[s.stage]}.`, 'good');
   resumeClimax(s);
   knowUnlocked();                                                      // what Max could do before the save is not news (src/hacks.js)
+  seedKnown();                                                         // nor are the moves she had (no "new" chips for them)
   if (promoted) checkpoint();                                          // and the save says so from now on
 }
 
@@ -990,9 +994,11 @@ export function updateStory(dt) {
 
   if (G.stage >= 4) tryExtract(dt);     // anyone steady who reaches an exit walks out
   updateTips(dt);
+  updateNewMoves();
   updateLessons(dt);
   updateMastery(dt);                             // replays, Trials and Bets (src/mastery.js)
   if (G.stage === 3) {
+    fightObjective(dt);
     // Let the finishing blow land and settle before Charon starts talking.
     // (fightDone: with lessons in Teach me, a Watcher beaten before it was read sends one more, once: src/lessons.js.)
     if (G.usherKills > 0 && !(p.ko > 0) && fightDone()) { if (!(G.hitstop > 0)) setStage(4); }
@@ -1000,6 +1006,8 @@ export function updateStory(dt) {
       retryGuard += dt;
       if (retryGuard > 3) { retryGuard = 0; lessonWatcher(spawnGuard(p)); }      // (a retry, or Continue in step 3: the lesson's Watcher too)
     }
+  } else if (G.stage === 5) {
+    G.objective = wardenLine();
   } else if (G.stage === 4) {
     const fl = flow(); G.flowWho = fl.who || null;                 // (Control never possesses this one: src/agents.js spared)
     G.objective = G.rescueLine = stepFourLine(fl);      // (rescueLine: the phone may say the step short when it will not fit, src/ui/instruments.js)
@@ -1009,7 +1017,7 @@ export function updateStory(dt) {
     if (G.freed.length >= G.goal && sixOut()) {
       if (!wardenCalled) {
         if (!G.dialog && !G.fade && !streetScenes()) {
-          banner({ kicker: Up.district, title: `${Up.control} IS LOSING THE DISTRICT`, text: 'It has sent for the Warden.' });
+          banner({ kicker: Up.district, title: `${Up.control} IS LOSING THE DISTRICT`, text: 'It has sent for the Warden.' }, 'urgent');
           say(Nm.ruth, SP.BEFORE_WARDEN, () => { if (G.stage === 4) setStage(5); }); wardenCalled = G.dialog;
         }
       } else if (G.dialog !== wardenCalled) setStage(5);
@@ -1031,6 +1039,42 @@ export function updateStory(dt) {
   }
 }
 export { findHint as streetHint };
+// What someone is doing, for the prompt, held for HINT_HOLD seconds (Batch H: "standing still" and "listening"
+// flickered as a sleeper turned to face her). Someone she woke keeps their live line (a doorway's countdown).
+const HINT_HOLD = 2;
+function doingWord(r) {
+  if (r.dazed) return describe(r);
+  const hw = r.hintWord, now = describe(r);
+  if (hw && G.t >= hw.t && G.t - hw.t < HINT_HOLD) return hw.text;
+  // Turning to listen to her is not news: what they were doing stays.
+  if (hw && now === 'listening' && G.t >= hw.t && G.t - hw.t < 30) return hw.text;
+  r.hintWord = { text: now, t: G.t };
+  return r.hintWord.text;
+}
+
+// Step 5's objective follows the fight (Batch H: it said only "The Warden has come to reconcile you", and the real
+// trick showed on the boss bar alone, under a quarter). Ruth, Max and the bar say the same thing (src/ui/instruments.js
+// wardenNote, src/script/climax.js ARRIVAL).
+// Step 3's plain objective (no lesson running).
+export const fightLine = () => `Beat the ${Nm.watcher}. Dodge with {dodge} just before it strikes, then hit back with {strike}`;
+// Step 3's objective each frame: the lesson's step while it runs; once it is skipped, ignored or between steps (an
+// extra Watcher), the plain line again, never the last step's words left standing (Batch H review). Between two of the
+// lesson's parts, or while Ruth is talking, it waits a moment for the next step's words.
+let lessonGoal = null, goalGap = 0;
+export function fightObjective(dt) {
+  const fg = fightGoal();
+  if (fg) { G.objective = fg; lessonGoal = fg; goalGap = 0; return; }
+  if (!(!G.objective || G.objective === lessonGoal || /lesson: beat the/.test(G.objective))) return;
+  goalGap = G.dialog ? 0 : goalGap + dt;
+  if (!teachesFight() || goalGap > 1.5) { G.objective = fightLine(); lessonGoal = null; }
+}
+export function wardenLine(K = G.registrar) {
+  if (!K || !K.alive || K.leaving) return `The ${Nm.warden} has come to reconcile you`;
+  if (K.kneel) return 'It kneels. Hold his hand: {use}';
+  const pinned = G.rank < 6 && !G.story?.filed;
+  if (pinned && K.hp / K.maxHp <= 0.25) return 'It will not fall. Let it grab you, then {focus}';
+  return `The ${Nm.warden}: dodge its big swing, then hit it while it recovers`;
+}
 
 // Step 4's objective: one short clause, the most urgent goal winning (Batch E QA: lines that strung the step, a set
 // piece and the meeting together ran off the screen). A defence first, then a set piece, then the rescue's own step.

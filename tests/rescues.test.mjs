@@ -43,7 +43,7 @@ function fresh(id, extra = {}) {
 const open = a => { G.dialog = null; put(p, { x: a.x + 20, y: a.y }); pe.residentMenu(a); return G.dialog; };
 const opt = re => G.dialog.options.find(o => re.test(o.label));
 const pick = re => { const o = opt(re); assert(o, 'no option ' + re + ' in ' + G.dialog.options.map(o => o.label).join(' | ')); assert(!o.disabled, `${re} disabled: ${o.note}`); o.fn(); };
-const reset = () => { G.story = {}; G.dialog = null; G.stand = null; G.stage = 4; G.realm = 'sim'; for (const u of G.ushers) u.alive = false; G.ushers = []; };
+const reset = () => { G.story = { maxNamed: true }; G.dialog = null; G.stand = null; G.stage = 4; G.realm = 'sim'; for (const u of G.ushers) u.alive = false; G.ushers = []; };
 
 test('the six are fixed people in fixed slots, each with their own hold and camp job', () => {
   for (const id of IDS) {
@@ -58,13 +58,16 @@ test('the six are fixed people in fixed slots, each with their own hold and camp
   assert.equal(looks.size, 6, 'no two of them look alike');
 });
 
-test('the objective names who is still asleep', () => {
+test('the objective names who to talk to, where they are, and how many more are asleep', () => {
   reset();
   for (const id of IDS) fresh(id);
-  assert.match(pe.flow().text, /^Still asleep: Cass, Nico, Ines, Bas, Elias, Mira · talk to them/);
-  who('bas').awake = true;
-  assert.match(pe.flow().text, /^Still asleep: Cass, Nico, Ines, Elias, Mira ·/);
-  who('bas').awake = false;
+  // (Batch H: one name, the marker's, and a place, not the six names with none.)
+  assert.match(pe.flow().text, /^Talk to (Cass|Nico|Ines|Bas|Elias|Mira), (at|by|in|on) [^·]+ · 5 more asleep/);
+  const first = pe.flow().who;
+  first.awake = true;
+  assert.match(pe.flow().text, /^Talk to (Cass|Nico|Ines|Bas|Elias|Mira), [^·]+ · 4 more asleep/);
+  assert.notEqual(pe.flow().who, first);
+  first.awake = false;
 });
 
 test('one of the six cannot be disconnected; anyone else can, and Max says which cot went quiet', () => {

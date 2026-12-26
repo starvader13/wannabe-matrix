@@ -12,6 +12,7 @@ import { G, SKILLS } from './state.js';
 import { cleanCamp, campSnapshot } from './camp.js';
 import { cleanStreet } from './street.js';
 import { cleanCivic } from './civic.js';
+import { cleanBanners } from './banners.js';
 import { Nm, poss } from './names.js';
 import { freedWords } from './script/rescues.js';
 import { ASK } from './script/lessons.js';
@@ -116,6 +117,7 @@ export function clean(d) {
       ...(typeof d.lk === 'string' && /^[0-9]{7}$/.test(d.lk) ? { lk: d.lk } : {}),      // the Hall's lockers (src/hall.js); none: full
       ...(typeof d.ls === 'string' && /^[TP][0-3sm]{0,40}$/.test(d.ls) ? { ls: d.ls } : {}),   // the lessons (src/lessons.js lessonsWord); none: from before lessons
       ...(typeof d.lt === 'string' && /^[0-3]{1,40}$/.test(d.lt) ? { lt: d.lt } : {}),          // best Trial/Bet grades (src/mastery.js masteryWord); none: untried
+      ...(Array.isArray(d.bq) && d.bq.length ? { bq: cleanBanners(d.bq) } : {}),                 // teaching banners not yet read (src/banners.js)
     };
   } catch (e) { return d && d.salvaged ? null : salvage(d); }
 }

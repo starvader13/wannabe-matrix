@@ -108,11 +108,11 @@ test('objective: one clause; the meeting with Max only when nothing more pressin
   const line = story.stepFourLine();
   assert.match(line, /^Someone at the console wants to meet you/, line);
   assert.equal(line.split(' · ').length <= 2, true, line);
-  const a = sleeper(3, 3); put(a, { x: p.x + 30, y: p.y });
+  const a = sleeper(3, 3); put(a, { x: p.x + 30, y: p.y }); a.chosen = true;      // (she talked to them: Batch H)
   const w = story.stepFourLine();
   assert.match(w, new RegExp(`^Wake ${a.name} · \\d (Watcher|Watchers) will come`), w);
   assert.doesNotMatch(w, /console/, 'the wake wins over the meeting');
-  G.freed.pop(); a.doubt = 0;
+  G.freed.pop(); a.doubt = 0; a.chosen = false;
 });
 
 /* ---------- E6: convinced sleepers wait for Iris; a longer wake reach ---------- */

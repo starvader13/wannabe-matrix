@@ -354,7 +354,9 @@ assert.equal(G.act, 1); assert.equal(G.op.slots, 2);
 G.goal = GOAL; frame();
 assert(G.objective.endsWith(`(0 of ${GOAL} freed)`), G.objective); assert([1, 2].includes(pe.flow().step), 'the objective comes from flow()');
 
-// hurt under 35 hp: the Shades are held, and it costs slack
+// hurt under 35 hp: the Shades are held, and it costs slack. (His scripts' chatter reaches her feed once he has said
+// who he is: before that it stays on his console, Batch H. As if his first line had come.)
+G.story.maxNamed = true;
 {
   G.op.slack = 100; G.hold = 0; p.hp = 40; const mark = fed.length;
   const g = ag.spawnGuard(p); g.spawnT = 0; put(g, beside(p, 34));

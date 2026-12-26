@@ -80,6 +80,7 @@ export const LINES = {
   'listen.title': 'Listen',
   'listen.intro': 'Hear what holds them before you answer it.',
   'listen.talk': 'Talk to $who again: {use}',
+  'listen.first': 'Talk to $who: {use}',
   'listen.words': 'Words: answer what $who just said. Make your case.',
   'listen.proof': 'Proof: show $who something wrong, or walk them to it.',
   'listen.trust': 'Trust: chat, or give coins. It adds up.',
@@ -167,7 +168,6 @@ export const LINES = {
   'together.h2': 'Five takes them off its cameras. Six makes a door out.',
   'together.h3': 'Or walk them yourself. Nobody is marking you.',
   'together.pass': 'See? Nobody walks out alone.',
-  'together.later': 'Out on your own. Fine. The offers stand next time.',
   // L16 · Off the ground (rank 2: the flying kick)
   'air.title': 'Off the ground',
   'air.intro': 'You are only told to come down. Do not listen.',
@@ -252,7 +252,7 @@ export const LINES = {
   'touch.title': 'A touch',
   'touch.intro': 'Waking is only telling the truth faster.',
   'touch.goal': 'Wake the next one with a touch: {use} beside them',
-  'touch.h1': 'Someone convinced. Your hand on their shoulder. That is all.',
+  'touch.h1': 'Doubt three of three? Your hand on their shoulder. That is all.',
   'touch.h2': 'Talk them round first. Then a touch wakes them.',
   'touch.h3': 'It will keep until the next one is ready.',
   'touch.pass': 'An instant. That is all it ever needed.',
@@ -282,6 +282,8 @@ export const LINES = {
   'any.later': 'Another time, then.',
   'any.skip': 'As you like. It is in the field notes.',
   'any.assist': 'There. The gap is wider now.',
+  // On the card while a real Watcher has paused the lesson (Batch H review: it used to vanish without a word).
+  'any.waits': `Deal with the ${Nm.watcher} on you first. The lesson waits.`,
 };
 
 // Feedback floaters over Iris (src/lessons.js), short and in capitals like the fight's own.

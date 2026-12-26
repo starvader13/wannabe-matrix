@@ -720,10 +720,10 @@ test('on a phone the voices take turns: a banner, then whoever speaks, then the 
   assert.ok(Math.abs((G.thought.until - G.t) - th) < .1, 'and still her thought waits');
   for (let i = 0; i < 300; i++) { G.t += 1 / 60; takeTurns(d); }
   assert.ok(!turn.feed && !latest() && G.thought.until > G.t + 5, 'and then it is its turn, with all of its time');
-  // A desktop window shows them together, as it always has.
+  // A desktop window takes turns as well (Batch H).
   G.banner = { t0: G.t }; G.tallyLine = { text: 'x', until: G.t + 5 };
-  const until = G.tallyLine.until; G.t += 1; takeTurns({ touch: false, real: false });
-  assert.ok(!turn.banner && !turn.voice && G.tallyLine.until === until);
+  const until = G.tallyLine.until; G.t += 1; takeTurns({ touch: false, real: false }); G.t += 1 / 60; takeTurns({ touch: false, real: false });
+  assert.ok(turn.banner && !turn.voice && G.tallyLine.until > until);
   G.banner = null; G.tallyLine = null; G.thought = null; G.feed = []; takeTurns(d);
 });
 

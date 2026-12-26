@@ -69,7 +69,7 @@ function street() {
   G.stage = 4; G.act = 1; G.rank = 2; G.realm = 'sim'; G.control = 'wren'; G.watch = null; G.dialog = null; G.help = false; G.menu = null; G.over = null; G.code = false;
   G.registrar = null; G.stand = null; G.fade = null; G.banner = null; G.won = false; G.hint = null; G.tallyLine = null; G.tickLine = null; G.thought = null; G.voice = null;
   G.raid = null; G.hold = 0; G.scramble = 0; G.tempExit = 0; G.marks = []; G.feed.length = 0; G.is3d = true; G.campGoal = ''; G.slow = false; G.ts = 1; G.bt = 0; G.nope = null;
-  G.op.unlocked = true; G.op.down = 0; G.op.slack = 100; G.op.auto = true; G.tick = null; G.swapCd = 0; G.switchPrompt = false; G.tips = { switched: true };
+  G.op.unlocked = true; G.op.down = 0; G.op.slack = 100; G.op.auto = true; G.tick = null; G.swapCd = 0; G.switchPrompt = false; G.tips = { switched: true }; (G.story ??= {}).maxNamed = true;
   G.freed.length = 0; G.woken = 0; G.goal = 6; G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower  (0 of 6 freed)';
   for (const u of G.ushers) { if (u.host) u.host.away = false; u.alive = false; }
   G.ushers = []; G.ents = G.ents.filter(e => e.alive && e.kind !== 'usher' && e.kind !== 'registrar');
@@ -438,17 +438,21 @@ test("the Warden's bar tells where the fight is: it will not fall before the gap
   G.stage = 4; G.rank = 2;
 });
 
-test("Max's new hacks are one line, and a Continue does not announce again what he already had", () => {
+test("Max's new hacks: one short line each, a few seconds apart; a Continue does not announce again what he already had", () => {
   street(); G.story.metArgus = true; G.act = 3;
-  G.hacks.known.clear(); G.feed.length = 0;
+  G.hacks.known.clear(); G.hacks.news = []; G.hacks.newsT = -1e9; G.hacks.told = false; G.feed.length = 0;
   H.updateHacks(0.01);
-  const said = G.feed.filter(f => /can .* now/.test(f.text));
-  assert.equal(said.length, 1, said.map(f => f.text).join(' / '));
-  assert.match(said[0].text, / and /);
+  // (Batch H: once one long row listing three hacks. Now one line, and the next only after NEWS_GAP seconds.)
+  const said = () => G.feed.filter(f => /^New: /.test(f.text));
+  assert.equal(said().length, 1, said().map(f => f.text).join(' / '));
+  assert.doesNotMatch(said()[0].text, / and /);
+  const t0 = G.t;
+  G.t = t0 + H.NEWS_GAP - 0.5; H.updateHacks(0.01); assert.equal(said().length, 1, 'not yet');
+  G.t = t0 + H.NEWS_GAP; H.updateHacks(0.01); assert.equal(said().length, 2, 'the next one, a moment later');
   // A Continue (resumeStory calls knowUnlocked), with a dialog up so game time stands still: still known, not news.
-  G.hacks.known.clear(); G.feed.length = 0; G.dialog = { pages: ['x'], idx: 0 }; H.knowUnlocked();
+  G.hacks.known.clear(); G.hacks.news = []; G.feed.length = 0; G.dialog = { pages: ['x'], idx: 0 }; H.knowUnlocked();
   for (let i = 0; i < 5; i++) H.updateHacks(0.01);
-  assert.equal(G.feed.filter(f => /can .* now/.test(f.text)).length, 0, 'after a Continue: known, not news');
+  assert.equal(said().length, 0, 'after a Continue: known, not news');
   G.dialog = null;
   G.story.metArgus = false; G.act = 1;
 });
@@ -495,7 +499,11 @@ test("the foot of the screen is slots: Max's first-time cue, the teaching line a
   G.tallyLine = { text: 'I have arranged an early finish for the West Side. Please head home. There is no need to ask for leave.', until: G.t + 30, who: 'LOUDSPEAKER' };
   G.tickLine = { text: 'It just put on Tobiah. South of you, and walking, and I do not like the look of it.', until: G.t + 30, t0: G.t };
   hud(2);
-  assert.ok(['control', 'max', 'cue'].every(k => slots.some(s => s.who === k)), slots.map(s => s.who).join());
+  // (Batch H: one voice at a time, desktop too. Max first; Control's line waits, keeping its time, then has its turn.)
+  assert.ok(['max', 'cue'].every(k => slots.some(s => s.who === k)) && !slots.some(s => s.who === 'control'), slots.map(s => s.who).join());
+  assert.equal(apart(slots), '');
+  G.tickLine.until = G.t; G.t += 0.02; hud(2);
+  assert.ok(['control', 'cue'].every(k => slots.some(s => s.who === k)), slots.map(s => s.who).join());
   assert.equal(apart(slots), '');
   G.tallyLine = null; G.tickLine = null; G.switchPrompt = false; G.tips = { switched: true };
 });

@@ -478,7 +478,21 @@ function intruded(r) {
   return G.ushers.some(u => live(u) && !u.leaving && !u.away && !u.dying && u.target === q && !u.lesson && !u.trial);
 }
 
+// Batch H (the Trials were never announced): once, after the second rescue, at a moment a Trial could start right
+// there, Ruth says where they are. Kept in the story's flags (G.story.trialsTold), so it is never said twice.
+export const TRIALS_AFTER = 2;
+export function trialsDue() {
+  if (!LS.on || G.story?.trialsTold || G.stage !== 4 || (G.freed?.length || 0) < TRIALS_AFTER || MS.run || MS.bet) return false;
+  if ((G.banner && G.t - G.banner.t0 < 6) || (G.tickLine && G.tickLine.until > G.t)) return false;      // (one voice at a time)
+  return ORDER.some(id => { const t = trialOf(id); return t && t.kind !== 'bet' && trialWhyNot(id) === ''; });
+}
+function tellTrials() {
+  if (!trialsDue()) return;
+  G.story.trialsTold = true; checkpoint();
+  feed(`${Nm.ruth}: "${byDevice(RUN.trialsTold)}"`);
+}
 export function updateMastery(dt) {
+  tellTrials();
   const r = MS.run;
   if (MS.bet) betTick(MS.bet, dt);
   if (r && !r.story && (G.stage !== r.snap.stage || (!r.snap.warden && wardenOut()))) storyMoved(r);

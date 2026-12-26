@@ -32,7 +32,8 @@ function offer(until = 9) {
   const k = G.tick; let took = 0;
   Object.assign(G.op, { unlocked: true, auto: true, down: 0, slack: 80 });
   k.offer = { id: 'exit', label: 'DOOR OUT', cost: 10, until: G.t + until, o: { when: () => true, does: () => { took++; return 'Door is open.'; } } };
-  assert.ok(TK.tickSay('There is a door near them.  Press {offer}.', { dur: 6 })); k.offer.said = G.tickLine;
+  // (again: the same offer line in test after test, seconds apart; in play scanOffers waits out REPEAT_GAP itself.)
+  assert.ok(TK.tickSay('There is a door near them.  Press {offer}.', { dur: 6, again: true })); k.offer.said = G.tickLine;
   return () => took;
 }
 const PROMPT = /Press \{offer\}/;
@@ -51,7 +52,7 @@ test('his offer withdrawn while his scripts are paused: its "Press Y" line ends 
   G.op.down = 0; offer(); p.away = true; idle(); for (let i = 0; i < 20; i++) idle(); p.away = false;
   assert.equal(G.tick.offer, null); assert.equal(shown(), null);
   // A line of his that is not the offer's is left alone when the offer goes.
-  offer(); TK.tickSay('Behind you!', { dur: 3 }); G.op.auto = false; idle(); for (let i = 0; i < 20; i++) idle();
+  offer(); TK.tickSay('Behind you!', { again: true, dur: 3 }); G.op.auto = false; idle(); for (let i = 0; i < 20; i++) idle();
   assert.equal(G.tick.offer, null); assert.equal(shown(), 'Behind you!');
   G.op.auto = true; G.tickLine = null;
 });
@@ -60,14 +61,14 @@ test('another line of his while the offer stands: one line at a time, then the "
   G.tickLine = null; G.tick.offerT = 99; idle();
   const took = offer(9);
   idle(1);
-  TK.tickSay('Behind you!', { dur: 1.6 });
+  TK.tickSay('Behind you!', { again: true, dur: 1.6 });
   assert.equal(shown(), 'Behind you!', 'the warning takes the screen (one line, never two)');
   idle(); assert.equal(shown(), 'Behind you!', 'and keeps it while it lasts');
   for (let i = 0; i < 100; i++) idle();             // 1.6 s on
   assert.ok(G.tick.offer, 'the offer still stands');
   assert.match(shown(), PROMPT, 'its line is back');
   // A long story line that outlasts the offer's clock: the offer waits for its line to be seen again.
-  idle(1); TK.tickSay('Head count. Get above them.', { dur: 7, log: true });
+  idle(1); TK.tickSay('Head count. Get above them.', { again: true, dur: 7, log: true });
   for (let i = 0; i < 7 * 60 + 2; i++) idle();
   assert.ok(G.tick.offer, 'still standing after the long line (it was owed its time on screen)');
   assert.match(shown(), PROMPT);
@@ -88,11 +89,11 @@ test('review fixes: a mashed line cannot hold the offer for ever; the re-shown l
   offer(9);
   // "I am dry" every 2 s (a line that never goes idle): the clock waits only so long, then the offer runs out.
   let gone = false;
-  for (let i = 0; i < 40 * 60 && !gone; i++) { if (i % 120 === 0) TK.tickSay('I am dry.', { dur: 3 }); idle(); gone = !G.tick.offer; }
+  for (let i = 0; i < 40 * 60 && !gone; i++) { if (i % 120 === 0) TK.tickSay('I am dry.', { again: true, dur: 3 }); idle(); gone = !G.tick.offer; }
   assert.ok(gone, 'withdrawn in the end (its clock held at most OFFER_FOR more)');
   // Re-shown: it fades in again rather than snapping on at full.
   G.tickLine = null; G.tick.offerT = 99; offer(9); idle(1);
-  TK.tickSay('Behind you!', { dur: 1 }); for (let i = 0; i < 62; i++) idle();
+  TK.tickSay('Behind you!', { again: true, dur: 1 }); for (let i = 0; i < 62; i++) idle();
   assert.match(shown(), PROMPT); assert.ok(G.t - G.tickLine.t0 < 0.2, 'its fade starts again');
   // The first-time Tab cue (due as the other line ended) waits until the re-shown line is done.
   G.tickLine = null; G.tick.offer = null; G.tick.offerT = 99; offer(9); idle(1);

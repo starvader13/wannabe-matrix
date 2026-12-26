@@ -189,7 +189,45 @@ export function tick(c, dt) {
   if (c.ev) runEvent(c, dt);
   else if (calm()) startEvents(c, f);
   if (inHall() && G.stage !== 5 && c.news.length && !G.dialog) { for (const n of c.news.splice(0, 3)) feed(newsLine(n), n[0] === 'hungry' || n[0] === 'sick' ? 'warn' : 'info'); }
-  goal(c.ev && G.realm === 'real' ? fill(c.ev.goal, c.ev) + '  ' + Math.ceil(c.ev.t) + 's' : c.queue.length && inHall() && G.stage >= 4 && G.stage !== 5 ? C.MEETING_DUE : '');
+  if (!inHall()) { c.metVisit = false; c.inHall = false; }        // out of the Hall: the next visit may hold a meeting
+  else if (!c.inHall) { c.inHall = true; c.visits = (c.visits || 0) + 1; }
+  relay(c);
+  goal(c.ev && G.realm === 'real' ? fill(c.ev.goal, c.ev) + '  ' + Math.ceil(c.ev.t) + 's' : meetingDue(c) && inHall() && G.stage !== 5 ? C.MEETING_DUE : '');
+}
+
+// A meeting may be held now: one is waiting, the story is at step 4 or later, and none has been held yet this visit
+// to the Hall (Batch H: two meetings back to back at the lamp were one too many).
+export const meetingDue = (c = G.camp) => !!c && c.queue.length > 0 && G.stage >= 4 && !c.metVisit;
+
+// Batch H (camp and city were two worlds): Max passes on the camp's news while Iris is in the City, one short line at
+// a time and at most one a minute, never over a fight, a defence, a set piece, a scene or a banner. Each piece of news
+// is told once (c.relayed: by key, saved with the camp). What happens
+// still waits for her in the Hall (settle): he only says it is coming.
+export const RELAY_GAP = 60;
+const relayCalm = () => G.realm === 'sim' && G.control === 'wren' && G.stage === 4 && !G.dialog && !G.fade && !G.over && !G.stand && !G.beat &&
+  !G.registrar && !(G.banner && G.t - G.banner.t0 < 6) && !(G.player?.ko > 0) && !(G.tickLine && G.tickLine.until > G.t) &&
+  !G.ushers.some(u => u.target === G.player && u.alive && !u.leaving && !u.dying);
+// What there is to tell, most pressing first: [[key, line]].
+export function campNews(c = G.camp) {
+  const out = [];
+  if (!c) return out;
+  for (const h of c.held) {
+    const m = c.members.find(x => x.id === h.id);
+    if (!m || m.gone) continue;
+    if (h.k === 'died') out.push(['died:' + m.id, fill(C.RELAY.died, { name: nameOf(m) })]);
+    else if (h.k === 'inform') out.push(['inform:' + c.day, C.RELAY.inform]);
+  }
+  if (c.queue.length && !c.metVisit) out.push(['meet:' + (c.visits || 0), C.RELAY.meeting]);     // (once between visits)
+  if (c.news.some(n => n[0] === 'hungry')) out.push(['hungry:' + c.day, C.RELAY.hungry]);
+  const sick = c.members.find(m => here(m) && m.sick);
+  if (sick) out.push(['sick:' + sick.id + ':' + c.day, fill(C.RELAY.sick, { name: nameOf(sick) })]);
+  return out;
+}
+function relay(c) {
+  if (!G.op?.unlocked || G.op.down > 0 || !(G.story?.metArgus || G.story?.maxNamed) || !relayCalm()) return;
+  if (G.t - (c.relayT ?? -1e9) < RELAY_GAP) return;
+  const said = c.relayed || (c.relayed = new Set()), n = campNews(c).find(x => !said.has(x[0]));
+  if (n && tickSay(n[1], { key: 'camp', gap: RELAY_GAP, dur: 6, log: true })) { said.add(n[0]); c.relayT = G.t; }
 }
 
 // The foragers come back through the east door, halfway through the day.
@@ -265,7 +303,7 @@ export function dawn(c) {
   if (c.raidIn == null && headcount(c) >= 2) c.raidIn = TUNE.raidFirst;
   inform(c);
   // Spirits have broken: the camp calls a meeting (no more than one every two days, and never two waiting).
-  if (headcount(c) && avgMorale(c) < 30 && (c.cool.crash ?? -9) <= c.day - 2 && !c.queue.includes('crash')) { c.cool.crash = c.day; c.queue.push('crash'); }
+  if (headcount(c) && avgMorale(c) < 30 && (c.cool.crash ?? -9) <= c.day - 2 && !c.queue.length) { c.cool.crash = c.day; c.queue.push('crash'); }
   if (c.ev && !valid(c, c.ev)) cancel(c);                       // whoever it was about may not have lived the night
   checkpoint();
 }
@@ -361,7 +399,15 @@ export function joined(r) {
   if (wardenNear()) ask(c, 'warden');
   if (c.raidIn == null && headcount(c) >= 2) c.raidIn = TUNE.raidFirst;
 }
-function ask(c, why) { if (c.asked[why]) return; c.asked[why] = 1; c.queue.push(why); }
+// A newer head count takes the place of an older one not yet held (the fourth rescue's meeting still includes the
+// tins), so Iris never comes back to the second's and the fourth's stacked at the lamp; and only one is held a visit
+// (meetingDue). The Warden's stays apart: it lapses when the Warden comes, and what was owed before it is not lost.
+function ask(c, why) {
+  if (c.asked[why]) return;
+  c.asked[why] = 1;
+  if (why === 'four') c.queue = c.queue.filter(w => w !== 'two');
+  c.queue.push(why);
+}
 // What Control's paper made of someone on the street (src/civic.js), carried into the camp once, by every real way of
 // joining it (walking out, the council waking the old man): Iris stood up for them, and they trust her more and lean to
 // looking after people; or they were paid for telling, and they trust her a little less and lean to going back. Never
@@ -456,7 +502,7 @@ export function meeting(c = G.camp) {
   const why = c.queue[0], key = pickIssue(c, why), I = C.ISSUES[key], man = key === 'oldman' ? oldMan(c) : null;
   const lied = key === 'ines' && G.story?.inesLie === true;
   const o = { tins: tinWord(Math.floor(c.tins)), mouths: headcount(c) + 1 + ' of us', days: daysWord(c.tins / Math.max(0.01, (headcount(c) + 1))), name: man?.name, cot: man ? cotOf(man) : '' };
-  const lines = [[Nm.ruth, C.CALLED[why] || C.CALLED.crash], ...linesOf(lied ? I.liedLines : I.lines, o)];
+  const lines = [[Nm.ruth, C.called(why, headcount(c))], ...linesOf(lied ? I.liedLines : I.lines, o)];
   const options = (lied ? [I.options[0], I.liedStay] : I.options).map(x => ({ key: x.key, label: fill(x.label, o) }));
   return { why, key, title: fill(I.title, o), lines, options };
 }
@@ -539,7 +585,8 @@ export function applyWatch(c = G.camp) {
 // The meeting itself: a locked scene at the lamp, never on a timer. One closing line, then back to the Hall.
 export function startCouncil() {
   const c = G.camp;
-  if (!c || !c.queue.length || G.dialog) return false;
+  if (!meetingDue(c) || G.dialog) return false;
+  c.metVisit = true;                                // one meeting a visit: the next waits until she has been out
   const mt = meeting(c), sub = fill(C.MEETING_SUB) + ' · ' + mt.title.toLowerCase();
   const close = text => { G.dialog = null; scene([['The camp', text, sub]], null, { locked: true }); sfx('ui'); };
   scene(mt.lines.map(l => [l[0], l[1], sub]), null, { locked: true,
@@ -898,7 +945,7 @@ function along(path, k, s) {
 export function campSpots(c = G.camp) {
   spots.length = 0; sickList.length = 0; members.clear();
   if (!c) return spots;
-  const f = c.t / DAY, ph = phase(c), meet = c.queue.length > 0 && G.stage >= 4, cp = hall.camp, ev = c.ev;
+  const f = c.t / DAY, ph = phase(c), meet = meetingDue(c), cp = hall.camp, ev = c.ev;
   let row = 0, bay = 0;
   for (const m of c.members) {
     members.add(m.id);
@@ -985,11 +1032,12 @@ export function campSnapshot(c = G.camp) {
     ev: ev ? [EV[ev.kind], ev.id, r2(ev.kind === 'raid' && G.raid?.camp ? G.raid.t : ev.t), ev.cot || 0, ev.sleeper || '', ev.n || 0, ev.total || 0, ev.met ? 1 : 0] : null,
     news: news.join('|'), held: c.held.map(h => [h.k === 'died' ? 'd' : 'i', h.id]), hurt: c.hurt || 0,
     m: words.join(' '),
+    rl: c.relayed ? [...c.relayed].filter(k => typeof k === 'string' && k.length < 30).slice(-12) : [],      // the news Max has passed on (relay)
   };
   // Left out when it is what a missing field reads back as.
   const DEF = { day: 1, bl: 0, med: 0, ration: 'full', fed: 1, sh: 0, sat: 0, ate: 0, rc: 0, om: null, raid: null, strong: 0, bay: 0, watch: null, last: null, ev: null, news: '', hurt: 0, m: '' };
   for (const k in DEF) if (out[k] === DEF[k]) delete out[k];
-  for (const k of ['q', 'asked', 'left', 'held']) if (!out[k].length) delete out[k];
+  for (const k of ['q', 'asked', 'left', 'held', 'rl']) if (!out[k].length) delete out[k];
   for (const k of ['done', 'cool']) if (!Object.keys(out[k]).length) delete out[k];
   if (out.j === words.length) delete out.j;                // a missing count reads back as the number of rows
   if (c.cost != null && Math.abs(c.cost - c.fed) > 0.005) out.pc = r2(c.cost);     // Iris's portion's cost, when not her share
@@ -1053,6 +1101,7 @@ export function cleanCamp(d) {
     ev: ev && ev.kind ? ev : null, held, cool, news: (typeof d.news === 'string' ? d.news.slice(0, 400).split('|').map(newsOf) : Array.isArray(d.news) ? d.news : []).filter(NEWSOK).slice(-8), hurt: n(d.hurt, 0, 40, 0) | 0,
     left: Array.isArray(d.left) ? d.left.filter(s => typeof s === 'string' && s.length < 30).slice(-4) : [], foraged: 0,
     seed: n(d.seed, 1, 4294967295, 1) >>> 0,
+    ...(Array.isArray(d.rl) && d.rl.length ? { relayed: new Set(d.rl.filter(k => typeof k === 'string' && /^[a-z]+:[\w:]{1,24}$/.test(k)).slice(-12)) } : {}),
   };
 }
 

@@ -12,7 +12,7 @@
 // grade, one to three strokes) or SKIPPED for a moment, then goes.
 import { G } from '../state.js';
 import { device } from '../input.js';
-import { cardUp, cardState, lastWord, bannerUp } from '../lessons.js';
+import { cardUp, cardState, lastWord, bannerUp, cardWaits } from '../lessons.js';
 import { SKIP, ASSIST } from '../script/lessons.js';
 import { trialCard, trialWord, replayRun } from '../mastery.js';
 import { RUN } from '../script/mastery.js';
@@ -27,6 +27,8 @@ export function lessonCard(c, w, h, top, d) {
   // One at a time: a story banner (EVERYONE STOPS, CONTROL HEARD) says what is happening; the card waits under it
   // (QA d2e2). Max's chair rides on his feed, which has no banner.
   const s = cardUp() && !(bannerUp() && !G.watch) ? cardState() : null;
+  const wait = !s && !word && !bannerUp() ? cardWaits() : null;
+  if (wait) return waiting(c, w, top, d, wait);
   if (!s && !word) return trialStrip(c, w, h, top, d);
   const X = w / 2, max = Math.min(d.touch ? 400 : 480, w - 120);
   let y = Math.max(top, d.touch ? 30 : 40) + 14;
@@ -69,6 +71,20 @@ export function lessonCard(c, w, h, top, d) {
   text(c, small, X, y, 11, BONE, 500, 'center', max);
   c.restore();
   return y + 12;
+}
+
+// Paused for a real fight: the head, dimmed, and one line saying the lesson waits.
+function waiting(c, w, top, d, s) {
+  const X = w / 2, max = Math.min(d.touch ? 400 : 480, w - 120);
+  let y = Math.max(top, d.touch ? 30 : 40) + 14;
+  c.save();
+  shadow(c, X, y + 10, max, 56);
+  c.globalAlpha *= 0.7;
+  label(c, `${s.teacher}  ·  ${s.n ? `LESSON ${s.n}  ·  ` : ''}${s.title.toUpperCase()}`, X, y, BONE, 'center', max, 11);
+  y += 21;
+  text(c, s.text, X, y, d.touch ? 14 : 15, BONE, 600, 'center', max);
+  c.restore();
+  return y + 13;
 }
 
 // A Trial (Ruth's) or a Bet (Max's) from the LESSONS page (src/mastery.js): the same chalk card, its tally or its clock.

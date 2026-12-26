@@ -40,7 +40,7 @@ G.op.unlocked = true; G.op.auto = true;
 function fresh(mode = 'teach') {
   LN.initLessons(); LS.on = true; LS.mode = mode;
   G.ushers.length = 0; G.floaters.length = 0; G.feed.length = 0; G.dialog = null; G.stage = 4; G.realm = 'sim'; G.control = 'wren'; G.watch = null;
-  G.story = {}; G.freed = []; G.beat = null; G.stand = null; G.tickLine = null; G.banner = null; useDevice('keys');
+  G.story = { maxNamed: true }; G.freed = []; G.beat = null; G.stand = null; G.tickLine = null; G.banner = null; useDevice('keys');
   for (const r of G.residents) { r.follow = false; r.dazed = false; r.awake = false; }
 }
 const tickFor = (secs, dt = 0.1) => { for (let t = 0; t < secs; t += dt) { G.t += dt; LN.updateLessons(dt); } };
