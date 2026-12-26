@@ -124,6 +124,24 @@ export const CALLED = {
   warden: `${Nm.control} is losing the district. It will throw something at you soon. Before it does, there is one thing to settle.`,
   crash: 'Nobody has said a word at this lamp all day. That is worse than shouting. Sit down. We are talking.',
 };
+// The same, said when the meeting is held, for however many are out by then: a meeting called at two and held at nine
+// does not count two (Batch H).
+const COUNT = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+const many = n => COUNT[n] || String(n);
+export function called(why, n) {
+  if (why === 'two' && n > 2) return `${many(n)} of you out now, and more mouths every day. We should talk about the tins before somebody has to.`;
+  if (why === 'four' && n > 4) return `${many(n)} now. That is a camp, not a hiding place. Camps decide things. Sit down.`;
+  return CALLED[why] || CALLED.crash;
+}
+// Max, in her ear while she is in the City: the camp's news, so nothing waits to ambush her in the Hall (Batch H).
+// His voice: short, practical, a little dry. {name} is filled in.
+export const RELAY = {
+  meeting: 'The camp wants you at the lamp. A meeting. Log out when you can.',
+  died: 'Bad news from the camp. {name} did not wake up. I am sorry.',
+  inform: `Somebody's cot line went live last night. ${Nm.control} may know where we sleep. Come home soon.`,
+  hungry: 'Camp ran out of tins last night. They are hungry, and they are talking about it.',
+  sick: '{name} is sick at the camp. Nothing you can do from here. Just so you know.',
+};
 export const MEETING_SUB = 'the camp, at the lamp · day {day}';
 export const MEETING_DUE = 'The camp is meeting at the lamp';
 export const MEETING_HINT = 'E  Join the meeting at the lamp';
