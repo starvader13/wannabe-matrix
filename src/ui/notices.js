@@ -8,6 +8,7 @@ import { Nm, Up } from '../names.js';
 import { canSit, whyNot, whyNotBack } from '../switching.js';
 import { hudMore, focusWay } from '../settings.js';
 import { FOCUS_HOW } from '../script/spine.js';
+import { newMoves, shownFor } from './newmoves.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
@@ -28,8 +29,10 @@ export function controls(c, w, h, d) {
   // lesson), on a roof (where the leap is), and for Max on his feet only the way back and the seat. The rest is in the
   // field notes ({help}), or back with More HUD info.
   const more = hudMore();
+  let chips = [];
   if (!more && d.real && !tick) keys = G.camp && G.stage >= 4 ? ['{CAMP}  Camp'] : [];     // the Hall keeps the camp's key: nothing else opens it
-  else if (!more && !tick && !p.roof && !(G.stage <= 3 && !d.real)) keys = [];
+  // (Batch H: from step 4 a key just given keeps a small chip here until it has been used: src/ui/newmoves.js.)
+  else if (!more && !tick && !p.roof && !(G.stage <= 3 && !d.real)) { chips = d.real ? [] : newMoves(); keys = chips.map(c => c.text); }
   else if (!more && tick) keys = [...(canSit() ? ['{WATCH}  Sit down'] : []), '{WREN}  Back to Iris' + (whyNotBack()?.short ? '  · ' + whyNotBack().short : '')];
   // Count visible time, not street age. Esc starts a fresh interval.
   const remind = G.is3d && !onPad() && !locked() && look.hint > 0;   // a pad needs no mouse
@@ -47,6 +50,7 @@ export function controls(c, w, h, d) {
     else rows[i] = next;
   }
   if ((!where || !more) && !rows.length) return 0;
+  if (chips.length) shownFor(d.dt || 0, chips);
   const top = bottom - 19*(rows.length-1);
   if (d.real || !(G.tallyLine?.until > G.t || G.tickLine?.until > G.t)) shadow(c,130,bottom-12,425,106);
   if (!d.compact && !d.combat && !remind && more) label(c,where,x,top-24,d.fg,'left',338);
@@ -54,15 +58,16 @@ export function controls(c, w, h, d) {
   return d.compact && rows.length ? h-top+8 : 0;
 }
 
-// A phone has room for one voice at a time. An act banner comes first and everything else waits for it; then
-// whoever is speaking (Lethe, Argus); then the feed's latest line; then Iris's own thoughts. Waiting is not losing: a line that is held back
-// keeps all of its time and is shown when its turn comes. Desktop and tablet-size windows show them together.
-export const turn = { banner: false, voice: false, feed: false, on: false, cine: false };
+// One voice at a time, on every screen (Batch H: a desktop once showed seven voices in the first eight seconds of step
+// 4). An act banner comes first and everything else waits for it; then whoever is speaking (Max before Control: what
+// he says is for now); then the feed's latest line; then Iris's own thoughts. Waiting is not losing: a line that is
+// held back keeps all of its time and is shown when its turn comes.
+export const turn = { banner: false, voice: false, feed: false, on: false, cine: false, hush: false };
 let turnT = 0;
 const wait = (line, dt) => { if (line && G.t < line.until) { line.until += dt; if (line.t0 != null) line.t0 += dt; } };
 export function takeTurns(d) {
   const dt = Math.max(0, Math.min(.1, G.t - turnT)); turnT = G.t;
-  turn.on = !!d.touch;
+  turn.on = true;
   const bn = G.banner, p = G.player;
   turn.banner = turn.on && !(p.ko > 0) && ((bn && G.t - bn.t0 < 6) || (G.won && G.t - G.wonT < 9));
   const tl = G.tallyLine, tk = G.tickLine;
@@ -72,6 +77,8 @@ export function takeTurns(d) {
   turn.cine = cineUp(d);
   if (turn.cine && !turn.banner) { wait(tl, dt); wait(tk, dt); }
   turn.voice = turn.on && !turn.banner && !d.real && ((tl && G.t < tl.until) || (tk && G.t < tk.until && !p.away));
+  turn.hush = turn.voice && !turn.cine && !!tl && G.t < tl.until && !!tk && G.t < tk.until && !p.away;
+  if (turn.hush) wait(tl, dt);
   if (turn.voice || turn.cine) wait(G.thought, dt);
   // The feed's talk waits its turn as well. News that cannot wait (a warning, a loss) only waits for a banner.
   if (turn.banner || turn.voice || turn.cine) for (const f of G.feed) if (G.t - f.t < 6 && (turn.banner || !urgent(f))) f.t += dt;
@@ -113,7 +120,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   slots.length = 0;
   if (turn.banner) return;                     // the banner has the screen
   const th = G.thought, tl = G.tallyLine, cine = cineUp(d);
-  const speaking = tl && G.t < tl.until && !d.real && !cine;
+  const speaking = tl && G.t < tl.until && !d.real && !cine && !turn.hush;
   // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons. Argus's calls unfold
   // over the acting side of it, so while they are open the lines are set in what is left (d.clear).
   let max = d.touch ? Math.min(560,w-440) : d.compact ? w-252 : Math.min(600,w-680), left = (w-max)/2;

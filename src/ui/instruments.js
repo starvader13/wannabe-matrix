@@ -376,7 +376,9 @@ function quietRight(c, w, shade) {
   const counts = d.counts && G.stage >= 2;
   // The hack list comes up for a moment when she asks for one (src/tick.js askMax): which key was which, and what it
   // cost, then it folds away again. Standing, it is with More HUD info (Batch B's quiet screen).
-  const list = !d.real && G.op.unlocked && G.stage >= 4 && G.tick?.askedT != null && G.t - G.tick.askedT < QUIET.listHold;
+  // (Batch H: and whenever Max is on the line, so what he talks about is in front of her.)
+  const onLine = G.tickLine && G.t < G.tickLine.until && !G.player.away;
+  const list = !d.real && G.op.unlocked && G.stage >= 4 && ((G.tick?.askedT != null && G.t - G.tick.askedT < QUIET.listHold) || onLine);
   if (!raid && !offer && !fx && !counts && !list) return 0;
   const height = (raid ? 56 : 0) + (counts ? 44 : 0) + (fx ? 22 : 0) + (offer ? 34 : 0) + (list ? 60 : 0);
   if (shade) return slab(c, w - 300, 0, 300, height + 90, true);
