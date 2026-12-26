@@ -51,6 +51,7 @@ function reset(keep = []) {
   G.ushers = []; G.ents = G.ents.filter(e => e.alive);
   for (const r of G.residents) { r.inStep = null; r.away = false; if (!keep.includes(r)) { put(r, { x: 40 + (r.id.length * 7) % 80, y: 40 }); r.act = { type: 'idle', t: 99 }; } }
   M.forgetAll(); grip.initGrip(); tk.initTick(); arc.initArc(); G.op.slack = 100; G.op.down = 0; G.op.auto = true;
+  (G.story ??= {}).maxNamed = true;                 // (he has said who he is: before that he is quiet, Batch H)
 }
 // The world for a while: the minds, Lethe, the three new systems, and every resident's own day.
 function run(secs, each, guards = true) {

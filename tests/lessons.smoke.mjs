@@ -202,6 +202,9 @@ if (PASS === 'teach' || PASS === 'prove') {
   roundTrip('L6');
   readAll(); quietStreet();
   // Step 4. I've played: she already climbed and leapt before the walls lesson could start: it passes on its own.
+  // (Batch H: it waits for the first one out, or WALLS_AFTER seconds of step 4: here nobody is out yet, and the wait
+  // is stood in for.)
+  LN.step4Seconds(LN.WALLS_AFTER);
   if (PASS === 'prove') for (const k of ['vault', 'climb', 'roof', 'leap', 'down']) emit(k);
   assert(until(() => act() === 'walls' || LS.done.walls, 20, calmly), 'the walls lesson comes at a calm moment');
   if (PASS === 'teach') {
@@ -249,7 +252,7 @@ if (PASS === 'skip') {
   assert(!act(), 'skipped');
   for (const id of LN.FIGHT) assert(LS.skipped.has(id), id + ' skipped');
   assert(until(() => G.stage === 4, 60, fightDumb), 'the story goes on: the Watcher beaten');
-  readAll(); quietStreet();
+  readAll(); quietStreet(); LN.step4Seconds(LN.WALLS_AFTER);          // (the walls lesson's wait, stood in for: Batch H)
   assert(until(() => act() === 'walls', 20, calmly), 'walls: ' + why());
   // The pause menu's row (pad and glass).
   const row = lessonRows().find(r => r.name === 'Skip this lesson'); assert(row, 'the pause menu offers the skip'); row.go();
@@ -272,7 +275,7 @@ if (PASS === 'ignore') {
   readAll(); run(0.2);
   assert(kills === 2, 'one extra Watcher, once: ' + kills);
   assert(!LS.done.shoulder && !LS.done.gap, 'not learned'); assert(LS.done.answer >= 1, 'the Watcher beaten is the answer');
-  readAll(); quietStreet();
+  readAll(); quietStreet(); LN.step4Seconds(LN.WALLS_AFTER);          // (the walls lesson's wait, stood in for: Batch H)
   assert(until(() => act() === 'walls', 20, calmly), 'walls: ' + why());
   // (Its 180 s window stops while a real Watcher is on her (Batch E: src/lessons.js realFight). Standing still, as this
   // bot does, a Watcher that finds her near the end beats her down first, about 25 s more: SOLIDS=1 seed 3.)
@@ -589,7 +592,10 @@ function later(mode, h) {
     if (LS.done[id]) { how[id] = 'known'; return; }
     if (mode === 'skip') { skipLesson(); assert(LS.skipped.has(id)); how[id] = 's'; return; }
     if (mode === 'ignore') { ignoreIt(id); how[id] = 'm'; return; }
-    assert(until(() => act() !== id, secs, i => { readAll(); doFn(i); }), id + ' done: ' + JSON.stringify({ step: LS.active?.step, n: LS.active?.n, rung: LS.active?.rung }));
+    // (Teach me practises on the lesson's own Watcher: a real one turning up meanwhile is sent off, as quietStreet does
+    // before each lesson. The street's timing shifts with every change elsewhere, and a real fight pauses the lesson.)
+    const calmFight = () => { if (mode !== 'prove') { G.heat.clear(); for (const u of G.ushers) if (!u.lesson && !u.trial) u.leaving = true; } };
+    assert(until(() => act() !== id, secs, i => { readAll(); calmFight(); doFn(i); }), id + ' done: ' + JSON.stringify({ step: LS.active?.step, n: LS.active?.n, rung: LS.active?.rung }));
     assert(LS.done[id] >= 1, id + ' learned: ' + JSON.stringify(LS.last));
     how[id] = LS.done[id];
   }

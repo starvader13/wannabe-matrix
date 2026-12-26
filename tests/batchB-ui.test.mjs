@@ -456,7 +456,7 @@ test("Max's new hacks are one line, and a Continue does not announce again what 
 test("Max's line on screen is not also a feed row at the same moment", async () => {
   const { tickSay } = await import(S + 'tick.js');
   const { latest, spoken } = await import(S + 'ui/notices.js');
-  street(); G.op.down = 0;
+  street(); G.op.down = 0; G.story.maxNamed = true;          // (he has said who he is: Batch H)
   assert.ok(tickSay('One coming, south.', { log: true, dur: 5 }));
   assert.ok(spoken(G.feed[0]));
   assert.notEqual(latest(), G.feed[0]);
@@ -495,7 +495,11 @@ test("the foot of the screen is slots: Max's first-time cue, the teaching line a
   G.tallyLine = { text: 'I have arranged an early finish for the West Side. Please head home. There is no need to ask for leave.', until: G.t + 30, who: 'LOUDSPEAKER' };
   G.tickLine = { text: 'It just put on Tobiah. South of you, and walking, and I do not like the look of it.', until: G.t + 30, t0: G.t };
   hud(2);
-  assert.ok(['control', 'max', 'cue'].every(k => slots.some(s => s.who === k)), slots.map(s => s.who).join());
+  // (Batch H: one voice at a time, desktop too. Max first; Control's line waits, keeping its time, then has its turn.)
+  assert.ok(['max', 'cue'].every(k => slots.some(s => s.who === k)) && !slots.some(s => s.who === 'control'), slots.map(s => s.who).join());
+  assert.equal(apart(slots), '');
+  G.tickLine.until = G.t; G.t += 0.02; hud(2);
+  assert.ok(['control', 'cue'].every(k => slots.some(s => s.who === k)), slots.map(s => s.who).join());
   assert.equal(apart(slots), '');
   G.tallyLine = null; G.tickLine = null; G.switchPrompt = false; G.tips = { switched: true };
 });
