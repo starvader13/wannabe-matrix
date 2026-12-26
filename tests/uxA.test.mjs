@@ -187,12 +187,13 @@ test('Max does not say the same thing twice inside 25 seconds, unless answering 
   G.t += TK.REPEAT_GAP; assert.equal(TK.tickSay('Behind you!'), true);
 });
 
-test('before Max has said who he is, he and his scripts say nothing to her', () => {
+test('before Max has said who he is, his scripts\' chatter stays on his console', async () => {
   fresh();
-  assert.equal(TK.tickSay('one coming, south'), false);
-  assert.equal(TK.tickSay('Max here, on your line.', { intro: true }), true);
-  G.story.maxNamed = true; G.t += 30;
-  assert.equal(TK.tickSay('one coming, south'), true);
+  const { chatterHeld } = await import(S + 'weft_host.js');
+  assert.equal(chatterHeld('Max: one coming, south'), true);
+  assert.equal(chatterHeld('Max is back at the console.'), false, 'news about him is not his chatter');
+  G.story.maxNamed = true; assert.equal(chatterHeld('Max: Holding them. Move!'), false);
+  G.story.maxNamed = false; G.stage = 5; assert.equal(chatterHeld('Max: one coming, south'), false);
 });
 
 test('one voice at a time on a desktop too: Max first, Control keeping its time', () => {

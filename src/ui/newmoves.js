@@ -14,7 +14,7 @@ const hack = n => { const id = hackAt(n), h = id && HACKS[id]; return h ? h.shor
 // id, the chip's words (tokens are drawn as the device's keys), when it is given, and the bus event that uses it.
 // (Given in the same moment, as a save from before the strip is read, the later in this list counts as newer.)
 export const MOVES = [
-  { id: 'max', chip: () => `{TICK}  ${Nm.max}`, open: () => !!G.op?.unlocked, on: 'switch', ok: side => side === 'max' },
+  { id: 'max', chip: () => `{tick}  ${Nm.max}`, open: () => !!G.op?.unlocked, on: 'switch', ok: side => side === 'max' },
   ...[1, 2, 3, 4, 5, 6].map(n => ({ id: 'ask' + n, chip: () => `{ASK${n}}  ${hack(n)}`, open: () => !!G.op?.unlocked && unlocked(hackAt(n)), on: 'asked', ok: m => Number(m) === n })),
   { id: 'focus', chip: () => '{FOCUS}  Focus', open: () => G.rank >= 1, on: 'focus', ok: v => !!v },
   { id: 'flykick', chip: () => '{DODGE} then {STRIKE}  Flying kick', open: () => G.rank >= 2, on: 'landed', ok: k => k === 'flykick' },

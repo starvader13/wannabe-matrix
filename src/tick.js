@@ -54,15 +54,12 @@ export function initTick() {
 export const REPEAT_GAP = 25;
 const lastSaid = new Map();
 export const saidLately = text => G.t - (lastSaid.get(text) ?? -1e9) < REPEAT_GAP;
-// Before he has said who he is (the first one out: src/persuade.js), a voice in her ear would be a stranger's.
-const introduced = () => G.stage !== 4 || !!G.story?.maxNamed || !!G.story?.metArgus;
 
 // One line from Argus. key and gap stop him repeating himself; log also writes it to the feed, for lines worth keeping.
-// intro: the line that says who he is (it may come before he has).
-export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again = false, intro = false } = {}) {
+// again: an answer to something she just pressed, said even if he said it a moment ago.
+export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again = false } = {}) {
   const k = G.tick || (initTick(), G.tick);
   if (!G.op.unlocked || G.op.down > 0) return false;        // down, he says nothing: the silence is the cost
-  if (!intro && !introduced()) return false;
   if (!again && saidLately(text)) return false;
   if (key) { if (G.t - (k.said.get(key) ?? -999) < gap) return false; k.said.set(key, G.t); }
   lastSaid.set(text, G.t);

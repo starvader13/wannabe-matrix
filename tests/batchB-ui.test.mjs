@@ -456,7 +456,7 @@ test("Max's new hacks are one line, and a Continue does not announce again what 
 test("Max's line on screen is not also a feed row at the same moment", async () => {
   const { tickSay } = await import(S + 'tick.js');
   const { latest, spoken } = await import(S + 'ui/notices.js');
-  street(); G.op.down = 0; G.story.maxNamed = true;          // (he has said who he is: Batch H)
+  street(); G.op.down = 0;
   assert.ok(tickSay('One coming, south.', { log: true, dur: 5 }));
   assert.ok(spoken(G.feed[0]));
   assert.notEqual(latest(), G.feed[0]);
