@@ -78,6 +78,9 @@ test('a rescue\'s news takes the screen from a lesson banner; news waits behind 
   BN.banner({ title: 'SUNNIVA WAS PUT BACK TO SLEEP', text: 'x' }, 'news'); bannersFor(1);
   BN.banner({ title: 'CONTROL HEARD · 1 Watcher coming for Petra', text: 'y' }, 'urgent');
   assert.equal(BN.bannersWaiting(), 0);
+  // A new emergency over an older one: the new one, now.
+  BN.banner({ title: 'RUN', text: 'z' }, 'urgent');
+  assert.equal(G.banner.title, 'RUN');
 });
 
 test('a teaching banner waits out a defence; a banner drawn straight over one is caught and re-queued', () => {

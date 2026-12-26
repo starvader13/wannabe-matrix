@@ -1,7 +1,8 @@
 // The banner across the middle of the screen: one at a time, by how much it matters (Batch H stream A, from the
 // onboarding audit: CONTROL HEARD and ANOUK IS STEADY used to overwrite FLYING KICK and STOP within a second).
 //
-//   urgent   something is happening to her now (Control heard, a count, a seam): takes the screen at once
+//   urgent   something is happening to her now (Control heard, a count, a seam): takes the screen at once, even
+//            from an older emergency
 //   news     how a rescue went (steady, awake, put back): takes the screen from a lesson, else waits its turn
 //   teach    a new power or move (a rank, the wall kick, an act): waits, and waits out a defence too
 //
@@ -47,8 +48,11 @@ function caught() {
 export function banner(b, prio = 'news') {
   const item = { ...b, prio };
   caught();
-  const cur = up() && shown && shown.banner === G.banner ? rank(shown.b) : up() ? PRIO.urgent : 0;
-  if (up() && rank(item) > cur && rank(item) >= PRIO.news) { bump(); put(item); return true; }
+  // (A banner drawn by something else, the gap's, is never pushed off. A new emergency takes the screen from an older
+  // one: what is happening now is what she needs to read.)
+  const cur = up() && shown && shown.banner === G.banner ? rank(shown.b) : up() ? PRIO.urgent + 1 : 0;
+  const over = rank(item) > cur || (rank(item) === PRIO.urgent && cur === PRIO.urgent);
+  if (up() && over && rank(item) >= PRIO.news) { bump(); put(item); return true; }
   // Waits: after anything that matters as much, ahead of anything that matters less (and, the screen free, the best
   // of them goes up now).
   let i = queue.length;
