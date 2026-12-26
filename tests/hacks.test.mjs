@@ -86,7 +86,7 @@ test('the street has cameras, doors and junctions to work', () => {
   for (const d of H.DOORS) assert(world.walkPx(d.front.x, d.front.y) && world.walkPx(d.far.x, d.far.y), 'both doors open onto the street');
 });
 
-test('gating: cameras when Max comes on, doors in act two or after the first seam, traffic in act three and for the Warden', () => {
+test('gating: cameras when Max comes on, doors and traffic with the first rescue (or as older saves had them), in the list\'s order', () => {
   reset();
   G.stage = 3; assert(!H.ORDER.some(H.unlocked), 'nothing before Max');
   G.stage = 4; G.act = 1;
@@ -94,6 +94,9 @@ test('gating: cameras when Max comes on, doors in act two or after the first sea
   G.arc.runs = 1; assert(H.unlocked('door'), 'the first seam brings doors'); G.arc.runs = 0;
   G.act = 2; assert(H.unlocked('door') && !H.unlocked('traffic'));
   G.act = 3; assert(H.unlocked('traffic'));
+  // Batch H: the first rescue brings 2 and 3, before the Max meeting can bring 4 to 6.
+  G.act = 1; const fr = G.freed; G.freed = [{ id: 'r1' }];
+  assert(H.unlocked('door') && H.unlocked('traffic')); G.freed = fr; G.act = 3;
   // #16: not before Iris has met Max (the scene that introduces him), however far into stage 4 she is.
   G.story = { ...(G.story || {}), metArgus: false };
   assert(!H.unlocked('notice'), 'not before the Max meeting');

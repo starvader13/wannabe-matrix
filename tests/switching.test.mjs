@@ -470,6 +470,7 @@ test('review #10: the new-hack line names the one key, through names.js', async 
   assert.ok(!/Play him \(\{tick\}\)/.test(src), 'the old two-step line is gone');
   // (Batch B: several gained at once are one line, so the line names a list of them.)
   // (The hack list, 2026-12-24: each gained hack carries its number, and asking by number comes first.)
-  assert.match(src, /\$\{Nm\.max\} can \$\{list\} now\. Ask by number, or press \{tick\} to work her street from his \$\{Nm\.console\}\./);
+  // (Batch H: one short line per hack, "New: {ask5} Mask"; the first adds how to ask.)
+  assert.match(src, /`New: \{ask\$\{HACKS\[id\]\.n\}\} /);
   assert.equal(keyed('Press {tick} to work her street.'), 'Press Tab to work her street.');
 });
