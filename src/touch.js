@@ -36,18 +36,24 @@ export const TOUCH = {
 // Offsets from the corner under the acting thumb: [from the side, from the bottom, radius].
 // The strike is under the thumb, three more a short reach from it, and the rest in an outer arc. Nothing sits
 // low and far in: that strip is where Lethe and Argus are read. Under each there is a band for its name.
+// Batch H stream C (owner, 2026-12-26: keep the middle of the screen clear): Stop is at the top of the outer arc, in the
+// corner of the acting edge where Max's calls were (they take its old place), and MAX is up in the top band beside the
+// mini-map (maxSpot), so no button sits in the middle third of the screen, over Iris.
 const SPOT = {
-  strike: [50, 58, 36], dodge: [132, 50, 29], kick: [120, 132, 29], focus: [42, 146, 29],
-  use: [198, 132, 29], stop: [152, 208, 25], shoot: [86, 226, 25], tick: [26, 232, 25],
-  swap: [50, 58, 30], max: [300, 230, 24],         // max: past the end of the column his calls and offer fan out in (pill)
+  strike: [50, 58, 36], dodge: [132, 50, 29], kick: [118, 132, 29], focus: [42, 150, 29],
+  use: [179, 112, 29], stop: [26, 232, 25], shoot: [86, 226, 25], tick: [152, 208, 25],
+  swap: [50, 58, 30],
 };
+// The middle of the screen no button may enter, as a share of its width either side of the centre (0.175: the middle
+// 35%, where Iris and whoever she fights stand).
+export const MIDDLE = .175;
 const PILL = [150, 44];                       // Argus's calls and his offer: wide enough to read what they do
 
 const src = addSource('touch');
 const points = new Map();                     // finger id -> what that finger is doing
 // What is on screen now: read by src/ui/touchpad.js to draw it.
 export const pad = {
-  on: false, w: 0, h: 0, size: 1, place: 1, lefty: false, ctx: 'title', fan: false, fanT: 0, corner: 0, winded: false,
+  on: false, w: 0, h: 0, size: 1, place: 1, lefty: false, ctx: 'title', fan: false, fanT: 0, corner: 0, winded: false, fight: false, mapW: 0,
   safe: { l: 0, r: 0, t: 0, b: 0 },
   stick: { on: false, bx: 0, by: 0, x: 0, y: 0, len: 0, run: false, lock: false, r: TOUCH.stick, restX: 0, restY: 0 },
   buttons: [],
@@ -84,13 +90,76 @@ function wear(b) {
   const t0 = intro.get(b.id), age = t0 == null ? Infinity : clock - t0;
   b.name = b.id === 'dodge' && b.icon === 'TLEAP' ? 'LEAP' : name;
   b.fresh = age >= 0 && age < TOUCH.intro ? 1 - age / TOUCH.intro : 0;
-  b.want = getSetting('touchLabels') || b.fresh > 0 || (used[b.id] || 0) < TOUCH.learn ? 1 : 0;
+  // In a fight the cluster is not a page of names (Batch H stream C): only the button a lesson is pointing at, one
+  // just given, and any not yet pressed once keep theirs; the rest come back when it is over, until learned.
+  const n = used[b.id] || 0, fightQuiet = pad.fight && (spotlit() ? spotlit() !== b.id : n > 0);
+  b.want = getSetting('touchLabels') || b.fresh > 0 || (n < TOUCH.learn && !fightQuiet) ? 1 : 0;
   b.show = fade.get(b.id) ?? b.want;
 }
-// Where a button's name is written: a small plate just under it.
+// Where a button's name is written: a small plate just under it. Never under 12 CSS pixels (Batch H stream C: they
+// were 10), and as large again as the player's Text size asks.
 export function nameAt(b) {
-  const size = Math.max(10, Math.min(12, 10.5 * pad.place)), w = b.name.length * size * .74 + 10, h = size + 4;
+  const size = Math.min(15, 12 * Math.max(1, getSetting('textSize'))), w = b.name.length * size * .74 + 10, h = size + 4;
   return { x: b.x - w / 2, y: b.y + b.r + 3, w, h, size };
+}
+// What the interact button will do, written beside it (src/ui/touchpad.js caption): its plate, in screen pixels. The
+// world's labels and the subtitles keep off it (src/ui/field.js thumbBoxes, src/ui/notices.js), so it is worked out
+// here, once, for all three. MAX's reason (it is up in the top band) goes under it instead of beside it.
+let measurer;
+const CAPW = new Map();
+function capWidth(str, size) {
+  const key = size + '|' + str;
+  let v = CAPW.get(key);
+  if (v != null) return v;
+  if (measurer === undefined) {
+    measurer = null;
+    try {
+      const cv = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(4, 4) : globalThis.document?.createElement?.('canvas');
+      measurer = cv?.getContext?.('2d') || null;
+    } catch (e) { measurer = null; }
+  }
+  if (measurer) { measurer.font = '600 ' + size + 'px "Helvetica Neue", Helvetica, Arial, sans-serif'; v = measurer.measureText(str).width; }
+  else v = str.length * size * .56;                       // (no canvas here, as in a test: Helvetica's average letter)
+  if (CAPW.size > 64) CAPW.clear();
+  CAPW.set(key, v);
+  return v;
+}
+export function captionAt(b) {
+  const s = pad.size, size = Math.max(14, 14 * s) * Math.max(1, Math.min(1.15, getSetting('textSize'))), dir = pad.lefty ? 1 : -1;
+  const str = String(b.label || '');
+  if (b.id === 'max') {
+    const tw = Math.min(200 * s, capWidth(str, size)), w = tw + 22 * s, h = 30 * s, below = b.y + b.r + 3 + (b.name ? nameAt(b).h + 3 : 0);
+    const x = Math.min(pad.w - pad.safe.r - 4 - w, Math.max(pad.safe.l + 4, b.x - w / 2));
+    return { x, y: below, w, h, tw, size, cx: x + w / 2, cy: below + h / 2 };
+  }
+  const max = Math.min(230 * s, Math.max(90, pad.lefty ? pad.w - b.x - b.r - 30 : b.x - b.r - 30));
+  const tw = Math.min(max, capWidth(str, size)), w = tw + 22 * s, h = 30 * s;
+  const x = dir < 0 ? b.x - b.r - 8 * s - w : b.x + b.r + 8 * s;
+  return { x, y: b.y - h / 2, w, h, tw, size, cx: x + w / 2, cy: b.y };
+}
+// The HUD's unit (src/ui.js drawHUD, on the street) and the mini-map's place on a phone (src/ui/map.js miniMap), in
+// screen pixels: MAX sits beside it.
+export const hudUnit = (w = pad.w, h = pad.h) => Math.min(w / 640, h / 380, Math.max(1, Math.min(w / 1280, h / 720)));
+export const MINI = 92;                       // src/ui/map.js SIZES.touch
+export function mapBox() {
+  const u = hudUnit(), sf = pad.safe, ms = Math.max(1, Math.min(pad.size, 1.15)), r = 22 * ms, gap = 4;
+  // As wide as it always was, unless MAX beside it would then reach into the middle of the screen (the smallest phones
+  // at the larger button sizes): then a little narrower, never under 64 units.
+  const room = pad.lefty ? pad.w * (.5 - MIDDLE) - 1 - 2 * r - gap - (sf.l + pad.corner + 2 * u)
+    : (pad.w - sf.r - pad.corner - 2 * u) - gap - 2 * r - pad.w * (.5 + MIDDLE) - 1;
+  const mw = Math.max(64 * u, Math.min(MINI * u, room)), mh = mw * 1760 / 2496;      // (src/world.js PH / PW)
+  const x = pad.lefty ? sf.l + pad.corner + 2 * u : pad.w - sf.r - pad.corner - 2 * u - mw, y = sf.t + 18 * u;
+  return { x, y, w: mw, h: mh, u, gap, r };
+}
+// MAX: in the top band, on the inner side of the mini-map, level with the menu button. One tap from the street and
+// out of the middle of the screen (owner, 2026-12-26).
+function maxSpot() {
+  const m = mapBox();
+  pad.mapW = m.w;
+  AT.r = m.r; AT.w = AT.h = undefined;
+  AT.x = pad.lefty ? m.x + m.w + m.gap + m.r : m.x - m.gap - m.r;
+  AT.y = pad.safe.t + 8 + 22 * Math.max(1, Math.min(pad.size, 1.15));
+  return AT;
 }
 export const touchState = () => ({ source: src, points, pad });
 
@@ -195,7 +264,7 @@ export function layout(ctx = context(), force = false) {
   pad.buttons.length = 0;
   const st = pad.stick, sf = pad.safe, ms = Math.max(1, Math.min(s, 1.15));
   pad.place = Math.min(s, Math.max(.7, (pad.h - sf.b - sf.t - 120) / 257));
-  pad.corner = 44 * ms + 16;
+  pad.corner = 44 * ms + 16; pad.mapW = 0;
   st.r = TOUCH.stick * s;
   st.restX = pad.lefty ? pad.w - sf.r - 112 * s : sf.l + 112 * s; st.restY = pad.h - sf.b - 104 * s;
   pad.on = (force || device.kind === 'touch') && playing(ctx) && !G.padLost && !!p;
@@ -208,7 +277,7 @@ export function layout(ctx = context(), force = false) {
   // Iris cannot hide; lit while he is asking to be played for the first time (src/switching.js).
   if (ctx === 'play' && G.op.unlocked && G.stage >= 4) {
     const no = whyNot(p);
-    button('max', 'TSWAP', spot('max'), { code: 'Tab', mode: 'tap', dim: !!no, label: no && no.short ? no.short : null, lit: !!G.switchPrompt && !G.tips?.switched });
+    button('max', 'TSWAP', maxSpot(), { code: 'Tab', mode: 'tap', dim: !!no, label: no && no.short ? no.short : null, lit: !!G.switchPrompt && !G.tips?.switched });
   }
   const hint = G.hint && typeof G.hint.text === 'string' && G.hint.text.startsWith('E  ') ? G.hint.text.slice(3).split(' · ')[0] : null;
   if (ctx === 'feed') {
@@ -296,11 +365,12 @@ function buttonAt(x, y) {
 
 /* ---------- fingers ---------- */
 
-// A short buzz under the thumb, where the phone can and the player has not switched it off.
+// A short buzz under the thumb, where the phone can and the player has not switched it off. Its own setting (Rumble,
+// Settings › Game): Calm camera, which is about the picture, no longer silences it (Batch H stream C).
 export function buzz(ms) {
   // A phone cannot buzz softer, only shorter: Vibration strength (the pad's rumble setting) scales the length.
   const k = getSetting('rumble');
-  if (device.kind !== 'touch' || G.calm || !getSetting('vibrate') || !(k > 0)) return false;
+  if (device.kind !== 'touch' || !getSetting('vibrate') || !(k > 0)) return false;
   try { return !!globalThis.navigator?.vibrate?.(Math.max(2, Math.round(ms * k))); } catch (e) { return false; }
 }
 
@@ -604,4 +674,4 @@ function uiUp(id, x, y) {
 }
 
 // For tests: forget every finger and start clean.
-export function resetTouch() { touchClear(); met = used = null; intro.clear(); fade.clear(); clock = 0; introT = 0; lastTap = null; pad.stick.lock = false; pad.fan = false; pad.on = false; pad.winded = false; seen = null; lastT = 0; lastCtx = ''; Object.assign(pad.safe, { l: 0, r: 0, t: 0, b: 0 }); }
+export function resetTouch() { touchClear(); met = used = null; intro.clear(); fade.clear(); clock = 0; introT = 0; lastTap = null; pad.stick.lock = false; pad.fan = false; pad.on = false; pad.winded = false; pad.fight = false; seen = null; lastT = 0; lastCtx = ''; Object.assign(pad.safe, { l: 0, r: 0, t: 0, b: 0 }); }

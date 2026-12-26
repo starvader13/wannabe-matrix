@@ -3,8 +3,8 @@
 // src/touch.js decides what there is and where; this only paints it.
 import { G } from '../state.js';
 import { getSetting } from '../settings.js';
-import { pad, nameAt } from '../touch.js';
-import { BONE, RED, BLUE, DARK, TAU, limit, text, label, rect } from './paint.js';
+import { pad, nameAt, captionAt } from '../touch.js';
+import { BONE, RED, BLUE, DARK, TAU, limit, text, label, rect, screenText } from './paint.js';
 import { drawIcon, rr } from './glyphs.js';
 
 const GLASS = 'rgba(8,14,20,0.46)', EDGE = 'rgba(10,12,12,0.55)';
@@ -85,15 +85,13 @@ function pill(c, b, k) {
 }
 
 // What the interact button will do, beside it.
+// Its plate is worked out in src/touch.js captionAt, so the labels in the world and the subtitles keep off the very box
+// drawn here (Batch H stream C: "Rest at home" sat under the edge label).
 function caption(c, b, k) {
-  const s = pad.size, size = Math.max(14, 14 * s), dir = pad.lefty ? 1 : -1;
-  c.font = '600 ' + size + 'px "Helvetica Neue", Helvetica, Arial, sans-serif';
-  const max = Math.min(230 * s, Math.max(90, pad.lefty ? pad.w - b.x - b.r - 30 : b.x - b.r - 30));
-  const tw = Math.min(max, c.measureText(b.label).width), w = tw + 22 * s, h = 30 * s;
-  const x = dir < 0 ? b.x - b.r - 8 * s - w : b.x + b.r + 8 * s;
+  const a = captionAt(b), s = pad.size;
   c.globalAlpha = Math.min(1, k + .2);
-  c.beginPath(); rr(c, x, b.y - h / 2, w, h, 5 * s); c.fillStyle = 'rgba(8,14,20,0.74)'; c.fill();
-  text(c, b.label, x + w / 2, b.y + .5, size, BONE, 600, 'center', tw);
+  c.beginPath(); rr(c, a.x, a.y, a.w, a.h, 5 * s); c.fillStyle = 'rgba(8,14,20,0.74)'; c.fill();
+  text(c, b.label, a.cx, a.cy + .5, a.size, BONE, 600, 'center', a.tw);
 }
 
 function stick(c, k) {
@@ -132,6 +130,9 @@ function stick(c, k) {
 // force: draw them whatever the screen (the Settings preview).
 export function drawTouch(c, force = false) {
   if (!pad.on && !force) return;
+  screenText(() => drawPad(c, force));
+}
+function drawPad(c, force) {
   const k = getSetting('touchOpacity');
   c.save();
   c.textBaseline = 'middle'; c.lineCap = 'butt'; c.lineJoin = 'round';

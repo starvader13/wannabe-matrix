@@ -1,7 +1,9 @@
 import { look, locked, device } from '../input.js';
 import { onPad } from '../prompts.js';
 import { G } from '../state.js';
-import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow, measure, safe } from './paint.js';
+import { BONE, DARK, FACE, SERIF, BLUE, ICE, limit, font, text, rect, label, tally, wrap, shadow, measure, safe, textK } from './paint.js';
+import { claim } from './boxes.js';
+import { pad as thumbs, captionAt, nameAt } from '../touch.js';
 import { drawAction } from './action.js';
 import { WON } from '../script/climax.js';
 import { Nm, Up } from '../names.js';
@@ -107,48 +109,145 @@ export function subtitleShade(c, w, h) {
 // anything else that wants the foot (Max's first-time cue, src/ui/layers.js) goes above the highest of them. Each
 // line drawn here writes its box (HUD units) into slots, for whatever is drawn after, and for the tests.
 export const slots = [];
-const slot = (who, y0, y1) => { slots.push({ who, y0, y1 }); };
+const slot = (who, y0, y1, x0, x1) => {
+  slots.push({ who, y0, y1 });
+  if (x1 > x0) claimHud(who, x0, y0, x1, y1);
+};
 export const slotTop = (fallback) => slots.reduce((m, s) => Math.min(m, s.y0), fallback);
+// Whatever the subtitles take is claimed for the rest of the HUD (src/ui/boxes.js), in CSS pixels: the world's labels
+// keep off it next frame (Batch H stream C: "Ines · 13m" sat on Control's line).
+let lastUnit = 1;
+const claimHud = (who, x0, y0, x1, y1) => claim(who, (x0 + safe.l) * lastUnit, (y0 + safe.t) * lastUnit, (x1 + safe.l) * lastUnit, (y1 + safe.t) * lastUnit);
+
+// A phone's subtitles (Batch H stream C). They were a 197 px measure between the thumbs, a six-line tower, under the
+// edge labels and into the interact button's caption. Now: the whole clear width between the stick's run scale and the
+// button cluster at the foot of the screen, never more than three lines at once (two each when two voices talk), the
+// rest of a long line paged through in the line's own time, and kept under the interact button's caption.
+export const STRIP = { lines: 3, both: 2, pitch: 20, name: 21, gap: 6 };
+// The strip's span across the screen, in HUD units, worked out from where the thumbs' things really are.
+export function stripSpan(w, h, d, unit, bottom) {
+  const px = v => v / unit, sf = thumbs.safe, st = thumbs.stick, run = st.r * 1.34 + 10;
+  let a, b;
+  // The buttons down at the strip's first line (and its name) bound it across; those higher up only cap how many
+  // lines it may stack (ceiling).
+  const low = bottom - STRIP.name - 12;
+  const fixed = thumbs.buttons.filter(o => o && !o.pill && isFinite(o.x) && (o.y + o.r) / unit - safe.t > low);
+  if (!d.lefty) {
+    a = px(st.restX + run - sf.l);
+    b = Math.min(w, ...fixed.map(o => px(o.x - o.r - 10 - sf.l)));
+  } else {
+    a = Math.max(0, ...fixed.map(o => px(o.x + o.r + 10 - sf.l)));
+    b = px(st.restX - run - sf.l);
+  }
+  if (d.clear) { a = Math.max(a, d.clear[0] + 12); b = Math.min(b, d.clear[1] - 12); }
+  if (!(b - a >= 150)) { const m = Math.min(560, w - 440); a = (w - m) / 2; b = a + m; }      // nothing sensible: the old measure
+  return [a, b];
+}
+// The lowest thing over the strip's span (a button, its name, the interact button's caption), HUD units: the strip's
+// lines stay under it, however many that leaves (never fewer than one).
+export function ceiling(left, right, unit) {
+  let y = -Infinity;
+  const over = (x0, x1, y1) => { x0 = x0 / unit - safe.l; x1 = x1 / unit - safe.l; if (x1 > left && x0 < right) y = Math.max(y, y1 / unit - safe.t); };
+  for (const o of thumbs.buttons) {
+    if (!o || o.pill || !isFinite(o.x)) continue;
+    over(o.x - o.r, o.x + o.r, o.y + o.r);
+    if (o.name && o.show > .01) { const n = nameAt(o); over(n.x, n.x + n.w, n.y + n.h); }
+    if (o.label) { const cp = captionAt(o); over(cp.x, cp.x + cp.w, cp.y + cp.h); }
+  }
+  return y;
+}
+function underCaption(left, right, bottom, unit, per) {
+  const top = ceiling(left, right, unit);
+  if (!isFinite(top)) return per;
+  const room = bottom - top - STRIP.gap - STRIP.name - 10;
+  return Math.max(1, Math.min(per, Math.floor(room / STRIP.pitch) + 1));
+}
+// The page of a long line showing now: its lines are shared out over the line's own time.
+const begun = new WeakMap();
+export function page(line, rows, per) {
+  if (rows.length <= per) return rows;
+  let t0 = line.t0;
+  if (t0 == null) { t0 = begun.get(line); if (t0 == null || t0 > G.t) begun.set(line, t0 = G.t); }
+  const pages = Math.ceil(rows.length / per), life = Math.max(.1, line.until - t0);
+  const i = Math.max(0, Math.min(pages - 1, Math.floor((G.t - t0) / life * pages)));
+  return rows.slice(i * per, i * per + per);
+}
+function phoneMessages(c, w, h, d, unit, footer) {
+  const th = G.thought, tl = G.tallyLine, cine = cineUp(d);
+  const speaking = tl && G.t < tl.until && !d.real && !cine;
+  const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away && !cine;
+  const vo = G.voice, voicing = vo && G.t < vo.until && !d.real && !turn.feed && !vo.cine;
+  const bottom = h - footer - (d.lift || 0) - 16;
+  const [a, b] = stripSpan(w, h, d, unit, bottom), x = a + 12, max = b - a - 16;
+  const n = (speaking ? 1 : 0) + (calling ? 1 : 0) + (voicing ? 1 : 0);
+  let per = underCaption(a, b, bottom, unit, n > 1 ? STRIP.both : STRIP.lines);
+  // Her thoughts go up under the objective, as before (the foot of the picture is thumbs and buttons).
+  if (th && G.t < th.until && !turn.voice && !turn.feed && !cine) {
+    const tmax = Math.min(600, w - 440), rows = wrap(c, th.text, tmax, 19, 'italic 400', SERIF, true);
+    const y = Math.max(d.head + 40, h * .27) + (rows.length - 1) * 12;
+    c.globalAlpha = d.still ? 1 : limit((th.until - G.t) / 1.2);
+    shadow(c, w / 2, y, tmax, rows.length * 24 + 21);
+    claimHud('thought', w / 2 - tmax / 2, y - (rows.length - 1) * 12 - 14, w / 2 + tmax / 2, y + (rows.length - 1) * 12 + 14);
+    for (let i = 0; i < rows.length; i++) text(c, rows[i], w / 2, y + (i - (rows.length - 1) / 2) * 24, 19, d.fg, 'italic 400', 'center', tmax, SERIF);
+    c.globalAlpha = 1;
+  }
+  // From the foot up: Control (or a loudspeaker), Max's radio above, a voice above that. Each block: its name over its
+  // first line (beside it there is no room on a phone), a bar down its left side, its lines.
+  let y = bottom, pitch = STRIP.pitch * Math.min(1.25, Math.max(1, textK()));
+  const block = (who, name, ink, line, rows, size, weight, face, bar) => {
+    const shown = page(line, rows, per), top = y - (shown.length - 1) * pitch;
+    c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - (line.t0 ?? G.t - 1)) / .2, (line.until - G.t) / .6));
+    label(c, name, x, top - STRIP.name, ink, 'left', max);
+    rect(c, x - 10, top - 9, 2, (shown.length - 1) * pitch + 18, bar);
+    for (let i = 0; i < shown.length; i++) text(c, shown[i], x, top + i * pitch, size, ink, weight, 'left', max, face);
+    const more = rows.length > shown.length;
+    slot(who, top - STRIP.name - 8, y + 10, x - 12, x + max);
+    c.globalAlpha = 1;
+    y = top - STRIP.name - 14;
+    return more;
+  };
+  if (speaking) block('control', tl.who || Up.control, BONE, tl, wrap(c, tl.text, max, 16, 500, undefined, true), 16, 500, undefined, d.accent);
+  if (calling) block('max', Up.max, ICE, tk, wrap(c, tk.text, max, 16, 500, undefined, true), 16, 500, undefined, BLUE);
+  if (voicing) {
+    const adrian = vo.who === 'Adrian', ink = adrian ? '#f2c46b' : BONE, wt = adrian ? 'italic 500' : 500, face = adrian ? SERIF : undefined;
+    block('voice', vo.who.toUpperCase(), ink, vo, wrap(c, vo.text, max, 16, wt, face, true), 16, wt, face, ink);
+  }
+}
 export function messages(c, w, h, d, unit, footer, head = 0) {
-  slots.length = 0;
+  slots.length = 0; lastUnit = unit || 1;
   if (turn.banner) return;                     // the banner has the screen
+  if (d.touch) { d.head = head; return phoneMessages(c, w, h, d, unit, footer); }
   const th = G.thought, tl = G.tallyLine, cine = cineUp(d);
   const speaking = tl && G.t < tl.until && !d.real && !cine;
   // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons. Argus's calls unfold
   // over the acting side of it, so while they are open the lines are set in what is left (d.clear).
-  let max = d.touch ? Math.min(560,w-440) : d.compact ? w-252 : Math.min(600,w-680), left = (w-max)/2;
-  if (d.touch && !d.lefty && w < 900) left += 20;      // the speaker's name stands clear of the stick's run scale
-  if (d.touch && d.clear) {
-    const a = Math.max(left, d.clear[0] + 62), b = Math.min(left + max, d.clear[1]);
-    left = a; max = Math.max(150, b - a - 26);
-  }
+  let max = d.compact ? w-252 : Math.min(600,w-680), left = (w-max)/2;
   const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
-  const bottom = h-footer-(d.lift || 0)-(d.touch ? 16 : unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
+  const bottom = h-footer-(d.lift || 0)-(unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)*20;
   // Argus's line sits where Lethe's does, or stacked above it when both are talking. He is only heard inside the game.
   const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away && !cine;
   const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];
   const over = speaking && tl.who ? 48 : 34;            // a loudspeaker's line carries its name above it: clear that too
   const tickTop = (speaking ? top-over : bottom)-(said.length-1)*20;
   if (th && G.t < th.until && !turn.voice && !turn.feed && !cine) {
-    const max = Math.min(600, w - (d.touch ? 440 : d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
+    const max = Math.min(600, w - (d.compact ? 300 : 430)), rows = wrap(c, th.text, max, 19, 'italic 400', SERIF, true);
     const base = Math.min(h-(d.compact ? 88 : 120),calling ? tickTop-31 : speaking ? top-(tl.who ? 45 : 31) : h-footer-20);
-    // On a phone the foot of the picture is thumbs and buttons: her thoughts go up under the objective instead.
-    const y = d.touch ? Math.max(head + 40, h * .27) + (rows.length - 1) * 12 : base - (rows.length - 1) * 12;
+    const y = base - (rows.length - 1) * 12;
     c.globalAlpha = d.still ? 1 : limit((th.until - G.t) / 1.2);
     shadow(c, w / 2, y, max, rows.length * 24 + 21);
-    if (!d.touch) slot('thought', y - (rows.length - 1) * 12 - 12, y + (rows.length - 1) * 12 + 12);
+    slot('thought', y - (rows.length - 1) * 12 - 12, y + (rows.length - 1) * 12 + 12, w / 2 - max / 2, w / 2 + max / 2);
     for (let i = 0; i < rows.length; i++) {
       text(c, rows[i], w / 2, y + (i - (rows.length - 1) / 2) * 24, 19, d.fg, 'italic 400', 'center', max, SERIF);
     }
     c.globalAlpha = 1;
   }
-  const x = d.touch ? left + 26 : d.compact ? 96 : w/2 + 110 - max/2;
+  const x = d.compact ? 96 : w/2 + 110 - max/2;
   if (calling) {
     c.globalAlpha = d.still ? 1 : limit(Math.min((G.t - tk.t0) / .15, (tk.until - G.t) / .6));
     label(c, Up.max, x - 23, tickTop + 1, BLUE, 'right');
     rect(c, x - 14, tickTop - 9, 2, (said.length-1)*20 + 18, BLUE);
     for (let i = 0; i < said.length; i++) text(c, said[i], x, tickTop + i * 20, 16, ICE, 500, 'left', max);
-    slot('max', tickTop - 10, tickTop + (said.length - 1) * 20 + 10);
+    slot('max', tickTop - 10, tickTop + (said.length - 1) * 20 + 10, x - 90, x + max);
     c.globalAlpha = 1;
   }
   const vo = G.voice;
@@ -160,7 +259,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
     label(c, vo.who.toUpperCase(), x - 23, vy + 1, ink, 'right');
     rect(c, x - 14, vy - 9, 2, (rows.length - 1) * 20 + 18, ink);
     for (let i = 0; i < rows.length; i++) text(c, rows[i], x, vy + i * 20, 16, ink, adrian ? 'italic 500' : 500, 'left', max, adrian ? SERIF : undefined);
-    slot('voice', vy - 10, vy + (rows.length - 1) * 20 + 10);
+    slot('voice', vy - 10, vy + (rows.length - 1) * 20 + 10, x - 90, x + max);
     c.globalAlpha = 1;
   }
   if (!speaking) return;
@@ -170,7 +269,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   else label(c, Up.control, x - 23, top + 1, BONE, 'right');
   rect(c, x - 14, top - 9, 2, bottom - top + 18, d.accent);
   for (let i = 0; i < lines.length; i++) text(c, lines[i], x, top + i * 20, 16, BONE, 500, 'left', max);
-  slot('control', top - (tl.who ? 29 : 10), bottom + 10);
+  slot('control', top - (tl.who ? 29 : 10), bottom + 10, x - 90, x + max);
   c.globalAlpha = 1;
 }
 
@@ -192,7 +291,7 @@ export function cinema(c, w, h, d) {
   const mid = (d.touch ? h * 0.72 : h * 0.74) + rise, top = mid - (rows.length - 1) * lh / 2;
   c.globalAlpha = a;
   shadow(c, w / 2, mid - 8, max * 0.62 + 60, rows.length * lh / 2 + 44);
-  slot('cinema', top - lh * 0.5 - 20, top + (rows.length - 1) * lh + lh * 0.5);
+  slot('cinema', top - lh * 0.5 - 20, top + (rows.length - 1) * lh + lh * 0.5, w / 2 - max / 2 - 20, w / 2 + max / 2 + 20);
   if (vo.who) label(c, vo.who.toUpperCase(), w / 2, top - lh * 0.5 - 12, adrian ? ink : '#e7c98a', 'center', max, d.touch ? 10 : 12);
   if (vo.late && Array.isArray(vo.words) && rows.length === 1) lateWords(c, vo.words, w / 2, top, size, ink, weight, a);
   else for (let i = 0; i < rows.length; i++) text(c, rows[i], w / 2, top + i * lh, size, ink, weight, 'center', max + 40, SERIF);

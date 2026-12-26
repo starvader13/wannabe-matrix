@@ -279,9 +279,22 @@ function nopeLine(c, X, y, max, fg) {
 }
 // The objective as rows: all of it with More HUD info, otherwise one line, or two when it must wrap, cut with an ellipsis.
 // cap: the most rows it may take (a phone keeps it under Max's button: src/touch.js).
-export function objectiveRows(c, str, max, size, more = false, cap = more ? Infinity : 2) {
+// alt (Batch H stream C): a shorter way of saying what to do now (a phone passes the rescue's current step, src/persuade.js
+// flow().text). When the objective will not fit in cap rows, the count at its end is said short ("· 2/6") and, if it
+// still will not fit, the current step is shown instead (with "or the door Max opened" left off where that is what it
+// takes): the cut in the middle took the instruction itself ("Convince someone, wake them, defend them, and… (2 of 6)").
+const shortCount = s => s.replace(/\s+\((\d+) of (\d+) freed(?: · (\d+) others?)?\)$/, (m, a, b, o) => ` · ${a}/${b}` + (o ? ` +${o}` : ''));
+export function objectiveRows(c, str, max, size, more = false, cap = more ? Infinity : 2, alt = null) {
   const rows = wrap(c, str, max, size, 500, undefined, true);
   if (rows.length <= cap) return rows;
+  if (alt != null) {
+    for (const s of [shortCount(str), alt && alt !== str ? shortCount(alt) : null, alt ? shortCount(alt).replace(/, or [^·]+?(?=( · |$))/, '') : null]) {
+      if (!s) continue;
+      const r = wrap(c, s, max, size, 500, undefined, true);
+      if (r.length <= cap) return r;
+    }
+    str = alt ? shortCount(alt).replace(/, or [^·]+?(?=( · |$))/, '') : shortCount(str);
+  }
   // What is cut is the middle, never the end: a countdown ("· 23s") or the count ("(1 of 6 freed)") stays.
   // (A count in brackets first, else the last " · " part.)
   const m = str.match(/\s+\([^()]*\)$/) || str.match(/\s+·\s+[^·]+$/);
@@ -565,11 +578,22 @@ function pocket(c, w) {
   }
 }
 
+// The objective's measure and its middle on the compact screen. On a phone MAX's button is up in the top band beside
+// the mini-map (src/touch.js maxSpot): the objective keeps 8 units clear of it, giving up to 24 of the room on the
+// other side instead of width (Batch H stream C).
+export function objectiveSpan(w, d) {
+  const span = d.touch ? Math.min(w-408,520) : Math.min(w-348,540);
+  let a = w/2 - span/2, b = w/2 + span/2;
+  const m = d.touch && d.maxBox;
+  if (m && !d.lefty && b > m[0] - 8) { const cut = b - (m[0] - 8); b -= cut; a -= Math.min(24, cut); }
+  else if (m && d.lefty && a < m[1] + 8) { const cut = m[1] + 8 - a; a += cut; b += Math.min(24, cut); }
+  return [b - a, (a + b) / 2];
+}
 // In a fight leave the middle of the picture to the two bodies.
 // Small windows use the same short scales even on a quiet street.
 function condensed(c, w, h, flow, floor, boss) {
   const d = dial, p = G.player, fg = d.fg, x = 20, edgeX = w-x;
-  const span = d.touch ? Math.min(w-408,520) : Math.min(w-348,540), mid = w/2;
+  const [span, mid] = objectiveSpan(w, d);
   const active = d.cue;
   let y = 66;
   if (d.touch) pocket(c,w);
@@ -623,7 +647,8 @@ function condensed(c, w, h, flow, floor, boss) {
     // Keep urgent notices, even while the player is using time powers.
     if (w >= 920) feed(c,w,row,floor);
     else {
-      const f = G.feed.find(f => f.tone !== 'think' && G.t-f.t < 5 && !spoken(f));
+      // (On a phone the feed waits its turn behind a voice, as takeTurns says: only news that cannot wait comes through.)
+      const f = d.touch ? latest() : G.feed.find(f => f.tone !== 'think' && G.t-f.t < 5 && !spoken(f));
       if (f) for (const line of wrap(c,marks(f.text),144,13,500,undefined,true)) if (row < floor-16) status(line);
     }
   } else {
@@ -645,7 +670,7 @@ function condensed(c, w, h, flow, floor, boss) {
     c.save(); c.globalAlpha *= 1 - cardCover();          // under a notice card (src/ui/civic.js) it steps back
     shadow(c,mid,y+7,span,82);
     // On a phone it stays clear of Max's button, high in the right-hand arc: one line under the action cue, two without.
-    for (const line of objectiveRows(c,goalText(),span,15,d.more,d.card && !d.more ? 1 : d.touch ? (active ? 1 : 2) : d.more ? Infinity : 2)) {      // one line over a lesson card
+    for (const line of objectiveRows(c,goalText(),span,15,d.more,d.card && !d.more ? 1 : d.touch ? (active ? 1 : 2) : d.more ? Infinity : 2,d.touch && G.realm !== 'real' ? flow.text || '' : null)) {      // one line over a lesson card
       text(c,line,mid,y+9,15,fg,500,'center',span); y += 19;
     }
     if (flow.step && d.more) { label(c,STEPS[flow.step-1],mid,y+10,fg,'center',span); y += 22; }
