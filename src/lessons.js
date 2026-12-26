@@ -123,6 +123,20 @@ function readBlows(L, dt, u) {
   }
 }
 
+// The walls lesson (and the story's walls tip with lessons off: src/story.js updateTips) waits for a quiet stretch:
+// the first one out and Max met (or two out), or else WALLS_AFTER seconds into step 4 (the roofs are a way to lose the
+// Watchers for someone still looking for their first).
+export const WALLS_AFTER = 150;
+let step4T = 0, step4At = -1;
+export const wallsDue = () => (G.freed?.length || 0) >= 2 || ((G.freed?.length || 0) >= 1 && !!G.story?.metArgus) || step4T >= WALLS_AFTER;
+// How long step 4 has been played on the street (read, or set: the lessons smoke stands in for the wait).
+export const step4Seconds = v => (v == null ? step4T : (step4T = v));
+function step4Clock() {
+  if (G.stage !== 4 || G.realm !== 'sim') return;
+  if (step4At < 0 || G.t < step4At || G.t - step4At > 1) step4At = G.t;      // (a new story, or a pause: no jump)
+  step4T += G.t - step4At; step4At = G.t;
+}
+
 export const DEFS = {
   shoulder: {
     n: 4, teacher: 'ruth', gate: true, safe: true, ladder: 'fight', next: 'gap', keepFoe: true,
@@ -189,7 +203,9 @@ export const DEFS = {
   walls: {
     n: 7, teacher: 'ruth', ladder: 'place', window: 180,
     steps: [{ id: 'walls', goal: 'walls.goal', items: ['vault', 'climb', 'roof', 'leap', 'down'], help: ['walls.h1', 'walls.h2', 'walls.h3'], place: true }],
-    when: () => G.stage === 4 && !G.dialog,
+    // Not in the first minutes of step 4, while Ruth's briefing is fresh and the objective is about the sleepers: after
+    // the first one is out, and after Max has been met (or a second is out without him) (Batch H).
+    when: () => G.stage === 4 && !G.dialog && wallsDue(),
     start(L) {
       if (!G.is3d) L.items.vault = true;                  // nothing to vault in the flat view
       for (const k of ['vault', 'climb', 'roof', 'leap', 'down']) if (LS.ev[k]) L.items[k] = true;      // already shown since step 3
@@ -249,11 +265,15 @@ export const DEFS = {
   listen: {
     n: 8, teacher: 'ruth', gate: true, firm: true, talk: true, street: true, ladder: 'talk',
     // (Shut out: they will not listen for a while, so the card does not send her back to them: QA d2e2.)
-    steps: [{ id: 'listen', goal: L => (L.who?.shutT > 0 ? 'listen.wait' : 'listen.talk'), need: 3, place: true, spot: 'use',
+    steps: [{ id: 'listen', goal: L => (L.who?.shutT > 0 ? 'listen.wait' : L.heard?.has(L.who) ? 'listen.talk' : 'listen.first'), need: 3, place: true, spot: 'use',
       help: ['listen.h1', L => 'listen.hold.' + (L.who?.hold || 'comfort'), 'listen.h3'] }],
-    start(L, ctx) { L.who = ctx?.who || null; say(L, 'listen.intro'); },
+    start(L, ctx) { L.who = ctx?.who || null; L.heard = new Set(L.who ? [L.who] : []); say(L, 'listen.intro'); },
     tally: L => [Math.min(3, L.who?.doubt | 0), 3],
     update(L) {
+      // The card names whoever the objective names (src/persuade.js flow: the marker's target), never someone else
+      // (Batch H: "Talk to Mira again" while the objective said Bas was waiting at the arcade).
+      const t = G.flowWho;
+      if (!G.dialog && t && t !== L.who && t.alive && !t.awake && !t.out && !t.bot) { L.who = t; L.mark0 = null; }
       const a = L.who;
       if (a && a.shutT > 0) L.mark0 = null;                // (no gold on someone not listening)
       else if (a && a.alive && !a.out) {                    // (one mark, moved with them: not a new one every frame)
@@ -265,7 +285,7 @@ export const DEFS = {
     },
     prove: ev => (ev.convinced || 0) >= 1,
     on: {
-      talk(L, a) { if (!L.who || L.who.out || L.who.awake) L.who = a; L.idle = 0; },
+      talk(L, a) { L.who = a; L.heard?.add(a); L.idle = 0; },
       argued(L, a, ok) { if (ok) { L.idle = 0; return; } miss(L, FLOAT.missed); say(L, 'listen.missed'); },
       // (The street stands still while a conversation is open: so the pass is taken here, the moment it lands.)
       doubt(L, a, n) { L.idle = 0; if (n >= 3) pass(L, L.def.grade(L)); },
@@ -461,7 +481,8 @@ export const DEFS = {
         L.again = true; G.tick?.said.delete('offer:' + id); if (G.tick) G.tick.offerT = Math.min(G.tick.offerT, 2);
         say(L, 'together.again');
       },
-      out(L) { say(L, 'together.later'); end(L, 'later'); },
+      // Out without one of his hacks: still a rescue. Nothing is said over the walk out's own news (Batch H).
+      out(L) { end(L, 'later', true); },
       resettle(L, a) { if (a === L.who) end(L, 'yield'); },
     },
     grade: L => (L.rung === 0 ? 3 : L.rung <= 1 ? 2 : 1),
@@ -851,7 +872,9 @@ function pass(L, grade) {
   if (L.def.next) begin(L.def.next);
 }
 // how: pass, skip, later (its window ran out, or the story moved on), off
-function end(L, how) {
+// quiet: the story moved on, or the goal was met another way: it ends without a word (Batch H: "Another time, then."
+// straight after Ruth's "Good. It will remember that." read as a scolding for something the player did well).
+function end(L, how, quiet = false) {
   if (LS.active !== L) return;
   LS.active = null; LS.assist = false; LS.mark = null; G.goHere = null; LS.spot = null; L.grace = false;
   if (PRACTICE.includes(L.id) && !L.replay) LS.practiceT = G.t;
@@ -860,13 +883,13 @@ function end(L, how) {
   if (how !== 'pass') LS.last = { id: L.id, how, t: G.t, seen: shown(L) };
   if (how === 'later' && !LS.done[L.id] && !L.replay) { LS.met.add(L.id); checkpoint(); }
   // A word said as it ends (Ruth's "Not your fault", Max's "That is the job") has no card left to be quoted on.
-  if (L.line && G.t - L.line.t < 0.05 && shown(L) && how !== 'skip') {
-    if (!(L.def.teacher === 'max' && G.realm === 'sim' && tickSay(L.line.text, { dur: 5, log: true }))) feed(`${teacherOf(L)}: "${L.line.text}"`);
-  }
+  const closing = !!(L.line && G.t - L.line.t < 0.05 && shown(L) && how !== 'skip' && !quiet);
+  if (closing && !(L.def.teacher === 'max' && G.realm === 'sim' && tickSay(L.line.text, { dur: 5, log: true }))) feed(`${teacherOf(L)}: "${L.line.text}"`);
   // Its Watcher goes, unless the next lesson in the chain carries on with it.
   if (!(how === 'pass' && L.def.keepFoe && L.def.next)) for (const u of G.ushers) if (u.lesson && u.lessonOf === L.id) u.leaving = true;
   for (const u of G.ushers) if (u.lesson) { u.lessonSlow = 0; u.lessonHeld = false; }
-  if (how === 'later' && shown(L)) feed(`${teacherOf(L)}: "${line('any.later')}"`);
+  // (Its own closing word already said why: "It counted you. Next time get up high." needs no "Another time" after it.)
+  if (how === 'later' && shown(L) && !quiet && !closing) feed(`${teacherOf(L)}: "${line('any.later')}"`);
 }
 
 // Skip the lesson running now (the fight's chain is skipped whole: the Watcher stays, the story's fight is still hers).
@@ -936,6 +959,7 @@ const HALL = ['camp'];
 const PRACTICE = ['air', 'palm', 'hand'], PRACTICE_GAP = 30;
 let calmT = 0, hallT = 0, scanT = 0;
 export function updateLessons(dt) {
+  step4Clock();
   if (!LS.on || !G.player) return;
   pendingIn();
   const L = LS.active;
@@ -957,8 +981,9 @@ export function updateLessons(dt) {
   // The fight's chain belongs to step 3: once the story has moved on, what was not learned stays unlearned (and the
   // Watcher beaten counts as the answer).
   // Any other lesson ends when its moment has gone (Focus is for step 4: the story moved on without it).
-  if (!L.replay && !FIGHT.includes(L.id) && G.stage !== 4) { end(L, 'later'); return; }      // (a replay is not tied to a step)
-  if (!L.replay && FIGHT.includes(L.id) && G.stage !== 3) { if (!LS.skipped.has('answer')) LS.done.answer = Math.max(LS.done.answer || 0, 1); end(L, 'later'); checkpoint(); return; }
+  // Either way it ends without a word: the story has its own (Batch H).
+  if (!L.replay && !FIGHT.includes(L.id) && G.stage !== 4) { end(L, 'later', true); return; }      // (a replay is not tied to a step)
+  if (!L.replay && FIGHT.includes(L.id) && G.stage !== 3) { if (!LS.skipped.has('answer')) LS.done.answer = Math.max(LS.done.answer || 0, 1); end(L, 'later', true); checkpoint(); return; }
   // A set piece, a conversation or a defence takes the street: the lesson waits (its card too).
   // (I've played shows no card, so its watching goes on through them: a real fight is where it sees her moves.)
   // A real Watcher on her pauses it too: its own Watcher stands off (circling, no blows) until the real one is dealt with.
@@ -1035,7 +1060,7 @@ let wired = false;
 export function initLessons() {
   Object.assign(LS, { on: false, mode: 'teach', done: {}, active: null, ev: {}, cardShownT: 0, mark: null, assist: false, last: null, holdT: 0, holdArm: false, started: [], spot: null, pending: null, stopT: -99, practiceT: -1e9 });
   LS.skipped = new Set(); LS.met = new Set();
-  G.lessons = LS; calmT = 0; hallT = 0; scanT = 0;
+  G.lessons = LS; calmT = 0; hallT = 0; scanT = 0; step4T = 0; step4At = -1;
   G.on.lessonRows = lessonRows; G.on.lessonCard = cardUp; G.on.talkLesson = talkLesson; G.on.offerPin = offerPin;
   if (wired) return;
   wired = true;
@@ -1158,9 +1183,22 @@ export function beginFight() {
   if (!LS.on) return false;
   const id = FIGHT.find(k => !resolved(k));
   if (!id) return false;
-  if (LS.mode === 'teach') G.objective = `${poss(Nm.ruth)} lesson: beat the ${Nm.watcher}`;
-  return !!begin(id) || !!foe();
+  const ok = !!begin(id) || !!foe();
+  if (LS.mode === 'teach') G.objective = fightGoal() || `${poss(Nm.ruth)} lesson: beat the ${Nm.watcher}`;
+  return ok;
 }
+// Step 3 in Teach me: the objective is the lesson's own step, word for word, so the two never disagree (Batch H: the
+// objective changed three times in a second and a half while the card said "Follow Ruth round behind the clock tower").
+export function fightGoal() {
+  const L = LS.active;
+  if (!LS.on || LS.mode !== 'teach' || !L || !FIGHT.includes(L.id) || L.replay) return null;
+  const s = L.def.steps[L.step], g = typeof s.goal === 'function' ? s.goal(L) : s.goal;
+  return fill(L, line(g)) || null;
+}
+// Teach me, with Ruth's fight still to come: the story leaves step 3's objective to the lesson.
+export const teachesFight = () => LS.on && LS.mode === 'teach' && !FIGHT.every(resolved);
+// Ruth's fight is behind her, learned or skipped (the street's tips for it stay quiet: src/story.js updateTips).
+export const fightResolved = () => LS.on && FIGHT.every(resolved);
 // The story's step-3 exit waits for this: a Watcher beaten (G.usherKills) and, in "Teach me", read first. Never more
 // than one extra Watcher: the second one beaten always opens it.
 export function fightDone() {

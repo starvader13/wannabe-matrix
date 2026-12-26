@@ -80,6 +80,7 @@ export const LINES = {
   'listen.title': 'Listen',
   'listen.intro': 'Hear what holds them before you answer it.',
   'listen.talk': 'Talk to $who again: {use}',
+  'listen.first': 'Talk to $who: {use}',
   'listen.words': 'Words: answer what $who just said. Make your case.',
   'listen.proof': 'Proof: show $who something wrong, or walk them to it.',
   'listen.trust': 'Trust: chat, or give coins. It adds up.',
@@ -167,7 +168,6 @@ export const LINES = {
   'together.h2': 'Five takes them off its cameras. Six makes a door out.',
   'together.h3': 'Or walk them yourself. Nobody is marking you.',
   'together.pass': 'See? Nobody walks out alone.',
-  'together.later': 'Out on your own. Fine. The offers stand next time.',
   // L16 · Off the ground (rank 2: the flying kick)
   'air.title': 'Off the ground',
   'air.intro': 'You are only told to come down. Do not listen.',
