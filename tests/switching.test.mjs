@@ -43,6 +43,7 @@ function reset() {
   G.op.unlocked = true; G.op.down = 0; G.op.slack = 100; G.op.carrying = false; G.op.x = 96; G.op.y = 770;
   G.swapCd = 0; G.swapHeat = 0; G.heatHold = 0; G.swapFx = null; G.swapFlash = -99; G.calm = false; G.codeT = -9; G.menuT = -9; G.help = false; G.menu = null; G.padLost = false; G.irisWarn = -99; G.irisNear = Infinity;
   G.story = { ...(G.story || {}), metArgus: false }; G.freed.length = 0; G.tips = {}; G.switchPrompt = false; G.switchAge = 0; G.tickLine = null;
+  G.t += 30;                                         // (each case a while after the last: Max does not repeat a line inside 25 s)
   G.heat.clear(); M.forgetAll(); D.deep.trace = 0; D.deep.shut = 0;
   for (const u of G.ushers) { if (u.host) u.host.away = false; u.alive = false; }
   G.ushers = []; G.ents = G.ents.filter(e => e.alive && e.kind !== 'registrar');
