@@ -121,7 +121,7 @@ function findHint(m) {
   // The camp (src/camp.js): someone at a cot who needs Iris now, and the meeting waiting at the lamp.
   const c = G.camp, ev = c && c.ev, at = ev && camp.eventSpot(c);
   if (!tick && ev && ev.kind !== 'raid' && at && near(at, 56)) return set('campev', at, camp.fill(ev.kind === 'back' ? 'E  Talk to {name}' : 'E  Stop {name}', ev));
-  if (!tick && c && c.queue.length && G.stage >= 4 && near(hall.camp, 60)) return set('council', hall.camp, MEETING_HINT);
+  if (!tick && c && camp.meetingDue(c) && near(hall.camp, 60)) return set('council', hall.camp, MEETING_HINT);
   if (near(hall.camp, 60) && G.doubt && G.doubt !== 'done') return set('doubt', hall.camp, `E  Talk to ${G.doubt.who.name}, who is sitting apart`);
   if (near(hall.camp, 60)) {
     if (tick) return set('camp', hall.camp, hall.crate && !op.carrying && hungerOn() && portion() ? `E  Take Iris's portion from the crate` : `E  Talk to ${Nm.ruth}`);
