@@ -262,7 +262,7 @@ export function initPersuade() {
     if (!a || a.bot || a.doubt >= 3) return;
     if (a.authored) { addDoubt(a, 1, 'is shaken'); return; }        // the six are won with words, not a fright
     a.doubt = 3; a.shutT = 0;
-    float(a, 'convinced'); sfx('pip');
+    float(a, 'doubt 3/3'); sfx('pip');
   });
   listen('guardDown', u => {
     if (G.stage < 4) return;
@@ -303,7 +303,7 @@ export function addDoubt(a, n = 1, why = '') {
   float(a, `+${a.doubt - before} doubt`);
   sfx('pip');
   emit('doubt', a, a.doubt);                    // the lessons (src/lessons.js L8)
-  if (a.doubt >= 3) feed(`${a.name} is convinced ${pips(a)}. They will wait for you to wake them.`, 'good');
+  if (a.doubt >= 3) feed(`${a.name}: doubt ${pips(a)}. They will wait for you to wake them.`, 'good');      // (one word for it: doubt)
   else if (why) feed(`${a.name} ${why}. Doubt ${pips(a)}`);
   return true;
 }
@@ -550,13 +550,13 @@ function sleeperMenu(a, conv, line, lead = '') {
       sleeperMenu(a, conv, coffee ? S.coffee : a.authored === 'elias' ? S.chat[0] : `How thoughtful. ${Nm.control} will note it down.`);
     } },
     { label: 'Make your case', disabled: a.argued || a.doubt >= 3 || !!S?.noCase || capped || !!deaf,
-      note: a.doubt >= 3 ? 'convinced' : deaf || S?.noCase || (capped ? S.capNote : a.argued ? 'already landed' : `answer what they said · patience ${dots(a.patience, maxPatience(a))}`),
+      note: a.doubt >= 3 ? 'doubt 3/3' : deaf || S?.noCase || (capped ? S.capNote : a.argued ? 'already landed' : `answer what they said · patience ${dots(a.patience, maxPatience(a))}`),
       fn() { caseMenu(a, conv, ''); } },
   ];
   if (a.authored === 'bas' && places.arcade.length) {
     // Bas's mark is the machine itself: a run at Lantern Run while he watches (src/rescues.js).
     options.push({ label: 'Challenge him at Lantern Run', disabled: a.shown || a.challenged || a.doubt >= 3 || capped || !!deaf,
-      note: a.doubt >= 3 ? 'convinced' : a.shown ? 'already shown' : deaf || (a.challenged ? 'he is waiting at the arcade' : a.drifted ? 'he gave up waiting · ask again · 2 coins' : 'play while he watches · 2 coins'), fn() {
+      note: a.doubt >= 3 ? 'doubt 3/3' : a.shown ? 'already shown' : deaf || (a.challenged ? 'he is waiting at the arcade' : a.drifted ? 'he gave up waiting · ask again · 2 coins' : 'play while he watches · 2 coins'), fn() {
         a.challenged = true; a.drifted = false; a.basT = a.basIdle = 0;
         a.arcade = places.arcade.reduce((b, x) => (!b || dist(x.door, a) < dist(b.door, a) ? x : b), null);
         order(a, 'goto', a.arcade);
@@ -566,7 +566,7 @@ function sleeperMenu(a, conv, line, lead = '') {
     const sky = a.authored === 'cass', what = sky ? { note: 'the sky', line: S.sky } : odd || walkToOdd(a);     // it never rains in the City
     const far = what ? null : nearestOddity();
     options.push({ label: 'Point at it', disabled: a.shown || a.doubt >= 3 || !what || capped || !!deaf,
-      note: a.doubt >= 3 ? 'convinced' : a.shown ? 'already shown' : deaf || (capped ? S.capNote : what ? what.note : `nothing here · ${far.note} ${far.m}m ${far.dir}`), fn() {
+      note: a.doubt >= 3 ? 'doubt 3/3' : a.shown ? 'already shown' : deaf || (capped ? S.capNote : what ? what.note : `nothing here · ${far.note} ${far.m}m ${far.dir}`), fn() {
         a.shown = true; a.facing = Math.atan2(p.y - a.y, p.x - a.x); a.escort = 0;
         addDoubt(a, 1, 'saw it too');
         sleeperMenu(a, conv, what.line, 'they saw it · ');

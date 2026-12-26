@@ -115,8 +115,8 @@ export const LESSON_DONE = 'Good. It will remember that. So will you.';
 export const ESCORT = [
   'Six people in this district are close to waking. I know their cots. I know their names. Now you do.',
   `When ${Nm.control} looks for you, the whole street turns at once. The ones who turn late are nearly awake.`,
-  'Talk to them. Listen. Each one has one thing holding them under. Answer it, and the marks light.',
-  `Three marks, and you can wake them. ${Nm.control} will send ${Nm.watchers}. Stand over them, then walk them to the tower.`,
+  'Talk to them. Listen. Each one has one thing holding them under. Answer it, and they start to doubt.',
+  `Doubt three of three, and you can wake them. ${Nm.control} will send ${Nm.watchers}. Stand over them, then walk them to the tower.`,
 ];
 export const ESCORT_LETHE = 'Please do not wake them. They asked for this, and I promised.';
 
