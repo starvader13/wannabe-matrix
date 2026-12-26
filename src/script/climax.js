@@ -16,7 +16,8 @@ export const AT75 = {
 // §6 3. At half (arc.js plays it).
 export const AT50 = {
   lethe: 'I did not want to use them like this. You have left me nothing else.',
-  argus: 'It is spending people now. Two more, wearing faces. Finish it and they drop.',
+  argus: 'It is spending people now. One more, wearing a face. Finish it and it drops.',
+  hold: 'Half way. It is slowing, and calling for help. Finish it.',
 };
 // §6 4. The Filing: [seconds after the catch, who, line]. The focus press is taken only after the last of these.
 export const FILING = [

@@ -136,8 +136,12 @@ function play(set, { vol = 1, rate = 1, at = null, delay = 0, bus = sfxBus } = {
   return true;
 }
 
-function tone(f0, f1, dur, type = 'sine', vol = 0.15, delay = 0, bus = sfxBus) {
+// Where the tell's ping sits: the attacker's side, at no less than TELL_FLOOR of full volume.
+export const TELL_FLOOR = 0.75;
+export function tellPan(at) { const pl = place(at); return { pan: pl.pan, vol: Math.max(TELL_FLOOR, pl.vol) }; }
+function tone(f0, f1, dur, type = 'sine', vol = 0.15, delay = 0, bus = sfxBus, pl = null) {
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + delay;
+  if (pl) { vol *= pl.vol; if (pl.pan && ac.createStereoPanner) { const pn = ac.createStereoPanner(); pn.pan.value = pl.pan; pn.connect(bus); bus = pn; } }
   o.type = type;
   o.frequency.setValueAtTime(f0, t);
   o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
@@ -233,7 +237,9 @@ export function sfx(name, at = null) {
     case 'chime': tone(659, 659, 0.55, 'sine', 0.05); tone(523, 523, 0.8, 'sine', 0.05, 0.34); break;     // the loudspeakers: two soft notes, falling (src/civic.js)
     // Someone in the street, frightened: a sharp breath in and a cry cut short (a fight starting near them, src/agents.js scatter).
     case 'gasp': hiss(0.16, 0.1, 1500, 0.8); tone(640, 380, 0.24, 'sawtooth', 0.022); tone(960, 520, 0.18, 'triangle', 0.018, 0.03); break;
-    case 'tell': tone(2100, 2600, 0.07, 'sine', 0.06); tone(1050, 1300, 0.09, 'triangle', 0.04); break;
+    // The glint's ping, from where the blow is coming (Batch H: off the screen it was the only warning, and it came from
+    // nowhere). Panned, never quieter than three-quarters: it is a cue, not scenery.
+    case 'tell': { const pn = tellPan(at); tone(2100, 2600, 0.07, 'sine', 0.06, 0, sfxBus, pn); tone(1050, 1300, 0.09, 'triangle', 0.04, 0, sfxBus, pn); break; }
     case 'landBig': play('thud', { vol: 0.9, at }); tone(80, 34, 0.45, 'sine', 0.32); hiss(0.25, 0.18, 700, 0.6); break;
     // The street: a hand on a bonnet, a body into a door, a windscreen going, a car losing patience.
     case 'crash': play('thud', { vol: 0.9, rate: 0.91 }); tone(112, 44, 0.19, 'sine', 0.22); break;

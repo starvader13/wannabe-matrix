@@ -5,7 +5,8 @@ import { live } from './combat.js';
 import { spawnGuard, spawnKeeper, describe, resettleDazed, takeBackOne, updateStandIns, spawnAlly, addHeat, sawShoot } from './agents.js';
 import { say, scene } from './ui.js';
 import * as SP from './script/spine.js';
-import { initPersuade, sleepersWord, sleepersBack, residentMenu, updateStand, tryExtract, flow, pips, freedCount, ESC, holdName, WAKE_REACH } from './persuade.js';
+import { initPersuade, sleepersWord, sleepersBack, residentMenu, updateStand, tryExtract, flow, pips, freedCount, ESC, holdName, WAKE_REACH, hideOnKO } from './persuade.js';
+import { koCard } from './fair.js';
 import { initOperator, startLoom, updateOperator } from './weft_host.js';
 import { openConsole, closeConsole } from './console.js';
 import { WALLS, deep, save } from './deep.js';
@@ -190,7 +191,7 @@ function end(win, title, lines) { G.over = { win, title, lines }; G.dialog = nul
 // Knocked out, starved, or caught by a Drone: Lethe puts you back under and holds on tighter.
 // Anyone you had woken but not yet walked out loses their guide and goes back to sleep.
 // quiet: the knockout already made its sound.
-function takenBack(line, quiet = false) {
+function takenBack(line, quiet = false, ko = false) {
   const p = G.player;
   closeConsole();
   resetAction(p, true);                  // off the roof too: she wakes on her doorstep, not on top of a building
@@ -205,7 +206,9 @@ function takenBack(line, quiet = false) {
   // The very first waking is forgiven. With the side rules off the count stops at three: nothing happens at three.
   if (G.stage > 2 && (SIDE || G.strikes < 3)) G.strikes++;
   if (G.control === 'tick') { G.op.x = hall.me.x; G.op.y = hall.me.y; G.control = 'wren'; p.hidden = false; p.present = false; closeFeed(); }
-  const names = resettleDazed();
+  // Knocked out, those she had woken hide in a doorway and wait for her (src/persuade.js hideOnKO); any other trip back
+  // (a Drone, her body giving out) still puts them back to sleep.
+  const names = ko ? hideOnKO() : resettleDazed();
   p.body = 45; p.focus = 0; p.focusOn = false; p.hp = p.maxHp; p.channel = null; p.auto = false; p.ko = 0; p.stun = 0;
   p.x = p.home.door.x; p.y = p.home.door.y; p.kx = p.ky = 0;
   for (const u of G.ushers) if (u.target === p) u.leaving = true;
@@ -220,7 +223,7 @@ function takenBack(line, quiet = false) {
   if (G.realm === 'real') swap('sim');
   G.stutter = 1.5; if (!quiet) sfx('ko');
   tally(line, 10);
-  feed('You were put back under, and woke on your own doorstep.' + (names.length ? ` ${names.join(' and ')} went back to sleep.` : ''), 'bad');
+  feed('You were put back under, and woke on your own doorstep.' + (!names.length ? '' : ko ? ` ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} hiding in a doorway, waiting for you.` : ` ${names.join(' and ')} went back to sleep.`), 'bad');
 }
 
 /* ---------- Max, the operator (the layers and their rules: src/switching.js) ---------- */
@@ -711,6 +714,7 @@ export function initStory() {
     if (G.fade && !G.fade.done && G.fade.to === 'real') G.fade = null;
     resetAction(p);
     p.ko = 2.4; p.hp = 0; p.focusOn = false; p.perfectT = 0; p.channel = null; p.auto = false; sfx('ko'); G.shake = 10;
+    G.koCard = koCard();                                    // what hit her, and what to try (src/fair.js; drawn by src/ui/notices.js)
     // Down in the middle of a defence: no trip home. She gets up where she fell after the grace (src/persuade.js); a
     // grab that runs its course meanwhile is the only thing that puts them back.
     p.koStand = !!(G.stand && G.stage === 4 && G.realm === 'sim');
@@ -737,7 +741,7 @@ export function initStory() {
       feed('You get back up.', 'good');
       return;
     }
-    if (G.stage >= 3) { takenBack('You were knocked down, so I tidied you away. Rest now.', true); return; }
+    if (G.stage >= 3) { takenBack('You were knocked down, so I tidied you away. Rest now.', true, true); return; }
     resetAction(p, true);
     p.x = p.home.door.x; p.y = p.home.door.y; p.hp = p.maxHp; p.kx = p.ky = 0; p.stun = 0; p.ko = 0;
     p.focus = Math.max(p.focus, 50);
@@ -790,6 +794,15 @@ export function initStory() {
 // Called once, on a fresh city, straight after initStory. The step's speeches are not given again; Iris starts
 // somewhere safe for the step, at full health, and whatever she was fighting is gone (a step that is a fight
 // starts it over, fresh). See src/checkpoint.js for what is kept.
+// A save made mid-fight keeps the Warden's health share (src/checkpoint.js wh). Past half, Lethe's reinforcement is
+// still owed (src/arc.js), and comes once she has her breath.
+export function wardenHealth(wh) {
+  const K = G.registrar;
+  if (!K || !(wh > 0 && wh < 1)) return;
+  K.hp = Math.max(1, Math.round(K.maxHp * wh));
+  if (wh <= 0.75 && G.arc) G.arc.k75 = true;                // its three-quarter lines were heard before the save (src/climax.js)
+  if (wh <= 0.5 && G.arc) { G.arc.keeper = 2; G.arc.owed = 1; }
+}
 export function resumeStory(s) {
   const p = G.player, op = G.op;
   wardenCalled = null;
@@ -842,7 +855,7 @@ export function resumeStory(s) {
   else if (s.stage === 2) { G.objective = ''; swap('real'); }          // she wakes on her cot in the Hall
   else if (s.stage === 3) { G.objective = `Beat the ${Nm.watcher}. Dodge with {dodge} just before it strikes, then hit back with {strike}`; retryGuard = 1; }
   else if (s.stage === 4) G.objective = 'Convince someone, wake them, defend them, and walk them to the clock tower';
-  else if (s.stage === 5) setStage(5);                                // the Warden walks in again, fresh, lighter for every seam pulled
+  else if (s.stage === 5) { setStage(5); wardenHealth(s.wh); }       // the Warden walks in again, lighter for every seam pulled, as hurt as it was
   else if (s.stage === 6) a.keeper = 3;                                // src/climax.js sets the objective
   G.cam.x = p.x - G.view.w / 2; G.cam.y = p.y - G.view.h / 2;
   G.tallyLine = null; G.thought = null; G.dialog = null; G.feed.length = 0;     // the first afternoon's greeting is not for now

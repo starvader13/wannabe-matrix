@@ -5,7 +5,7 @@ import { navFollow, navSpot } from './nav.js';
 import { lightFor, kerbWait, offRoad, kerbLog, slipCar } from './traffic.js';
 import { rand, pick, dist, clamp, TAU, angDiff } from './util.js';
 import { knockedDown } from './reactions.js';
-import { ATK, startAttack, updateAttack, hooks, newFighter, live, targetable } from './combat.js';
+import { ATK, startAttack, updateAttack, hooks, newFighter, live, targetable, HURT } from './combat.js';
 import { mod } from './deep.js';
 import { sfx } from './audio.js';
 import { fire } from './guns.js';
@@ -17,7 +17,8 @@ import { SLEEPERS, IDS, SLOT, knockedLine } from './script/rescues.js';
 import { MIND, stir, near, sees, PRACTICE } from './mind/senses.js';
 import { pull, dayPart } from './mind/schedule.js';
 import { FRIEND, CASS_BEFORE, CASS_AFTER, ADRIAN_GREET, adrianLine } from './script/spine.js';
-import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle } from './mind/fight.js';
+import { FIGHT, guardMelee, duringBlow, keeperBlow, callNow, leadAngle, myTurn } from './mind/fight.js';
+import { noteHurt } from './fair.js';
 import { SB, ST, setupStreet, wireStreet, updateStreet, streetSays, tickPerson, claimSpot, workStep, pickCafe, tailSpot, joinQueue, queueStep, mealStep,
   coverLunch, companion, freeToMeet, unstaffed, paceWith, meetPlan, meetStep, afterChat, afterTheft, filmStep, filmed, alarmFrom, say, crowdOn, LINES as SAYS } from './street.js';
 import { Nm, poss } from './names.js';
@@ -1104,6 +1105,8 @@ hooks.onHit = (f, t, A, kind, dmg = 0) => {
     }
   } else if (t === p) {
     emit('hurt', f);
+    noteHurt(f, kind, dmg || A?.dmg || 0, p);                // (a bolt brings its damage in A: src/guns.js)                                // what knocked her down, for the knockout card (src/fair.js)
+    if (kind === 'shot' && p.hp > 0) p.iframes = Math.max(p.iframes || 0, HURT.guard);   // a bolt too: a breath before the next (src/combat.js land)
     if (p.hp <= 0) { G.on.playerKO(f); return; }
     for (const w of G.residents) {             // people you woke may come to your side
       // (Not against a lesson's Watcher: Ruth's practice is hers alone.)
@@ -1197,6 +1200,9 @@ const VARIANT = {
   bulwark: { name: 'a Bulwark', hp: 90, maxHp: 90, speed: 84, r: 12.5 },
 };
 
+// The share of plain Watchers sent with a pistol, by act (Batch H: gunfire was 40-50% of an active player's damage from
+// the first rescue on).
+export const GUN_CHANCE = [0, 0.25, 0.45, 0.45];
 export function spawnGuard(target, opts = {}) {
   const pt = spawnPoint(opts.at || target);           // sent to where Lethe believes the target is
   const u = newFighter('usher', pt.x, pt.y, {
@@ -1209,7 +1215,7 @@ export function spawnGuard(target, opts = {}) {
   u.wave = opts.wave || null;
   u.callCd = 8; u.callT = 0; u.calls = 0;
   // Once people start getting out, Lethe arms some of its Shades.
-  u.gun = !u.variant && G.freed.length >= 1 && Math.random() < 0.45; u.shotCd = rand(0.8, 1.6); u.aimT = 0;
+  u.gun = !u.variant && G.freed.length >= 1 && Math.random() < GUN_CHANCE[Math.min(3, G.act || 1)]; u.shotCd = rand(0.8, 1.6); u.aimT = 0;
   if (target === G.player) brief(u, opts.at || { x: target.x, y: target.y });
   // Sent by Lethe straight at her (a story beat, Argus's owed Shades, a wave): relentless. Sent on a report: may lose her.
   u.relentless = opts.relentless ?? !opts.at;
@@ -1372,7 +1378,7 @@ export function updateGuard(u, dt) {
       return;
     }
     const clear = d > 90 && d < 440 && lineClear(u, o) && !covered(u, o);
-    if (clear && u.shotCd <= 0) { u.aimT = 0.6; u.shotCd = rand(1.9, 2.7); return; }
+    if (clear && u.shotCd <= 0 && myTurn(u, o)) { u.aimT = 0.6; u.shotCd = rand(1.9, 2.7); return; }      // a raised pistol takes its turn like a blow (src/mind/fight.js token)
     if (clear && d < 210) { u.facing = Math.atan2(o.y - u.y, o.x - u.x); return; }
   }
   // Iris gets the fight mind (mind/fight.js): it reads her, picks tactics, and works with the other Shades.
@@ -1437,6 +1443,9 @@ export function spawnKeeper() {
   return r;
 }
 
+// gapFresh: seconds from the end of one blow of a chain to the start of the next, its first half. gap: its cool past
+// half, counted from the start of a blow (0.12 s runs out inside the blow: back to back, as it always was).
+export const WARDEN = { gapFresh: 0.35, gap: 0.12 };
 export function updateKeeper(r, dt) {
   dt *= mod(r, 'clock');
   if (r.leaving) { r.atk.phase = 'idle'; r.dying = (r.dying || 0.01) + dt * 0.6; if (r.dying >= 1) r.alive = false; return; }
@@ -1466,9 +1475,13 @@ export function updateKeeper(r, dt) {
   else {
     r.facing = Math.atan2(o.y - r.y, o.x - r.x);
     if (r.cool <= 0) {
-      if (r.chain > 0) { startAttack(r, 'reg', r.facing); r.chain--; r.cool = r.chain ? 0.12 : rand(0.8, 1.3); }
+      // Its first half is the lesson: two blows to a chain at most, a clear beat between them. Past half it chains as it
+      // always has, back to back, up to three (Batch H: the curve; the Warden is still the test).
+      // (Its cool runs down through the blow itself, so the first half's beat is counted from where the blow ends.)
+      const fresh = r.hp > r.maxHp * 0.5, gap = fresh ? ATK.reg.wind + ATK.reg.rec + WARDEN.gapFresh : WARDEN.gap;
+      if (r.chain > 0) { startAttack(r, 'reg', r.facing); r.chain--; r.cool = r.chain ? gap : rand(0.8, 1.3); }
       else if (keeperBlow(r, o) === 'slam') { startAttack(r, 'slam', r.facing); r.cool = rand(0.9, 1.4); }   // wide when she slips sideways
-      else { startAttack(r, 'reg', r.facing); r.chain = 1 + (Math.random() < 0.4 ? 1 : 0); r.cool = 0.12; }
+      else { startAttack(r, 'reg', r.facing); r.chain = fresh ? 1 : 1 + (Math.random() < 0.4 ? 1 : 0); r.cool = gap; }
     }
   }
 }
