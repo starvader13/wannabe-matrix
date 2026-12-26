@@ -1,0 +1,74 @@
+// The banner across the middle of the screen: one at a time, by how much it matters (Batch H stream A, from the
+// onboarding audit: CONTROL HEARD and ANOUK IS STEADY used to overwrite FLYING KICK and STOP within a second).
+//
+//   urgent   something is happening to her now (Control heard, a count, a seam): takes the screen at once
+//   news     how a rescue went (steady, awake, put back): takes the screen from a lesson, else waits its turn
+//   teach    a new power or move (a rank, the wall kick, an act): waits, and waits out a defence too
+//
+// A teaching banner pushed off the screen before it had been read (BANNER_READ seconds) goes back to the front of the
+// queue and gets all of its time again when its turn comes (news pushed off by something urgent is old news: the feed
+// and Max keep it). A banner something else drew straight over (src/climax.js's
+// gap, the curfew) is caught the same way. Story code never writes G.banner itself: it calls banner().
+import { G } from './state.js';
+import { sfx } from './audio.js';
+
+export const BANNER_LIFE = 6;          // seconds on screen (src/ui/notices.js announce)
+export const BANNER_READ = 4.5;        // up this long, it has been read: pushed off now, it is not shown again
+export const PRIO = { teach: 1, news: 2, urgent: 3 };
+const queue = [];
+let shown = null;                      // the banner this module last put up, and how it ranks
+
+const up = () => !!(G.banner && G.t - G.banner.t0 < BANNER_LIFE);
+const rank = b => PRIO[b?.prio] || PRIO.news;
+// A defence (or a lesson's own fight) on: a teaching banner would be talking over it.
+const busy = () => !!G.stand;
+
+function put(b) {
+  const { prio, quiet, ...rest } = b;
+  G.banner = { ...rest, t0: G.t };
+  shown = { b, banner: G.banner };
+  if (!quiet && !(G.t - (G.chimeAt ?? -9) < 1.2)) sfx('perfect');      // someone walking out just chimed: one chime is enough
+}
+// The banner on screen is pushed off: unread, it goes back to the front, to be shown in full later.
+function bump() {
+  if (!shown || shown.banner !== G.banner || !up()) return;
+  if (rank(shown.b) === PRIO.teach && G.t - G.banner.t0 < BANNER_READ) queue.unshift(shown.b);
+  shown = null;
+}
+
+// Something else drew straight over ours (the gap, the curfew): ours, unread, goes back to the front of the queue.
+function caught() {
+  if (!shown || shown.banner === G.banner) return;
+  if (G.banner && rank(shown.b) === PRIO.teach && G.t - shown.banner.t0 < BANNER_READ) queue.unshift(shown.b);
+  shown = null;
+}
+
+// Ask for a banner: { title, text, kicker, focusHow?, quiet? (it brings its own sound) }, and how much it matters.
+export function banner(b, prio = 'news') {
+  const item = { ...b, prio };
+  caught();
+  const cur = up() && shown && shown.banner === G.banner ? rank(shown.b) : up() ? PRIO.urgent : 0;
+  if (up() && rank(item) > cur && rank(item) >= PRIO.news) { bump(); put(item); return true; }
+  // Waits: after anything that matters as much, ahead of anything that matters less (and, the screen free, the best
+  // of them goes up now).
+  let i = queue.length;
+  while (i > 0 && rank(queue[i - 1]) < rank(item)) i--;
+  queue.splice(i, 0, item);
+  updateBanners();
+  return !!shown && shown.b === item;
+}
+
+// Each frame: the next banner, once the screen is free. A teaching banner waits out a defence (the next one that
+// may go is taken instead).
+export function updateBanners() {
+  caught();
+  if (!queue.length || up()) return;
+  const i = queue.findIndex(b => !(rank(b) === PRIO.teach && busy()));
+  if (i < 0) return;
+  put(queue.splice(i, 1)[0]);
+}
+
+// For the story's own pacing (rank 2's extra skills wait for an empty queue) and the tests.
+export const bannersWaiting = () => queue.length;
+export const bannerQueued = re => queue.some(b => re.test(b.title || ''));
+export function resetBanners() { queue.length = 0; shown = null; }

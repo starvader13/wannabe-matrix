@@ -58,8 +58,19 @@ export function feed(text, tone = 'info') {
 // Hall it is dropped, not kept: "Bas swung at Amara" is stale by the time she is back (Batch E2). Max at the console
 // still sees the street, so he still gets it; stood up in the Hall he does not (QA d2e2).
 export const streetHeard = () => G.realm !== 'real' || (G.control === 'tick' && !!G.watch);
+// And it is background (Batch H: 37 such rows in a run buried the lines that mattered, in a feed that keeps 7): none
+// while she defends someone, walks someone out, reads a banner or talks; otherwise one row in AMBIENT_GAP seconds. A
+// loss ('bad': someone disconnected) is never background.
+export const AMBIENT_GAP = 20;
+let ambientT = -1e9;
+export const ambientHushed = () => !!(G.stand || G.dialog || (G.banner && G.t - G.banner.t0 < 6) || G.residents?.some(r => r.follow && !r.out && r.alive));
 export function streetFeed(text, tone = 'info') {
   if (!streetHeard()) return false;
+  if (tone !== 'bad') {
+    if (G.t < ambientT) ambientT = -1e9;                 // (a new story: the clock started again)
+    if (ambientHushed() || G.t - ambientT < AMBIENT_GAP) return false;
+    ambientT = G.t;
+  }
   feed(text, tone); return true;
 }
 

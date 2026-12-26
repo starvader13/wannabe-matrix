@@ -8,8 +8,8 @@
 //   walk out  steady, they follow; she can hold their hand (they keep her pace, she cannot fight), hide them by a
 //             door, and, once she has met Max, he masks them from cameras, opens a door near them as a way out, or
 //             pulls them both through a seam. From the second act Control holds the door: ESC.tower seconds in the ring.
-import { G, feed, listen, emit, think } from './state.js';
-import { PW, PH, plaza, places, lineClear, buildings, findPath, walkPx } from './world.js';
+import { G, feed, streetFeed, listen, emit, think } from './state.js';
+import { PW, PH, plaza, places, parkSpots, lineClear, buildings, findPath, walkPx } from './world.js';
 import { dist, pick, mulberry } from './util.js';
 import { live } from './combat.js';
 import { addRel, relOf, wake, lineFor, traitName, begin, extract, resettle, spawnGuard, hostFor, possess, order, FOLLOW } from './agents.js';
@@ -21,7 +21,8 @@ import { TOO_DEEP, TOO_DEEP_IRIS, ARGUS_RADIO } from './script/spine.js';
 import { Nm, Up, cap } from './names.js';
 import { tickSay } from './tick.js';
 import { resetAction } from './player.js';
-import { receiptWhy, civicMenu } from './civic.js';
+import { receiptWhy, civicMenu, areaAt, areaName } from './civic.js';
+import { banner } from './banners.js';
 
 const HOLD = { greedy: 'comfort', timid: 'fear', kind: 'someone', 'hot-tempered': 'pride' };
 const HOLDS = ['comfort', 'fear', 'someone', 'pride'];
@@ -287,7 +288,7 @@ export function initPersuade() {
     a.hideCd = 0; a.hides = 0; a.exitUsed = false; a.outWarned = false; a.stagger = 0;
     if (G.exitDoor?.who === a) G.exitDoor = null;
     if (G.player?.hand === a) dropHand();
-    G.banner = { title: `${a.name.toUpperCase()} WAS PUT BACK TO SLEEP`, text: `Their doubt is down to ${ESC.backTo} of 3. Talk to them again: one more mark and they are ready.`, t0: G.t, kicker: `THE ${Up.watchers} GOT THROUGH` };
+    banner({ title: `${a.name.toUpperCase()} WAS PUT BACK TO SLEEP`, text: `Their doubt is down to ${ESC.backTo} of 3. Talk to them again: one more doubt and they are ready.`, kicker: `THE ${Up.watchers} GOT THROUGH`, quiet: true }, 'news');
     if (G.stand && G.stand.who === a) endStand();
   });
 }
@@ -304,7 +305,8 @@ export function addDoubt(a, n = 1, why = '') {
   sfx('pip');
   emit('doubt', a, a.doubt);                    // the lessons (src/lessons.js L8)
   if (a.doubt >= 3) feed(`${a.name} is convinced ${pips(a)}. They will wait for you to wake them.`, 'good');
-  else if (why) feed(`${a.name} ${why}. Doubt ${pips(a)}`);
+  // (A bystander's doubt, someone she has not chosen to talk to, is the street's news: src/state.js streetFeed.)
+  else if (why) (auth(a) || a.chosen ? feed : streetFeed)(`${a.name} ${why}. Doubt ${pips(a)}`);
   return true;
 }
 
@@ -523,7 +525,7 @@ function letGo(a) {
   wake(a);
   if (!a.dazed) return;
   a.letGo = a.steady = a.follow = true; a.stay = false; a.insideT = 0;
-  G.banner = { title: `${a.name.toUpperCase()} IS AWAKE`, text: `${Nm.control} let her go. Walk ${a.name} to the clock tower.`, t0: G.t, kicker: 'NOBODY CAME FOR HER' };
+  banner({ title: `${a.name.toUpperCase()} IS AWAKE`, text: `${Nm.control} let her go. Walk ${a.name} to the clock tower.`, kicker: 'NOBODY CAME FOR HER', quiet: true }, 'news');
   emit('steady', a);
 }
 
@@ -662,6 +664,7 @@ export function residentMenu(a) {
   if (a.dazed) { dazedMenu(a); return; }
   a.act = { type: 'listen', other: p, t: 4, age: 0 }; a.path = null;      // a walk with Iris goes on after the talk
   if (G.stage < 4) { earlyMenu(a); return; }
+  a.chosen = true; if (!a.kin) aimAt(a);           // she chose them: the objective follows (flow)
   emit('talk', a);                                 // the first conversation is a lesson (src/lessons.js L8)
   a.hold = a.hold || holdOf(a);
   if (a.patience <= 0 && !(a.shutT > 0)) a.patience = maxPatience(a);
@@ -768,7 +771,7 @@ export function beginStand(a) {
   if (G.stage === 6) return;                 // Lethe has let go: no wave comes, and they are steady at once
   const n = waveSize();
   G.stand = { id: 'w' + (++waveId), who: a, phase: 'warn', t: 4, n, spawned: 0, plain: false };
-  G.banner = { title: `${Up.control} HEARD · ${n} ${Nm.watcher}${n > 1 ? 's' : ''} coming for ${a.name}`, text: `Stay close to ${a.name} and keep the ${Nm.watchers} off them. They cannot run yet.`, t0: G.t, kicker: 'DEFEND' };
+  banner({ title: `${Up.control} HEARD · ${n} ${Nm.watcher}${n > 1 ? 's' : ''} coming for ${a.name}`, text: `Stay close to ${a.name} and keep the ${Nm.watchers} off them. They cannot run yet.`, kicker: 'DEFEND', quiet: true }, 'urgent');
   sfx('alarm');
   emit('stand', a, n);
 }
@@ -797,7 +800,7 @@ function steadyNow(s) {
   const a = s.who, p = G.player, clean = !a.touched, focus = G.rank >= 1;
   G.stand = null;
   a.steady = a.follow = true; a.stay = false; a.insideT = 0;
-  G.banner = { title: `${a.name.toUpperCase()} IS STEADY`, text: `${a.name} will follow you without being asked. Walk them to the clock tower.`, t0: G.t, kicker: clean ? `CLEAN WAKE · +5 coins${focus ? ' · +30 focus' : ''}` : waveKicker(s, a, p) };
+  banner({ title: `${a.name.toUpperCase()} IS STEADY`, text: `${a.name} will follow you without being asked. Walk them to the clock tower.`, kicker: clean ? `CLEAN WAKE · +5 coins${focus ? ' · +30 focus' : ''}` : waveKicker(s, a, p) , quiet: true }, 'news');
   sfx('clear');
   G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 12, t: 0, life: 0.7, color: '#2f8f5b', owner: a });
   if (clean) {
@@ -923,15 +926,50 @@ export function flow() {
     return { step: 4, who: steady, left: 0, text: (steady.stay ? `Fetch ${steady.name}, then ${where}` : `Walk ${steady.name} to ${where}`) + tail };
   }
   const asleep = G.residents.filter(r => sleeper(r) && !r.away && r.doubt !== undefined);
-  const ready = near(asleep.filter(r => r.doubt >= 3 && !tooDeep(r)));
+  // Convinced and ready to wake: one of the six, or someone she chose to talk to. A bystander a fright in the street
+  // talked round does not take the objective by themselves (Batch H: "Wake Maren" out of nowhere).
+  const ready = near(asleep.filter(r => r.doubt >= 3 && !tooDeep(r) && (r.authored || r.chosen)));
   if (ready && inesAsks(ready)) return { step: 2, who: ready, left: 0, text: `Answer ${ready.name}` + tail };
   if (ready && ready.authored === 'ines' && story().inesLie) return { step: 2, who: ready, left: 0, text: `Wake ${ready.name} · nobody will come` + tail };
   if (ready) return { step: 2, who: ready, left: 0, text: `Wake ${ready.name} · ${waveSize()} ${waveSize() > 1 ? Nm.watchers : Nm.watcher} will come` + tail };
   // The six close to waking are named until they are out; after that, anyone who will listen.
   const six = IDS.map(id => asleep.find(r => r.authored === id)).filter(Boolean);
   const top = Math.max(0, ...asleep.filter(r => !r.kin).map(r => r.doubt));
-  const who = near(six.filter(r => !(r.shutT > 0))) || near(asleep.filter(r => !r.kin && r.doubt === top && !(r.shutT > 0)));
   const waiting = six.find(r => r.authored === 'bas' && r.challenged && !r.shown);      // where the arcade run waits
-  const text = six.length ? `${stillAsleep(six.map(r => r.name))} · ${waiting ? 'Bas is waiting at the arcade' : 'talk to them'}` : 'Convince a sleeper: talk, make your case, point at what does not add up';
+  // One name, the one the marker is over, and where they are (Batch H: six names and no places). It stays on them
+  // while they can still be talked to; the one she last talked to takes it over.
+  const open = r => !!r && sleeper(r) && !r.away && !(r.shutT > 0) && asleep.includes(r);
+  const aimed = flowAim && open(flowAim) && (six.includes(flowAim) || flowAim.chosen) ? flowAim : null;
+  const who = waiting || aimed || near(six.filter(r => !(r.shutT > 0))) || near(asleep.filter(r => !r.kin && r.doubt === top && !(r.shutT > 0)));
+  if (who) flowAim = who;
+  const more = six.filter(r => r !== who).length, rest = more ? ` · ${more} more asleep` : '';
+  const text = waiting ? `Bas is waiting at the arcade${rest}` : who && (six.includes(who) || who.chosen) ? `Talk to ${who.name}, ${placeWord(who)}${rest}`
+    : six.length ? `${stillAsleep(six.map(r => r.name))} · talk to them` : 'Convince a sleeper: talk, make your case, point at what does not add up';
   return { step: 1, who, left: 0, text: text + tail };
+}
+// Who step 1's objective names: kept while they can still be talked to, so the name does not flick between two people
+// as she walks (src/persuade.js residentMenu: the one she talks to takes it).
+let flowAim = null;
+export const aimAt = a => { flowAim = a || null; };
+
+// Where someone is, in a few words, for the objective: a door they stand at, the square, a park, else the part of town.
+const PLACE_AT = { cafe: 'at the café', arcade: 'at the arcade', workshop: 'by the workshop', office: 'by the offices', home: 'by the houses' };
+// (Looked again every PLACE_EVERY seconds, not every frame: someone walking past a door does not make the line flicker.)
+const PLACE_EVERY = 8;
+export function placeWord(a) {
+  if (a.placeW && G.t - a.placeW.t < PLACE_EVERY && G.t >= a.placeW.t) return a.placeW.text;
+  a.placeW = { text: placeNow(a), t: G.t };
+  return a.placeW.text;
+}
+function placeNow(a) {
+  const near = (pts, r) => pts.some(q => q && Math.hypot(q.x - a.x, q.y - a.y) < r);
+  let best = null, bd = 4 * 32;
+  for (const [type, list] of Object.entries(places)) for (const b of list) {
+    const d = b.door ? Math.hypot(b.door.x - a.x, b.door.y - a.y) : Infinity;
+    if (d < bd && PLACE_AT[type]) { bd = d; best = type; }
+  }
+  if (best) return PLACE_AT[best];
+  if (Math.hypot(plaza.x - a.x, plaza.y - a.y) < 7 * 32) return `in ${Nm.square}`;
+  if (near(parkSpots, 2 * 32)) return 'in the park';
+  return `on the ${areaName(areaAt(a.x))}`;
 }
