@@ -9,7 +9,8 @@ import { pick, onTouch } from '../prompts.js';
 import { zone } from './zones.js';
 import { drawIcon } from './glyphs.js';
 import { openSettings } from './menu.js';
-import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate, measure, safe } from './paint.js';
+import { BONE, INK, RUST, ICE, DARK, MUTED, SERIF, pad, text, rect, line, label, tally, wrap, font, plate, measure, safe, tapUnits } from './paint.js';
+let notePages = 1;                                  // how many pages the notes ran to when last laid out (the page-turn buttons)
 import { Nm, Cap, Up, poss, up } from '../names.js';
 import { NOTES as CIVIC, NOTES_MORE as CIVIC_MORE } from '../script/civic.js';
 import { ESC } from '../persuade.js';
@@ -161,6 +162,7 @@ function draw(c, w, h) {
   // The LESSONS page comes first once a lesson has been met (src/ui/lessons-page.js draws it, over this paper).
   const lp = pageOn() ? 1 : 0;
   const pages = Math.ceil(columns.length/count) + lp;
+  notePages = pages;
   const page = ((G.notesPage || 0)%pages+pages)%pages;
   G.notesPage = page;
   onLessons = !!lp && page === 0;
@@ -186,7 +188,7 @@ function draw(c, w, h) {
     }
   }
   line(c,margin,floor+6,w-margin,floor+6,rule);
-  if (touch) { label(c,pages > 1 ? pad(page+1)+'  /  '+pad(pages)+'     SWIPE TO TURN THE PAGE' : '01  /  01',margin,h-20,red,'left',w-2*margin,13); return; }
+  if (touch) { label(c,pages > 1 ? pad(page+1)+'  /  '+pad(pages)+'     TAP ‹ ›  OR SWIPE TO TURN THE PAGE' : '01  /  01',margin,h-20,red,'left',w-2*margin-120,13); return; }
   label(c,pages > 1 ? pick('←   '+pad(page+1)+'  /  '+pad(pages)+'   →', '{page}   '+pad(page+1)+'  /  '+pad(pages))+'     TURN PAGE' : '01  /  01',margin,h-25,red);
   label(c,'{SETTINGS}   SETTINGS          {CLOSE}   TO CLOSE',w-margin,h-25,ink,'right');
 }
@@ -207,6 +209,17 @@ export function reference(c, w, h, scale, create, step) {
   zone(c, R - 46, 0, 58, by + 30, { key: 'close', tap() { pressed.add('Escape'); } });
   c.strokeRect(R - 160, by - 17, 110, 34); label(c, 'SETTINGS', R - 105, by + 1, ink, 'center', 100, 13);
   zone(c, R - 168, 0, 122, by + 30, { key: 'settings', tap() { openSettings('notes'); } });
+  // The page turns, drawn (Batch H stream C: the footer said swipe, and the page's edges took a tap, but nothing on the
+  // page showed it): ‹ and › in the bottom corner, 44 CSS px or more each.
+  if (notePages > 1) {
+    const T = Math.max(44, tapUnits()), yb = h - 8 - T;
+    [['pagePrev', R - 2 * T - 10, 'PageUp', -1], ['pageNext', R - T, 'PageDown', 1]].forEach(([key, x, code, dir]) => {
+      c.strokeRect(x + 4, yb + 4, T - 8, T - 8);
+      c.beginPath(); c.moveTo(x + T / 2 - dir * 5, yb + T / 2 - 9); c.lineTo(x + T / 2 + dir * 5, yb + T / 2); c.lineTo(x + T / 2 - dir * 5, yb + T / 2 + 9);
+      c.lineWidth = 2.2; c.stroke(); c.lineWidth = 1.5;
+      zone(c, x, yb, T, T, { key, tap() { pressed.add(code); } });
+    });
+  }
 }
 
 // Argus's own hacks (src/hacks.js), with the numbers they really use. A hack he does not have yet says when he gets it.

@@ -5,7 +5,7 @@ import { zone } from './zones.js';
 import { title as saved, titleRows, hasChoice, pickRow, doneText } from '../checkpoint.js';
 import { drawIcon } from './glyphs.js';
 import { footer } from '../script/climax.js';
-import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe } from './paint.js';
+import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe, tapUnits } from './paint.js';
 import { Nm, Up } from '../names.js';
 
 // Two lines cut to the same measure. The I shares the proportions of the sweep hand.
@@ -233,10 +233,13 @@ export function dialog(c, w, h, real) {
   const sub = own ? marks(d.sub) : '';
   const sublines = split && sub ? wrap(c, sub, measure, 14) : null;
   // Under a finger a choice needs more room than under a number key.
-  const step = touch ? (n > 6 ? 33 : n > 4 ? 38 : 44) : n > 6 ? 27 : compact ? 30 : n > 4 ? 32 : 36, lh = size + 6;
+  let step = touch ? (n > 6 ? 33 : n > 4 ? 38 : 44) : n > 6 ? 27 : compact ? 30 : n > 4 ? 32 : 36;
+  const lh = size + 6;
   // A conversation with a sleeper carries its card: the three ways in and the doubt so far (src/persuade.js card).
   // A lesson on (src/lessons.js talkLesson): one more short line under it, the teacher's, in the lessons' gold.
   const cardH = d.card && n ? (compact ? 48 : 56) + (d.card.lesson ? 20 : 0) : 0;
+  // Under a finger, 44 CSS px a choice where the panel has the room (Batch H stream C: 36 px at 568x320).
+  if (touch && n && !split) step = Math.max(step, Math.min(tapUnits(), (h - 100 - cardH - lines.length * lh) / n));
   const height = split ? Math.max(58 + n * step, 108 + cardH + lines.length * lh + (sublines?.length || 0) * 18)
     : 96 + cardH + lines.length * lh + (n ? n * step : 32);
   let y = h - height;
@@ -269,7 +272,7 @@ export function dialog(c, w, h, real) {
     // A finger takes a choice directly; this is the way out without choosing (a locked scene has none).
     const lx = right - (d.pages.length > 1 ? 150 : 44);
     drawIcon(c, 'TX', lx + 30, start + 35, 9, dim); label(c, 'LEAVE', lx + 14, start + 36, dim, 'right', 80, 12);
-    zone(c, lx - 60, start + 8, 104, 50, { key: 'leave', tap() { pressed.add('Escape'); } });
+    zone(c, lx - 60, start + 8, 104, Math.max(50, tapUnits()), { key: 'leave', tap() { pressed.add('Escape'); } });
   }
   if (onPad()) label(c, '{NAV}  CHOOSE     {CONFIRM}  SELECT', right - (d.pages.length > 1 && !split ? 104 : 0), start + (split ? 27 : 35), dim, 'right', 320, 10);
   const left = split ? x + measure + 42 : x;

@@ -20,7 +20,7 @@ const g = GLYPH;
 
 // action: [on keys, on a pad, on a touch screen]. A row with no third entry reads as the pad's on touch.
 export const PROMPTS = {
-  move: ['WASD', g.LS, g.TS], look: ['Mouse', g.RS, g.TLOOK], turn: ['← →', g.RS, g.TLOOK], zoom: ['Wheel', g.R3, 'Camera'], centre: ['Wheel', g.R3, 'Camera'],
+  move: ['WASD', g.LS, g.TS], look: ['Mouse', g.RS, g.TLOOK], turn: ['← →', g.RS, g.TLOOK], zoom: ['Wheel', g.R3, 'Settings › Camera'], centre: ['Wheel', g.R3, 'a camera drag'],      // (glass: no button for either; Batch H stream C)
   // Space is the dodge tapped and the run held (owner, 2026-12-26): {run} names the key, and the words around it say
   // "hold". (Shift, a pad's RT and L3 still run too; on glass the stick past its ring is the run hand's own way.)
   run: ['Space', g.A, g.TRUN], walk: ['C', g.LS, g.TS],
