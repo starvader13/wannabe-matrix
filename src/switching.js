@@ -115,9 +115,9 @@ export function seatMax() {
   m.facing = Math.atan2(hall.console.y - s.y, hall.console.x - s.x);
 }
 // Max says something where the player can see it: on the feed's own line, or as his voice in the Hall.
-function maxSays(text, dur = 5) {
+function maxSays(text, dur = 5, how = {}) {
   if (G.watch) { G.watch.line = { text, t: G.t }; return true; }
-  return tickSay(text, { dur });
+  return tickSay(text, { dur, ...how });
 }
 // Max on his feet near enough the console to sit down with one press.
 export const canSit = () => G.control === 'tick' && !G.watch && !G.op.carrying && anyUnlocked() &&
@@ -138,7 +138,7 @@ export function sitDown() {
 // has to be able to move).
 export function standUp() {
   if (G.control !== 'tick' || !G.watch) return false;
-  if (!hallOpen() && !(hall.seen > 0)) { maxSays('Stay on the line with me for now. The Hall can wait until you have someone out.'); sfx('deny'); return false; }
+  if (!hallOpen() && !(hall.seen > 0)) { maxSays('Stay on the line with me for now. The Hall can wait until you have someone out.', 5, { again: true }); sfx('deny'); return false; }
   closeFeed(); swapFx('dip'); sfx('ui');
   feed(`${Nm.max} pushes back from the ${Nm.console} and stands up in the Hall.`);
   emit('maxUp');                                  // the lessons (src/lessons.js L14)
@@ -178,7 +178,7 @@ export function updateSwitching(dt, back) {
     const s = irisState(p);
     if (!p.present && s.near < SW.warnR && s.near < (G.irisNear ?? Infinity) - 0.25 && !(G.t - (G.irisWarn ?? -99) < 1.5)) {
       G.irisWarn = G.t;
-      if (!(G.t - (G.irisWarnSaid ?? -99) < 8)) { G.irisWarnSaid = G.t; maxSays(`One of them is heading her way. Be ready to go back.`, 3); sfx('glitch'); }
+      if (!(G.t - (G.irisWarnSaid ?? -99) < 8)) { G.irisWarnSaid = G.t; maxSays(`One of them is heading her way. Be ready to go back.`, 3, { urgent: true }); sfx('glitch'); }
     }
     G.irisNear = s.near;
     // The one way back: Esc (and Tab, the pad's B and View, the IRIS button, through src/main.js). A key that just
@@ -206,8 +206,8 @@ export function updateSwitching(dt, back) {
     if (!G.switchPrompt && G.switchAge > SW.promptAfter && !whyNot(p) && !G.ushers.some(u => u.alive && !u.leaving && u.target === p)) {
       G.switchPrompt = true; G.switchPromptAt = G.t;
       // The first time he speaks to her, he says who he is; never again (src/script/spine.js ARGUS_RADIO).
-      const named = G.story?.maxNamed; (G.story ??= {}).maxNamed = true;
-      const said = tickSay((named ? '' : `${Nm.max} here, on your line. `) + 'Press {tick}. I will show you your street from up here.', { dur: 8 });
+      // (tickSay says who he is if he has not yet, and counts him named only if the line played.)
+      const said = tickSay('Press {tick}. I will show you your street from up here.', { dur: 8 });
       // One at a time (QA wave 2: the lit "Tab  Max" cue and his line said the same thing at once): the cue waits until
       // he has said it (src/ui/layers.js cue), and asks for its while from then.
       if (said) G.switchPromptAt = G.tickLine.until;

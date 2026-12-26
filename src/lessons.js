@@ -744,6 +744,13 @@ const over = id => resolved(id) || LS.met.has(id);
 const shown = L => LS.mode === 'teach' || L.rung >= 2 || !!L.replay;      // (a replay is asked for: always shown)
 
 // The card is up: a lesson running, in the City, while she is herself, and (I've played) only once she has stalled.
+// The lesson stands aside for a real fight (Teach me, not a lesson about the street): the card says so, slim, rather
+// than vanishing (Batch H review: one such pause, seed 7, lasted 82 s with nothing on screen to say why).
+export function cardWaits() {
+  const L = LS.active;
+  return !!(L && LS.on && LS.mode === 'teach' && shown(L) && L.paused && !L.def.street && !L.replay && G.realm === 'sim' && G.control === 'wren' && !G.dialog && !G.over && !G.stand && realFight())
+    ? { teacher: teacherOf(L).toUpperCase(), title: line(L.id + '.title'), n: L.def.n || 0, text: line('any.waits') } : null;
+}
 export function cardUp() {
   const L = LS.active;
   return !!(L && LS.on && shown(L) && !L.paused && (L.def.layers || (G.realm === 'sim' && G.control === 'wren')) && !G.dialog && !G.over);

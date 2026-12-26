@@ -57,15 +57,26 @@ export const saidLately = text => G.t - (lastSaid.get(text) ?? -1e9) < REPEAT_GA
 
 // One line from Argus. key and gap stop him repeating himself; log also writes it to the feed, for lines worth keeping.
 // again: an answer to something she just pressed, said even if he said it a moment ago.
-export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again = false } = {}) {
+// urgent: a warning about now ("Behind you!", a Caller): never held behind a banner (src/ui/notices.js takeTurns), and
+// said before he has introduced himself if it must be.
+// The 25 s rule is for his chatter and advice only: a line with its own key and gap keeps to that instead, and an
+// answer (again) or a warning (urgent) is always given (Batch H review).
+// Before he has said who he is (step 4, not yet met), his first line of anything else says it first (intro: in his
+// own words, else MAX_INTRO), and only a line that played counts as the introduction.
+export const MAX_INTRO = () => `${Nm.max} here, on your line. `;
+export const maxUnnamed = () => G.stage === 4 && !G.story?.maxNamed && !G.story?.metArgus;
+export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again = false, urgent = false, intro = null } = {}) {
   const k = G.tick || (initTick(), G.tick);
   if (!G.op.unlocked || G.op.down > 0) return false;        // down, he says nothing: the silence is the cost
-  if (!again && saidLately(text)) return false;
+  const naming = !urgent && maxUnnamed();
+  if (naming) text = (intro ?? MAX_INTRO()) + text;
+  if (!again && !urgent && !key && saidLately(text)) return false;
   if (key) { if (G.t - (k.said.get(key) ?? -999) < gap) return false; k.said.set(key, G.t); }
   lastSaid.set(text, G.t);
   const f = k.offer, was = G.tickLine;              // his offer's line put aside: what it had left is owed to it
   if (f?.said && was === f.said && was.until > G.t) f.owed = Math.max(f.owed || 0, was.until - G.t);
-  G.tickLine = { text, until: G.t + dur, t0: G.t };
+  G.tickLine = { text, until: G.t + dur + (naming ? 2 : 0), t0: G.t, urgent };
+  if (naming) (G.story ??= {}).maxNamed = true;
   if (log) feed(`${Nm.max}: ` + text);
   return true;
 }
@@ -258,9 +269,9 @@ function wire() {
     const p = G.player;
     if (!p || u.target !== p || G.realm !== 'sim') return;
     const d = compass(p, u);
-    if (u.host) tickSay(`It just put on ${u.host.bot ? `${poss(u.host.name)} stand-in` : u.host.name}. ${d[0].toUpperCase() + d.slice(1)} of you, and walking.`, { key: 'worn', gap: 3 });
-    else if (u.variant === 'caller') tickSay(`Caller, ${d}. Drop it before it finishes the sentence.`, { key: 'caller', gap: 6 });
-    else if (u.variant === 'bulwark') tickSay(`Big one, ${d}. Do not punch it. Kick it, or leave it to me.`, { key: 'bulwark', gap: 6 });
+    if (u.host) tickSay(`It just put on ${u.host.bot ? `${poss(u.host.name)} stand-in` : u.host.name}. ${d[0].toUpperCase() + d.slice(1)} of you, and walking.`, { key: 'worn', gap: 3, urgent: true });
+    else if (u.variant === 'caller') tickSay(`Caller, ${d}. Drop it before it finishes the sentence.`, { key: 'caller', gap: 6, urgent: true });
+    else if (u.variant === 'bulwark') tickSay(`Big one, ${d}. Do not punch it. Kick it, or leave it to me.`, { key: 'bulwark', gap: 6, urgent: true });
   });
   listen('stand', (a, n) => tickSay(`${n} coming for ${a.name}. Stand on top of them. Anything behind you, I will call.`, { key: 'stand' }));
   listen('steady', a => tickSay(`${a.name} is steady. Tower. I have your back the whole way.`, { key: 'steady' }));
@@ -277,7 +288,7 @@ export function updateTick(dt) {
   for (const u of us) {
     if (u.atk.phase !== 'windup' || dist(u, p) > 130) continue;
     const a = Math.atan2(u.y - p.y, u.x - p.x) - p.facing;
-    if (Math.cos(a) < -0.2 && us.length > 1) { tickSay('Behind you!', { dur: 1.6, key: 'behind', gap: 20 }); break; }
+    if (Math.cos(a) < -0.2 && us.length > 1) { tickSay('Behind you!', { dur: 1.6, key: 'behind', gap: 20, urgent: true }); break; }
   }
   if (k.was < 30 && heat >= 30) tickSay('It is looking your way. Break the line: a corner, a roof, anything. They never look up.', { key: 'heat', gap: 45 });
   k.was = heat;

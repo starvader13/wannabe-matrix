@@ -416,7 +416,7 @@ export function field(c, w, h, scale, d, fl) {
   keepL = d.touch ? (d.lefty ? 232 : 196) : 0; keepR = d.touch ? (d.lefty ? 196 : 232) : 0;
   // The interact prompt is drawn last but placed first: everything else keeps off it.
   taken.length = 0; thumbsOn = !!d.touch;
-  const ht = hint && (!p.channel || d.real) && !turn.banner ? hintTag(c, hint, d, w, h) : null;
+  const ht = hint && (!p.channel || d.real) && !(turn.banner && d.touch) ? hintTag(c, hint, d, w, h) : null;      // (a desktop keeps its prompt under a banner: Batch H review)
   if (ht) { font(c, 14, 600); const tw = c.measureText(ht.str).width, x = limit(ht.x, 40, w - 40), y = limit(ht.y, tagTop(), h - 68); taken.push([x - tw / 2 - (ht.key ? 48 : 22), y - 18, x + tw / 2 + 22, y + 30]); }
   if (!d.real && G.stage >= 4) residents(c, fl, d);
   if (!d.real) guideMark(c, d);

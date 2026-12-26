@@ -62,22 +62,25 @@ export function controls(c, w, h, d) {
 // 4). An act banner comes first and everything else waits for it; then whoever is speaking (Max before Control: what
 // he says is for now); then the feed's latest line; then Iris's own thoughts. Waiting is not losing: a line that is
 // held back keeps all of its time and is shown when its turn comes.
-export const turn = { banner: false, voice: false, feed: false, on: false, cine: false, hush: false };
+export const turn = { banner: false, voice: false, feed: false, on: false, cine: false, hush: false, now: false };
 let turnT = 0;
-const wait = (line, dt) => { if (line && G.t < line.until) { line.until += dt; if (line.t0 != null) line.t0 += dt; } };
+// His offer's line held back: the offer's own clock waits with it (src/tick.js: it stands while it can be read).
+const held = (line, dt) => { const f = G.tick?.offer; if (line && f && f.said === line && G.t < line.until) f.until += dt; };
+const wait = (line, dt) => { if (line && G.t < line.until) { line.until += dt; if (turn.banner) line.held = true; if (line.t0 != null) line.t0 += dt; } };
 export function takeTurns(d) {
   const dt = Math.max(0, Math.min(.1, G.t - turnT)); turnT = G.t;
   turn.on = true;
   const bn = G.banner, p = G.player;
   turn.banner = turn.on && !(p.ko > 0) && ((bn && G.t - bn.t0 < 6) || (G.won && G.t - G.wonT < 9));
   const tl = G.tallyLine, tk = G.tickLine;
-  // (A call of Max's that only matters now, "Behind you!", is not kept for later: held behind a banner it would be stale.)
-  const now = tk && tk.t0 != null && tk.until - tk.t0 <= 2;
-  if (turn.banner) { wait(tl, dt); if (!now) wait(tk, dt); wait(G.thought, dt); }
+  // A call of Max's that only matters now ("Behind you!", a Caller: tickSay urgent) is not kept for later: it is drawn
+  // at the foot under the banner (messages), never held and never lost (Batch H review).
+  turn.now = !!tk && G.t < tk.until && !p.away && (!!tk.urgent || (tk.t0 != null && tk.until - tk.t0 <= 2));
+  if (turn.banner) { wait(tl, dt); if (!turn.now) { wait(tk, dt); held(tk, dt); } wait(G.thought, dt); }
   // A large subtitle (cinema) is one voice at a time on any screen: Lethe's and Argus's small lines, her thoughts and
   // the feed's talk wait for it, keeping all their time, and are shown when it is over.
   turn.cine = cineUp(d);
-  if (turn.cine && !turn.banner) { wait(tl, dt); wait(tk, dt); }
+  if (turn.cine && !turn.banner) { wait(tl, dt); wait(tk, dt); held(tk, dt); }
   turn.voice = turn.on && !turn.banner && !d.real && ((tl && G.t < tl.until) || (tk && G.t < tk.until && !p.away));
   turn.hush = turn.voice && !turn.cine && !!tl && G.t < tl.until && !!tk && G.t < tk.until && !p.away;
   if (turn.hush) wait(tl, dt);
@@ -97,7 +100,7 @@ export const latest = () => turn.banner ? null : G.feed.find(f => f.tone !== 'th
 let subtitleFade;
 export function subtitleShade(c, w, h) {
   const tick = G.tickLine && G.t < G.tickLine.until && !G.player.away, tally = G.tallyLine && G.t < G.tallyLine.until;
-  if (G.dialog || G.realm === 'real' || !(tally || tick) || turn.banner || turn.cine) return;
+  if (G.dialog || G.realm === 'real' || !(tally || tick) || (turn.banner && !turn.now) || turn.cine) return;
   c.save();
   // Deep enough for both voices when Argus is talking over Lethe.
   c.translate(-safe.l, h + safe.b); c.scale(w + safe.l + safe.r, (tally && tick ? 212 : 146) + safe.b);
@@ -120,9 +123,9 @@ const slot = (who, y0, y1) => { slots.push({ who, y0, y1 }); };
 export const slotTop = (fallback) => slots.reduce((m, s) => Math.min(m, s.y0), fallback);
 export function messages(c, w, h, d, unit, footer, head = 0) {
   slots.length = 0;
-  if (turn.banner) return;                     // the banner has the screen
-  const th = G.thought, tl = G.tallyLine, cine = cineUp(d);
-  const speaking = tl && G.t < tl.until && !d.real && !cine && !turn.hush;
+  if (turn.banner && !turn.now) return;        // the banner has the screen (but for a warning of Max's: only his line)
+  const bn = turn.banner, th = bn ? null : G.thought, tl = G.tallyLine, cine = cineUp(d);
+  const speaking = !bn && tl && G.t < tl.until && !d.real && !cine && !turn.hush;
   // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons. Argus's calls unfold
   // over the acting side of it, so while they are open the lines are set in what is left (d.clear).
   let max = d.touch ? Math.min(560,w-440) : d.compact ? w-252 : Math.min(600,w-680), left = (w-max)/2;
@@ -161,7 +164,7 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
     c.globalAlpha = 1;
   }
   const vo = G.voice;
-  if (vo && G.t < vo.until && !d.real && !turn.feed && !vo.cine) {
+  if (!bn && vo && G.t < vo.until && !d.real && !turn.feed && !vo.cine) {
     // Adrian is a thought-coloured line (it is him, and it is not); Charon speaks plainly, from somewhere else.
     const adrian = vo.who === 'Adrian', ink = adrian ? '#f2c46b' : BONE, rows = wrap(c, vo.text, max, 16, adrian ? 'italic 500' : 500, adrian ? SERIF : undefined, true);
     const vy = (calling ? tickTop : speaking ? top : bottom) - (calling ? 34 : speaking ? over : 0) - (rows.length - 1) * 20;

@@ -201,7 +201,7 @@ export const meetingDue = (c = G.camp) => !!c && c.queue.length > 0 && G.stage >
 
 // Batch H (camp and city were two worlds): Max passes on the camp's news while Iris is in the City, one short line at
 // a time and at most one a minute, never over a fight, a defence, a set piece, a scene or a banner. Each piece of news
-// is told once (c.relayed: by key, kept for this visit to the page; a reload may tell it once more). What happens
+// is told once (c.relayed: by key, saved with the camp). What happens
 // still waits for her in the Hall (settle): he only says it is coming.
 export const RELAY_GAP = 60;
 const relayCalm = () => G.realm === 'sim' && G.control === 'wren' && G.stage === 4 && !G.dialog && !G.fade && !G.over && !G.stand && !G.beat &&
@@ -1032,11 +1032,12 @@ export function campSnapshot(c = G.camp) {
     ev: ev ? [EV[ev.kind], ev.id, r2(ev.kind === 'raid' && G.raid?.camp ? G.raid.t : ev.t), ev.cot || 0, ev.sleeper || '', ev.n || 0, ev.total || 0, ev.met ? 1 : 0] : null,
     news: news.join('|'), held: c.held.map(h => [h.k === 'died' ? 'd' : 'i', h.id]), hurt: c.hurt || 0,
     m: words.join(' '),
+    rl: c.relayed ? [...c.relayed].filter(k => typeof k === 'string' && k.length < 30).slice(-12) : [],      // the news Max has passed on (relay)
   };
   // Left out when it is what a missing field reads back as.
   const DEF = { day: 1, bl: 0, med: 0, ration: 'full', fed: 1, sh: 0, sat: 0, ate: 0, rc: 0, om: null, raid: null, strong: 0, bay: 0, watch: null, last: null, ev: null, news: '', hurt: 0, m: '' };
   for (const k in DEF) if (out[k] === DEF[k]) delete out[k];
-  for (const k of ['q', 'asked', 'left', 'held']) if (!out[k].length) delete out[k];
+  for (const k of ['q', 'asked', 'left', 'held', 'rl']) if (!out[k].length) delete out[k];
   for (const k of ['done', 'cool']) if (!Object.keys(out[k]).length) delete out[k];
   if (out.j === words.length) delete out.j;                // a missing count reads back as the number of rows
   if (c.cost != null && Math.abs(c.cost - c.fed) > 0.005) out.pc = r2(c.cost);     // Iris's portion's cost, when not her share
@@ -1100,6 +1101,7 @@ export function cleanCamp(d) {
     ev: ev && ev.kind ? ev : null, held, cool, news: (typeof d.news === 'string' ? d.news.slice(0, 400).split('|').map(newsOf) : Array.isArray(d.news) ? d.news : []).filter(NEWSOK).slice(-8), hurt: n(d.hurt, 0, 40, 0) | 0,
     left: Array.isArray(d.left) ? d.left.filter(s => typeof s === 'string' && s.length < 30).slice(-4) : [], foraged: 0,
     seed: n(d.seed, 1, 4294967295, 1) >>> 0,
+    ...(Array.isArray(d.rl) && d.rl.length ? { relayed: new Set(d.rl.filter(k => typeof k === 'string' && /^[a-z]+:[\w:]{1,24}$/.test(k)).slice(-12)) } : {}),
   };
 }
 

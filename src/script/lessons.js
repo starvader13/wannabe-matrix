@@ -282,6 +282,8 @@ export const LINES = {
   'any.later': 'Another time, then.',
   'any.skip': 'As you like. It is in the field notes.',
   'any.assist': 'There. The gap is wider now.',
+  // On the card while a real Watcher has paused the lesson (Batch H review: it used to vanish without a word).
+  'any.waits': `Deal with the ${Nm.watcher} on you first. The lesson waits.`,
 };
 
 // Feedback floaters over Iris (src/lessons.js), short and in capitals like the fight's own.

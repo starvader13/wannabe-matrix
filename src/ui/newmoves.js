@@ -32,11 +32,12 @@ function load() {
   const w = typeof G.story?.mv === 'string' ? G.story.mv : '';
   if (NM.word === w) return;
   NM.moves = {};
-  for (const [, c, n] of w.matchAll(/([a-z])(\d)/g)) { const m = MOVES[CODE.indexOf(c)]; if (m) NM.moves[m.id] = { uses: +n, t: +n >= USES ? LIFE : 0 }; }
+  // (After the uses, how long it has stood on screen, in tens of seconds: a reload does not give a chip its time again.)
+  for (const [, c, n, t] of w.matchAll(/([a-z])(\d)(?:\.(\d{1,2}))?/g)) { const m = MOVES[CODE.indexOf(c)]; if (m) NM.moves[m.id] = { uses: +n, t: +n >= USES ? LIFE : Math.min(LIFE, (+t || 0) * 10) }; }
   NM.word = w;
 }
 function save() {
-  const w = MOVES.map((m, i) => (NM.moves[m.id] ? CODE[i] + Math.min(USES, NM.moves[m.id].uses) : '')).join('');
+  const w = MOVES.map((m, i) => { const s = NM.moves[m.id]; if (!s) return ''; const t = Math.min(18, Math.floor(s.t / 10)); return CODE[i] + Math.min(USES, s.uses) + (t && s.uses < USES ? '.' + t : ''); }).join('');
   NM.word = w;
   if (G.story) G.story.mv = w;
 }
@@ -60,9 +61,18 @@ export function newMoves() {
 }
 // The chips were on screen for dt seconds.
 export function shownFor(dt, list = newMoves()) {
+  if (G.lessons?.busy) return;                      // (a replay or a Trial leaves the story as it was)
   let gone = false;
-  for (const c of list) { const s = NM.moves[c.id]; s.t += dt; if (done(s)) gone = true; }
+  for (const c of list) { const s = NM.moves[c.id], was = Math.floor(s.t / 10); s.t += dt; if (done(s) || Math.floor(s.t / 10) !== was) gone = true; }
   if (gone) save();
+}
+// A save from before the strip (no mv at all), read back on Continue: what she had then is known, no chip for it
+// (Max only once she has played him).
+export function seedKnown() {
+  if (!G.story || typeof G.story.mv === 'string' || G.stage < 4) return;
+  NM.moves = {}; NM.word = null;
+  for (const m of MOVES) if (m.open() && (m.id !== 'max' || G.tips?.switched)) NM.moves[m.id] = { uses: USES, t: LIFE };
+  if (Object.keys(NM.moves).length) save();
 }
 function used(id) {
   if (!G.story || G.lessons?.busy) return;          // (a replay or a Trial leaves the story as it was: src/mastery.js)

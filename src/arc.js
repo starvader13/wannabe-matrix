@@ -81,7 +81,7 @@ function updateCount(b, dt) {
         b.seen++;
         tell('player', p.x, p.y, MIND.now, eye.id, true);
         G.floaters.push({ x: eye.x, y: eye.y, up: 34, owner: eye, text: 'COUNTED YOU', t: 0, life: 1.3 });
-        tickSay(b.seen === 1 ? `${eye.name} has you. Move before the next turn.` : 'Seen again. It is going to send someone.', { dur: 3.5 });
+        tickSay(b.seen === 1 ? `${eye.name} has you. Move before the next turn.` : 'Seen again. It is going to send someone.', { dur: 3.5, urgent: true });
         sfx('deny');
       }
       emit('pulse', !!eye);               // each turn, seen or not (src/lessons.js L13)
@@ -178,7 +178,7 @@ function updateRun(b, dt) {
   b.sayT -= dt;
   if (b.sayT <= 0) {
     b.sayT = 11;
-    tickSay(d < 200 ? `Close. ${dirTo(b.at)[0].toUpperCase() + dirTo(b.at).slice(1)}, on the ground. Touch it.` : `${dirTo(b.at)[0].toUpperCase() + dirTo(b.at).slice(1)}. ${Math.ceil(b.left)} seconds. Keep moving.`, { dur: 3.5 });
+    tickSay(d < 200 ? `Close. ${dirTo(b.at)[0].toUpperCase() + dirTo(b.at).slice(1)}, on the ground. Touch it.` : `${dirTo(b.at)[0].toUpperCase() + dirTo(b.at).slice(1)}. ${Math.ceil(b.left)} seconds. Keep moving.`, { dur: 3.5, urgent: true });
   }
 }
 

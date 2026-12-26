@@ -275,7 +275,7 @@ export function initPersuade() {
   listen('out', a => {
     if (G.stage < 4) return;
     // The first one out: Max calls. Meeting him is not in the way of anything; it gives him his escort hacks.
-    if (G.freed.length === 1 && !story().metArgus) { const named = story().maxNamed; story().maxNamed = true; tickSay((named ? '' : `I am ${Nm.max}, the voice in your ear. `) + ARGUS_RADIO, { dur: 9, log: true }); }
+    if (G.freed.length === 1 && !story().metArgus) tickSay(ARGUS_RADIO, { dur: 9, log: true, intro: `I am ${Nm.max}, the voice in your ear. ` });
     const pool = G.residents.filter(r => r !== a && sleeper(r) && !r.away && !r.kin && ensure(r).doubt < 3).sort(() => Math.random() - 0.5).slice(0, 2);
     for (const r of pool) if (!nudged(r)) addDoubt(r, 1, `noticed ${a.name} is gone`);
   });
@@ -665,6 +665,7 @@ export function residentMenu(a) {
   a.act = { type: 'listen', other: p, t: 4, age: 0 }; a.path = null;      // a walk with Iris goes on after the talk
   if (G.stage < 4) { earlyMenu(a); return; }
   a.chosen = true; if (!a.kin) aimAt(a);           // she chose them: the objective follows (flow)
+  { const ch = story().ch = Array.isArray(story().ch) ? story().ch : []; if (!ch.includes(a.id) && /^r\d{1,3}$/.test(a.id)) { ch.push(a.id); if (ch.length > 40) ch.shift(); } }   // (kept in the save)
   emit('talk', a);                                 // the first conversation is a lesson (src/lessons.js L8)
   a.hold = a.hold || holdOf(a);
   if (a.patience <= 0 && !(a.shutT > 0)) a.patience = maxPatience(a);
@@ -971,5 +972,7 @@ function placeNow(a) {
   if (best) return PLACE_AT[best];
   if (Math.hypot(plaza.x - a.x, plaza.y - a.y) < 7 * 32) return `in ${Nm.square}`;
   if (near(parkSpots, 2 * 32)) return 'in the park';
-  return `on the ${areaName(areaAt(a.x))}`;
+  // (The middle part is a square: "near Clock Square", never "on the Clock Square".)
+  const area = areaName(areaAt(a.x));
+  return area === Nm.square ? `near ${Nm.square}` : `on the ${area}`;
 }
