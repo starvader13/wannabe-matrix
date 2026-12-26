@@ -109,13 +109,18 @@ const st4 = rows.find(r => r.st === 4)?.t ?? Infinity;
 // (The smoke names him itself just before its "4. hurt" check, to test his scripts' chatter: that counts as his intro.)
 const lines = readFileSync(file, 'utf8').split('\n');
 { let t = 0; for (const ln of lines) { const m = /^\[\s*([\d.]+)\]/.exec(ln); if (m) t = +m[1]; else if (/^4\. hurt/.test(ln)) { introAt = Math.min(introAt, t); break; } } }
+const pre = rows.filter(r => r.t >= st4 && r.t < introAt && ((r.k === 'FEED' && /^Max: /.test(r.text)) || (r.k === 'MAX' && r.text && r.text !== 'false')));
+if (list) for (const r of pre) console.log('  before intro ' + r.t + ' ' + r.k + ' ' + r.text);
 out.maxBeforeIntro = rows.filter(r => r.t >= st4 && r.t < introAt && ((r.k === 'FEED' && /^Max: /.test(r.text)) || (r.k === 'MAX' && r.text && r.text !== 'false'))).length;
 
 // 6. The feed in stage 4: rows a minute.
 const feed4 = rows.filter(r => r.st === 4 && r.k === 'FEED' && r.text);
 const span = feed4.length > 1 ? (feed4[feed4.length - 1].t - feed4[0].t) / 60 : 1;
 out.feedRowsPerMinSt4 = +(feed4.length / Math.max(span, 1)).toFixed(1);
-out.ambientRowsSt4 = feed4.filter(r => /had a row|stole|swung at|stand-in|noticed/.test(r.text)).length;
+out.ambientRowsSt4 = feed4.filter(r => /had a row|stole |lifted .* coins|swung at|ran from|and walked off|stepped in to defend|^(?!Ruth|Max|Control)[A-Z][a-z]+: "/.test(r.text)).length;
+const amb = feed4.filter(r => /had a row|stole |lifted .* coins|swung at|ran from|and walked off|stepped in to defend|^(?!Ruth|Max|Control)[A-Z][a-z]+: "/.test(r.text));
+let close = 0; for (let i = 1; i < amb.length; i++) if (amb[i].t - amb[i - 1].t < 20) close++;
+out.ambientRowsUnder20sApart = close;
 
 // 7. Objective changes in the first 10 s of stage 4.
 out.objChangesFirst10sSt4 = rows.filter(r => r.k === 'OBJ' && r.t >= st4 && r.t < st4 + 10).length;
