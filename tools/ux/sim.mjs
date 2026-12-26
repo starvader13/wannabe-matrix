@@ -140,6 +140,7 @@ function update(dt) {
 
 // everFloated: every floater of the run (floated is cleared now and then); which argument lands first is the dice's.
 const fed = [], heard = new WeakSet(), floated = [], banners = new Set(), everFloated = new Set();
+const __N = await import(S + 'ui/notices.js');
 const __lessons = await import(S + 'lessons.js');
 const __prompts = await import(S + 'prompts.js').catch(()=>null);
 const __last = {};
@@ -156,6 +157,16 @@ function __watch() {
   __log('DLG', G.dialog && (G.dialog.speaker + ': [' + (G.dialog.idx||0) + '/' + G.dialog.pages.length + '] ' + G.dialog.pages[G.dialog.idx||0] + (G.dialog.options ? ' {' + G.dialog.options.map(o=>o.label).join(' | ') + '}' : '')));
   try { const s = __lessons.cardUp() ? __lessons.cardState() : null; __log('LESSN', s && `${s.teacher} L${s.n} ${s.title}: ${s.goal||''} ${s.line||''}`); } catch(e) { __log('LESSN','ERR '+e.message); }
   __log('LLAST', __lessons.LS.last && (__lessons.LS.last.id + ':' + __lessons.LS.last.how)); __log('LACT', __lessons.LS.active && (__lessons.LS.active.id + ' step ' + __lessons.LS.active.step));
+  // What a desktop window actually shows this frame (src/ui/notices.js takeTurns: one voice at a time).
+  try {
+    const d = { touch: false, real: G.realm === 'real' }; __N.takeTurns(d); const T = __N.turn;
+    const tl = G.tallyLine, tk = G.tickLine, th = G.thought;
+    __log('S_BAN', T.banner && G.banner && (G.banner.title));
+    __log('S_CTRL', !T.banner && !T.hush && !T.cine && !d.real && tl && G.t < tl.until && tl.text);
+    __log('S_MAX', !T.banner && !T.cine && !d.real && !G.player.away && tk && G.t < tk.until && tk.text);
+    __log('S_THNK', !T.banner && !T.voice && !T.feed && !T.cine && th && G.t < th.until && th.text);
+    const f = __N.latest(); __log('S_FEED', f && f.text);
+  } catch (e) { __log('S_ERR', e.message); }
   __log('MARK', G.guide && G.guide.mark && G.guide.mark.label);
 }
 function frame(dt = 1 / 30) {

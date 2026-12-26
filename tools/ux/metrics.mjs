@@ -13,20 +13,42 @@ const MSG = new Set(['OBJ', 'BANNR', 'THINK', 'CTRL', 'MAX', 'NOPE', 'FEED', 'LE
 const norm = s => s.replace(/\d+/g, '#');
 const out = {};
 
-// 1. Busy moments: half seconds in which 4 or more new messages came up (a count ticking over is not new).
+// 1. Busy moments: half seconds in which 4 or more new messages came up (a count ticking over is not new). A log with
+// the S_ lines (what a desktop window shows once the voices take turns) is counted on those; an older log on the raw
+// lines, which a desktop showed all at once (and the feed's newest line only).
+const SEEN = rows.some(r => r.k.startsWith('S_'));
+const VIS = SEEN ? new Set(['OBJ', 'LESSN', 'NOPE', 'S_BAN', 'S_CTRL', 'S_MAX', 'S_THNK', 'S_FEED']) : MSG;
 const lastN = {}, buckets = new Map();
 let think = '';
 for (const r of rows) {
-  if (!MSG.has(r.k) || !r.text || r.text === 'false') continue;
+  if (!VIS.has(r.k) || !r.text || r.text === 'false') continue;
   const n = norm(r.text);
   if (lastN[r.k] === n) continue;
   lastN[r.k] = n;
-  if (r.k === 'THINK') think = r.text;
-  if (r.k === 'FEED' && r.text === think) continue;            // her thought copied into the feed is one message
+  if (r.k === 'THINK' || r.k === 'S_THNK') think = r.text;
+  if ((r.k === 'FEED' || r.k === 'S_FEED') && r.text === think) continue;            // her thought copied into the feed is one message
   const b = Math.floor(r.t * 2);
   buckets.set(b, (buckets.get(b) || 0) + 1);
 }
 out.busyHalfSeconds = [...buckets.values()].filter(v => v >= 4).length;
+out.busyCountedOn = SEEN ? 'what the screen shows (turns taken)' : 'raw lines (all shown at once)';
+// Seconds with three or more voices on screen at once (Control, Max, a thought, the feed's line, a banner).
+if (SEEN) {
+  const on = {}; let at = 0, crowd = 0;
+  for (const r of rows) {
+    const n = Object.values(on).filter(Boolean).length; if (n >= 3) crowd += r.t - at; at = r.t;
+    if (r.k.startsWith('S_')) on[r.k] = !!r.text && r.text !== 'false';
+  }
+  out.secondsWith3Voices = Math.round(crowd);
+} else {
+  const on = {}; let at = 0, crowd = 0, map = { BANNR: 1, CTRL: 1, MAX: 1, THINK: 1, FEED: 1 }, feedT = -1e9;
+  for (const r of rows) {
+    const live = { ...on, FEED: r.t - feedT < 6 }; const n = Object.values(live).filter(Boolean).length; if (n >= 3) crowd += r.t - at; at = r.t;
+    if (r.k === 'FEED' && r.text) feedT = r.t;
+    else if (map[r.k]) on[r.k] = !!r.text && r.text !== 'false';
+  }
+  out.secondsWith3Voices = Math.round(crowd);
+}
 
 // 2. Banners: how long each stayed up, and how many were replaced before their six seconds.
 const bn = rows.filter(r => r.k === 'BANNR');
@@ -84,6 +106,9 @@ for (const r of rows) {
 }
 out.maxRepeatsWithin30s = repeats;
 const st4 = rows.find(r => r.st === 4)?.t ?? Infinity;
+// (The smoke names him itself just before its "4. hurt" check, to test his scripts' chatter: that counts as his intro.)
+const lines = readFileSync(file, 'utf8').split('\n');
+{ let t = 0; for (const ln of lines) { const m = /^\[\s*([\d.]+)\]/.exec(ln); if (m) t = +m[1]; else if (/^4\. hurt/.test(ln)) { introAt = Math.min(introAt, t); break; } } }
 out.maxBeforeIntro = rows.filter(r => r.t >= st4 && r.t < introAt && ((r.k === 'FEED' && /^Max: /.test(r.text)) || (r.k === 'MAX' && r.text && r.text !== 'false'))).length;
 
 // 6. The feed in stage 4: rows a minute.

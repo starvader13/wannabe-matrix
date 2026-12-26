@@ -71,7 +71,9 @@ export function takeTurns(d) {
   const bn = G.banner, p = G.player;
   turn.banner = turn.on && !(p.ko > 0) && ((bn && G.t - bn.t0 < 6) || (G.won && G.t - G.wonT < 9));
   const tl = G.tallyLine, tk = G.tickLine;
-  if (turn.banner) { wait(tl, dt); wait(tk, dt); wait(G.thought, dt); }
+  // (A call of Max's that only matters now, "Behind you!", is not kept for later: held behind a banner it would be stale.)
+  const now = tk && tk.t0 != null && tk.until - tk.t0 <= 2;
+  if (turn.banner) { wait(tl, dt); if (!now) wait(tk, dt); wait(G.thought, dt); }
   // A large subtitle (cinema) is one voice at a time on any screen: Lethe's and Argus's small lines, her thoughts and
   // the feed's talk wait for it, keeping all their time, and are shown when it is over.
   turn.cine = cineUp(d);
