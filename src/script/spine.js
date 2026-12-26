@@ -56,8 +56,13 @@ export const CHOICE = [
   [Nm.control, 'You asked me once, when you were fourteen, not to let the day end. I said yes. I keep my promises.', LETHE_ALL],
   [Nm.ruth, 'It does. That is the whole trouble with it.'],
 ];
-// After she has chosen Lethe once: Charon's new first page, then the scene again from page 4.
-export const CHOICE_AGAIN = [[Nm.ruth, 'You chose it. I know. I chose it for nineteen years, standing up. Ask me again.'], ...CHOICE.slice(3)];
+// After she has chosen Lethe once: Charon's new first page, the stone, and one new word from Lethe. Not the clock and
+// Lethe's three pages again: she heard them a minute ago (Batch H).
+export const CHOICE_AGAIN = [
+  [Nm.ruth, 'You chose it. I know. I chose it for nineteen years, standing up. Ask me again.'],
+  CHOICE[5],
+  [Nm.control, 'He is still at the table, Iris. Your tea is still warm.', LETHE_ALL],
+];
 export const PUSH = 'Push the hand to eleven past';
 export const STAY = `Let ${Nm.control} take your hands`;
 export const PUSHED = [
@@ -69,7 +74,7 @@ export const STAY_SECS = 20;
 export const STAY_ADRIAN = 'Two cups. She is a bit late.';
 export const STAY_LETHE = 'There. Was that not nicer? Nothing is due. Nothing is late.';
 export const STAY_IRIS = 'It ordered for you. He looked through you. You were sitting right there, and you were still late.';
-export const STAY_RETURN = 60;                    // seconds until Charon stands at the tower again
+export const STAY_RETURN = 12;                    // seconds after her hands come back until Charon stands at the tower again (Batch H: was 60, an empty minute)
 // Ending C, the blue ending: she chose Lethe twice.
 export const ENDING_C = {
   title: 'THE AFTERNOON KEPT YOU',

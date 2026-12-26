@@ -114,8 +114,7 @@ function setStage(s) {
     think(SP.STUTTER_IRIS, 12);
     tally(SP.STUTTER_LETHE, 8);
   } else if (s === 2) {
-    G.objective = '';                 // out here, nobody tells you what to do
-    feed('...', 'info');
+    G.objective = '';                 // out here, nobody tells you what to do (and no literal "..." row in the feed: Batch H)
   } else if (s === 3) {
     G.unlocked = true; p.focus = 100;
     G.objective = `Beat the ${Nm.watcher}. Dodge with {dodge} just before it strikes, then hit back with {strike}`;
