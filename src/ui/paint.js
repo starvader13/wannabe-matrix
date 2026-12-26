@@ -28,8 +28,27 @@ export function dot(c, x, y, r, color, stroke = 0) {
 export function rect(c, x, y, w, h, color) {
   c.fillStyle = color; c.fillRect(x, y, w, h);
 }
+// Readable on any screen (Batch H stream C): no lettering under TEXT_FLOOR CSS pixels, and the player's Text size
+// (Settings › Game: 100, 115 or 130%) scales the small and middling text (under 20 units: subtitles, names, the
+// objective, notes); headings are big enough already. drawHUD says how many CSS pixels a unit is (textUnit) each frame.
+export const TEXT_FLOOR = 12;
+const ts = { floor: 0, k: 1, unit: 1 };
+export function textUnit(unit, k = 1) { ts.floor = unit > 0 ? TEXT_FLOOR / unit : 0; ts.k = k > 0 ? k : 1; ts.unit = unit > 0 ? unit : 1; }
+// A thumb's least: 44 CSS pixels, in this frame's HUD units (menus, the conversation's choices, sliders).
+export const TAP = 44;
+export const tapUnits = (px = TAP) => px / ts.unit;
+export const textK = () => ts.k;
+// Lettering laid out in screen pixels (the thumbs' layer) sizes itself: for the length of it, plain sizes, floor 12.
+export function screenText(fn) {
+  const f = ts.floor, k = ts.k;
+  ts.floor = TEXT_FLOOR; ts.k = 1;
+  try { return fn(); } finally { ts.floor = f; ts.k = k; }
+}
+// The size a request for size units is really set at.
+export const fit = size => size >= 20 ? size : Math.min(Math.max(size * ts.k, ts.floor), Math.max(24, size));
 const fonts = new Map();
 export function font(c, size, weight = 500, face = SANS) {
+  size = fit(size);
   let family = fonts.get(face);
   if (!family) fonts.set(face, family = new Map());
   let sizes = family.get(weight);
@@ -65,7 +84,7 @@ function mixed(c, str, x, y, size, color, align, max) {
   c.restore();
 }
 export function text(c, str, x, y, size, color, weight = 500, align = 'left', max = 4096, face = SANS) {
-  font(c, size, weight, face);
+  font(c, size, weight, face); size = lastSize;
   str = keyed(str);
   if (typeof str === 'string' && hasGlyph(str)) return mixed(c, str, x, y, size, color, align, max);
   c.textAlign = align;
@@ -85,7 +104,7 @@ export function label(c, str, x, y, color, align = 'left', max = 4096, size = 11
 const linesCache = new Map();
 export function wrap(c, str, max, size, weight = 500, family = SANS, balance = false) {
   str = keyed(str);
-  const key = size + '/' + weight + family + max + (balance ? '+' : '/') + str;
+  const key = fit(size) + '/' + weight + family + max + (balance ? '+' : '/') + str;
   if (linesCache.has(key)) return linesCache.get(key);
   font(c, size, weight, family);
   const lines = [];
