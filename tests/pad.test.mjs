@@ -610,9 +610,11 @@ test('rumble marks a blow landing, a blow taken, a hard landing and time opening
   assert.ok(gp.buzz.every(e => e.strongMagnitude <= .9 && e.weakMagnitude <= .5 && e.duration <= 420));
   // A weaker buzz never cuts a stronger one short.
   assert.ok(rumble(gp, .8, .2, 300)); assert.ok(!rumble(gp, .1, .1, 50)); next();
-  // Quiet: with the calm camera, when switched off, at the keyboard, under a menu, and on a pad that cannot.
+  // Changed on purpose (Batch H stream C): Rumble is its own setting, so the calm camera no longer silences it.
   n = gp.buzz.length;
   G.calm = true; G.hitstop = .1; next(); G.hitstop = 0; next(); G.calm = false;
+  assert.equal(gp.buzz.length, n + 1, 'the calm camera leaves the rumble alone'); n = gp.buzz.length;
+  // Quiet: when switched off, at the keyboard, under a menu, and on a pad that cannot.
   mem.set('padRumble', '0'); forgetSettings(); G.hitstop = .1; next(); G.hitstop = 0; next(); mem.delete('padRumble'); forgetSettings();
   useDevice('keys'); G.hitstop = .1; next(); G.hitstop = 0; next(); useDevice('pad');
   G.dialog = { pages: [''], idx: 0 }; p.hp -= 10; next(); G.dialog = null; next();

@@ -24,7 +24,7 @@ const finger = (type, id, x, y, kind = 'touch') => (onCanvas[type] || []).forEac
 
 const { G } = await import('../src/state.js');
 const { initInput, keys, pressed, look, hit, down, endFrame, moveAxes, device, useDevice } = await import('../src/input.js');
-const { TOUCH, pad, initTouch, pollTouch, layout, touchDown, touchMove, touchUp, resetTouch, touchState, buzz, nameAt } = await import('../src/touch.js');
+const { TOUCH, pad, initTouch, pollTouch, layout, touchDown, touchMove, touchUp, resetTouch, touchState, buzz, nameAt, mapBox, MIDDLE } = await import('../src/touch.js');
 const { context, pollPad, resetPad } = await import('../src/pad.js');
 const { keyed, spoken, GLYPH, PROMPTS, onTouch, hasGlyph } = await import('../src/prompts.js');
 const { getSetting, setSetting, range, SETTINGS, forgetSettings } = await import('../src/settings.js');
@@ -275,7 +275,11 @@ test('at every size, on every screen and for either hand: 44 px or more, on the 
       for (const b of bs) {
         assert.ok(b.r * 2 >= 44 - 1e-9, where + b.id + ' is ' + (b.r * 2).toFixed(1) + ' across');
         assert.ok(b.x - b.r >= safe[0] && b.x + b.r <= w - safe[1] && b.y + b.r <= h - safe[2] && b.y - b.r >= 0, where + b.id + ' is on the glass, inside the notch');
-        if (b.id !== 'menu') assert.ok(b.y - b.r >= 100, where + b.id + ' is clear of the map');
+        // Changed on purpose (Batch H stream C, owner 2026-12-26): MAX is up in the top band beside the mini-map, clear of
+        // it; everything else stays under the map's band. And no button reaches into the middle 35% of the width.
+        if (b.id === 'max') { const m = mapBox(); assert.ok(b.x + b.r <= m.x - 2 || b.x - b.r >= m.x + m.w + 2 || b.y - b.r >= m.y + m.h + 2, where + 'MAX is clear of the map'); }
+        else if (b.id !== 'menu') assert.ok(b.y - b.r >= 100, where + b.id + ' is clear of the map');
+        assert.ok(Math.abs(b.x - w / 2) - b.r >= w * MIDDLE - 1e-6, where + b.id + ' is out of the middle of the screen');
         assert.equal(b.x < w / 2, lefty, where + b.id + ' is on the acting side');
       }
       for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) assert.ok(Math.hypot(bs[i].x - bs[j].x, bs[i].y - bs[j].y) >= bs[i].r + bs[j].r + 3, where + bs[i].id + ' and ' + bs[j].id + ' are apart');
@@ -744,7 +748,7 @@ test('the ready threads a phone weaves all read as Weft, and say what they add t
 test('settings are kept, each within its range, and older visits are honoured', () => {
   street();
   // Changed on purpose: 'hunger' joined with the camp (src/camp.js), Settings › Progress › Hunger.
-  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead', 'hunger', 'hudMore', 'holdFocus', 'assistTiming', 'assistSlow', 'volMaster', 'volMusic', 'volEffects'].sort());     // Batch E: the three volumes     // and Batch B's More HUD info, Batch C's Hold Q for Focus, Batch D-1's Wider dodge window
+  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead', 'hunger', 'hudMore', 'holdFocus', 'assistTiming', 'assistSlow', 'volMaster', 'volMusic', 'volEffects', 'textSize'].sort());     // Batch H stream C: Text size;  Batch E: the three volumes     // and Batch B's More HUD info, Batch C's Hold Q for Focus, Batch D-1's Wider dodge window
   assert.equal(getSetting('touchSens'), 1); assert.equal(getSetting('vibrate'), true); assert.equal(getSetting('lefty'), false); assert.equal(getSetting('touchOpacity'), .8);
   setSetting('touchSens', 1.7); setSetting('touchInvert', true); setSetting('lefty', true); setSetting('touchSize', 1.2); setSetting('touchOpacity', .5); setSetting('mouseSens', .6); setSetting('padSens', 2); setSetting('vibrate', false);
   assert.deepEqual([mem.get('lookTouch'), mem.get('touchInvertY'), mem.get('touchLefty'), mem.get('touchSize'), mem.get('touchOpacity'), mem.get('lookMouse'), mem.get('lookPad'), mem.get('padRumble')], ['1.7', '1', '1', '1.2', '0.5', '0.6', '2', '0']);
@@ -809,13 +813,16 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   G.menu.preview = 0;
   tapKey('tab2'); assert.equal(G.menu.tab, 2);
   tapKey('opt3'); assert.equal(getQuality(), 'high'); tapKey('opt0'); assert.equal(getQuality(), 'auto');
-  tapKey('sw1'); assert.equal(getSetting('vibrate'), false); tapKey('sw1');
-  // Changed on purpose (run9): Rumble strength now sits under Vibration, so Calm camera is the fourth row.
-  draw(); const r = zones().find(z => z.key === 'dragrumble'); assert.ok(r, 'a Vibration strength slider');
+  // Changed on purpose (Batch H stream C): Text size joins GAME; Vibration and its strength are one Rumble slider (at 0
+  // it is off), a setting of its own; Calm camera moved to CAMERA, and no longer silences the rumble.
+  tapKey('opt1_2'); assert.equal(getSetting('textSize'), 1.3); tapKey('opt1_0'); assert.equal(getSetting('textSize'), 1);
+  draw(); const r = zones().find(z => z.key === 'dragrumble'); assert.ok(r, 'a Rumble slider');
   touchDown(1, r.x + r.w * .5, r.y + r.h / 2, clock); touchMove(1, r.x, r.y + r.h / 2, clock); touchUp(1, r.x, r.y, clock + 300);
-  assert.equal(getSetting('rumble'), 0); assert.equal(mem.get('padRumbleLevel'), '0'); setSetting('rumble', 1); G.menu.preview = 0;
-  tapKey('sw3'); assert.equal(G.calm, true, 'calm camera'); tapKey('sw3'); assert.equal(G.calm, false);
-  tapKey('tab1'); tapKey('fliptouchInvert'); assert.equal(getSetting('touchInvert'), true); tapKey('fliptouchInvert');
+  assert.equal(getSetting('rumble'), 0); assert.equal(mem.get('padRumbleLevel'), '0'); assert.equal(getSetting('vibrate'), false, 'at 0 it is off');
+  setSetting('rumble', 1); setSetting('vibrate', true); G.menu.preview = 0;
+  tapKey('tab1'); assert.ok(!zones().some(z => z.key === 'flipmouseInvert' || z.key === 'flippadInvert'), 'on a phone: no mouse, no controller rows');
+  tapKey('sw2'); assert.equal(G.calm, true, 'calm camera'); tapKey('sw2'); assert.equal(G.calm, false);
+  tapKey('fliptouchInvert'); assert.equal(getSetting('touchInvert'), true); tapKey('fliptouchInvert');
   tapKey('back'); assert.equal(G.menu.screen, 'pause', 'back to pause'); tapKey('back'); assert.ok(!G.help && !G.menu, 'and out');
   // The same by keys (and so by the pad, which presses these codes).
   useDevice('keys'); openPause(); assert.equal(G.menu.sel, 0);
@@ -824,6 +831,7 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   // Changed on purpose (Batch E): the tabs follow the device, so on keys CAMERA is the first tab and TOUCH the last.
   assert.equal(G.menu.screen, 'settings'); assert.equal(G.menu.tab, 0, 'on keys it opens on the camera');
   assert.deepEqual(settingsTabs(), ['CAMERA', 'GAME', 'PLAY', 'SOUND', 'PROGRESS', 'TOUCH']);
+  // (This test's screen takes fingers, so the Touch row is there on keys too: Batch H stream C hides it where it does not.)
   assert.equal(G.menu.sel, 0, 'Batch F: it opens on its first row'); key('ArrowDown'); key('ArrowDown'); assert.equal(G.menu.sel, 2, 'the controller row');
   key('ArrowRight'); key('NavRight'); assert.equal(getSetting('padSens'), 1.2); key('NavLeft'); assert.equal(getSetting('padSens'), 1.1);
   key('NavOk'); assert.equal(getSetting('padInvert'), true); assert.equal(mem.get('padInvertY'), '1', 'the key the pad already reads');
@@ -862,7 +870,8 @@ test('a subtle buzz for a blow landed or taken, and none when switched off or on
   G.hitstop = 0; frame(); p.hp -= 12; frame(); assert.equal(buzzes.length, 2, 'a blow taken'); assert.ok(buzzes[1] <= 40);
   p.ko = 2; frame(); assert.ok(buzzes[2] <= 100, 'going down'); p.ko = 0; frame();
   buzzes.length = 0; setSetting('vibrate', false); G.hitstop = .1; frame(); G.hitstop = 0; frame(); assert.equal(buzzes.length, 0, 'switched off');
-  setSetting('vibrate', true); G.calm = true; assert.equal(buzz(10), false, 'off with the calm camera'); G.calm = false;
+  // Changed on purpose (Batch H stream C): Rumble is its own setting; Calm camera (the picture) leaves it alone.
+  setSetting('vibrate', true); G.calm = true; assert.equal(buzz(10), true, 'Calm camera does not silence it'); G.calm = false;
   useDevice('keys'); assert.equal(buzz(10), false, 'not on the keyboard'); useDevice('touch');
   assert.equal(buzz(10), true);
 });
