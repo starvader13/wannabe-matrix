@@ -438,17 +438,21 @@ test("the Warden's bar tells where the fight is: it will not fall before the gap
   G.stage = 4; G.rank = 2;
 });
 
-test("Max's new hacks are one line, and a Continue does not announce again what he already had", () => {
+test("Max's new hacks: one short line each, a few seconds apart; a Continue does not announce again what he already had", () => {
   street(); G.story.metArgus = true; G.act = 3;
-  G.hacks.known.clear(); G.feed.length = 0;
+  G.hacks.known.clear(); G.hacks.news = []; G.hacks.newsT = -1e9; G.hacks.told = false; G.feed.length = 0;
   H.updateHacks(0.01);
-  const said = G.feed.filter(f => /can .* now/.test(f.text));
-  assert.equal(said.length, 1, said.map(f => f.text).join(' / '));
-  assert.match(said[0].text, / and /);
+  // (Batch H: once one long row listing three hacks. Now one line, and the next only after NEWS_GAP seconds.)
+  const said = () => G.feed.filter(f => /^New: /.test(f.text));
+  assert.equal(said().length, 1, said().map(f => f.text).join(' / '));
+  assert.doesNotMatch(said()[0].text, / and /);
+  const t0 = G.t;
+  G.t = t0 + H.NEWS_GAP - 0.5; H.updateHacks(0.01); assert.equal(said().length, 1, 'not yet');
+  G.t = t0 + H.NEWS_GAP; H.updateHacks(0.01); assert.equal(said().length, 2, 'the next one, a moment later');
   // A Continue (resumeStory calls knowUnlocked), with a dialog up so game time stands still: still known, not news.
-  G.hacks.known.clear(); G.feed.length = 0; G.dialog = { pages: ['x'], idx: 0 }; H.knowUnlocked();
+  G.hacks.known.clear(); G.hacks.news = []; G.feed.length = 0; G.dialog = { pages: ['x'], idx: 0 }; H.knowUnlocked();
   for (let i = 0; i < 5; i++) H.updateHacks(0.01);
-  assert.equal(G.feed.filter(f => /can .* now/.test(f.text)).length, 0, 'after a Continue: known, not news');
+  assert.equal(said().length, 0, 'after a Continue: known, not news');
   G.dialog = null;
   G.story.metArgus = false; G.act = 1;
 });

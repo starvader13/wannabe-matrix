@@ -121,7 +121,9 @@ test('letting Control take her hands: twenty seconds at her father\'s table, the
   const back = clean(JSON.parse(JSON.stringify(capture())));
   assert.equal(back.story.stayed, 1);
   G.hint = { kind: 'oda' }; G.on.interact();
-  assert.equal(G.dialog.pages[0], SP.CHOICE_AGAIN[0][1]); assert.equal(G.dialog.pages[1], SP.CHOICE[3][1], 'then from page four');
+  assert.equal(G.dialog.pages[0], SP.CHOICE_AGAIN[0][1]); assert.equal(G.dialog.pages[1], SP.CHOICE[5][1], 'then the stone, not the clock again');
+  // (Batch H: Control's three pages are not said twice.)
+  for (const pg of SP.CHOICE.slice(6, 9)) assert.ok(!G.dialog.pages.includes(pg[1]), 'not again: ' + pg[1]);
   assert.ok(G.dialog.locked);
 });
 

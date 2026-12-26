@@ -134,7 +134,7 @@ test('a locked hack says when it unlocks, plainly, with one colon at most', () =
   street(4);
   tk.askMax(2);
   const line = G.feed.map(f => f.text).find(t => /OPEN DOOR/.test(t));
-  assert.equal(line, '2 OPEN DOOR unlocks after the first seam.');
+  assert.equal(line, '2 OPEN DOOR unlocks after your first rescue.');
   assert.ok(!/not yet/.test(line) && (line.match(/:/g) || []).length === 0);
   for (const id of H.ORDER) assert.ok(H.UNLOCKS[id], id + ' has an unlock line');
 });

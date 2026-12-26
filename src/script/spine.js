@@ -56,8 +56,13 @@ export const CHOICE = [
   [Nm.control, 'You asked me once, when you were fourteen, not to let the day end. I said yes. I keep my promises.', LETHE_ALL],
   [Nm.ruth, 'It does. That is the whole trouble with it.'],
 ];
-// After she has chosen Lethe once: Charon's new first page, then the scene again from page 4.
-export const CHOICE_AGAIN = [[Nm.ruth, 'You chose it. I know. I chose it for nineteen years, standing up. Ask me again.'], ...CHOICE.slice(3)];
+// After she has chosen Lethe once: Charon's new first page, the stone, and one new word from Lethe. Not the clock and
+// Lethe's three pages again: she heard them a minute ago (Batch H).
+export const CHOICE_AGAIN = [
+  [Nm.ruth, 'You chose it. I know. I chose it for nineteen years, standing up. Ask me again.'],
+  CHOICE[5],
+  [Nm.control, 'He is still at the table, Iris. Your tea is still warm.', LETHE_ALL],
+];
 export const PUSH = 'Push the hand to eleven past';
 export const STAY = `Let ${Nm.control} take your hands`;
 export const PUSHED = [
@@ -69,7 +74,7 @@ export const STAY_SECS = 20;
 export const STAY_ADRIAN = 'Two cups. She is a bit late.';
 export const STAY_LETHE = 'There. Was that not nicer? Nothing is due. Nothing is late.';
 export const STAY_IRIS = 'It ordered for you. He looked through you. You were sitting right there, and you were still late.';
-export const STAY_RETURN = 60;                    // seconds until Charon stands at the tower again
+export const STAY_RETURN = 12;                    // seconds after her hands come back until Charon stands at the tower again (Batch H: was 60, an empty minute)
 // Ending C, the blue ending: she chose Lethe twice.
 export const ENDING_C = {
   title: 'THE AFTERNOON KEPT YOU',
@@ -115,8 +120,8 @@ export const LESSON_DONE = 'Good. It will remember that. So will you.';
 export const ESCORT = [
   'Six people in this district are close to waking. I know their cots. I know their names. Now you do.',
   `When ${Nm.control} looks for you, the whole street turns at once. The ones who turn late are nearly awake.`,
-  'Talk to them. Listen. Each one has one thing holding them under. Answer it, and the marks light.',
-  `Three marks, and you can wake them. ${Nm.control} will send ${Nm.watchers}. Stand over them, then walk them to the tower.`,
+  'Talk to them. Listen. Each one has one thing holding them under. Answer it, and they start to doubt.',
+  `Doubt three of three, and you can wake them. ${Nm.control} will send ${Nm.watchers}. Stand over them, then walk them to the tower.`,
 ];
 export const ESCORT_LETHE = 'Please do not wake them. They asked for this, and I promised.';
 
@@ -131,7 +136,9 @@ export const ARGUS_MEET = [
   [Nm.max, `Born out here. On a cot, actually. Third row. ${Nm.ruth} did the delivering. I do not recommend it.`],
   [Nm.max, `No line, no account, no afternoon. ${Nm.control} cannot count me. I have never been in there. Not once.`],
   [Nm.max, 'I watch through its own cameras. Eighteen years. I know your street better than you do. You always look at the clock.'],
-  [Nm.max, `My hacks have numbers, {ask1} to {ask6}. Press one and I do that one, the same number I press at my end. {offer}, I have had an idea. It all costs ${Nm.hackTime}. ${Cap.hackTime} is how much I have left in me, and it comes back slowly.`],
+  // (Batch H: once one page with the keys, the offer and the budget in it. Two short ones; the rest is taught on use.)
+  [Nm.max, 'My hacks have numbers, {ask1} to {ask6}. Press one and I do that one, from here.'],
+  [Nm.max, `When I have an idea I will say so, and {offer} takes it. It all costs ${Nm.hackTime}, and that comes back slowly.`],
   [Nm.max, 'Go on. I will be in your ear. Try not to make me watch you lose.'],
 ];
 // Shown the first time Iris is at the console after meeting him (it was the last page of Charon's old brief).

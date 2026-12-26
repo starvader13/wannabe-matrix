@@ -118,7 +118,7 @@ test('a key nothing answered says why, once; a hack refused but answered by a sc
   reset(); only(null);
   G.feed.length = 0;
   tk.askMax(2);                                                // the door, locked in the first act
-  assert.match(G.feed.map(f => f.text).join(' | '), /2 OPEN DOOR unlocks after the first seam\./);
+  assert.match(G.feed.map(f => f.text).join(' | '), /2 OPEN DOOR unlocks after your first rescue\./);
   assert.equal(G.feed.filter(f => f.tone === 'warn').length, 1, 'one warning');
   // The camera cooling: what the script adds still comes, and he says why the camera did not.
   reset(); byCamera(); only('on call n:\n  if n = 1: !hold 2 end\nend');

@@ -252,7 +252,7 @@ export const LINES = {
   'touch.title': 'A touch',
   'touch.intro': 'Waking is only telling the truth faster.',
   'touch.goal': 'Wake the next one with a touch: {use} beside them',
-  'touch.h1': 'Someone convinced. Your hand on their shoulder. That is all.',
+  'touch.h1': 'Someone at three of three doubt. Your hand on their shoulder. That is all.',
   'touch.h2': 'Talk them round first. Then a touch wakes them.',
   'touch.h3': 'It will keep until the next one is ready.',
   'touch.pass': 'An instant. That is all it ever needed.',
