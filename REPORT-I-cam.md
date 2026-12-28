@@ -124,7 +124,7 @@ The 130% figures were 1.5–3.3 before and are 6.0 after.
 - `tests/batchI-hud.test.mjs`: `onGlass` and `placeSpeech`; `render3d` uses them; title gaps at 3 phones × 2 text
   sizes; Max's ask in a replay and a Trial (this test fails on the old `switching.js`); LESSONS box air at 4 sizes × 2
   text sizes.
-- Each new file run 20×: see the final note.
+- Each new file run 20×: batchI-hud passed 20/20, batchI-cam passed 20/20. Full suite: 1281 pass, 0 fail. Smokes (story SEED=7 and SEED=2, lessons SEED=7, resume SEED=7): all ok.
 - `tools/ux/measure.mjs` gives identical output before and after: no HUD overlaps, minimum text 12 px and minimum button
   44 px unchanged.
 
