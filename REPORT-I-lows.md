@@ -114,3 +114,29 @@ The lesson keeps its pace (15.8 blows a minute against 17.7).
 - Item 2: the map (src/ui/map.js) still reads `G.objective` for its marker during practice. Left as it is: it is a
   map-screen choice, and the map is a pause screen.
 - Item 5: in the Hall the quiet line names Max even though he is in the room. It is plain and true, and it reads fine.
+
+## Review fixes (second commit)
+- HIGH 1, Y in the Hall: `swap('real')` sets `p.away`, so the earlier check never fired. Now in the Hall (realm 'real',
+  control 'wren') Max answers in his own voice under the objective: `Max: Nothing for you in here. I make offers when
+  you are in the City.` (`NOTHING_HALL`), with no NO OFFER mark (her City body is not on screen). While she plays Max,
+  Y stays quiet. The test goes through the real fade and swap.
+- MEDIUM 2, the leash can let go (src/mind/fight.js): no leash past 190 px (the ordinary chase runs); if the yard-side
+  spot has no room (wall, trunk, furniture, car), the nearest open spot within ±0.8 rad is used, and if there is none
+  the leash rests for 1.5 s (`LEASH_GO`). It also rests if the Watcher has not got round within 1.5 s. Tests: a yard
+  behind a wall (it swings within 4 s), and a far Watcher (no leash logged).
+- MEDIUM 3, Trials of three: only the first yard Watcher on her keeps the leash (`leashLead`, src/agents.js). That was
+  not enough on its own: the third still never swung (12, 12, 0 blows in 30 s), because the first two traded the token
+  by update order. Yard Watchers now take turns by who has waited longest (`yardWaits` in token, src/mind/fight.js):
+  9, 9, 9. This applies to yard Watchers only.
+- MEDIUM 4, Y twice: while Max's own "Nothing worth..." line is up, a second Y gives only the mark. While an urgent line
+  of his is up, it is not overwritten; the "nothing" goes to the quiet line instead.
+- LOW 5, clearSpot: her whole body must have room (`openAt`: walls, trunks, furniture), and nobody may be standing
+  there.
+- LOW 6, the folded card: lessons have no short form of their goals, so this is left as it is (as the review allows).
+  While the card is folded, the objective row shows the practice goal.
+- Drift after these: mean 105 px from the yard, road 20.3%, blows a minute 16.7. Before Batch I: 451 px and 46.4%.
+- New words: `Max: Nothing for you in here. I make offers when you are in the City.` This replaces `Max has nothing for
+  you right now` in the Hall. In the City that line stays, as the quiet fallback.
+- Tests: tests/batchI-lows.test.mjs now has 15 tests. The 6 new ones all fail on dc12734. 20 runs out of 20 pass.
+- Full suite after the review fixes: 1287 tests, 1287 pass, 0 fail, 0 cancelled. Smokes: story SEED=7 and SEED=2,
+  lessons SEED=7, lessons SOLIDS=1 SEED=3, resume SEED=7: all ok.

@@ -35,6 +35,7 @@ const { TRIAL_LINES } = await import(S + 'script/mastery.js');
 const { goalText } = await import(S + 'ui/instruments.js');
 const { lessonCard, cardSays } = await import(S + 'ui/lesson.js');
 const { tickFade } = await import(S + 'story.js');
+const { initHall } = await import(S + 'hall.js');
 const { Nm } = await import(S + 'names.js');
 const { LS } = LN, { MS } = MA;
 
@@ -42,7 +43,7 @@ world.gen(); G.view.w = 1000; G.view.h = 600;
 const home = world.places.home[0];
 const p = G.player = makePlayer(home.door.x, home.door.y + 6, home);
 G.ents.push(p); G.byId.set('player', p);
-ag.spawnResidents(12); HK.initHacks(); TK.initTick(); TF.initTraffic(0);
+ag.spawnResidents(12); initHall(); HK.initHacks(); TK.initTick(); TF.initTraffic(0);
 Object.assign(G, { started: true, realm: 'sim', control: 'wren', stage: 4, story: {}, dialog: null, fade: null, rank: 4 });
 G.op.unlocked = true; G.op.auto = true;
 const ALL = ['shoulder', 'gap', 'answer', 'walls', 'focus', 'voice', 'chair', 'air', 'traffic', 'hand'];
@@ -200,28 +201,63 @@ test('4. never told in the City (or a save keyed by the day before he said it): 
 
 /* ---------- 5. Y with nothing on offer ---------- */
 
-test('5. Y with no offer: in the Hall a quiet line under the objective; in the City his line, or the quiet line if he is busy', () => {
-  fresh();
-  G.realm = 'real'; G.t += 10;
-  pressed.add('KeyY'); TK.updateTick(1 / 60); endFrame();
-  assert.ok(G.nope && G.nope.text === TK.NOTHING_NOW, `a quiet line: ${G.nope && G.nope.text}`);
-  assert.equal(TK.NOTHING_NOW, `${Nm.max} has nothing for you right now`);
-  assert.ok(G.floaters.some(f => f.key === 'nooffer'), 'and the small NO OFFER mark');
-  // In the City with his line free: he says it himself (no second line under the objective).
+const yKey = () => { pressed.add('KeyY'); TK.updateTick(1 / 60); endFrame(); };
+// Into the Hall the way the game goes there: the fade's middle calls swap('real') (src/story.js), which has her City body away.
+function intoHall() { G.fade = { t: 0, dur: 1.2, to: 'real', done: false }; for (let i = 0; i < 20 && G.fade; i++) tickFade(0.1); }
+function backToCity() { G.fade = { t: 0, dur: 1.2, to: 'sim', done: false }; for (let i = 0; i < 20 && G.fade; i++) tickFade(0.1); }
+test('5. Y with no offer in the Hall (through the real swap): Max, in the room, says so quietly; no mark over her City body', () => {
+  fresh(); G.t += 10; G.floaters = [];
+  intoHall();
+  assert.equal(G.realm, 'real'); assert.ok(p.away, 'swap() has her City body away');
+  yKey();
+  assert.ok(G.nope && G.nope.text === TK.NOTHING_HALL, `his word in the Hall: ${G.nope && G.nope.text}`);
+  assert.ok(TK.NOTHING_HALL.startsWith(Nm.max + ':'), 'in his own voice');
+  assert.ok(!G.floaters.some(f => f.key === 'nooffer'), 'no NO OFFER over a body that is not on screen');
+  // Playing Max (his console in the Hall): Y is quiet.
+  G.nope = null; G.control = 'tick';
+  yKey();
+  assert.ok(!G.nope, 'nothing while she plays Max');
+  G.control = 'wren';
+  backToCity(); assert.equal(G.realm, 'sim'); assert.ok(!p.away);
+});
+
+test('5. Y with no offer in the City: his own line once; a second Y while it is up is only the mark; an urgent line of his stays', () => {
   fresh(); G.t += 30; G.tickLine = null; G.tick.offer = null; G.floaters = [];
-  pressed.add('KeyY'); TK.updateTick(1 / 60); endFrame();
+  yKey();
   assert.ok(G.tickLine && /Nothing worth/.test(G.tickLine.text), 'Max answers');
   assert.ok(!G.nope, 'not said twice');
-  // While another line of his is up: the quiet line, so the key never says nothing.
-  G.tickLine = { text: 'Something else entirely.', until: G.t + 5, t: G.t, urgent: true };
-  G.t += 0.5;
-  pressed.add('KeyY'); TK.updateTick(1 / 60); endFrame();
-  assert.ok(G.nope && G.nope.text === TK.NOTHING_NOW, 'the quiet line while he is talking');
+  G.t += 1; G.floaters = [];
+  yKey();
+  assert.ok(/Nothing worth/.test(G.tickLine.text) && !G.nope, 'his "nothing" still up: no quiet "nothing" under it');
+  assert.ok(G.floaters.some(f => f.key === 'nooffer'), 'the mark again, so the press is seen');
+  // An urgent line of his (a call over a defence) is up: it is not overwritten.
+  G.t += 10;
+  assert.ok(TK.tickSay('Seen again. It is going to send someone.', { dur: 3.5, urgent: true }));
+  const urgent = G.tickLine;
+  yKey();
+  assert.equal(G.tickLine, urgent, 'the urgent line stays');
+  assert.ok(G.nope && G.nope.text === TK.NOTHING_NOW, 'the "nothing" said quietly under the objective instead');
   // Before Max is known, Y is no key at all.
   fresh(); G.op.unlocked = false; G.nope = null;
-  pressed.add('KeyY'); TK.updateTick(1 / 60); endFrame();
+  yKey();
   assert.ok(!G.nope, 'nothing before Max');
   G.op.unlocked = true; G.tickLine = null;
+});
+
+/* ---------- 1 (review). put back clear of people and furniture too ---------- */
+
+test('1. put back clear of a car, she does not land on someone standing there, nor half inside a wall', () => {
+  fresh(); G.is3d = true;
+  const k = kerb();
+  parkOn(k.road);
+  const first = MA.clearSpot(k.road);
+  const r = G.residents.find(x => x.alive !== false && !x.away);
+  const was = { x: r.x, y: r.y };
+  r.x = first.x; r.y = first.y;                       // someone standing on the spot it chose
+  const at = MA.clearSpot(k.road);
+  assert.ok(Math.hypot(at.x - r.x, at.y - r.y) >= world.girth(p) + world.girth(r), 'not on top of them');
+  assert.ok(world.openAt(at.x, at.y, world.girth(p)), 'room for her whole body there');
+  r.x = was.x; r.y = was.y; TF.cars.length = 0;
 });
 
 /* ---------- 6. the Quiet Yard keeps its fight ---------- */
@@ -277,4 +313,58 @@ test('6. a fought-out minute in the yard stays near it (the fight used to walk o
   const mean = sum / n;
   assert.ok(mean < 200, `on average ${mean.toFixed(0)} px from the yard (it was over 400)`);
   for (const w of G.ushers) w.alive = false; G.ushers.length = 0;
+});
+
+/* ---------- 6 (review). the leash lets go; three Watchers share the yard side ---------- */
+
+const F = await import(S + 'mind/fight.js');
+// A pavement tile with a wall on its west side and room to the east.
+function byWall() {
+  const { T, W, H, BUILD, tileAt } = world;
+  for (let y = 4; y < H - 4; y++) for (let x = 4; x < W - 6; x++) {
+    const c = { x: (x + 0.5) * T, y: (y + 0.5) * T };
+    if (tileAt(x - 1, y) === BUILD && tileAt(x - 1, y - 1) === BUILD && tileAt(x - 1, y + 1) === BUILD && [0, 1, 2, 3].every(i => world.openAt(c.x + i * T, c.y, 12)) && world.openAt(c.x, c.y - T, 12) && world.openAt(c.x, c.y + T, 12)) return c;
+  }
+  return null;
+}
+test('6. a yard behind a wall (no room on the yard side of her): the Watcher gives up the leash and swings', () => {
+  fresh();
+  const at = byWall(); assert.ok(at, 'a wall');
+  p.x = at.x; p.y = at.y;
+  const u = LN.lessonGuard(ag.spawnGuard(p, { quiet: true })); u.spawnT = 0; u.cool = 0; u.hold = 0; u.hunt = null;
+  u.yard = { x: at.x - 400, y: at.y };                 // the yard is on the far side of the building
+  u.x = at.x + 40; u.y = at.y;
+  let swung = 0;
+  for (let i = 0; i < 4 * 30 && !swung; i++) { G.t += 1 / 30; ag.updateGuard(u, 1 / 30); physics(u, 1 / 30); p.x = at.x; p.y = at.y; if (u.atk.phase === 'windup') swung = G.t; }
+  assert.ok(swung, 'it swings within 4 s instead of sliding along the wall');
+  u.alive = false; G.ushers.length = 0;
+});
+test('6. far off (over 190 px) the leash is off: it chases her the ordinary way', () => {
+  fresh();
+  const yard = LN.quietYard(); if (yard.fallback) return;
+  p.x = yard.x + 120; p.y = yard.y;
+  if (!world.walkPx(p.x, p.y)) return;
+  const u = LN.lessonGuard(ag.spawnGuard(p, { quiet: true })); u.yard = { x: yard.x, y: yard.y }; u.spawnT = 0; u.hold = 0;
+  u.x = p.x + 260; u.y = p.y;
+  F.FIGHT.log = {};
+  for (let i = 0; i < 10; i++) { G.t += 1 / 30; ag.updateGuard(u, 1 / 30); p.x = yard.x + 120; p.y = yard.y; }
+  assert.ok(!F.FIGHT.log.leashed, 'no leash at that range');
+  F.FIGHT.log = null; u.alive = false; G.ushers.length = 0;
+});
+test('6. a Trial of three yard Watchers: each takes its turn (none is crowded out of the yard side)', () => {
+  fresh();
+  const yard = LN.quietYard(); if (yard.fallback) return;
+  const me = { x: yard.x + 120, y: yard.y };
+  if (!world.walkPx(me.x, me.y)) return;
+  p.x = me.x; p.y = me.y;
+  const us = [0, 1, 2].map(i => { const u = LN.lessonGuard(ag.spawnGuard(p, { quiet: true })); u.yard = { x: yard.x, y: yard.y }; u.spawnT = 0; u.hp = u.maxHp = 9999; u.x = me.x + 50 * Math.cos(i * 2); u.y = me.y + 50 * Math.sin(i * 2); return u; });
+  const blows = new Map(us.map(u => [u, 0])), was = new Map();
+  for (let i = 0; i < 30 * 30; i++) {
+    G.t += 1 / 30;
+    for (const u of us) { ag.updateGuard(u, 1 / 30); physics(u, 1 / 30); if (u.atk.phase === 'windup' && was.get(u) !== 'windup') blows.set(u, blows.get(u) + 1); was.set(u, u.atk.phase); }
+    p.x = me.x; p.y = me.y; p.hp = p.maxHp; p.ko = 0; p.stun = 0; p.iframes = 0; p.kx = p.ky = 0;
+  }
+  const n = [...blows.values()];
+  assert.ok(n.every(b => b >= 2), `every one of the three swings at her: ${n.join(', ')}`);
+  for (const u of us) u.alive = false; G.ushers.length = 0;
 });

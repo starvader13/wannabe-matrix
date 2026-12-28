@@ -1418,16 +1418,27 @@ export const LEASH = { r: 70, k: 1.5 };
 function leashSide(u, o) {
   const y = u.yard;
   if (!y || o !== G.player || Math.hypot(o.x - y.x, o.y - y.y) < LEASH.r) return 0;
-  const want = leashTo(u, o), here = Math.atan2(u.y - o.y, u.x - o.x), da = angDiff(want, here);
+  const want = leashTo(u, o);
+  if (want == null) return 0;
+  const here = Math.atan2(u.y - o.y, u.x - o.x), da = angDiff(want, here);
   return Math.abs(da) < 0.25 ? 2 : da > 0 ? 1 : -1;             // 2: there, on the yard side of her: hold it
 }
 // Where round her a yard Watcher wants to stand while she is off the yard (the angle from her: between her and the
 // yard), or null: she is on it, or it is no yard Watcher. Measured (tools/ux/yard-drift.mjs): a fight follows her
 // swings, not its blows. She steps in and strikes towards whoever she fights, and chases what she knocks back, so with
 // it on the yard side of her every exchange carries her back in; on the road side, the fight went further out.
+// With more than one yard Watcher on her (a Trial of three), only the first of them (the one that came first) keeps
+// the leash; the rest fight as anywhere. All of them making for the yard side of her crowded it, and the third never
+// got a turn (review of Batch I). (Off, too, while it rests from the leash: src/mind/fight.js, no room there, or it
+// could not get round.)
+const idNo = w => parseInt(String(w.id).replace(/\D/g, ''), 10) || 0;
+function leashLead(u, o) {
+  for (const w of G.ushers) if (w !== u && w.yard && w.target === o && live(w) && !w.leaving && !w.dying && idNo(w) < idNo(u)) return false;
+  return true;
+}
 export function leashTo(u, o) {
   const y = u.yard;
-  if (!y || o !== G.player || o.roof || Math.hypot(o.x - y.x, o.y - y.y) < LEASH.r) return null;
+  if (!y || o !== G.player || o.roof || (u.leashRest || 0) > G.t || Math.hypot(o.x - y.x, o.y - y.y) < LEASH.r || !leashLead(u, o)) return null;
   return Math.atan2(y.y - o.y, y.x - o.x);
 }
 function circle(u, o, dt) {

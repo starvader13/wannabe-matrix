@@ -23,7 +23,7 @@ import { practiceBegin, practiceEnd } from './mind/senses.js';
 import { BOARD } from './mind/tally.js';
 import { deep } from './deep.js';
 import { live } from './combat.js';
-import { walkPx, girth, tileAt, ROAD, T } from './world.js';
+import { walkPx, openAt, girth, tileAt, ROAD, T } from './world.js';
 import { carOver } from './traffic.js';
 import { resetAction } from './player.js';
 import { checkpoint } from './checkpoint.js';
@@ -306,11 +306,13 @@ function near(at) {
 }
 // Where to put her back when a run ends: where she stood, unless a car has since stopped or parked on that spot (a long
 // replay, and the lights have changed: Batch I found her put back inside a car). Then the nearest spot clear of every
-// car, off the road if one is near enough, else the nearest clear one on it. On a roof, where she stood.
+// car and person, off the road if one is near enough, else the nearest clear one on it. On a roof, where she stood.
 export const CAR_PAD = 6;
 export function clearSpot(at, roof = false) {
   const g = girth(p() || { r: 11, kind: 'player' });
-  const free = (x, y) => walkPx(x, y) && !carOver(x, y, g, CAR_PAD);
+  // Room for her whole body (no wall, trunk or furniture), no car, and nobody standing there.
+  const free = (x, y) => openAt(x, y, g) && !carOver(x, y, g, CAR_PAD) &&
+    !G.ents.some(e => e !== p() && e.alive !== false && !e.away && !e.hidden && e.r && Math.hypot(e.x - x, e.y - y) < g + girth(e) + 2);
   if (roof || free(at.x, at.y)) return at;
   const road = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD;
   let onRoad = null;
