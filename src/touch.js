@@ -569,7 +569,8 @@ export function touchDown(id, x, y, now = performance.now()) {
   // A finger that came down on a conversation's choices once they were already on screen is a fresh one, not one
   // carried over from the page before (src/ui/screens.js choice rows decide what its tap does, Batch J).
   const d = G.dialog;
-  if (d && d.options && d.idx === d.pages.length - 1 && d.shown != null) { pt.dlg = d; pt.opts = d.options; }
+  // (pt.dlg is the talk it went down on, for every press; pt.onChoices only for one that came down on the choices.)
+  if (d && d.options && d.idx === d.pages.length - 1 && d.shown != null) { pt.onChoices = true; pt.opts = d.options; }
   return pt;
 }
 
@@ -630,7 +631,7 @@ export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
   const z = zoneAt(x, y, pt.list ? 2 : 6);
   // A row is taken where the finger lifts, if it began on a row of the same list (or on that very thing).
   if (z && z.tap && (pt.list ? !!z.over : z.key === pt.zone) && !(pt.rect && pt.rect.drag)) {
-    const fresh = !!pt.dlg && pt.dlg === G.dialog && pt.opts === G.dialog.options && z.key === pt.zone;
+    const fresh = !!pt.onChoices && pt.dlg === G.dialog && pt.opts === G.dialog.options && z.key === pt.zone;
     z.tap({ fresh, held: now - pt.t0 }); buzz(6); return;
   }
   if (pt.zone != null) return;
