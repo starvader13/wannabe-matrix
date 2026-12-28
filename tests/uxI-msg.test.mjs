@@ -279,7 +279,7 @@ test('the hint ladder starts at rung 1 when marked resumed, a new game at 0 (A13
   const leads = [['clock', 1]];
   GD.resetGuide(); GD.updateGuide(0.1, leads);
   assert.equal(G.guide.rung, 0, 'new game: no nudge yet');
-  GD.resetGuide().resume = true; GD.updateGuide(0.1, leads);
+  GD.resumeGuide(); GD.updateGuide(0.1, leads);      // (Batch J: the resume is for the step that was loaded: resumeGuide marks it)
   assert.equal(G.guide.rung, 1, 'Continue: the first nudge at once');
 });
 

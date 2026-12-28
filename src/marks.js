@@ -7,7 +7,8 @@ import { G } from './state.js';
 export function headMark(e, more) {
   if (e.bot) return more ? 'bot' : null;
   if (e.awake || G.stage < 2 || (e.cracked && Math.floor(G.t * 8) % 2)) return null;
-  const goal = e.doubt >= 3 || e === G.markWho;
+  // (A replay or a Trial on, src/mastery.js: the story's one is not the goal of practice, so no green over anyone.)
+  const goal = !G.mastery?.run && (e.doubt >= 3 || e === G.markWho);
   return goal ? 'goal' : more ? 'plain' : null;
 }
 // Where a floating word or number stands: a blow's number rides on whoever took it; nothing over Iris's own hurt.

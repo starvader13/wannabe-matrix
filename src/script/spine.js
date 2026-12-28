@@ -98,6 +98,8 @@ export const HALL_SPEECH = [
   [Nm.ruth, 'He asked me to keep an eye on you. Nineteen years. This is me keeping it.'],
   [Nm.ruth, 'When you can stand it, lie down. You go back in. You are going in for them, and they cannot walk out alone.'],
 ];
+// Told in two beats (Batch J, A14): after the tin, a moment while she looks down the row (src/ui.js scene beats).
+export const HALL_BEATS = { 6: `${Nm.ruth} looks down the third row, to the end cot.` };
 export const TIN_PAGE = 5;                         // the page on which Iris eats
 export const HALL_AGAIN = 'When you can stand it, lie down. You go back in. You are going in for them, and they cannot walk out alone.';
 export const COT_DARK = 'Your cot is dark';

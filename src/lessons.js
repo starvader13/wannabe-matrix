@@ -8,7 +8,7 @@
 //   Continue). The headless story smokes call initStory and never start lessons, so the story they play is unchanged.
 // - One lesson at a time. Each has steps; a step is passed by doing the thing `need` times (a chalk mark each), or by
 //   a checklist of things. Help climbs a four-rung ladder on idle time or misses (§3.4): a plainer line, a gold
-//   "go here", Ruth slowing the Watcher, then the wider dodge window offered and the skip pointed at.
+//   "go here", Ruth slowing the Watcher, then (a dodge step) her NOW called as each blow comes, and the skip pointed at.
 // - Only the fight in step 3 holds the story, and only once: in "Teach me", a Watcher beaten before it has been read
 //   sends one more. Everything else ends quietly after its window. Skipping is always there (Backspace held, or the
 //   pause menu's "Skip this lesson").
@@ -26,7 +26,7 @@ import { liveNotices } from './civic.js';
 import { cars } from './traffic.js';
 import { plaza, buildings, T, walkPx, roomAt, findPath, followPath, tileAt, ROAD, BUILD, TOWER_HALF, cityStamp } from './world.js';
 import { spawnGuard } from './agents.js';
-import { live } from './combat.js';
+import { live, telling } from './combat.js';
 import { LESSON } from './mind/fight.js';
 import { down, hit, device } from './input.js';
 import { sfx } from './audio.js';
@@ -914,25 +914,29 @@ export function skipLesson() {
   checkpoint();
   return true;
 }
-// The wider dodge window, taken as help: for this lesson only (Settings keeps it for good).
-export function takeAssist() {
-  const L = LS.active;
-  if (!L || !L.offer) return false;
-  LS.assist = true; L.offer = false;
-  say(L, 'any.assist'); float(FLOAT.wider);
-  return true;
-}
-export const assistOffered = () => !!LS.active?.offer;
-// The pause menu's rows while a lesson runs (src/ui/menu.js): the skip on every device, and the wider gap on offer.
+// The pause menu's rows while a lesson runs (src/ui/menu.js): the skip, on every device. (No wider dodge window is
+// offered mid-lesson any more, owner 2026-12-28: no easy mode. Settings › PLAY keeps Timing assist, off by default.)
 export function lessonRows() {
   const L = LS.active;
   // (I've played: no row while nothing is on screen to skip.)
   if (!LS.on || !L || !shown(L)) return [];
-  const rows = [{ name: 'Skip this lesson', note: `${teacherOf(L)}: ${line(L.id + '.title')}`, go: skipLesson }];
-  if (L.offer) rows.push({ name: 'Wider dodge window', note: 'for this lesson; Settings can keep it on', go: takeAssist });
-  return rows;
+  return [{ name: 'Skip this lesson', note: `${teacherOf(L)}: ${line(L.id + '.title')}`, go: skipLesson }];
 }
 
+// The third rung of a dodge step (where the wider gap used to be offered): a demonstration of when to press it. Each
+// time a lesson Watcher's blow at her enters its tell (src/combat.js telling: the window a dodge beats), a gold NOW
+// over her and a pip, once a blow, at the blow's own speed: nothing is slowed or widened by it.
+function showNow(L) {
+  const s = L.def.steps[L.step], q = p();
+  if (!L.demo || !s?.assist || !q || !shown(L)) return;
+  for (const u of G.ushers) {
+    if (!u.lesson || !u.atk) continue;
+    if (u.atk.phase !== 'windup') { u.nowCalled = false; continue; }
+    if (u.nowCalled || !telling(u, q)) continue;
+    u.nowCalled = true; L.nows = (L.nows | 0) + 1;
+    float(FLOAT.now); try { sfx('pip'); } catch (e) { /* no sound yet */ }
+  }
+}
 // Climb the ladder: a rung on idle time or misses, whichever comes first.
 function ladder(L) {
   const s = L.def.steps[L.step], lad = LADDER[s.ladder || L.def.ladder] || LADDER.place;
@@ -944,7 +948,7 @@ function ladder(L) {
     if (h) say(L, typeof h === 'function' ? h(L) : h);
     if (L.rung === 1 && shown(L)) sfx('pip');
     if (L.rung >= 2) for (const u of G.ushers) if (u.lesson) u.lessonSlow = 0.35;      // Ruth slows it
-    if (L.rung === 3 && s.assist && !LS.assist) L.offer = true;
+    if (L.rung === 3 && s.assist) L.demo = true;            // she calls the moment: NOW, at the blow's own speed (showNow)
   }
 }
 
@@ -1017,8 +1021,8 @@ export function updateLessons(dt) {
   if (LS.holdT >= 1) { LS.holdT = 0; skipLesson(); return; }
   L.t += dt; L.st += dt; L.idle += dt;
   if (cardUp()) LS.cardShownT += dt;
-  if (L.offer && hit('KeyE') && !G.hint) takeAssist();
   ladder(L);
+  showNow(L);
   // Ruth's slow holds for a Watcher stepping out after the help came (rung 2 and up).
   if (L.rung >= 2) for (const u of G.ushers) if (u.lesson && !u.lessonSlow) u.lessonSlow = 0.35;
   L.def.update?.(L, dt);
@@ -1343,7 +1347,7 @@ export function cardState() {
     goal, have, need, quiet: quietNow(L, s),
     items: s.items ? s.items.map(k => ({ text: line(L.id + '.' + k), done: !!L.items[k] })) : null,
     // (A step whose first word is its goal, as in Max's chair, is not quoted back under itself.)
-    line: L.line && G.t - lineFrom(L.line) < 7 && L.line.text !== goal ? L.line.text : '', age: L.t, rung: L.rung, offer: !!L.offer, steps: L.def.steps.length, step: L.step,
+    line: L.line && G.t - lineFrom(L.line) < 7 && L.line.text !== goal ? L.line.text : '', age: L.t, rung: L.rung, steps: L.def.steps.length, step: L.step,
   };
 }
 // A lesson about the street (a conversation, Max's chair, the count) while a real Watcher is on her: the card folds to

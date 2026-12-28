@@ -33,15 +33,24 @@ export function say(speaker, pages, onEnd, sub = '') {
 // A scene: one page each, from several speakers ([speaker, line, note beside the name]). locked: it can only be read
 // through, never closed (no Escape, no pad B, no Leave under a finger). options: shown on its last page.
 // onPage(d): called as each page comes up, after the speaker has changed.
-export function scene(lines, onEnd, { locked = false, options = null, onPage = null } = {}) {
+// beats: { page index: a small action } for a long speech told in beats (Batch J, A14: Ruth's in the Hall). Turning onto
+// such a page, the box steps away for BEAT s while the action is shown, then the page comes by itself; a key brings it
+// at once (that key turns no page, so nothing goes unread). Every page and word is kept.
+export const BEAT = 1.6;
+export function scene(lines, onEnd, { locked = false, options = null, onPage = null, beats = null } = {}) {
   const turn = d => { const l = lines[d.idx]; d.speaker = l[0]; d.sub = l[2] || ''; if (onPage) onPage(d); };
-  G.dialog = { speaker: '', sub: '', pages: lines.map(l => l[1]), idx: 0, options, onEnd, locked, onPage: turn };
+  G.dialog = { speaker: '', sub: '', pages: lines.map(l => l[1]), idx: 0, options, onEnd, locked, onPage: turn, beats };
   turn(G.dialog);
 }
 
 export function updateDialog() {
   const d = G.dialog;
   if (!d) return;
+  if (d.pause) {                                   // between two beats (scene beats): the next page waits a moment
+    if (G.t >= d.pause.until) d.pause = null;
+    else if (hit('KeyE', 'Enter', 'Space', 'Mouse0', 'NavOk', 'KeyZ')) { sfx('ui'); d.pause = null; }
+    return;
+  }
   if (d.options && d.idx === d.pages.length - 1) {
     for (let i = 0; i < Math.min(9, d.options.length); i++) {
       if (hit('Digit' + (i + 1), 'Numpad' + (i + 1)) && !d.options[i].disabled) { sfx('ui'); d.options[i].fn(); return; }
@@ -63,7 +72,7 @@ export function updateDialog() {
   if (hit('KeyE', 'Enter', 'Space', 'Mouse0', 'NavOk')) {
     sfx('ui');
     markRead(d);
-    if (d.idx < d.pages.length - 1) { d.idx++; if (d.onPage) d.onPage(d); }
+    if (d.idx < d.pages.length - 1) { d.idx++; if (d.onPage) d.onPage(d); if (d.beats?.[d.idx]) d.pause = { until: G.t + BEAT, text: d.beats[d.idx] }; }
     else { G.dialog = null; if (d.onEnd) d.onEnd(); }
   } else if (hit('KeyZ') && skipRead(d)) {
     // A page read before (a reload, a second play): Z, a pad's X or the SKIP chip on glass goes past it and every page
