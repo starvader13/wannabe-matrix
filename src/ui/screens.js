@@ -339,7 +339,11 @@ export function dialog(c, w, h, real) {
     return;
   }
   // Without number keys, a marker is moved down the list and the choice confirmed.
-  const chosen = onPad() ? d.sel ?? -1 : touch && d.touching ? d.sel ?? -1 : -1;
+  // On glass a choice's first moment (CHOICE_SURE) takes a tap only as a mark (d.lit): the rows stand a little back so
+  // the player sees it was a mark, and a second tap on that row, or a press held a beat, takes it (Batch J review: a
+  // finger tapping through the pages, or a double tap on Interact, must not choose).
+  const young = touch && !d.locked && (d.shown == null || performance.now() - d.shown < CHOICE_SURE);
+  const chosen = onPad() ? d.sel ?? -1 : touch && (d.touching || d.lit != null) ? d.sel ?? -1 : -1;
   if (touch && !d.locked) {
     // A finger takes a choice directly; this is the way out without choosing (a locked scene has none).
     const lx = right - (d.pages.length > 1 ? 150 : 44);
@@ -364,16 +368,28 @@ export function dialog(c, w, h, real) {
       text(c, note, right, y, 14, disabled && !real ? '#ffb29a' : dim, 500, 'right', noteWidth);
       space = Math.min(noteWidth, c.measureText(note).width) + 20;
     }
+    if (young && i !== chosen) c.globalAlpha = .62;
     text(c, o.label, left + 38, y, 16, disabled ? '#b0afa6' : color, disabled ? 400 : 600, 'left', right - left - space - 38);
+    c.globalAlpha = 1;
     const row = i;
     zone(c, left - 12, y - step / 2, right - left + 24, step, { key: 'choice' + i,
       over() { if (!disabled) { d.sel = row; d.touching = true; } },
-      // A finger pressed and lifted on this row, both after the choices were drawn (src/touch.js), is meant: it is
-      // taken without the moment's wait that keeps a carried-over finger from choosing (src/ui.js updateDialog).
-      tap(how) { if (!disabled) { d.sel = row; if (how && how.fresh) d.fresh = row; pressed.add('NavOk'); } } });
+      // how (from src/touch.js): fresh, pressed and lifted on this row with the choices already up; held, for how long.
+      // In the first moment a tap only marks the row, unless it is the second on a marked row or was held a beat;
+      // that one is taken at once (src/ui.js updateDialog lets d.fresh past its own wait). After it, a tap takes it.
+      tap(how) {
+        if (disabled) return;
+        d.sel = row;
+        if (how && (d.shown == null || performance.now() - d.shown < CHOICE_SURE)) {
+          if (!(how.fresh && (how.held >= CHOICE_HOLD || d.lit === row))) { d.lit = row; return; }
+          d.fresh = row;
+        }
+        d.lit = null; pressed.add('NavOk');
+      } });
   }
 }
 const shortChoice = option => option.label.length < 45;
+export const CHOICE_SURE = 600, CHOICE_HOLD = 120;   // ms: a choice's first moment on glass; a press held this long is meant
 
 // The card: DOUBT n/3, then WORDS, PROOF and TRUST, each lit once it has given its mark, with what it still needs.
 function card(c, k, x, y, width, h, color, dim, accent, compact) {
