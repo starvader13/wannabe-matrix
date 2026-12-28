@@ -313,7 +313,9 @@ export function clearSpot(at, roof = false) {
   // Room for her whole body (no wall, trunk or furniture), no car, and nobody standing there.
   const free = (x, y) => openAt(x, y, g) && !carOver(x, y, g, CAR_PAD) &&
     !G.ents.some(e => e !== p() && e.alive !== false && !e.away && !e.hidden && e.r && Math.hypot(e.x - x, e.y - y) < g + girth(e) + 2);
-  if (roof || free(at.x, at.y)) return at;
+  // Where she stood, if no wall or car took it: someone who wandered onto it steps aside (stepAside), never her (the
+  // lessons smoke: Yara strolled onto her spot during a Trial and she was put back a step off).
+  if (roof || (openAt(at.x, at.y, g) && !carOver(at.x, at.y, g, CAR_PAD))) return at;
   const road = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD;
   let onRoad = null;
   for (let r = 12; r <= 192; r += 12) for (let a = 0; a < 24; a++) {
@@ -324,6 +326,23 @@ export function clearSpot(at, roof = false) {
     if (r > 96) return onRoad;                               // (no pavement close by: the nearest clear bit of road)
   }
   return onRoad || at;
+}
+// Anyone standing where she has just been put back walks a step clear of her (a resident, or Ruth: never a Watcher).
+export function stepAside(at) {
+  const me = p(), g = girth(me || { r: 11, kind: 'player' });
+  for (const e of [...G.residents, G.oda]) {
+    if (!e || e === me || e.alive === false || e.away || e.hidden || !e.r) continue;
+    const need = g + girth(e) + 2, d = Math.hypot(e.x - at.x, e.y - at.y);
+    if (d >= need) continue;
+    const a = d > 0.5 ? Math.atan2(e.y - at.y, e.x - at.x) : Math.random() * Math.PI * 2;
+    let q = null;
+    for (let k = 0; k < 12 && !q; k++) {
+      const b = a + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 6;
+      const x = at.x + Math.cos(b) * need, y = at.y + Math.sin(b) * need;
+      if (openAt(x, y, girth(e)) && !carOver(x, y, girth(e), CAR_PAD)) q = { x, y };
+    }
+    if (q) { e.x = q.x; e.y = q.y; e.path = null; }
+  }
 }
 // The same short fade as the story's (src/story.js go): its middle moves her (src/story.js tickFade calls `then`).
 function fadeThen(then) { G.fade = { t: 0, dur: 1.2, to: 'here', done: false, then }; try { sfx('glitch'); } catch (e) { /* */ } }
@@ -457,7 +476,7 @@ function leave(r, how) {
   // (Stage 5, where she stood too: else a run in the street walks her off from a Warden kept waiting.)
   if (r.place === 'yard' || r.place === 'tower' || (r.place === 'here' && r.snap.warden)) {
     r.phase = 'out';
-    fadeThen(() => { const at = clearSpot(r.snap, r.snap.roof); putAt(at.x, at.y, r.snap.facing); p().roof = r.snap.roof; p().roofHeight = r.snap.roofHeight; restoreBody(r.snap); restoreStory(r.snap); });
+    fadeThen(() => { const at = clearSpot(r.snap, r.snap.roof); putAt(at.x, at.y, r.snap.facing); if (!r.snap.roof) stepAside(at); p().roof = r.snap.roof; p().roofHeight = r.snap.roofHeight; restoreBody(r.snap); restoreStory(r.snap); });
     return;
   }
   restoreBody(r.snap);

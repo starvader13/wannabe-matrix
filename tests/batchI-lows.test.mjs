@@ -260,6 +260,19 @@ test('1. put back clear of a car, she does not land on someone standing there, n
   r.x = was.x; r.y = was.y; TF.cars.length = 0;
 });
 
+test('1. someone who wandered onto where she stood: she goes back there exactly, and they step clear of her', () => {
+  fresh(); G.is3d = true; TF.cars.length = 0;
+  const k = kerb(), spot = k.pave || k.road;
+  const r = G.residents.find(x => x.alive !== false && !x.away);
+  const was = { x: r.x, y: r.y };
+  r.x = spot.x + 5; r.y = spot.y + 3;                 // strolled onto her spot during the run
+  assert.deepEqual(MA.clearSpot(spot), spot, 'where she stood, not a step off');
+  MA.stepAside(spot);
+  assert.ok(Math.hypot(r.x - spot.x, r.y - spot.y) >= world.girth(p) + world.girth(r), 'they are clear of her');
+  assert.ok(world.openAt(r.x, r.y, world.girth(r)), 'and standing somewhere open');
+  r.x = was.x; r.y = was.y;
+});
+
 /* ---------- 6. the Quiet Yard keeps its fight ---------- */
 
 test('6. off the yard, the yard Watcher steps round to the yard side of her before its next blow', () => {
