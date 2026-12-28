@@ -3,16 +3,19 @@
 // Claude Sonnet, asked by the server in words the server writes itself. Either way the answer is a playbook
 // target; the server checks every number against BOUNDS, moves the saved playbook only part of the way to it,
 // and saves it with the opponent model in save/hall.json, so the Shades remember Iris across sessions.
-// Without the server, the same rules run here and the lessons last until the page is closed.
+// Without the server, the same rules run here and the lessons last until the page is closed. A deployment (src/env.js)
+// never asks a server: the same rules run here and the lessons are kept in this browser's localStorage (KEY below).
 import { FIGHT } from './fight.js';
 import { BOUNDS, TACTICS, HABITS, defaults, cleanPlaybook, blend, balance } from './playbook.js';
 import { serialize, restore, makeModel, topHabits } from './wren.js';
 import { MODEL } from './model.js';
 import { pick } from '../prompts.js';
 import { Nm, Up } from '../names.js';
+import { PROD } from '../env.js';
 
 export const HALL = {
   ready: false,           // the server keeps a save for us
+  local: false,           // a deployment: the lessons are kept in this browser instead (localStorage)
   token: '',
   fights: 0,              // fights studied, all sessions
   coach: 'none',          // who settled the last lesson: 'model', 'local' or 'none'
@@ -76,6 +79,7 @@ export function learnFrom(sum) {
   if (!FIGHT.learn) return null;
   const target = localCoach(sum, FIGHT.want, FIGHT.model);
   FIGHT.want = blend(FIGHT.want, target, sum.shift); HALL.fights++; HALL.coach = 'local'; HALL.habits = namedHabits(FIGHT.model); HALL.version++;
+  saveLocal();
   if (!HALL.ready) return Promise.resolve(false);
   if (HALL.inflight) { if (HALL.queue.length < 4) HALL.queue.push(sum); return Promise.resolve(false); }
   return post(sum, target);
@@ -122,6 +126,7 @@ export function resetLearning() {
   FIGHT.want = defaults(); FIGHT.play = defaults(); FIGHT.model = makeModel(); FIGHT.log = null; FIGHT.shiftLeft = 0;
   HALL.fights = 0; HALL.coach = 'none'; HALL.focus = ''; HALL.habits = []; HALL.version++;
   HALL.gen++; HALL.inflight = false; HALL.queue = [];
+  if (HALL.local) { try { disk()?.removeItem(KEY); } catch { /* nothing kept */ } }
   if (!HALL.ready) return Promise.resolve(true);
   const gen = HALL.gen;
   return send({ kind: 'reset' }).then(r => {
@@ -156,7 +161,7 @@ export function watchWipe(open, page, now = performance.now()) {
 
 async function send(body) {
   if (HALL.transport) return HALL.transport(body);
-  if (typeof fetch !== 'function') return null;
+  if (PROD || typeof fetch !== 'function') return null;              // a deployment has no server: never ask
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const stop = ctl && setTimeout(() => ctl.abort(), 40000);           // the coach may think for a while; the game never waits
   try {
@@ -166,7 +171,8 @@ async function send(body) {
 }
 
 // In the browser: is there a save? Take what it remembers. Without serve.py this quietly learns in memory only.
-export async function initLearning() {
+export async function initLearning(prod = PROD) {
+  if (prod) { HALL.ready = false; return loadLocal(); }
   if (typeof location === 'undefined' || typeof fetch !== 'function') return false;
   try {
     const r = await fetch('/hall', { method: 'GET' });
@@ -177,6 +183,28 @@ export async function initLearning() {
     if (HALL.ready) { adopt(o.state, true); FIGHT.play = { ...FIGHT.want }; }
   } catch { HALL.ready = false; }
   return HALL.ready;
+}
+
+/* ---------- a deployment: kept in this browser ---------- */
+
+// The same state the server keeps in save/hall.json, checked the same way on the way back in (adopt, restore).
+export const KEY = 'bt.hall';
+const disk = () => { try { return globalThis.localStorage || null; } catch { return null; } };
+function saveLocal() {
+  if (!HALL.local) return;
+  try {
+    disk()?.setItem(KEY, JSON.stringify({ version: 2, epoch: HALL.epoch, fights: HALL.fights, playbook: FIGHT.want, wren: serialize(FIGHT.model),
+      coach: HALL.coach, focus: HALL.focus, habits: HALL.habits }));
+  } catch { /* private windows, full disks: the lessons last until the page closes */ }
+}
+// Turns local keeping on and takes in what an earlier visit left. Returns whether there was anything to take.
+export function loadLocal() {
+  HALL.local = true;
+  let o = null;
+  try { o = JSON.parse(disk()?.getItem(KEY) || 'null'); } catch { o = null; }
+  if (!o || typeof o !== 'object') return false;
+  adopt(o, true); FIGHT.play = { ...FIGHT.want };
+  return true;
 }
 
 /* ---------- the field notes page ---------- */

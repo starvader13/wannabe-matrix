@@ -4,6 +4,7 @@
 // the page never sees one. Everything it sends back is checked here: it can pick among the actions offered
 // and say a line, and nothing else. A late, refused or malformed answer is simply dropped.
 import { cleanPlan } from './schedule.js';
+import { PROD } from '../env.js';
 
 export const MODEL = {
   on: true,              // the player's switch (N, or ?mind=off)
@@ -78,7 +79,7 @@ export function ask(kind, payload, { key = null, wait = 3000 } = {}) {
 }
 
 async function fetchMind(body, wait) {
-  if (typeof fetch !== 'function') return null;
+  if (PROD || typeof fetch !== 'function') return null;          // a deployment has no model server: never ask
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const stop = ctl && setTimeout(() => ctl.abort(), wait + 200);
   try {
@@ -89,7 +90,9 @@ async function fetchMind(body, wait) {
 
 // In the browser only: ask the local server whether it has a model. Without serve.py, a key, or with
 // ?mind=off, this quietly leaves everything on the in-game brain.
-export async function initModel() {
+// A deployment (src/env.js) never asks: there is no server, and the in-game brain is the whole game.
+export async function initModel(prod = PROD) {
+  if (prod) { MODEL.ready = false; return false; }
   if (typeof location === 'undefined' || typeof fetch !== 'function') return false;
   try { if (/(^|[?&])mind=off\b/.test(location.search) || globalThis.localStorage?.getItem('mind') === 'off') MODEL.on = false; } catch {}
   try {
