@@ -158,3 +158,37 @@ None.
 - `src/switching.js`: item 4.
 - `tools/anim/scene.mjs`: optional `SCENE_SEED`.
 - New tools: `tools/cam/occlusion.mjs`, `tools/ux/title.mjs`, `tools/ux/lessons.mjs`.
+
+## Review fixes (second pass)
+
+1. **HIGH: the question's last note fell off phones.** `titleRowsLayout(rows, touch, ask, noteH, gap)` now gives each row's
+   middle (`ys`), the note's place (`noteAt`), the head line's place (`headAt`) and the stack's real `bottom`. Both `titleStack`
+   and the drawing use it, so they can't disagree any more. The old pitches are kept (touch 54, ask 58, desktop 68). The stack
+   tries, in order: 8 px gaps under the tagline, then 6 px, then dropping the tagline (the wordmark stays) at 8 or 6 px, then 4 px.
+   Only the question on phones and at 130% on desktop needs to drop the tagline. Every other screen keeps it.
+
+   Last note y (top–bottom), before → after:
+
+   | screen | before (99dc92c) | after |
+   |---|---|---|
+   | 568x320 | 314–328 (past the edge) | 294–308 |
+   | 667x375 | 366–380 (past the edge) | 347–363 |
+   | 844x390 | 388–400 (past the edge) | 362–378 |
+   | 1280x720 at 130% | 634–651 (strip rule at 644) | 619–636 |
+
+   Least gap on the question went from −1.2–2.9 px to 8 px.
+2. **The home-bar inset** is now `safe.b * w / (titleW || w)`. With a 21 px bar, the question sits 12 px over the bar on all three phones.
+3. **Off-screen speakers.** `onGlass(..., far = 0.5)` returns null once the box's middle is more than half a box past an edge.
+   Speech plates (via `placeSpeech`), word floaters, callouts and damage numbers then skip drawing, as they did before Batch I.
+4. **Max's introduction.** `tickSay` marks the line `naming`. The new `unsay(line)` in src/tick.js cuts it, clears its
+   `lastSaid` entry and resets `G.story.maxNamed`. switching.js uses it, so the next ask after a replay says the whole introduction.
+5. **Desktop title over the key strip.** The foot on desktop is now h − 76 − gap. Every desktop screen clears it by 5–18 px at 100% and 130%.
+6. **Plates with no room above** now try below the earlier plate. If neither way is clear, the later plate is not drawn.
+
+Tests:
+- tools/ux/title.mjs `screen()` now covers the continue, start-over, question and ending screens, phone and desktop, and an optional home bar.
+- New behavioural tests: the real 3D loop draws an edge plate whole and draws nothing for an off-screen speaker; a corner's
+  blades open round Iris and close again; the off-screen and no-room-above unit tests; Max is re-introduced after a cut.
+- Removed `KEEP > 0.5` and the source-grep test.
+- All six new checks fail on 99dc92c. The blade test fails on 7c89b52.
+- tests/batchE-ui.test.mjs grepped for the literal `-27`. It now greps for `headAt`.

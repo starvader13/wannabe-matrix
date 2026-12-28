@@ -27,24 +27,33 @@ export function clearBoxes() { now.length = 0; last.length = 0; }
 // Keep a box drawn over the world (a speech plate, a word over a head) whole on the glass (Batch I: a resident's line at
 // the left edge of a phone showed as "…uesday." on a dark plate cut by the screen's edge). x, y: where its middle wants
 // to be; w, h: its size; sw, sh: the screen; m: the margin it keeps; safe: a notch or home bar's insets { l, r, t, b }.
-// Returns its middle, moved in as little as it takes. All in the same pixels.
-export function onGlass(x, y, w, h, sw, sh, m = 6, safe = null) {
+// Returns its middle, moved in as little as it takes; or null when the box at its own place would not touch the screen at
+// all (its middle more than `far` of its size past an edge): someone off screen is not pinned to the edge, nothing is
+// drawn, as before. All in the same pixels.
+export function onGlass(x, y, w, h, sw, sh, m = 6, safe = null, far = 0.5) {
+  if (x + w * far < 0 || x - w * far > sw || y + h * far < 0 || y - h * far > sh) return null;
   const l = m + (safe?.l || 0), r = sw - m - (safe?.r || 0), t = m + (safe?.t || 0), b = sh - m - (safe?.b || 0);
   const cx = w >= r - l ? (l + r) / 2 : Math.min(r - w / 2, Math.max(l + w / 2, x));
   const cy = h >= b - t ? (t + b) / 2 : Math.min(b - h / 2, Math.max(t + h / 2, y));
   return { x: cx, y: cy };
 }
-// A speech plate's place: over the speaker (x, y), on the glass, and above any plate already drawn there this frame (a
-// later line stands over an earlier one, never across it). plates: [{ x, y, w }] so far, this one is added. h: the
-// plate's height; u: the lettering scale.
+// A speech plate's place: over the speaker (x, y), on the glass, and clear of any plate already drawn this frame: a later
+// line stands over an earlier one, or under it when there is no room above. plates: [{ x, y, w }] so far; this one is
+// added. h: the plate's height; u: the lettering scale. Null: not drawn (its speaker is off screen, or there is no
+// clear place for it: the earlier line is left readable).
 export function placeSpeech(x, y, w, h, plates, sw, sh, u = 1, safe = null) {
-  let at = onGlass(x, y, w, h, sw, sh, 6 * u, safe);
-  for (let k = 0; k < 4; k++) {
-    const over = plates.find(b => Math.abs(b.x - at.x) < (b.w + w) / 2 + 4 * u && Math.abs(b.y - at.y) < h + 3 * u);
-    if (!over) break;
-    at = onGlass(at.x, over.y - h - 4 * u, w, h, sw, sh, 6 * u, safe);
-    if (Math.abs(at.y - over.y) < h) break;            // no room above: stop rather than loop
+  const start = onGlass(x, y, w, h, sw, sh, 6 * u, safe);
+  if (!start) return null;
+  const hits = at => plates.find(b => Math.abs(b.x - at.x) < (b.w + w) / 2 + 4 * u && Math.abs(b.y - at.y) < h + 3 * u);
+  for (const dir of [-1, 1]) {
+    let at = start;
+    for (let k = 0; k < 6; k++) {
+      const over = hits(at);
+      if (!over) { plates.push({ x: at.x, y: at.y, w }); return at; }
+      const next = onGlass(at.x, over.y + dir * (h + 4 * u), w, h, sw, sh, 6 * u, safe, Infinity);
+      if (Math.abs(next.y - at.y) < 0.5) break;          // against the edge: no room this way
+      at = next;
+    }
   }
-  plates.push({ x: at.x, y: at.y, w });
-  return at;
+  return null;
 }

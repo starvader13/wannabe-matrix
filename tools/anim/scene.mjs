@@ -4,12 +4,13 @@
 import {registerHooks} from 'node:module';
 
 let ms=1000, frame, draws=0, seed=+(process.env.SCENE_SEED||321);
-const noop=()=>{},canvas=()=>{
+const noop=()=>{},contexts=[],canvas=()=>{
  const ctx=new Proxy({
     measureText:s=>({width:String(s).length*8}),
     createPattern:()=>({setTransform:noop}),createLinearGradient:()=>({addColorStop:noop}),createRadialGradient:()=>({addColorStop:noop}),
     getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(w*h*4)}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})
  },{get:(o,k)=>o[k]??noop});
+ contexts.push(ctx);
  return {getContext:()=>ctx,addEventListener:noop,style:{}};
 };
 const listeners={};
@@ -35,6 +36,7 @@ globalThis.localLoader={loadAsync};
 await import('../../src/main.js');
 
 export const {G}=globalThis;
+export {contexts};             // every 2D context handed out (a test can watch what is drawn on them)
 export const {_debug}=await import('../../src/render3d.js');
 export const {pressed,keys}=await import('../../src/input.js');
 // Every step runs a frame, still screens too: the loop's idle rates (src/loop.js) are for the battery, not for tests.

@@ -227,7 +227,7 @@ test('an ending reached is remembered and marked on the title', () => {
   G.over = null;
   CP.readTitle();
   assert.match(CP.doneText(), /COMPLETED/); assert.match(CP.doneText(), /LOGGED OUT/);
-  assert.match(src('ui/screens.js'), /label\(c, done, 0, -27/);
+  assert.match(src('ui/screens.js'), /label\(c, done, 0, headAt/);           // (over Continue, as high as a note is under it: Batch I)
 });
 
 test('the title footer offers only keys that work there: V switches the calm camera, H is not offered', () => {

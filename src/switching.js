@@ -12,7 +12,7 @@ import { G, feed, emit } from './state.js';
 import { hit } from './input.js';
 import { hall } from './hall.js';
 import { openFeed, closeFeed, anyUnlocked } from './hacks.js';
-import { tickSay } from './tick.js';
+import { tickSay, unsay } from './tick.js';
 import { sfx } from './audio.js';
 import { lineClear } from './world.js';
 import { dist } from './util.js';
@@ -206,7 +206,7 @@ export function updateSwitching(dt, back) {
   if (G.mastery?.run) {
     if (G.switchPrompt && !tips.switched) {
       G.switchPrompt = false; G.switchPromptAt = null;
-      if (G.switchLine && G.tickLine === G.switchLine) G.tickLine.until = Math.min(G.tickLine.until, G.t + 0.2);
+      if (G.switchLine && G.tickLine === G.switchLine) unsay(G.switchLine);      // (his introduction with it, if it was in it)
     }
     G.switchAge = 0; G.switchLine = null;
     return;

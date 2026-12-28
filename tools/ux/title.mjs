@@ -1,7 +1,7 @@
 // The title's Continue rows on glass (Batch I, stream iCam item 3): how much room the saved game's line has between the
 // CONTINUE button above it and the NEW GAME row below it, in CSS px, on phones, at 100% and 130% Text size.
 //   node tools/ux/title.mjs            this tree           SRC=/path/to/src/ node tools/ux/title.mjs   another tree
-// Also run by tests/batchI-title.test.mjs (rows()).
+// Also run by tests/batchI-hud.test.mjs (screen()).
 const SRC = process.env.SRC ? 'file://' + process.env.SRC.replace(/\/?$/, '/') : new URL('../../src/', import.meta.url).href;
 const mem = new Map();
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
@@ -28,30 +28,47 @@ function rec() {
   return o;
 }
 const SAVE = { stage: 4, freed: [{ id: 'r1' }], goal: 6, t: 3 * 60 + 12 };
-// One title frame: the CONTINUE button's box, the save line's box, the NEW GAME row's box, and the gaps between.
-export function rows(w, h, textSize = 100) {
-  mem.clear(); forgetSettings(); useDevice('touch'); setSetting('textSize', textSize / 100);
+const { titleRows, title: saved0 } = await import(SRC + 'checkpoint.js');
+// One title frame on a screen of the title: 'continue' (a saved game: CONTINUE with its note, NEW GAME), 'confirm' (START
+// OVER with its warning, KEEP MY SAVE), 'ask' (ONE THING FIRST, two answers each with a note), 'done' (an ending reached:
+// its line over CONTINUE). dev 'touch' or 'keys'; safeB: a home bar, CSS px. Returns the rows' parts top to bottom
+// ({ what, box }), the least gap between neighbours, the gap from the tagline to the first, and from the last to the foot
+// (the screen's edge less the home bar on glass, the strip of keys' rule with keys). All CSS px.
+export function screen(w, h, { textSize = 100, kind = 'continue', dev = 'touch', safeB = 0 } = {}) {
+  mem.clear(); forgetSettings(); useDevice(dev); setSetting('textSize', textSize / 100);
   Object.assign(G, { started: false, over: null, help: false, menu: null, dialog: null, code: false, view: { ...(G.view || {}), w, h }, dpr: 1 });
-  T.pad.w = w; T.pad.h = h;
-  Object.assign(title, { save: { ...SAVE }, bad: false, sel: 0, confirm: false, read: true, ask: false, done: null });
+  T.pad.w = w; T.pad.h = h; T.setSafe(0, 0, 0, safeB);
+  Object.assign(title, { save: { ...SAVE }, bad: false, sel: kind === 'confirm' ? 1 : 0, confirm: kind === 'confirm', read: true, ask: kind === 'ask', done: kind === 'done' ? { last: 'the door is open', n: 1 } : null });
   let r;
   for (let i = 0; i < 3; i++) { r = rec(); drawHUD(r, w, h, null); }
-  const note = r.said.find(t => /played/.test(t.s)), cont = r.said.find(t => t.s === 'CONTINUE'), fresh = r.said.find(t => t.s === 'NEW GAME');
-  // the key box: a filled box level with the word CONTINUE, left of it
-  const mid = b => (b[1] + b[3]) / 2;
-  const key = r.boxes.filter(b => !b.line && cont && Math.abs(mid(b.box) - mid(cont.box)) < 4 && b.box[2] <= cont.box[0] + 1).pop();
-  const quietKey = r.boxes.filter(b => b.line && fresh && Math.abs(mid(b.box) - mid(fresh.box)) < 4).pop();
-  const above = key ? Math.max(key.box[3], cont.box[3]) : cont?.box[3];
-  const below = quietKey ? Math.min(quietKey.box[1], fresh.box[1]) : fresh?.box[1];
-  return { w, h, textSize, note: note && { s: note.s, box: note.box, px: note.px }, cont: key?.box, fresh: quietKey?.box,
-    gapAbove: note && above != null ? note.box[1] - above : null, gapBelow: note && below != null ? below - note.box[3] : null,
-    tagGap: (() => { const t = r.said.find(q => q.s === 'Nobody logged out.'); return t && key ? Math.min(key.box[1], cont.box[1]) - t.box[3] : null; })(),
-    offRight: note ? Math.max(0, note.box[2] - w) : 0, roomBelow: quietKey ? h - quietKey.box[3] : null };
+  T.setSafe(0, 0, 0, 0);
+  const mid = b => (b[1] + b[3]) / 2, parts = [];
+  for (const row of titleRows()) {
+    const name = r.said.find(t => t.s === row.name);
+    if (!name) continue;
+    const key = r.boxes.filter(b => Math.abs(mid(b.box) - mid(name.box)) < 4 && b.box[2] <= name.box[0] + 1 && b.box[2] > name.box[0] - 80).pop();
+    const box = key ? [key.box[0], Math.min(key.box[1], name.box[1]), name.box[2], Math.max(key.box[3], name.box[3])] : name.box;
+    parts.push({ what: row.name, box });
+    if (row.note) { const n = r.said.find(t => t.s === row.note); if (n) parts.push({ what: 'note: ' + row.note, box: n.box, px: n.px }); }
+  }
+  const head = r.said.find(t => /HOW DO YOU LIKE|COMPLETED/.test(t.s));
+  if (head) parts.push({ what: 'head', box: head.box });
+  parts.sort((a, b) => a.box[1] - b.box[1]);
+  let least = Infinity, where = '';
+  for (let i = 1; i < parts.length; i++) { const g = parts[i].box[1] - parts[i - 1].box[3]; if (g < least) { least = g; where = parts[i - 1].what + ' / ' + parts[i].what; } }
+  const tag = r.said.find(q => q.s === 'Nobody logged out.'), first = parts[0], last = parts[parts.length - 1];
+  const foot = dev === 'touch' ? h - safeB : h - 76;
+  return { w, h, textSize, kind, dev, safeB, parts, least, where, tagGap: tag && first ? first.box[1] - tag.box[3] : null, footGap: last ? foot - last.box[3] : null,
+    offRight: Math.max(0, ...parts.map(p => p.box[2] - w)), notePx: Math.min(...parts.filter(p => p.px).map(p => p.px)) };
 }
 export const SIZES = [[568, 320], [667, 375], [844, 390]];
+export const KINDS = ['continue', 'confirm', 'ask', 'done'];
 if (process.argv[1]?.endsWith('title.mjs')) {
-  for (const ts of [100, 130]) for (const [w, h] of SIZES) {
-    const r = rows(w, h, ts);
-    console.log(`${w}x${h} text ${ts}%: line over CONTINUE ${r.tagGap?.toFixed(1)}px  save line ${r.note?.px.toFixed(1)}px  gap to CONTINUE ${r.gapAbove?.toFixed(1)}px  gap to NEW GAME ${r.gapBelow?.toFixed(1)}px  NEW GAME to the foot ${r.roomBelow?.toFixed(0)}px  ${r.offRight ? 'OFF SCREEN ' + r.offRight.toFixed(0) : ''}  "${r.note?.s}"`);
+  const f = v => v == null ? '-' : v.toFixed(1);
+  const show = r => console.log(`${r.dev} ${r.w}x${r.h} ${r.kind.padEnd(8)} text ${r.textSize}%${r.safeB ? ' bar ' + r.safeB : ''}: least gap ${f(r.least)} (${r.where})  tagline ${f(r.tagGap)}  foot ${f(r.footGap)}${r.offRight ? '  OFF RIGHT' : ''}`);
+  for (const kind of KINDS) for (const ts of [100, 130]) {
+    for (const [w, h] of SIZES) show(screen(w, h, { textSize: ts, kind }));
+    show(screen(1280, 720, { textSize: ts, kind, dev: 'keys' }));
   }
+  for (const [w, h] of SIZES) show(screen(w, h, { kind: 'ask', safeB: 21 }));
 }

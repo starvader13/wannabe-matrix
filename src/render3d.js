@@ -1777,7 +1777,9 @@ function overlayCity(list, heights) {
       if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
       const w = ctx.measureText(f.text).width, pad = 7 * u, bw = w + 2 * pad, bh = 21 * u;
       // Whole on the glass (src/ui/boxes.js), and two speakers close together: the later line above the earlier one.
-      const at = placeSpeech(qs.x, qs.y - 6 * u * Math.min(1, f.t / 0.3), bw, bh, plates, view.w, view.h, u, thumbs.safe), x = at.x, y = at.y;
+      const at = placeSpeech(qs.x, qs.y - 6 * u * Math.min(1, f.t / 0.3), bw, bh, plates, view.w, view.h, u, thumbs.safe);
+      if (!at) continue;                                // (its speaker off screen, or no clear place for it)
+      const x = at.x, y = at.y;
       ctx.fillStyle = 'rgba(16,14,13,0.62)';
       ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2 - pad, y - 10.5 * u, w + 2 * pad, 21 * u, 10 * u) : ctx.rect(x - w / 2 - pad, y - 10.5 * u, w + 2 * pad, 21 * u); ctx.fill();
       ctx.fillStyle = `rgb(${BONE_RGB})`; ctx.fillText(f.text, x, y);
@@ -1794,7 +1796,7 @@ function overlayCity(list, heights) {
     ctx.strokeStyle = 'rgba(20,16,14,0.8)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
     ctx.fillStyle = f.text === 'BETWEEN TICKS' ? '#ff6a4a' : `rgb(${BONE_RGB})`;
     const g = onGlass(q.x, q.y - (1 - (1 - k) ** 3) * 26 * u - 66 * u - f.row * 17 * u, ctx.measureText(f.text).width + 6, 15 * u, view.w, view.h, 6 * u, thumbs.safe);
-    ctx.strokeText(f.text, g.x, g.y); ctx.fillText(f.text, g.x, g.y);
+    if (g) { ctx.strokeText(f.text, g.x, g.y); ctx.fillText(f.text, g.x, g.y); }
   }
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   ctx.globalAlpha = 1;
@@ -1840,9 +1842,11 @@ function drawCallouts() {
     ctx.strokeStyle = 'rgba(20,16,14,0.8)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
     ctx.fillStyle = f.text === 'COUNTER' || f.text === 'BETWEEN TICKS' ? '#ff6a4a' : `rgb(${BONE_RGB})`;
     let y = q.y - (1 - (1 - k) ** 3) * 26 * u - (dmg ? 44 : 66) * u - how.row * (dmg ? 26 : 17) * u;
-    const tw = ctx.measureText(f.text).width + 8, cx = onGlass(q.x, y, tw, sz + 6, view.w, view.h, 6 * u, thumbs.safe).x;
+    const tw = ctx.measureText(f.text).width + 8, g0 = onGlass(q.x, y, tw, sz + 6, view.w, view.h, 6 * u, thumbs.safe);
+    if (!g0) continue;                                  // (whoever it is over is off screen)
+    const cx = g0.x;
     if (how.lead && G.tagBoxes?.length) y = clearOf(cx, y, tw, sz + 6, G.tagBoxes, 70);
-    y = onGlass(cx, y, tw, sz + 6, view.w, view.h, 6 * u, thumbs.safe).y;
+    y = onGlass(cx, y, tw, sz + 6, view.w, view.h, 6 * u, thumbs.safe, Infinity).y;
     ctx.strokeText(f.text, cx, y); ctx.fillText(f.text, cx, y);
   }
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';

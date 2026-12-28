@@ -2,8 +2,7 @@
 // held back in practice, and the LESSONS page's gold box with air round its chalk.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { rows, SIZES as TITLE_SIZES } from '../tools/ux/title.mjs';
+import { screen, SIZES as TITLE_SIZES, KINDS } from '../tools/ux/title.mjs';
 import { chosen, SIZES as PAGE_SIZES } from '../tools/ux/lessons.mjs';
 import { onGlass, placeSpeech } from '../src/ui/boxes.js';
 import { G } from '../src/state.js';
@@ -37,26 +36,53 @@ test('item 2: two speakers side by side at the edge stack, both whole', () => {
   assert.ok(Math.abs(one.y - two.y) >= 21, 'the later one stands above, not across');
 });
 
-test('item 2: the 3D view draws its speech plates, words and callouts through onGlass', () => {
-  const src = readFileSync(new URL('../src/render3d.js', import.meta.url), 'utf8');
-  assert.match(src, /placeSpeech\(qs\.x/, 'speech plates');
-  assert.equal((src.match(/onGlass\(/g) || []).length >= 3, true, 'words over heads and the callouts');
-  assert.doesNotMatch(src, /ctx\.fillText\(f\.text, qs\.x, y\)/, 'no plate drawn at the raw anchor');
+test('item 2: a box whose anchor is off the screen is not pinned to the edge: nothing is placed', () => {
+  // (Within half a box of the edge it is still moved in whole; further out it is someone off screen.)
+  assert.ok(onGlass(-100, 180, 260, 21, 667, 375, 6), 'half off at the left: moved in');
+  assert.equal(onGlass(-140, 180, 260, 21, 667, 375, 6), null, 'wholly off at the left');
+  assert.equal(onGlass(820, 180, 260, 21, 667, 375, 6), null, 'off at the right');
+  assert.equal(onGlass(300, -30, 260, 21, 667, 375, 6), null, 'above the top');
+  assert.equal(onGlass(300, 420, 260, 21, 667, 375, 6), null, 'below the foot');
+  assert.equal(placeSpeech(-400, 150, 240, 21, [], 667, 375, 1), null, 'a speaker off screen says nothing on it');
+});
+
+test('item 2: a second speaker at the top edge, no room above: the later plate goes under the earlier one, not across it', () => {
+  const plates = [];
+  const one = placeSpeech(300, 10, 240, 21, plates, 667, 375, 1);
+  const two = placeSpeech(320, 10, 240, 21, plates, 667, 375, 1);
+  assert.ok(one && two);
+  assert.ok(two.y - one.y >= 21, `under it: ${one.y} then ${two.y}`);
+  assert.equal(plates.length, 2);
 });
 
 /* ---------- item 3: the title's save line has room on a phone ---------- */
 
-test('item 3: the saved game line keeps 8 px from CONTINUE and from NEW GAME, at 100% and 130% text, on three phones', () => {
-  for (const ts of [100, 130]) for (const [w, h] of TITLE_SIZES) {
-    const r = rows(w, h, ts), at = `${w}x${h} ${ts}%`;
-    assert.ok(r.note, at + ': the save line is drawn');
-    assert.match(r.note.s, /Waking the district · 1 of 6 freed {2}· {2}3 min played/);
-    assert.ok(r.gapAbove >= 7.5, `${at}: ${r.gapAbove} px under CONTINUE`);
-    assert.ok(r.gapBelow >= 7.5, `${at}: ${r.gapBelow} px over NEW GAME`);
-    assert.ok(r.tagGap >= 7.5, `${at}: ${r.tagGap} px between "Nobody logged out." and CONTINUE`);
-    assert.ok(r.roomBelow >= 12, `${at}: NEW GAME ${r.roomBelow} px from the foot`);
+test('item 3: every title screen (continue, start over, the question, an ending) keeps its rows apart, under the tagline and over the foot, on phones and desktop, 100% and 130%', () => {
+  for (const kind of KINDS) for (const ts of [100, 130]) for (const [w, h, dev] of [...TITLE_SIZES.map(([a, b]) => [a, b, 'touch']), [1280, 720, 'keys']]) {
+    const r = screen(w, h, { textSize: ts, kind, dev }), at = `${dev} ${w}x${h} ${kind} ${ts}%`;
+    assert.ok(r.parts.length >= 3, `${at}: drawn (${r.parts.map(p => p.what).join(', ')})`);
+    assert.ok(r.least >= 5.9, `${at}: ${r.least.toFixed(1)} px between ${r.where}`);
+    if (r.tagGap != null) assert.ok(r.tagGap >= 5.9, `${at}: ${r.tagGap.toFixed(1)} px under the tagline`);
+    assert.ok(r.footGap >= (dev === 'touch' ? 11.9 : 5.9), `${at}: ${r.footGap.toFixed(1)} px over the ${dev === 'touch' ? 'foot' : 'strip of keys'}`);
     assert.equal(r.offRight, 0, at);
-    assert.ok(r.note.px >= 12, `${at}: the floor holds (${r.note.px} px)`);
+    assert.ok(r.notePx >= 11.99, `${at}: the floor holds (${r.notePx})`);
+  }
+  // the saved game's own line: 8 px clear of CONTINUE and NEW GAME on the three phones
+  for (const [w, h] of TITLE_SIZES) {
+    const r = screen(w, h, { kind: 'continue' });
+    assert.match(r.parts.find(p => /played/.test(p.what)).what, /Waking the district · 1 of 6 freed {2}· {2}3 min played/);
+    assert.ok(r.least >= 7.9, `${w}x${h}: ${r.least}`);
+  }
+});
+
+test('item 3: a home bar lifts the rows clear of it (the question, the tallest screen)', () => {
+  // (21: a phone's home bar on its side. 34, upright-sized, on the shortest phone: the last fallback, 4 px gaps.)
+  for (const [w, h] of TITLE_SIZES) for (const bar of [21, 34]) {
+    const r = screen(w, h, { kind: 'ask', safeB: bar }), plain = screen(w, h, { kind: 'ask' });
+    assert.ok(r.footGap >= 11.9, `${w}x${h} bar ${bar}: ${r.footGap.toFixed(1)} px over the bar`);
+    assert.ok(r.least >= (bar > 21 ? 3.9 : 5.9), `${w}x${h} bar ${bar}: ${r.least.toFixed(1)} px between ${r.where}`);
+    const last = p => p.parts[p.parts.length - 1].box[3];
+    assert.ok(last(r) <= last(plain) - bar + 13, `${w}x${h}: the bar moved the rows up (${last(plain).toFixed(0)} -> ${last(r).toFixed(0)})`);
   }
 });
 
@@ -84,6 +110,20 @@ test('item 4: in a replay Max does not ask to be played; an ask already up is wi
   assert.equal(G.switchPrompt, false);
   assert.ok(G.tickLine.until <= G.t + 0.21, 'the line is cut short');
   MS.run = null;
+});
+
+test('item 4: if the cut line was the one where Max says who he is, he says it again when he asks again', () => {
+  street(); G.story = {}; G.tickLine = null;
+  for (let i = 0; i < (SW.promptAfter + 1) * 10; i++) { G.t += 0.1; updateSwitching(0.1, () => {}); }
+  assert.ok(G.switchPrompt && G.story.maxNamed, 'the first ask names him');
+  const first = G.tickLine.text;
+  MS.run = { kind: 'replay', id: 'shoulder', phase: 'in' }; updateSwitching(0.1, () => {});
+  assert.equal(G.story.maxNamed, false, 'cut short: not counted said');
+  MS.run = null;
+  for (let i = 0; i < (SW.promptAfter + 1) * 10; i++) { G.t += 0.1; updateSwitching(0.1, () => {}); }
+  assert.ok(G.switchPrompt, 'asked again');
+  assert.equal(G.tickLine.text, first, 'with his introduction, word for word');
+  assert.ok(G.story.maxNamed);
 });
 
 /* ---------- item 5: the LESSONS page's gold box keeps air round its lettering and chalk ---------- */

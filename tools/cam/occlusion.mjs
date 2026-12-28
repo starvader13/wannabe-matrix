@@ -29,7 +29,7 @@ const S = 1 / T;
 const ray = new THREE.Raycaster(), from = new THREE.Vector3(), to = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Vector3();
 
 let begun = false;
-function begin() {
+export function begin() {
   if (begun) return; begun = true;
   step(); pressed.add('Enter'); step(); pressed.add('ArrowDown'); step(); pressed.add('Enter'); for (let i = 0; i < 60; i++) step();
   G.rank = 3; G.stage = 4;
