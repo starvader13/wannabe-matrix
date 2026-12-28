@@ -8,7 +8,7 @@ import { knockedDown } from './reactions.js';
 import { ATK, startAttack, updateAttack, hooks, newFighter, live, targetable, HURT } from './combat.js';
 import { mod } from './deep.js';
 import { sfx } from './audio.js';
-import { fire } from './guns.js';
+import { fire, PISTOL, sinceBolt } from './guns.js';
 import { BIND, mindOf, mindTick, tickWorld, takeOver, handBack, directed, gossip, newsToShare, planFor, planDone, planMiss, finishReport, saferPoint, wary, perform, startReport } from './mind/brain.js';
 import { hunt, hunts, brief, lost, ground } from './mind/hunt.js';
 import { tell, known } from './mind/tally.js';
@@ -1202,6 +1202,7 @@ const VARIANT = {
 
 // The share of plain Watchers sent with a pistol, by act (Batch H: gunfire was 40-50% of an active player's damage from
 // the first rescue on).
+const otherAim = (u, o) => G.ushers.some(m => m !== u && m.aimT > 0 && m.gun && m.target === o && m.variant !== 'caller');
 export const GUN_CHANCE = [0, 0.25, 0.45, 0.45];
 export function spawnGuard(target, opts = {}) {
   const pt = spawnPoint(opts.at || target);           // sent to where Lethe believes the target is
@@ -1378,7 +1379,9 @@ export function updateGuard(u, dt) {
       return;
     }
     const clear = d > 90 && d < 440 && lineClear(u, o) && !covered(u, o);
-    if (clear && u.shotCd <= 0 && myTurn(u, o)) { u.aimT = 0.6; u.shotCd = rand(1.9, 2.7); return; }      // a raised pistol takes its turn like a blow (src/mind/fight.js token)
+    // A raised pistol takes its turn like a blow (src/mind/fight.js token), waits while another is raised at her, and
+    // waits out the gap after the last bolt fired at her, whoever fired it (src/guns.js PISTOL).
+    if (clear && u.shotCd <= 0 && myTurn(u, o) && sinceBolt() >= PISTOL.gap && !otherAim(u, o)) { u.aimT = PISTOL.aim; u.shotCd = rand(1.9, 2.7); return; }
     if (clear && d < 210) { u.facing = Math.atan2(o.y - u.y, o.x - u.x); return; }
   }
   // Iris gets the fight mind (mind/fight.js): it reads her, picks tactics, and works with the other Shades.

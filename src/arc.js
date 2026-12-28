@@ -9,7 +9,7 @@
 //   letting go  when the Warden falls, everyone Lethe still holds stops and faces the tower. Nobody is driving.
 // Nothing here blocks the rescues: a set piece that is ignored simply ends, on Lethe's terms.
 import { G, feed, tally, think, listen, emit } from './state.js';
-import { T, PW, PH, plaza, randomWalkPoint, findPath } from './world.js';
+import { T, PW, PH, plaza, randomWalkPoint, findPath, roomAt, lineClear, places } from './world.js';
 import { dist } from './util.js';
 import { live } from './combat.js';
 import { sfx } from './audio.js';
@@ -223,6 +223,31 @@ export function keeperFell() {
   for (const u of G.ushers) if (u.target === G.player) u.leaving = true;
   look({ at: plaza.tower, r: 700, dur: 4, speak: false });
   tickSay(FINISH.argus, { dur: 10, log: true });
+}
+
+// Knocked down by the Warden (or anyone, while it is after her): she does not wake on her doorstep across the district
+// and walk all the way back to it (Batch I, the audit). She comes to down the street from it, RISE.r away, on open
+// pavement it can see, on the side nearest the café (where the fight is meant to be: Adrian's window table), or her
+// own door if the café is not about. It is no help: the Warden is whole as it was, and the knockout still counts.
+// Returns the spot, or null when there is no Warden fight (then the doorstep, as before).
+export const RISE = { r: 300, steps: 16 };
+export function riseNearWarden(p = G.player) {
+  const K = G.registrar;
+  if (!p || !K || !K.alive || K.leaving || K.dying || G.wardenWait || !isFinite(K.x)) return null;
+  const cafe = places.cafe?.[0]?.door, home = p.home?.door, to = cafe || home;
+  const want = to ? Math.atan2(to.y - K.y, to.x - K.x) : 0;
+  let best = null, bs = Infinity;
+  for (const r of [RISE.r, RISE.r * 0.8, RISE.r * 1.25]) {
+    for (let i = 0; i < RISE.steps; i++) {
+      const a = want + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI * 2 / RISE.steps);
+      const x = K.x + Math.cos(a) * r, y = K.y + Math.sin(a) * r;
+      if (x < T || y < T || x > PW - T || y > PH - T || !roomAt(x, y, (p.r || 9) + 2) || !lineClear(K, { x, y })) continue;
+      const s = Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
+      if (s < bs) { bs = s; best = { x, y }; }
+    }
+    if (best) return best;
+  }
+  return null;
 }
 
 // Someone being woken (Iris's channel beside them), defended, or awake and still inside: no set piece starts.
