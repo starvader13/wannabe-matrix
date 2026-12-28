@@ -17,6 +17,9 @@ export const ANALYTICS = { script: [], connect: ['https://us.i.posthog.com'] }; 
 export const DATA = ['src/anim/sprint.json'];
 // From src/: files no page imports, left out on purpose. (src/mind/index.js: a barrel for the node tools.)
 export const LEFT_OUT = ['src/mind/index.js'];
+// The app icons, as index.html, privacy.html and manifest.webmanifest name them (icons/icon.svg and icon-maskable.svg
+// are the sources the PNGs are drawn from, and are not shipped).
+export const ICONS = ['icons/favicon.svg', 'icons/favicon-32.png', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 // From vendor/: three.js's licence, beside the modules the imports reach.
 export const VENDOR_EXTRA = ['vendor/three/LICENSE'];
 

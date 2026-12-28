@@ -4,7 +4,8 @@
 // taken only if it is that same folder). It is emptied first, except .vercel/ (the Vercel CLI's project link). The
 // page code is copied as is, except src/env.js, which gets PROD baked on.
 //
-// What is copied: index.html, ui.css, manifest.webmanifest, privacy.html/.css, vercel.json, THIRD_PARTY_NOTICES.txt;
+// What is copied: index.html, ui.css, manifest.webmanifest, privacy.html/.css, the icons in ICONS, vercel.json,
+// THIRD_PARTY_NOTICES.txt;
 // from src/ and vendor/ only the modules the page's imports reach (walked from its two scripts and the import map),
 // the data files in DATA, and three.js's LICENSE; and the runtime assets the source asks for (read from the lists in
 // the source below, so a new model or sound cannot be forgotten), plus their light copies in assets-lite/ for phones.
@@ -19,7 +20,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, wri
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RELEASE, KEEP, releaseDir, wipeRelease } from './guard.mjs';
-import { DATA, VENDOR_EXTRA, ENTRIES, importWalk, planSource, isLink, vercel } from './plan.mjs';
+import { DATA, VENDOR_EXTRA, ICONS, ENTRIES, importWalk, planSource, isLink, vercel } from './plan.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
@@ -85,7 +86,7 @@ const copy = (from, to = from) => {
   mkdirSync(dirname(join(out, to)), { recursive: true });
   cpSync(src, join(out, to), { filter: s => { if (isLink(s)) { problem('refusing a link: ' + relative(root, s)); return false; } return true; } });
 };
-for (const f of ['index.html', 'ui.css', 'manifest.webmanifest', 'privacy.html', 'privacy.css', ...SHIP]) copy(f);
+for (const f of ['index.html', 'ui.css', 'manifest.webmanifest', 'privacy.html', 'privacy.css', ...ICONS, ...SHIP]) copy(f);
 for (const a of ASSETS) copy('assets/' + a);
 // Phones: the light copies, only of files that are shipped, and a manifest that lists exactly those.
 const liteAll = JSON.parse(read('assets-lite/manifest.json'));
@@ -125,7 +126,7 @@ const SECRET = [
   ['Slack token', /\bxox[abpr]-[A-Za-z0-9-]{10,}/], ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/], ['PostHog personal key', /\bphx_[A-Za-z0-9]{20,}/],
   ['assigned secret', /\b(api[_-]?key|secret|password|auth[_-]?token|ANTHROPIC_API_KEY)\b\s*[:=]\s*['"][^'"\s]{12,}['"]/i],
 ];
-const text = /\.(js|json|html|css|webmanifest|txt|mjs)$/;
+const text = /\.(js|json|html|css|webmanifest|txt|mjs|svg)$/;
 for (const f of all) if (text.test(f)) {
   const s = readFileSync(f, 'utf8');
   for (const [kind, re] of SECRET) if (re.test(s)) problem(`possible ${kind} in ${rel(f)} (value not shown)`);
@@ -141,6 +142,14 @@ for (const f of all.map(rel).filter(p => /^(src|vendor)\//.test(p))) if (!shippe
 for (const a of ASSETS) if (!existsSync(join(out, 'assets', a))) problem('asset not in output: ' + a);
 for (const p of lite) if (!existsSync(join(out, 'assets-lite', p))) problem('lite asset not in output: ' + p);
 for (const f of all.map(rel).filter(p => p.startsWith('assets/'))) if (!ASSETS.includes(f.slice(7))) problem('unlisted asset shipped: ' + f);
+
+// Every icon the pages and the manifest name is shipped, and icons/ holds nothing else.
+const named = new Set();
+for (const page of ['index.html', 'privacy.html']) for (const m of readFileSync(join(out, page), 'utf8').matchAll(/<link[^>]*\brel="(?:icon|apple-touch-icon)"[^>]*\bhref="([^"]+)"/g)) named.add(m[1]);
+for (const i of JSON.parse(readFileSync(join(out, 'manifest.webmanifest'), 'utf8')).icons || []) named.add(i.src);
+for (const n of named) if (!existsSync(join(out, n))) problem('icon named but not in output: ' + n);
+for (const f of all.map(rel).filter(p => p.startsWith('icons/'))) if (!named.has(f)) problem('icon shipped but named nowhere: ' + f);
+if (!named.size) problem('no icon named in index.html or the manifest');
 
 /* ---------- size ---------- */
 

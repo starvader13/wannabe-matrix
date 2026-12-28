@@ -15,7 +15,7 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ?
 const dir = releaseDir(arg('dir', RELEASE));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const rules = JSON.parse(readFileSync(join(dir, 'vercel.json'), 'utf8')).headers.map(h => ({ re: new RegExp('^' + h.source + '$'), headers: h.headers }));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.jpg': 'image/jpeg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 
 const served = [];
 const server = createServer((req, res) => {
@@ -99,6 +99,14 @@ try {
   all = all.concat(await play('desktop', { w: 1440, h: 900, dpr: 1, cpu: 1 }));
   all = all.concat(await play('phone-land', { w: 844, h: 390, dpr: 2, cpu: 1, mobile: true, ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' }));
   all = all.concat(await play('skipintro', { w: 1280, h: 800, dpr: 1, cpu: 1 }, { start: false, query: '?skipintro' }));
+  // The icons the manifest and the page name, asked as a phone's home screen or a browser tab would ask them.
+  const icons = [...JSON.parse(readFileSync(join(dir, 'manifest.webmanifest'), 'utf8')).icons.map(i => i.src),
+    ...[...readFileSync(join(dir, 'index.html'), 'utf8').matchAll(/<link[^>]*\brel="(?:icon|apple-touch-icon)"[^>]*\bhref="([^"]+)"/g)].map(m => m[1])];
+  for (const src of new Set(icons)) {
+    const res = await fetch(`${origin}/${src}`);
+    if (res.status !== 200 || !/^image\//.test(res.headers.get('content-type') || '')) problem(`icon ${src}: ${res.status} ${res.headers.get('content-type')}`);
+  }
+  console.log(`icons: ${new Set(icons).size} answered`);
 } finally { chrome.close(); server.close(); }
 const paths = [...new Set(all.map(s => s.path))].sort();
 console.log(`${paths.length} distinct paths requested, ${paths.filter(p => /^\/assets/.test(p)).length} of them assets`);

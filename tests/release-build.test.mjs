@@ -95,3 +95,15 @@ test('the build and the release check take their folder from the guard, with no 
     assert.match(s, /releaseDir\(arg\('(out|dir)', RELEASE\)\)/, f);
   }
 });
+
+test('the app icons: every one the page, the privacy page and the manifest name is in ICONS and on disk, and the reverse', () => {
+  const named = new Set();
+  for (const page of ['index.html', 'privacy.html']) for (const m of readFileSync(join(root, page), 'utf8').matchAll(/<link[^>]*\brel="(?:icon|apple-touch-icon)"[^>]*\bhref="([^"]+)"/g)) named.add(m[1]);
+  const man = JSON.parse(readFileSync(join(root, 'manifest.webmanifest'), 'utf8'));
+  for (const i of man.icons) named.add(i.src);
+  assert.deepEqual([...named].sort(), [...P.ICONS].sort());
+  for (const f of P.ICONS) assert.ok(existsSync(join(root, f)), f);
+  assert.ok(man.icons.some(i => i.purpose === 'maskable') && man.icons.some(i => i.purpose === 'any'));
+  assert.equal(man.theme_color, '#131614'); assert.equal(man.background_color, '#131614');
+  assert.doesNotMatch(readFileSync(join(root, 'index.html'), 'utf8'), /href="data:,"/);
+});
