@@ -14,7 +14,7 @@ import { TOWER_HALF, T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, TREE, PLAZA, BUI
 import { look, locked, down, hit, steering, steeringAhead, LOOK_X, LOOK_Y, shouldRelease, letGo, runHeld } from './input.js';
 import { DODGE, LEAP, dodgeHeight, dodgeDistance, dropHeight, airHeight, vaultDistance, leapDistance, CLIMB, climbHeight, climbSteps, wallRise, WALL, kickHeight } from './traversal.js';
 import { DROP, canSprint } from './player.js';
-import { dressStreet, aimLens, watchProps, seeProps, detail as streetDetail } from './street3d.js';
+import { dressStreet, aimLens, watchProps, seeProps, seeThrough, detail as streetDetail } from './street3d.js';
 import { plantTrees, wind, setLeaves, crownClear } from './foliage.js';
 import { settings, onQuality, frameTime, noteGPU, contextLost, lostTooLong, noteLoaded, noteMSAA } from './quality.js';
 import { setRooms } from './facade3d.js';
@@ -35,6 +35,8 @@ import { clearance, roofStop, cutWalls, frameFight, followRun, zoomStep, centreS
 import { getSetting } from './settings.js';
 import { headMark, floatAt } from './marks.js';
 import { arrange, clearOf, inChannel } from './ui/callouts.js';
+import { onGlass, placeSpeech } from './ui/boxes.js';
+import { pad as thumbs } from './touch.js';
 import { edgeThreats, drawThreat } from './ui/threats.js';
 import { ruleLines } from './rules.js';
 import { EDGE } from './roofs.js';
@@ -458,7 +460,9 @@ function buildCity() {
   };
   patch([PLAZA], surface('large_square_pattern_01', { size: 3, color: '#f3e4cc', flat: '#ecd8ba' }), KERB + 0.004);
   patch([GRASS, TREE], surface('leafy_grass', { size: 3, color: '#d8e8b8', flat: '#a9cf8f' }), KERB + 0.006);
-  buildSkyline(city);
+  // The rest of the city past the edge is cut like the district's own walls (Batch I: in a fight on the outer road the camera
+  // stood back into a skyline block and its wall filled the picture; the cut opened for it, but only for the district).
+  buildSkyline(city).forEach(clipWall);
   sky = buildSky(city, SUN_DIR);
   cityB = buildBuildings(city, M);
   cityB.meshes.forEach(clipWall);
@@ -1772,17 +1776,13 @@ function overlayCity(list, heights) {
       ctx.font = `italic 500 ${Math.round(13 * u)}px ${SIGN}`;
       if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
       const w = ctx.measureText(f.text).width, pad = 7 * u, bw = w + 2 * pad, bh = 21 * u;
-      let y = qs.y - 6 * u * Math.min(1, f.t / 0.3);
-      // Two speakers close together on screen: the later line stands above the earlier one, not across it.
-      for (let k2 = 0; k2 < 4; k2++) {
-        const over = plates.find(b => Math.abs(b.x - qs.x) < (b.w + bw) / 2 + 4 * u && Math.abs(b.y - y) < bh + 3 * u);
-        if (!over) break;
-        y = over.y - bh - 4 * u;
-      }
-      plates.push({ x: qs.x, y, w: bw });
+      // Whole on the glass (src/ui/boxes.js), and two speakers close together: the later line above the earlier one.
+      const at = placeSpeech(qs.x, qs.y - 6 * u * Math.min(1, f.t / 0.3), bw, bh, plates, view.w, view.h, u, thumbs.safe);
+      if (!at) continue;                                // (its speaker off screen, or no clear place for it)
+      const x = at.x, y = at.y;
       ctx.fillStyle = 'rgba(16,14,13,0.62)';
-      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(qs.x - w / 2 - pad, y - 10.5 * u, w + 2 * pad, 21 * u, 10 * u) : ctx.rect(qs.x - w / 2 - pad, y - 10.5 * u, w + 2 * pad, 21 * u); ctx.fill();
-      ctx.fillStyle = `rgb(${BONE_RGB})`; ctx.fillText(f.text, qs.x, y);
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2 - pad, y - 10.5 * u, w + 2 * pad, 21 * u, 10 * u) : ctx.rect(x - w / 2 - pad, y - 10.5 * u, w + 2 * pad, 21 * u); ctx.fill();
+      ctx.fillStyle = `rgb(${BONE_RGB})`; ctx.fillText(f.text, x, y);
       continue;
     }
     if (f.row == null) {                                // words that show together take a row each
@@ -1795,8 +1795,8 @@ function overlayCity(list, heights) {
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${(2.6 * u).toFixed(1)}px`;
     ctx.strokeStyle = 'rgba(20,16,14,0.8)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
     ctx.fillStyle = f.text === 'BETWEEN TICKS' ? '#ff6a4a' : `rgb(${BONE_RGB})`;
-    const y = q.y - (1 - (1 - k) ** 3) * 26 * u - 66 * u - f.row * 17 * u;
-    ctx.strokeText(f.text, q.x, y); ctx.fillText(f.text, q.x, y);
+    const g = onGlass(q.x, q.y - (1 - (1 - k) ** 3) * 26 * u - 66 * u - f.row * 17 * u, ctx.measureText(f.text).width + 6, 15 * u, view.w, view.h, 6 * u, thumbs.safe);
+    if (g) { ctx.strokeText(f.text, g.x, g.y); ctx.fillText(f.text, g.x, g.y); }
   }
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   ctx.globalAlpha = 1;
@@ -1842,8 +1842,12 @@ function drawCallouts() {
     ctx.strokeStyle = 'rgba(20,16,14,0.8)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
     ctx.fillStyle = f.text === 'COUNTER' || f.text === 'BETWEEN TICKS' ? '#ff6a4a' : `rgb(${BONE_RGB})`;
     let y = q.y - (1 - (1 - k) ** 3) * 26 * u - (dmg ? 44 : 66) * u - how.row * (dmg ? 26 : 17) * u;
-    if (how.lead && G.tagBoxes?.length) y = clearOf(q.x, y, ctx.measureText(f.text).width + 8, sz + 6, G.tagBoxes, 70);
-    ctx.strokeText(f.text, q.x, y); ctx.fillText(f.text, q.x, y);
+    const tw = ctx.measureText(f.text).width + 8, g0 = onGlass(q.x, y, tw, sz + 6, view.w, view.h, 6 * u, thumbs.safe);
+    if (!g0) continue;                                  // (whoever it is over is off screen)
+    const cx = g0.x;
+    if (how.lead && G.tagBoxes?.length) y = clearOf(cx, y, tw, sz + 6, G.tagBoxes, 70);
+    y = onGlass(cx, y, tw, sz + 6, view.w, view.h, 6 * u, thumbs.safe, Infinity).y;
+    ctx.strokeText(f.text, cx, y); ctx.fillText(f.text, cx, y);
   }
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   ctx.globalAlpha = 1;
@@ -2156,7 +2160,8 @@ function aim(tx, ty, h, snap, solid = solidCity) {
   // The lens looks for her body, wherever in the air it is.
   // And the one she is fighting, once the shot has stood back for the fight: a post between the lens and the Warden opens too.
   const foeAt = town && foe && cam.cf > .5 && !foe.away && !!foe.roof === !!p0.roof ? lensFoe.set(foe.x * S, (cam.bodyY ?? focus.y) + 0.75, foe.y * S) : null;
-  aimLens(camera, focus.x, (town ? cam.bodyY ?? focus.y : focus.y) + 0.75, focus.z, solid === solidCity, air, foeAt);
+  // In a fight shot the lens opens sooner, in the air too (src/street3d.js SEE.fight): her dodge must read.
+  aimLens(camera, focus.x, (town ? cam.bodyY ?? focus.y : focus.y) + 0.75, focus.z, solid === solidCity, air, foeAt, !!town && !!foe && cam.cf > .5);
   if (town) seeProps();
   if (edges) {
     const I = edgeInfo; I.dt = dt; I.now = performance.now()/1000; I.still = still; I.run = runHeld(); I.slow = G.slow || G.seeing > .3;
@@ -2615,13 +2620,18 @@ function streetCams() {
     const body = new THREE.MeshStandardMaterial({ color: 0xd9dcd6, roughness: 0.45 });
     const eye = { on: new THREE.MeshBasicMaterial({ color: 0xff3a24 }), off: new THREE.MeshBasicMaterial({ color: 0x20262a }), loop: new THREE.MeshBasicMaterial({ color: 0x6fd6ff }) };
     const pole = new THREE.CylinderGeometry(0.045, 0.06, 3.3, 8), box = new THREE.BoxGeometry(0.42, 0.2, 0.2), lens = new THREE.CylinderGeometry(0.06, 0.06, 0.05, 10);
+    // The poles are one instanced prop in the lens (src/street3d.js), as a lamp post is: one between the camera and Iris
+    // opens, one against the glass veils (Batch I: they were the only poles on the street that did neither).
+    const poles = new THREE.InstancedMesh(pole, seeThrough(metal.clone()), CAMS.length), pm = new THREE.Matrix4();
+    CAMS.forEach((c, i) => poles.setMatrixAt(i, pm.makeTranslation(c.x * S, KERB + 1.65, c.y * S)));
+    poles.castShadow = true; poles.receiveShadow = true; poles.name = 'street camera poles'; city.add(poles); watchProps(city);
     camKit = { eye, list: CAMS.map(c => {
-      const g = new THREE.Group(), p = new THREE.Mesh(pole, metal), head = new THREE.Group(), b = new THREE.Mesh(box, body), l = new THREE.Mesh(lens, eye.off);
-      p.position.y = KERB + 1.65; p.castShadow = true; b.castShadow = true;
+      const g = new THREE.Group(), head = new THREE.Group(), b = new THREE.Mesh(box, body), l = new THREE.Mesh(lens, eye.off);
+      b.castShadow = true;
       b.position.x = 0.16; l.rotation.z = Math.PI / 2; l.position.x = 0.39;
       head.add(b, l); head.position.y = KERB + c.h; head.rotation.z = -0.35;
       const tilt = new THREE.Group(); tilt.add(head); tilt.position.y = 0; head.position.y = KERB + c.h;
-      g.add(p, tilt); g.position.set(c.x * S, 0, c.y * S); city.add(g);
+      g.add(tilt); g.position.set(c.x * S, 0, c.y * S); city.add(g);
       return { c, tilt, l };
     }) };
   }

@@ -14,10 +14,21 @@ import { onTouch } from '../prompts.js';
 import { lessonsPage, pageItems, pageAct, MS } from '../mastery.js';
 import { PAGE } from '../script/mastery.js';
 import { zone } from './zones.js';
-import { BONE, text, label, tally, rect, line } from './paint.js';
+import { BONE, text, label, tally, rect, line, fit, tapUnits } from './paint.js';
 
 const SLATE = '#1d2427', SLATE_EDGE = '#3a4447', DIM = '#e1d6bfaa', FAINT = '#e1d6bf55', GOLD = '#ffd27a';
-const BOX_GAP = 6;            // the gold box's line (2 px) and the chalk's dark edge (2.25 px), and air between
+// Inside the gold box (Batch I: on a phone the best-grade chalk and its word touched the box's line, the 12 px floor having
+// grown the lettering past the room the box was cut for): every side keeps BOX_AIR CSS px clear between the line's inner
+// edge and anything in it, the chalk's dark edge (EDGE, either side of a stroke) included.
+export const BOX_AIR = 6;
+const LINE = 2, EDGE = 2.25;
+// The room a Trial stop needs, in this frame's units: its line, the air, the Trial's name, a gap, the chalk row.
+const SUB_GAP = 3;
+export function stopNeeds() {
+  const air = tapUnits(BOX_AIR);
+  return LINE + 2 * air + fit(10) + SUB_GAP + Math.max(fit(10), CHALK);
+}
+const CHALK = 10;             // the best grade's strokes, tall
 const byDevice = v => (device.kind === 'pad' ? v[1] : device.kind === 'touch' ? v[2] : v[0]);
 
 // The geometry the notes use (src/ui/reference.js draw): the page's margin, where writing starts and stops.
@@ -26,7 +37,9 @@ export function pageBox(w, h) {
   const margin = Math.round(w * 0.039), top = small ? 82 : 111, floor = h - (touch ? 44 : 56);
   return { x: margin, y: top - 14, w: w - 2 * margin, h: floor - top + 10, touch, small };
 }
-export const rowHeight = (touch, small) => (touch ? 46 : small ? 36 : 42);
+// A row: the old heights, or taller where the lettering (the floor, the Text size) needs it for a Trial stop and its air.
+export const ROW_PAD = 3;     // between a row's rule and a stop's box
+export const rowHeight = (touch, small) => Math.max(touch ? 46 : small ? 36 : 42, Math.ceil(stopNeeds() + 2 * ROW_PAD));
 
 export function drawLessonsPage(c, w, h) {
   const b = pageBox(w, h), rows = lessonsPage(), items = pageItems(rows);
@@ -59,11 +72,12 @@ export function drawLessonsPage(c, w, h) {
     text(c, why ? 'Not now: ' + why : r.word, col.title, mid + 9, 11, why ? GOLD : DIM, why ? 'italic 500' : 400, 'left', col.replay - col.title - 12);
     // The lesson's own chalk grade: one to three strokes (none yet: three short feet).
     tally(c, col.grade, mid - 1, r.grade, 3, BONE, 6, 13);
-    if (r.replay) stop(c, items, r, 'replay', col.replay, top + 6, rw, rh - 12, PAGE.replay, '', 0, mine && cur.what === 'replay', !!r.replay.why);
+    const pad = Math.min(6, (rh - stopNeeds()) / 2);      // (the box as before, closer to the rules only when it must be)
+    if (r.replay) stop(c, items, r, 'replay', col.replay, top + pad, rw, rh - 2 * pad, PAGE.replay, '', 0, mine && cur.what === 'replay', !!r.replay.why);
     else text(c, PAGE.story, col.replay, mid + 4, 10, FAINT, 'italic 400', 'left', rw + 20);
     if (r.trial) {
       const head = (r.trial.kind === 'bet' ? PAGE.bet : PAGE.trial) + '  ' + r.trial.title.toUpperCase();
-      stop(c, items, r, 'trial', col.trial, top + 6, tw, rh - 12, head, r.trial.armed ? PAGE.armed : r.trial.best ? PAGE.best : PAGE.untried, r.trial.best, mine && cur.what === 'trial', !!r.trial.why && !r.trial.armed);
+      stop(c, items, r, 'trial', col.trial, top + pad, tw, rh - 2 * pad, head, r.trial.armed ? PAGE.armed : r.trial.best ? PAGE.best : PAGE.untried, r.trial.best, mine && cur.what === 'trial', !!r.trial.why && !r.trial.armed);
     }
     line(c, X, top + rh, X + W, top + rh, '#e1d6bf1c');
   }
@@ -79,11 +93,18 @@ function stop(c, items, r, what, x, y, w, hgt, head, sub, best, chosen, off) {
   if (chosen) { c.strokeStyle = GOLD; c.lineWidth = 2; c.strokeRect(x - 6, y, w, hgt); }
   if (!sub) label(c, head, x + w / 2 - 6, y + hgt / 2 + 1, chosen && !off ? GOLD : ink, 'center', w - 12, 11);
   else {
-    // The chalk sits clear of the gold box: its foot (with its dark edge) at least BOX_GAP inside the box's line.
-    const th = Math.max(6, Math.min(10, hgt * 0.28)), sy = y + hgt - BOX_GAP - th / 2;
-    label(c, head, x, y + Math.min(hgt / 2 - 6, sy - th / 2 - 7), chosen && !off ? GOLD : ink, 'left', w - 16, 10);
-    if (best) tally(c, x + 1, sy, best, 3, ink, 6, th);
-    text(c, sub, x + (best ? 26 : 0), sy, 10, DIM, 400, 'left', w - 32);
+    // The box is x - 6 to x - 6 + w across, y to y + hgt down, its line LINE wide on that edge. Inside it: the air, then the
+    // name at the top and the chalk row at the foot, each from its own drawn size; the rest of the room between them.
+    const air = tapUnits(BOX_AIR), inL = x - 6 + LINE / 2 + air, inR = x - 6 + w - LINE / 2 - air;
+    const inT = y + LINE / 2 + air, inB = y + hgt - LINE / 2 - air, hh = fit(10), sh = Math.max(fit(10), CHALK);
+    const hy = inT + hh / 2, sy = Math.max(inB - sh / 2, hy + hh / 2 + SUB_GAP + sh / 2);
+    label(c, head, inL, hy, chosen && !off ? GOLD : ink, 'left', inR - inL, 10);
+    const cx = inL + EDGE;                              // the first stroke, its dark edge on the air's line
+    c.save(); c.lineCap = 'butt';                       // (square ends: a round cap would reach past the strokes' ends)
+    if (best) tally(c, cx, sy, best, 3, ink, 6, CHALK);
+    c.restore();
+    const tx = best ? cx + 2 * 6 + EDGE + 8 : inL;
+    text(c, sub, tx, sy, 10, DIM, 400, 'left', Math.max(10, inR - tx));
   }
   const k = items.findIndex(it => it.row === r && it.what === what);
   zone(c, x - 8, y - 4, w + 4, hgt + 8, { key: 'lesson-' + r.id + '-' + what, tap() { MS.sel = k; pageAct(items[k]); } });

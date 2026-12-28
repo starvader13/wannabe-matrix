@@ -8,7 +8,7 @@ import { paintWall, surface, worldUV, limits, shrink } from './pbr.js';
 import { plantBoxes } from './foliage.js';
 import { G } from './state.js';
 import { addThing } from './things.js';
-import { poseThings, drawJets, carLook, carShade, carDamage, drawBits } from './street3d.js';
+import { poseThings, drawJets, carLook, carShade, carDamage, drawBits, shareLens, shareBox } from './street3d.js';
 import { facadeMeshes, wallMaterials, CASTS } from './facade3d.js';
 import { Batch, weld } from './batch.js';
 import { areaAt } from './civic.js';
@@ -70,6 +70,7 @@ export function awningFade(up, dist) {
 }
 function awningVeil(m) {
   const A = AWNING_VEIL, f = v => v.toFixed(3);
+  m.userData.awning = true;                          // (tools/cam/occlusion.mjs reads the veil back)
   m.onBeforeCompile = s => {
     s.vertexShader = 'varying vec3 vAwW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vAwW = (modelMatrix * vec4(transformed, 1.)).xyz;');
     s.fragmentShader = 'varying vec3 vAwW;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -91,7 +92,8 @@ export function buildBuildings(scene, M) {
   const dyed = (geo, c) => { tint.set(c); const n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) tint.toArray(a, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo; };
   const signs = {}, batch = new Batch();
   // A café's awning wears its part of town's colour (src/wayfind3d.js AWNING): the same three accents as the corner signs.
-  const awnings = AWNING.map(col => awningVeil(new THREE.MeshStandardMaterial({ map: stripes(col, '#efe5d2'), side: THREE.DoubleSide, roughness: 0.85 })));
+  // And it takes the lens (src/street3d.js shareLens): an awning between the camera and Iris opens round her.
+  const awnings = AWNING.map(col => shareLens(awningVeil(new THREE.MeshStandardMaterial({ map: stripes(col, '#efe5d2'), side: THREE.DoubleSide, roughness: 0.85 }))));
   buildings.forEach((b, i) => {
     const type = b.type, wU = b.pw * S, dU = b.ph * S;
     const ups = UPPER[type], upper = ups[Math.floor(rng() * ups.length)], hU = GF[type] + upper * ST;
@@ -120,6 +122,8 @@ export function buildBuildings(scene, M) {
       const stripe = awnings[areaAt(b.x + b.pw / 2)];
       const w2 = wU - 0.5, aw = add(new THREE.PlaneGeometry(w2, 0.92), stripe); aw.position.set(0, GF.cafe - 0.98, front + 0.5); aw.rotation.x = -1.15;
       const va = add(new THREE.PlaneGeometry(w2, 0.14), stripe); va.position.set(0, GF.cafe - 1.235, front + 0.92);
+      // the cloth and its valance, in the world, for the lens
+      shareBox(stripe, [g.position.x - w2 / 2, KERB + GF.cafe - 1.31, g.position.z + front + 0.08, g.position.x + w2 / 2, KERB + GF.cafe - 0.79, g.position.z + front + 0.93]);
     }
     // A sign up on the roof, facing the road behind (the shop fronts face the yards): what the block is, read from the
     // street and over the rooftops. Thin posts, high enough to walk under up there, so nothing new stands in the way.
@@ -259,12 +263,14 @@ export function buildSkyline(scene) {
     }
   }
   const mk = B => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv, 2)); return g; };
-  kinds.forEach((k, i) => {
+  const out = kinds.map((k, i) => {
     const m = new THREE.Mesh(mk(bufs[i]), bayMaterial(k));
-    m.receiveShadow = true; m.castShadow = true; scene.add(m);
+    m.receiveShadow = true; m.castShadow = true; scene.add(m); return m;
   });
   const rt = roofTexture();
   const r = new THREE.Mesh(mk(roof), new THREE.MeshStandardMaterial({ map: rt, roughness: 1 })); r.receiveShadow = true; scene.add(r);
+  out.push(r);
+  return out;                                        // (cut away with the district's walls: src/render3d.js)
 }
 
 /* ---------- sky ---------- */

@@ -75,10 +75,18 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again
   lastSaid.set(text, G.t);
   const f = k.offer, was = G.tickLine;              // his offer's line put aside: what it had left is owed to it
   if (f?.said && was === f.said && was.until > G.t) f.owed = Math.max(f.owed || 0, was.until - G.t);
-  G.tickLine = { text, until: G.t + dur + (naming ? 2 : 0), t0: G.t, urgent };
+  G.tickLine = { text, until: G.t + dur + (naming ? 2 : 0), t0: G.t, urgent, naming };
   if (naming) (G.story ??= {}).maxNamed = true;
   if (log) feed(`${Nm.max}: ` + text);
   return true;
+}
+// Cut a line of his short (in a blink), as if it had not been said: if it was the one where he says who he is, he is not
+// counted named, and the line may be said again (Batch I: Max's first ask cut by a replay took his introduction with it).
+export function unsay(line) {
+  if (!line) return;
+  if (G.tickLine === line) line.until = Math.min(line.until, G.t + 0.2);
+  lastSaid.delete(line.text);
+  if (line.naming && G.story) G.story.maxNamed = false;
 }
 
 /* ---------- keys 1 to 6: the hack list, and what his scripts add ---------- */

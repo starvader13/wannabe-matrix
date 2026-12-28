@@ -12,7 +12,7 @@ import { G, feed, emit } from './state.js';
 import { hit } from './input.js';
 import { hall } from './hall.js';
 import { openFeed, closeFeed, anyUnlocked } from './hacks.js';
-import { tickSay } from './tick.js';
+import { tickSay, unsay } from './tick.js';
 import { sfx } from './audio.js';
 import { lineClear } from './world.js';
 import { dist } from './util.js';
@@ -200,6 +200,17 @@ export function updateSwitching(dt, back) {
     return;
   }
   G.irisNear = Infinity;
+  // A replay or a Trial (src/mastery.js) is practice, not the street (Batch I: his "Press Tab, I will show you your street"
+  // and the lit cue stayed up through a Quiet Yard replay). His ask is withdrawn, its line cut short, and asked again from
+  // the start of a quiet spell once the practice is over.
+  if (G.mastery?.run) {
+    if (G.switchPrompt && !tips.switched) {
+      G.switchPrompt = false; G.switchPromptAt = null;
+      if (G.switchLine && G.tickLine === G.switchLine) unsay(G.switchLine);      // (his introduction with it, if it was in it)
+    }
+    G.switchAge = 0; G.switchLine = null;
+    return;
+  }
   // Stage 4, the first quiet moment on the street: Max asks to be played, and the Max key stays lit until he is.
   if (G.stage === 4 && G.op.unlocked && !tips.switched && G.realm === 'sim' && !G.dialog) {
     G.switchAge = (G.switchAge || 0) + dt;
@@ -210,7 +221,7 @@ export function updateSwitching(dt, back) {
       const said = tickSay('Press {tick}. I will show you your street from up here.', { dur: 8 });
       // One at a time (QA wave 2: the lit "Tab  Max" cue and his line said the same thing at once): the cue waits until
       // he has said it (src/ui/layers.js cue), and asks for its while from then.
-      if (said) G.switchPromptAt = G.tickLine.until;
+      if (said) { G.switchPromptAt = G.tickLine.until; G.switchLine = G.tickLine; }
     }
   }
 }
