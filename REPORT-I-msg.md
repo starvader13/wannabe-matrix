@@ -133,3 +133,51 @@ Possible overlaps:
 - Phone feed: I changed `fit` so the row on screen keeps its place until it has had its read time.
 - The pacing numbers come from the bot's compressed play. A real player is slower, so expect fewer drops.
 - I did not split Ruth's Hall speech into beats.
+
+## Review fixes (second pass), then merged with iAll
+
+1. **No gold button on the phone.**
+   - On a phone, `{offer}` now names the offer's own label while one is up ("Tap DOOR OUT"), and otherwise says "Max's offer" (`src/prompts.js` `offerWord`).
+   - I did not use "the button above HACKS": the column is placed wherever there is room (`src/touch.js` `columnAt`), so that position is not always true.
+   - Buttons with no fixed word are described instead: "the action button", "the ≡ button", "the ✕ button".
+   - Hack n reads "the HACKS button, then number n".
+   - The test checks every hint against the real plate words (`src/touch.js` `PLATES`, newly exported).
+2. **A `first` thought or a fight tip now holds the other voices only for its read time** (`unread(th)`, `src/ui/notices.js`). In the dream, Control is shown after her thought; in a fight, Max's instruction is shown once the tip has been read.
+3. **Story lines are never dropped for waiting.** They go only when their step or world passes or their `while` test fails (`src/pace.js`). A queued line is dropped the moment its moment goes.
+   - The Warden's "The café table is empty…" now goes `first` (`src/arc.js`).
+   - A test plays `setStage(5)` through the real `takeTurns` and checks every story line is shown.
+4. **News banners that tell the player what to do** (STEADY, AWAKE, PUT BACK, IS DOWN) now carry `how` and a `holds()` test. They are dropped only when `holds()` fails; plain news counts its 8 s only while the screen is free.
+   - News brought back after being pushed off waits behind newer news.
+   - A folded card keeps a kicker only if both banners share it.
+5. **Skip has its own control.** Z on keys, X on a pad, or the "SKIP · ALREADY READ" chip on the phone; Esc and B keep their old meaning.
+   - Pages are keyed by scene, speaker and text.
+   - `skipRead` decides each page only after the previous page's `onPage` has run.
+   - Read pages are still kept across a new game, on purpose.
+6. **A line Max never got to say** (dropped before it was seen) no longer counts as said: it clears `lastSaid`, its `k.said` key and the naming flag. A line he logs goes back to the top of the feed unread, so the lesson fallbacks still reach the player.
+7. **A phone feed row a voice talks over** is only done once it has been on screen for its read time.
+8. **Tests.**
+   - `tests/uxI-msg.test.mjs` is rewritten.
+   - New `tests/uxI-msg2.test.mjs` (10 tests) drives the real `takeTurns` and story code: the dream, a fight tip plus Max, the step-5 opening, defence and steady, dropped lines, Continue (via a real save), instruction news, the meeting tail, a fight tip that resets, and `unsay` on a queued line.
+   - Checked against the pre-fix commit 903ee2a: all the changed behaviours fail there. The steady, meeting, Continue and tip-reset tests replace regex checks for things fixed in the first pass; they pass on 903ee2a and fail at base, where src/pace.js does not exist.
+   - Both files pass 20 times in a row.
+9. **Wording:** "SKIP · ALREADY READ", "the HACKS button, then number n", and the folded-card kicker rule.
+10. **Merged `iAll`.**
+    - `src/banners.js`: kept iLows' wait for the count and seam run (`G.beat`) alongside the Warden, talk and scene holds.
+    - `src/tick.js`: kept iCam's `naming` flag. `unsay` also takes a still-queued line out of the queue (`src/pace.js` `unqueue`) and leaves a line that is already over alone.
+    - `src/switching.js`: the ask is the line `tickSay` returns, which may still be queued.
+
+After the merge:
+- Full suite: 1348 tests, 1348 pass, 0 fail.
+- Story, resume and TRAFFIC/SOLIDS story smokes for seeds 2 and 7 pass, and lessons 7 passes.
+- **Lessons SEED=2 fails** with "the story is unchanged by the replay" (`maxNamed` true → false). It fails the same way on iAll itself at e994d91, without this branch; it comes from iCam's replay `unsay` taking Max's introduction away. Not fixed here.
+
+Pacing (flash / short / late / lost), before → after the merge:
+
+| Run | Before | After the merge |
+|---|---|---|
+| Seed 3 | 17/18/7/24 | 9/8/0/0 |
+| Seed 7 | 21/15/11/28 | 6/13/0/0 |
+| Seed 11 | 16/13/7/26 | 8/10/0/0 |
+| Seed 3, SOLIDS TRAFFIC | 19/18/10/27 | 7/9/0/0 |
+
+New files touched outside message logic: `src/pad.js` (dialog X → Z), `src/touch.js` (the `PLATES` export), `src/persuade.js` (`how`/`holds` on banners), and `src/story.js`, where `setStage` is now exported for the tests.
