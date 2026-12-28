@@ -22,7 +22,7 @@ const out = resolve(arg('out', join(root, '../../release')));
 // >>> ANALYTICS (PostHog): when it is added, put its hosts here, e.g. for the US cloud
 //   script: ['https://us-assets.i.posthog.com'], connect: ['https://us.i.posthog.com', 'https://us-assets.i.posthog.com']
 // (EU cloud: eu.i.posthog.com / eu-assets.i.posthog.com, or your own reverse-proxy path, which needs nothing here).
-const ANALYTICS = { script: [], connect: [] };
+const ANALYTICS = { script: [], connect: ['https://us.i.posthog.com'] };   // src/config.js POSTHOG_HOST; use eu.i.posthog.com for an EU project
 // <<<
 
 const fail = [];
@@ -68,7 +68,7 @@ const copy = (from, to = from) => {
   mkdirSync(dirname(join(out, to)), { recursive: true });
   cpSync(src, join(out, to), { recursive: true, dereference: true, filter: s => !relative(src, s).split(sep).some(p => p.startsWith('.')) });
 };
-for (const f of ['index.html', 'ui.css', 'manifest.webmanifest', 'src', 'vendor']) copy(f);
+for (const f of ['index.html', 'ui.css', 'manifest.webmanifest', 'privacy.html', 'privacy.css', 'src', 'vendor']) copy(f);
 for (const a of ASSETS) copy('assets/' + a);
 // Phones: the light copies, only of files that are shipped, and a manifest that lists exactly those.
 const liteAll = JSON.parse(read('assets-lite/manifest.json'));

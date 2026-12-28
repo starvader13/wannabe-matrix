@@ -27,6 +27,11 @@ canvas { position: fixed; left: var(--view-x, 0px); top: var(--view-y, 0px); dis
 @media (prefers-reduced-motion: reduce) { #rotate .rt-phone { animation: none; transform: rotate(-90deg); } }
 #rotate h1 { margin: 0 0 12px; font: 300 27px/34px "Helvetica Neue", "Segoe UI Light", Helvetica, Arial, sans-serif; }
 #rotate p { margin: 0; max-width: 300px; font: italic 400 18px/26px Georgia, "Times New Roman", serif; color: #e1d6bf; }
+/* The title's privacy link: small, in the top right corner, gone once the story starts. */
+#privacy { position: fixed; z-index: 5; top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); font: 500 11px/16px "Helvetica Neue", Helvetica, Arial, sans-serif;
+  letter-spacing: .6px; color: #fff5dc; opacity: .55; text-decoration: none; padding: 4px 6px; }
+#privacy:hover, #privacy:focus-visible { opacity: 1; text-decoration: underline; }
+body.playing #privacy { display: none; }
 #gl { display: none; }            /* the 3D picture; shown once it has loaded */
 #c { cursor: crosshair; }         /* everything drawn flat on top: prompts, health, menus */
 

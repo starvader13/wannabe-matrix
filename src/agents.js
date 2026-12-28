@@ -1,3 +1,4 @@
+import { track } from './analytics.js';
 import { G, feed, streetFeed, tally, compute, ROLE, ROLE_DOES, SKILLS, skillOf, emit } from './state.js';
 import { covered, vaultFrom, slide, thingAt, things } from './things.js';
 import { walkPx, setBodies, T, PW, PH, places, buildings, parkSpots, plaza, tileAt, ROAD, PAVE, findPath, followPath, tickIdle, moveEntity, randomWalkPoint, lineClear, settle, crossingAt, roomAt, girth, addSolid, addBox, legClear } from './world.js';
@@ -914,6 +915,7 @@ export function extract(a) {
   a.dazed = false; a.follow = false; a.steady = false; a.stay = false; a.lostWait = false; a.waitAt = null; a.out = true; a.alive = false;
   a.role = skillOf(a, traitName(a));
   G.freed.push(a); G.heat.delete(a.id);
+  track('rescue', { freed: G.freed.length, stage: G.stage });
   // Lethe does not give up when someone gets out. The Shades who were after them turn on Iris,
   // and out in the Hall a Drone will come to drag them back.
   let turned = 0;

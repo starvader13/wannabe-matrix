@@ -8,6 +8,7 @@
 // (weft_host.js, deep.js) and are not touched here.
 //
 // This module only reads and writes. story.js applies a checkpoint (G.on.resume) and says when one is due.
+import { track, minutes } from './analytics.js';
 import { G, SKILLS } from './state.js';
 import { cleanCamp, campSnapshot } from './camp.js';
 import { cleanStreet } from './street.js';
@@ -190,6 +191,7 @@ export function forget(hold = false) { held = held || hold; try { disk()?.remove
 let due = -1;
 export function checkpoint() { if (G.started && !G.over) due = 1.2; }
 export function updateCheckpoint(dt) {
+  if (G.over && !G.over.told) { G.over.told = true; track('ending_reached', { win: !!G.over.win, ending: String(G.over.title || '').slice(0, 40), min: minutes() }); }
   if (G.over && G.over.win && !G.over.marked) { G.over.marked = true; markDone(G.over.title); }
   if (!G.started || G.over) return;
   if (due >= 0) {

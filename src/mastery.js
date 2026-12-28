@@ -14,6 +14,7 @@
 // - A Bet is armed from the page and settled by the next walk out, for real (hack time spent there is spent).
 // - Saved: `lt` in the checkpoint, one character per lesson in ORDER, the best Trial/Bet grade (0 none). Old saves
 //   have none and read as untried. A run in progress is never saved (a reload is back where she stood).
+import { track } from './analytics.js';
 import { G, feed, listen } from './state.js';
 import { LS, DEFS, ORDER, replayBegin, endReplay, lessonGuard, quietYard, lessonLine, cardState } from './lessons.js';
 import { REPLAYS, TRIALS, trialOf, towerFoot } from './trials.js';
@@ -460,6 +461,7 @@ function settle(r, how, why) {
     if (how === 'fail') { float(why); sayTrial(r, 'fail', why); }
     else if (how === 'lapsed') feed(`${teacher(r.id)}: "${RUN.lapsed}"`);
   }
+  track('trial', { id: r.def.id, lesson: r.id, result: how, grade: MS.last.grade | 0, bet: r === MS.bet });
   if (r === MS.bet) { MS.bet = null; return; }
   leave(r, how);
 }

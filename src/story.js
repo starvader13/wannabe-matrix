@@ -1,3 +1,4 @@
+import { track, minutes } from './analytics.js';
 import { G, feed, tally, roleCount, think, emit, listen } from './state.js';
 import { T, PW, PH, buildings, plaza, lineClear } from './world.js';
 import { dist, rand } from './util.js';
@@ -104,6 +105,7 @@ const ACTS = SP.ACT_TEXT;
 const exitPoint = () => ({ x: plaza.tower.x - 80, y: plaza.tower.y });
 
 export function setStage(s) {        // (exported for the tests: tests/uxI-msg2.test.mjs plays the step-5 opening)
+  if (G.started && s !== G.stage) track('story_step', { step: s, min: minutes() });      // (step 0 is new_game: src/main.js)
   G.stage = s;
   const p = G.player;
   checkpoint();                                   // every step of the story is a checkpoint
@@ -735,6 +737,7 @@ export function initStory() {
   G.on.clue = notice;
   G.on.playerKO = (by) => {
     if (p.ko > 0) return;                                  // already down: the count does not start again
+    track('knockout', { stage: G.stage, warden: !!by && by === G.registrar, realm: G.realm });
     // Knocked out halfway through logging out: the door shuts, and she wakes in the game.
     if (G.fade && !G.fade.done && G.fade.to === 'real') G.fade = null;
     resetAction(p);
