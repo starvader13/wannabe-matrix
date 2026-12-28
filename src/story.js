@@ -15,7 +15,7 @@ import { sfx } from './audio.js';
 import { resetAction, sitIn } from './player.js';
 import { initGrip, updateGrip, look } from './grip.js';
 import { initTick, updateTick, tickSay } from './tick.js';
-import { initArc, updateArc, beatText, keeperArrives, keeperFell, riseNearWarden } from './arc.js';
+import { initArc, updateArc, beatText, keeperArrives, keeperFell, riseNearWarden, RISE } from './arc.js';
 import { slipping } from './mind/tally.js';
 import { LESSON } from './mind/fight.js';
 import { checkpoint, STEPS, writeNow } from './checkpoint.js';
@@ -212,7 +212,12 @@ function takenBack(line, quiet = false, ko = false) {
   const rise = ko ? riseNearWarden(p) : null;           // knocked down in the Warden fight: up down the street from it (src/arc.js)
   p.body = 45; p.focus = 0; p.focusOn = false; p.hp = p.maxHp; p.channel = null; p.auto = false; p.ko = 0; p.stun = 0;
   p.x = rise ? rise.x : p.home.door.x; p.y = rise ? rise.y : p.home.door.y; p.kx = p.ky = 0;
-  if (rise) p.facing = Math.atan2(G.registrar.y - p.y, G.registrar.x - p.x);
+  if (rise) {
+    // Getting up: a moment before anything lands on her, and the Warden lets its swing go (src/arc.js RISE.grace).
+    const K = G.registrar;
+    p.facing = Math.atan2(K.y - p.y, K.x - p.x); p.iframes = Math.max(p.iframes || 0, RISE.grace);
+    if (K.atk) K.atk.phase = 'idle'; K.cool = Math.max(K.cool || 0, RISE.grace);
+  }
   for (const u of G.ushers) if (u.target === p) u.leaving = true;
   G.heat.delete('player');
   if (SIDE && G.strikes >= 3) {

@@ -9,7 +9,8 @@
 //   letting go  when the Warden falls, everyone Lethe still holds stops and faces the tower. Nobody is driving.
 // Nothing here blocks the rescues: a set piece that is ignored simply ends, on Lethe's terms.
 import { G, feed, tally, think, listen, emit } from './state.js';
-import { T, PW, PH, plaza, randomWalkPoint, findPath, roomAt, lineClear, places } from './world.js';
+import { T, PW, PH, plaza, randomWalkPoint, findPath, openAt, lineClear, places, tileAt, PAVE, PLAZA } from './world.js';
+import { cars } from './traffic.js';
 import { dist } from './util.js';
 import { live } from './combat.js';
 import { sfx } from './audio.js';
@@ -229,25 +230,29 @@ export function keeperFell() {
 // and walk all the way back to it (Batch I, the audit). She comes to down the street from it, RISE.r away, on open
 // pavement it can see, on the side nearest the café (where the fight is meant to be: Adrian's window table), or her
 // own door if the café is not about. It is no help: the Warden is whole as it was, and the knockout still counts.
-// Returns the spot, or null when there is no Warden fight (then the doorstep, as before).
-export const RISE = { r: 300, steps: 16 };
+// Only when it was the Warden's fight: it is after her, and close (RISE.near) or the last to hit her. The spot is
+// pavement or plaza (never the road), clear of every solid and every car. Returns it, or null (then the doorstep).
+// Getting up, she has RISE.grace seconds before anything can land on her (src/story.js takenBack).
+export const RISE = { r: 300, lo: 220, hi: 420, near: 600, grace: 1, car: 48 };
+const pavement = (x, y) => { const t = tileAt(Math.floor(x / T), Math.floor(y / T)); return t === PAVE || t === PLAZA; };
 export function riseNearWarden(p = G.player) {
   const K = G.registrar;
   if (!p || !K || !K.alive || K.leaving || K.dying || G.wardenWait || !isFinite(K.x)) return null;
+  if (K.target !== p || !(Math.hypot(K.x - p.x, K.y - p.y) < RISE.near || p.lastHitBy === K)) return null;
   const cafe = places.cafe?.[0]?.door, home = p.home?.door, to = cafe || home;
   const want = to ? Math.atan2(to.y - K.y, to.x - K.x) : 0;
+  // Every pavement tile centre RISE.lo..RISE.hi px from it: the nearest to RISE.r on the bearing nearest the café wins.
   let best = null, bs = Infinity;
-  for (const r of [RISE.r, RISE.r * 0.8, RISE.r * 1.25]) {
-    for (let i = 0; i < RISE.steps; i++) {
-      const a = want + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI * 2 / RISE.steps);
-      const x = K.x + Math.cos(a) * r, y = K.y + Math.sin(a) * r;
-      if (x < T || y < T || x > PW - T || y > PH - T || !roomAt(x, y, (p.r || 9) + 2) || !lineClear(K, { x, y })) continue;
-      const s = Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
-      if (s < bs) { bs = s; best = { x, y }; }
-    }
-    if (best) return best;
+  const tx0 = Math.floor((K.x - RISE.hi) / T), tx1 = Math.floor((K.x + RISE.hi) / T), ty0 = Math.floor((K.y - RISE.hi) / T), ty1 = Math.floor((K.y + RISE.hi) / T);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const x = (tx + .5) * T, y = (ty + .5) * T, d = Math.hypot(x - K.x, y - K.y);
+    if (d < RISE.lo || d > RISE.hi || x < T || y < T || x > PW - T || y > PH - T || !pavement(x, y)) continue;
+    const a = Math.atan2(y - K.y, x - K.x), off = Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
+    const score = off + Math.abs(d - RISE.r) / RISE.r;
+    if (score >= bs || !openAt(x, y, (p.r || 9) + 2, true) || !lineClear(K, { x, y }) || cars.some(c => Math.hypot(c.x - x, c.y - y) < RISE.car)) continue;
+    bs = score; best = { x, y };
   }
-  return null;
+  return best;
 }
 
 // Someone being woken (Iris's channel beside them), defended, or awake and still inside: no set piece starts.

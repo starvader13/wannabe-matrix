@@ -4,7 +4,7 @@ import { clearCars } from './traffic.js';
 import { DODGE, LEAP, dodgeDistance, leapDistance, leapAt, descent, dropTime, CLIMB, climbTime, climbHeight, climbOut, KICK_AIR, WALL, wallRise } from './traversal.js';
 import { leapPlan, leapTime, edgesAhead, firstOf, EDGE, AIM, OVER, holds, sound, roofSpot } from './roofs.js';
 import { response } from './anim/velocity.js';
-import { down, hit, anyPressed, mouse, moveAxes, device, keys, keyPressed, holdTick, runHeld, spaceRun } from './input.js';
+import { down, hit, anyPressed, mouse, moveAxes, device, keys, keyPressed, holdTick, runHeld, spaceRun, hold } from './input.js';
 import { getSetting } from './settings.js';
 import { girth, moveEntity, findPath, followPath, places, parkSpots, roomAt } from './world.js';
 import { ATK, startAttack, updateAttack, newFighter, live, targetable, TELL } from './combat.js';
@@ -35,7 +35,7 @@ const ROOF_TAP = 350;              // ms a roof press may wait to be told a tap 
 // needs that much breath, and is refused while she is winded.
 // How long she must keep pushing into a building's face before she goes up it: held from a standstill or a jog,
 // and straight out of a sprint (the sprint carries her into the first step).
-export const CLIMB_IN = { held: .26, fast: .1 };
+export const CLIMB_IN = { held: .18, fast: .1 };
 export const STAMINA = { drain: 14, jog: 12, rest: 22, wait: .6, back: 30, late: 25, up: .7, down: .5, fight: .22, climb: 20 };
 const ease = u => u*u*(3-2*u);
 // Once a frame, whatever else she is doing: breath comes back, and a pace she can no longer be holding goes.
@@ -363,19 +363,20 @@ function wallKick(p, dg) {
   p.facing = Math.atan2(dg.dy, dg.dx); p.iframes = 0.6;      // the dodge already made its sound
 }
 // A dodge pressed into a building with nothing after her, the press still held. Let go (a tap): at rank 2 it was the
-// wall kick after all. Still held as the hold becomes a run (src/input.js RUN_HOLD), it was a run into the wall: she
-// climbs, as Shift would have her, the time spent there counting toward the push (CLIMB_IN). A threat turning up
-// kicks off at once. Returns true while she is still waiting at the wall (nothing else moves her this frame).
-export const WALL_WAIT = .4;
+// wall kick after all. Still held WALL_HOLD after the press (longer than a finger's or a pad's tap, 120-220 ms, and
+// longer than the run's own RUN_HOLD), it was a run into the wall: she climbs, as Shift would have her. A blow or a
+// bolt about to land (threatened: not merely someone chasing her, when the climb is the way out) kicks off at once.
+// Never longer than WALL_WAIT at the wall. Returns true while she is still waiting (nothing else moves her this frame).
+export const WALL_HOLD = .27, WALL_WAIT = .4;
 function wallHold(p, dt) {
   const dg = p.dodge;
   dg.wallT += dt;
-  if (!down('Space') || underThreat(p)) {
+  if (!down('Space') || threatened(p)) {
     dg.wall = false;
     if (G.rank >= 2) { wallKick(p, dg); return true; }
     dg.t = Math.min(dg.t, dt); return false;                // rank 1: the dodge ends against the wall
   }
-  if (spaceRun() || dg.wallT > WALL_WAIT) {
+  if ((spaceRun() && hold.space >= WALL_HOLD) || dg.wallT > WALL_WAIT) {
     p.dodge = null; p.vx = p.vy = 0;
     p.climbIn = dg.sp > 110; p.climbT = Math.max(p.climbT || 0, dg.wallT);
     // Square to the face and against it: the wait was the push (the run's own climb below asks the same of Shift).
@@ -667,11 +668,16 @@ export function updatePlayer(dt) {
     else if (!down('Space') || threatened(p)) { p.roofTap = 0; press = true; }
   }
   p.dodgeBuf = press ? DODGE_BUFFER : Math.max(0, (p.dodgeBuf || 0) - dt);
-  // The dodge a held Space starts with is a run start once the hold is plainly a run: it leaves no cooldown behind, so
-  // a dodge pressed right after (let go, pressed again) comes out on its press instead of waiting or being lost.
+  // The dodge a held Space starts with is a run start once the hold is plainly a run, with nobody after her: it was a
+  // run, not a dodge, so it leaves no cooldown and no i-frames behind, and a dodge pressed right after (let go, pressed
+  // again) comes out on its press instead of being lost. Under threat it stays a dodge, cooldown and all: holds chained
+  // into presses must not make a wall of i-frames (Batch I review).
   if (p.runStart && !press) {
     if (!down('Space')) p.runStart = false;
-    else if (spaceRun()) { p.runStart = false; if (!p.dodge) p.dodgeCd = Math.min(p.dodgeCd, 0); else p.dodgeCd = Math.min(p.dodgeCd, p.dodge.t); }
+    else if (spaceRun()) {
+      p.runStart = false;
+      if (!underThreat(p)) { p.dodgeCd = Math.min(p.dodgeCd, p.dodge ? p.dodge.t : 0); p.iframes = 0; }
+    }
   }
   if (p.perfectT > 0) p.perfectT -= dt;
   if (p.counterT > 0) p.counterT -= dt;
@@ -965,7 +971,7 @@ export function updatePlayer(dt) {
       // Dodged straight into a wall. Under threat, or tapped (let go already), at rank 2 it is the wall kick. With nothing
       // after her and the press still held, it may be the start of a run into the wall: she waits there (wallHold) until
       // it is plainly one or the other.
-      if (dg.hold && down('Space') && G.stage >= 3 && !underThreat(p)) { dg.wall = true; dg.blocked = true; dg.wallT = 0; p.vx = p.vy = 0; return; }
+      if (dg.hold && down('Space') && G.stage >= 3 && !threatened(p)) { dg.wall = true; dg.blocked = true; dg.wallT = 0; p.vx = p.vy = 0; return; }
       if (G.rank >= 2) { wallKick(p, dg); return; }
     }
     if (G.rank >= 2 && !dg.leap && hit('KeyJ', 'Mouse0')) {

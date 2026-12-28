@@ -135,3 +135,41 @@ dodge carried her along the bolt's line, and bullet time slows the bolt more tha
 - Files outside the stream's area: `src/story.js` (the 2 Warden lines and the `takenBack` spot), `src/script/climax.js`
   (Max's line), `src/audio.js` (`burst`), `src/render.js`, `src/render3d.js` and `src/ui/threats.js` (one-token aim
   constant).
+
+## Review fixes (same day)
+- **HIGH 1, chained holds no longer give near-constant i-frames** (`player.js` `p.runStart` block). A held press that
+  becomes a run clears the dodge cooldown only when she is not under threat, and then also sets `p.iframes = 0`: it
+  was a run, not a dodge. Under threat the 0.55 s cooldown stays.
+  - Frames without i-frames in the reviewer's chain probe (hold 13/14/16 frames, release 1, press again), Watcher close
+    by, out of 569: before 2 / 1 / 4 (bullet time 96 / 0 / 64); after 100 / 216 / 164 (bullet time 318 / 311 / 357).
+    Plain tap spam is 143.
+  - With nobody about, the chain still runs nearly covered (23–174 open frames), but then there is nothing to dodge.
+- **HIGH 2, a chaser no longer stops the climb.** The wall gate and `wallHold` use `threatened(p)` (a blow in its tell
+  window, or a bolt within 78 px), not `underThreat`. Someone merely chasing her does not stop a held press from
+  climbing. `underThreat` is now used only for the burst sound and the HIGH 1 guard.
+  - Reviewer's chased probe (Watcher 280 px behind): before, rank 2–3 wall-kicked and then climbed at 1.58 s. After, it
+    climbs at 0.27 s at every rank with no wall kick (Shift 0.45 s).
+- **MEDIUM, finger and pad taps still kick.** `WALL_HOLD` = 0.27 s: the press must have been held that long, timed from
+  the press, before the wait at the wall turns into a climb (a cap of `WALL_WAIT` 0.4 s at the wall still applies).
+  Taps of 50, 120, 170 and 220 ms on Space, pad A and touch Dodge all wall-kick (tested), which covers L17.
+  Space / pad / touch now climb at 0.27 s everywhere (was 0.20).
+- **Shift from a standstill.** `CLIMB_IN.held` lowered from .26 to .18. It cannot go lower without breaking a rule:
+  `traversal.test` pins "a tap of Shift (0.16 s) is not a climb". Shift climbs at 0.25 s from 10 px (was 0.33) and
+  0.45 s from 25 px (was 0.53); the other cases are unchanged (0.15 / 0.28 / 0.52 / 0.40).
+- **MEDIUM, getting up near the Warden only in its own fight** (`arc.js` `riseNearWarden`, `story.js` `takenBack`).
+  - The Warden must be after her (`K.target === p`), and either within 600 px or the last to hit her. Otherwise she
+    wakes on her doorstep.
+  - The spot is the best pavement or plaza tile centre 220–420 px from the Warden: clear of every solid (`openAt` with
+    all), at least 48 px from any car, and in the Warden's sight. Scored by bearing towards the café plus distance from
+    300 px. No such tile means the doorstep.
+  - Getting up: 1 s of i-frames, and the Warden lets go of its swing with `cool` of at least 1 s (`RISE.grace`).
+- **slipBolts** is generous on purpose: a late dodge slips every bolt closing in within 110 px, not only the one that
+  triggered it.
+- Tests:
+  - `batchI-move`: the "hunted" kick test is now a blow winding up; added "a mere chaser climbs" (ranks 1–3 × Space,
+    pad, touch), taps of 50–220 ms kick, the chained-hold i-frame test with a Watcher close by, and no i-frames after a
+    run start.
+  - `batchI-rise`: the Warden's own fight, pavement and grace checks, a test for someone else's fight and a parked car.
+  - 16 tests in the two files, 20 runs out of 20.
+- tools/fair: identical to the numbers above (no sim scenario holds Space).
+- Full suite after the fixes: 1288 tests, 1288 pass, 0 fail, 0 cancelled. Smokes: story SEED 7 and 2, lessons SEED 7 and resume SEED 7 all `ok`.

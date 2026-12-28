@@ -11,7 +11,7 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
 const { G } = await import('../src/state.js');
 const { keys, pressed, endFrame, holdTick, hold, addSource, RUN_HOLD } = await import('../src/input.js');
 const PL = await import('../src/player.js');
-const { makePlayer, updatePlayer, underThreat, pressSound, WALL_WAIT } = PL;
+const { makePlayer, updatePlayer, underThreat, pressSound, WALL_WAIT, WALL_HOLD } = PL;
 const { physics, ATK, TELL } = await import('../src/combat.js');
 const { cars } = await import('../src/traffic.js');
 const { things } = await import('../src/things.js');
@@ -58,8 +58,9 @@ test('A1: a held Space, a pad A and the Dodge button climb a building as soon as
       const r = climbIn({ gap, rank, v }, how);
       assert.ok(r.t != null, `${how} climbs (rank ${rank} gap ${gap} v${v})`);
       assert.ok(!r.kick, `${how}: no wall kick on the way (rank ${rank} gap ${gap} v${v})`);
-      // Measured before: 1.5-1.6 s at rank 2+ (a wall kick first), 0.45-0.53 s at rank 1. Shift: 0.15-0.53 s.
-      assert.ok(r.t <= Math.max(shift.t, RUN_HOLD + 2 / 60) + 1e-9, `${how} at ${r.t.toFixed(2)} s vs Shift ${shift.t.toFixed(2)} s (rank ${rank} gap ${gap} v${v})`);
+      // Measured before: 1.5-1.6 s at rank 2+ (a wall kick first), 0.45-0.53 s at rank 1. Shift: 0.15-0.52 s. The held
+      // press climbs at WALL_HOLD (a finger's tap, up to 220 ms, must still be the wall kick).
+      assert.ok(r.t <= Math.max(shift.t, WALL_HOLD + 2 / 60) + 1e-9, `${how} at ${r.t.toFixed(2)} s vs Shift ${shift.t.toFixed(2)} s (rank ${rank} gap ${gap} v${v})`);
     }
   }
 });
@@ -80,25 +81,67 @@ test('A1: tapped into a wall at rank 2 it is still the wall kick, on the press i
   assert.ok(!p.wallRun && !p.climb && !p.dodge);
 });
 
-test('A1: under threat a held Space into a wall kicks off it at once (a Watcher hunting her, a blow winding up)', () => {
-  // Someone after her, close.
+const watcher = (p, o = {}) => ({ kind: 'usher', alive: true, hp: 50, maxHp: 50, x: x0 + 40, y: wall - 60, r: 11, target: p, atk: { phase: 'idle', t: 0 }, ...o });
+// A blow in its tell window, aimed at her, close: threatened(p).
+const swinging = p => watcher(p, { atk: { phase: 'windup', t: 0, total: .5, kind: 'jab' } });
+
+test('A1: a blow about to land as she reaches the wall: a held Space kicks off it at once', () => {
   let p = scene({ gap: 10 });
-  const u = { kind: 'usher', alive: true, hp: 50, maxHp: 50, x: x0 + 120, y: wall - 60, r: 11, target: p, atk: { phase: 'idle', t: 0 } };
-  G.ents.push(u);
-  assert.ok(underThreat(p));
+  G.ents.push(swinging(p));
+  assert.ok(PL.threatened(p));
   press('Space'); frame(p);
-  assert.ok(p.wallRun, 'hunted: the wall kick');
-  // Too far off to count as hunting her: the held press climbs.
-  p = scene({ gap: 10 }); G.ents.push({ ...u, target: p, x: x0 + PL.HUNT_NEAR + 60 });
-  assert.ok(!underThreat(p));
-  press('Space'); let kick = false;
-  for (let i = 0; i < 40 && !p.climb; i++) { frame(p); kick ||= !!p.wallRun; }
-  assert.ok(p.climb && !kick);
-  // A threat turning up while she waits at the wall: the kick, then.
+  assert.ok(p.wallRun, 'a blow coming: the wall kick');
+  // A blow starting while she waits at the wall: the kick, then.
   p = scene({ gap: 10 }); press('Space'); frame(p);
   assert.ok(p.dodge?.wall);
-  G.ents.push({ ...u, target: p }); frame(p);
-  assert.ok(p.wallRun, 'kicked off as soon as someone was after her');
+  G.ents.push(swinging(p)); frame(p);
+  assert.ok(p.wallRun, 'kicked off as soon as a blow came');
+});
+
+test('A1: a mere chaser (someone after her, nothing about to land) does not stop the climb: up is the way out', () => {
+  for (const rank of [1, 2, 3]) for (const how of ['Space', 'pad', 'touch']) {
+    const p = scene({ gap: 25, rank });
+    G.ents.push(watcher(p, { x: x0, y: wall - 280 }));
+    assert.ok(underThreat(p) && !PL.threatened(p));
+    press(how); let kick = false;
+    for (let i = 0; i < 60 && !p.climb; i++) { frame(p); kick ||= !!p.wallRun; }
+    assert.ok(p.climb && !kick, `rank ${rank} ${how}: climbs while chased`);
+  }
+});
+
+test('A1: a finger or pad tap of up to 220 ms into a wall at rank 2 is still the wall kick (the L17 lesson)', () => {
+  for (const how of ['Space', 'pad', 'touch']) for (const ms of [50, 120, 170, 220]) {
+    const p = scene({ gap: 10 }); press(how);
+    const n = Math.round(ms / 1000 * 60);
+    for (let i = 0; i < n; i++) frame(p);
+    assert.ok(!p.climb && !p.wallRun, `${how} ${ms} ms: still waiting`);
+    release(how); frame(p);
+    assert.ok(p.wallRun && !p.climb, `${how} ${ms} ms: the wall kick`);
+  }
+});
+
+test('A16: holds chained into presses with a Watcher close by leave gaps in her i-frames like plain tap spam', () => {
+  const gaps = (holdF, slow) => {
+    const p = scene({ gap: 400 }); tiles.fill(PAVE); clearSolids(); G.slow = slow;
+    G.ents.push(watcher(p, { x: x0 + 150, y: wall - 400 }));
+    const dt = slow ? .4 / 60 : 1 / 60, cycle = holdF + 1;
+    let zero = 0, n = 0;
+    for (let i = 0; i < 600; i++) {
+      const ph = i % cycle;
+      if (holdF ? ph === 0 : i % 2 === 0) { keys.add('Space'); pressed.add('Space'); }
+      if (holdF ? ph === holdF : i % 2 === 1) keys.delete('Space');
+      holdTick(1 / 60); updatePlayer(dt); physics(p, dt); G.t += dt; endFrame();
+      if (i > 30) { n++; if (!(p.iframes > 0)) zero++; }
+    }
+    G.slow = false;
+    return zero / n;
+  };
+  const spam = gaps(0, false);
+  // Measured before the fix: 0-4 frames in 569 without i-frames (0 in bullet time); tap spam 143.
+  for (const holdF of [13, 14, 16]) for (const slow of [false, true]) {
+    const g = gaps(holdF, slow);
+    assert.ok(g >= spam * .6, `hold ${holdF} frames${slow ? ', bullet time' : ''}: ${(g * 100).toFixed(0)}% of frames open, tap spam ${(spam * 100).toFixed(0)}%`);
+  }
 });
 
 test('A1: winded, the held Space at a wall says NO BREATH instead of climbing; the wait never outlasts WALL_WAIT', () => {
@@ -120,6 +163,7 @@ test('A16: a run start leaves no cooldown, so a dodge pressed right after it com
     let i = 0;
     for (; i < 24; i++) frame(p);                                   // 0.4 s held: a run
     assert.ok(!p.dodge && p.dodgeCd <= 0, `${how}: the run start's cooldown is gone (${p.dodgeCd.toFixed(2)})`);
+    assert.ok(!(p.iframes > 0), `${how}: and no i-frames left over: it was a run`);
     release(how); frame(p);
     press(how); frame(p);
     assert.ok(p.dodge && !p.dodge.leap, `${how}: the fresh press dodges at once`);
