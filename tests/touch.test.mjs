@@ -687,7 +687,7 @@ test('a sentence never carries a menu path on touch: it is said in words', () =>
   assert.equal(keyed('Shall I take it from here? Press {tally}.'), 'Shall I take it from here? Open the menu and choose Let Control play.');
   // Since the switching work Max has his own button on the street: one tap, not a menu path.
   assert.equal(keyed('Press {tick} and you are him.'), 'Tap MAX and you are him.');
-  assert.equal(keyed('press {fighter} and they log in'), "tap Max's button and choose Fighters and they log in");
+  assert.equal(keyed('press {fighter} and they log in'), 'tap HACKS and choose Fighters and they log in', 'his call button reads HACKS on glass (Batch I)');
   assert.equal(keyed('At his console, press {use}.'), 'At his console, tap ' + GLYPH.TUSE + '.', 'a button on glass is tapped, not pressed');
   // In a list of controls the path is still the short way to say it; and nothing changes for keys or a pad.
   assert.ok(hasGlyph(keyed('{tally}')));
@@ -701,7 +701,8 @@ test('on a phone the voices take turns: a banner, then whoever speaks, then the 
   const d = { touch: true, real: false };
   G.t = 100; takeTurns(d);
   G.banner = { t0: 100, title: 'THE AFTERNOON TURNS GOLD' };
-  G.tallyLine = { text: 'Good afternoon.', until: 107 }; G.thought = { text: 'Hm.', until: 108 };
+  // (Her thought is one of the script's, story: chatter not seen within 10 s is dropped instead, src/pace.js; Batch I.)
+  G.tallyLine = { text: 'Good afternoon.', until: 107 }; G.thought = { text: 'Hm.', until: 108, story: true };
   G.feed = [{ text: 'A Watcher is on you.', tone: 'warn', t: 100 }, { text: 'Ruth: two out.', tone: 'good', t: 100 }];
   for (let i = 0; i < 300; i++) { G.t += 1 / 60; takeTurns(d); }                    // five seconds of banner
   assert.ok(turn.banner && !turn.voice);

@@ -198,6 +198,9 @@ export function tick(c, dt) {
 // A meeting may be held now: one is waiting, the story is at step 4 or later, and none has been held yet this visit
 // to the Hall (Batch H: two meetings back to back at the lamp were one too many).
 export const meetingDue = (c = G.camp) => !!c && c.queue.length > 0 && G.stage >= 4 && !c.metVisit;
+// Max has told her in the City that the camp wants her at a meeting, and it is still waiting (the objective keeps it:
+// src/story.js MEETING_TAIL; Batch I).
+export const meetingCalled = (c = G.camp) => meetingDue(c) && !!c.relayed?.has('meet:' + (c.visits || 0));
 
 // Batch H (camp and city were two worlds): Max passes on the camp's news while Iris is in the City, one short line at
 // a time and at most one a minute, never over a fight, a defence, a set piece, a scene or a banner. Each piece of news

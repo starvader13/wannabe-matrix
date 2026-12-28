@@ -190,8 +190,8 @@ export function keeperArrives(K) {
   G.beat = null; a.queue.length = 0; a.keeper = 1; a.owed = 0;
   if (K && cut) { K.maxHp = Math.round(K.maxHp * (1 - cut)); K.hp = K.maxHp; feed(`The Warden arrives ${Math.round(cut * 100)}% lighter: the seams you pulled were part of it.`, 'good'); }
   look({ r: 520, dur: 2.2 });
-  if (K && K.host && K.host.kin) think(ARRIVAL.think, 9);           // it is wearing her father
-  tickSay(ARRIVAL.argus, { dur: 9, log: true });
+  if (K && K.host && K.host.kin) think(ARRIVAL.think, 9, { story: true, while: () => G.stage === 5 });           // it is wearing her father
+  tickSay(ARRIVAL.argus, { dur: 9, log: true, story: true, while: () => G.stage === 5 && !!G.registrar });      // (story: the script's own lines wait longer, src/pace.js)
 }
 
 // At half health Lethe sends AT50_SEND Watcher (two had made the second half a wall: Batch H), and holds it back while
@@ -203,7 +203,7 @@ function updateKeeper() {
   if (a.keeper !== 1 || !K || !live(K) || K.spawnT > 0 || K.hp > K.maxHp * 0.5 || G.wardenWait) return;
   a.keeper = 2; a.owed = AT50_SEND;
   look({ r: 520, dur: 1.6, speak: false });
-  tally(AT50.lethe, 8);
+  tally(AT50.lethe, 8, { story: true });
   sendOwed(a, K, p, true);
 }
 function sendOwed(a, K, p, first = false) {

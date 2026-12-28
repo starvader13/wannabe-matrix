@@ -25,7 +25,7 @@ import { initHacks, updateHacks, doorAt, slip, openFeed, closeFeed, anyUnlocked,
 import { initClimax, updateClimax, resumeClimax, climaxHint, climaxInteract, cabinet, adrianOut } from './climax.js';
 import { initRescues, updateRescues, arcadeRun, sixOut, streetScenes, campDue } from './rescues.js';
 import { freedWords } from './script/rescues.js';
-import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody } from './camp.js';
+import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody, meetingCalled } from './camp.js';
 import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
@@ -75,7 +75,7 @@ export const LEADS = [
 function notice(id) {
   if (G.stage !== 0 || G.clues.includes(id)) return;
   G.clues.push(id);
-  think(CLUES[id]); sfx('tick'); checkpoint();
+  think(CLUES[id], 8, { story: true }); sfx('tick'); checkpoint();
   if (id === 'father') tally(SP.FATHER_LETHE, 10);                          // Lethe answers that one, once
   if (G.clues.length === 2) { const f = G.residents.find(r => r.friend); if (f) f.forgot = true; }    // Lethe tidies up your friend
   if (G.clues.length === NEED) G.crackIn = 7;
@@ -110,11 +110,11 @@ function setStage(s) {
   if (s === 0) {
     resetGuide();
     tally(SP.HELLO_LETHE, 14);
-    think(SP.HELLO_IRIS, 9);
+    think(SP.HELLO_IRIS, 9, { story: true });
   } else if (s === 1) {
     G.stutter = 2.2; sfx('glitch');
     G.objective = ''; resetGuide();
-    think(SP.STUTTER_IRIS, 12);
+    think(SP.STUTTER_IRIS, 12, { story: true });
     tally(SP.STUTTER_LETHE, 8);
   } else if (s === 2) {
     G.objective = '';                 // out here, nobody tells you what to do (and no literal "..." row in the feed: Batch H)
@@ -132,8 +132,11 @@ function setStage(s) {
     startLoom();
     say(Nm.ruth, [SP.LESSON_DONE, ...SP.ESCORT], () => tally(SP.ESCORT_LETHE, 8));
   } else if (s === 5) {
+    // After Ruth's word, not under it (Batch I: put up with her dialog it ran out unseen beneath it and on over Max's
+    // how-to for the Warden). The step's first lines wait for it, as the script's lines they are (src/pace.js story).
+    banner({ kicker: Up.district, title: `${Up.control} IS LOSING THE DISTRICT`, text: 'It has sent for the Warden.' }, 'urgent');
     G.objective = 'The Warden has come to reconcile you';
-    tally('I have asked the Warden to reconcile you. It will use someone you know. I am sorry, Iris.', 10);
+    tally('I have asked the Warden to reconcile you. It will use someone you know. I am sorry, Iris.', 10, { story: true, while: () => G.stage === 5 });
     feed('Something tall is walking in from the edge of the district.', 'bad');
     keeperArrives(spawnKeeper());
     G.stutter = 1.2; sfx('glitch');
@@ -183,7 +186,9 @@ function dreamEnd() {
   G.oda.hidden = false;
   G.stutter = 1.2;
   tally(SP.DREAM_LETHE, 12);
-  think(SP.DREAM_IRIS, 11);
+  // Her own thought first, then Control's version of it (Batch I: behind Control's line and then the stranger's talk,
+  // her thought waited 18 s and was up for 0.8 s).
+  think(SP.DREAM_IRIS, 11, { first: true, story: true });
 }
 
 function end(win, title, lines) { G.over = { win, title, lines }; G.dialog = null; sfx(win ? 'perfect' : 'ko'); }
@@ -339,7 +344,8 @@ function updateRank() {
   }
   // Rank 2's wall kick and car vault, each at a calm moment: no fight, no scene, no other banner, a while apart.
   const n = G.story.rank2;
-  if (G.rank >= 2 && typeof n === 'number' && n < SP.RANK2_MORE.length && G.t - rank2At > 25 && !bannersWaiting() &&
+  // (In step 4 only: not in the Warden's fight, nor the walk to the café at the end. Batch I.)
+  if (G.rank >= 2 && G.stage === 4 && typeof n === 'number' && n < SP.RANK2_MORE.length && G.t - rank2At > 25 && !bannersWaiting() &&
       !(G.banner && G.t - G.banner.t0 < 8) && !G.dialog && !G.fade && G.realm === 'sim' && !fighting()) {
     const [title, text] = SP.RANK2_MORE[n];
     G.story.rank2 = n + 1; rank2At = G.t;
@@ -475,12 +481,15 @@ function pushHand() {
 }
 // Lethe takes her hands: twenty seconds of the afternoon, played for her, at her father's table. The second time, it keeps her.
 let stay = null;
+export const MEETING_TAIL = '  ·  the camp is meeting at the lamp';
+// The objective while Control has her hands, and once they are hers again.
+export const STAY_WORDS = { held: `${Nm.control} has your hands. It is walking you to the café`, back: 'Your hands are your own again' };
 function letLethe() {
   const p = G.player;
   choir(false); G.dialog = null;
   if ((G.story.stayed || 0) >= 1) { G.story.stayed = 2; end(false, SP.ENDING_C.title, SP.ENDING_C.lines); return; }
   G.story.stayed = 1; checkpoint();
-  G.oda.hidden = true; G.objective = '';
+  G.oda.hidden = true; G.objective = STAY_WORDS.held;      // (Batch I: it was blank for 32 s)
   resetAction(p, true);
   Object.assign(p, { auto: true, autoT: 0, autoWait: 0, path: null, autoLock: SP.STAY_SECS, autoTo: G.cafeSeat ? G.cafeSeat.hers : null });
   autoMark = 0;
@@ -496,9 +505,10 @@ function updateStay(dt) {
     s.done = true; s.thinkT = 4;
     Object.assign(p, { auto: false, autoLock: 0, autoTo: null, path: null });
     tally(SP.STAY_LETHE, 8);
+    G.objective = STAY_WORDS.back;
   }
   if (!s.done) return;
-  if (s.thinkT > 0 && (s.thinkT -= dt) <= 0) think(SP.STAY_IRIS, 10);
+  if (s.thinkT > 0 && (s.thinkT -= dt) <= 0) think(SP.STAY_IRIS, 10, { story: true });
   if ((s.back -= dt) <= 0) { stay = null; G.oda.hidden = false; G.objective = 'The stranger is back at the clock tower'; }
 }
 
@@ -530,7 +540,12 @@ function updateTips(dt) {
   const p = G.player, tips = G.tips || (G.tips = {});
   if (G.stage < 3 || G.dialog) return;
   if (lessonsOn() && G.stage === 3) return;          // Ruth's fight is taught by the lessons (src/lessons.js)
-  const tip = (id, secs = 7) => { if (tips[id]) return; tips[id] = true; think(TIPS[id], secs); };
+  // A fight tip is for the moment it names: it goes before the voices, and one not seen within PACE.tip seconds is
+  // dropped and given again the next time (Batch I: the windup tip once came 30 s after the windup). Walls can wait.
+  const tip = (id, secs = 7) => {
+    if (tips[id]) return; tips[id] = true;
+    think(TIPS[id], secs, id === 'walls' ? null : { now: true, tip: true, onDrop: () => { tips[id] = false; } });
+  };
   const mine = G.ushers.filter(u => u.target === p && !u.leaving && u.alive);
   // Ruth's lesson taught the shoulder, the gap and the answer: the street's own tips for them would say it twice.
   if (fightResolved()) tips.windup = tips.late = tips.hit = true;
@@ -850,7 +865,8 @@ export function resumeStory(s) {
     startLoom();
   }
   if (s.stage === 0 && G.clues.length >= NEED) G.crackIn = 3;
-  resetGuide();                                                        // the help ladder starts again at rung 0
+  resetGuide().resume = true;                                          // the help ladder starts again, at rung 1 (Batch I: a
+                                                                       // Continue in steps 1 and 2 had no objective for 20 s)
   if (s.stage === 1) G.objective = '';                                  // the step-0 "try: …" line must not carry over
   else if (s.stage === 2) { G.objective = ''; swap('real'); }          // she wakes on her cot in the Hall
   else if (s.stage === 3) { G.objective = `Beat the ${Nm.watcher}. Dodge with {dodge} just before it strikes, then hit back with {strike}`; retryGuard = 1; }
@@ -1000,7 +1016,9 @@ export function updateStory(dt) {
   findHint();
   updateGrip(dt); updateArc(dt); updateTick(dt);
 
-  if (p.auto) {
+  // (Her own choice to let it play only: not while it holds her hands after she chose to stay, when no key would do
+  // anything. Batch I.)
+  if (p.auto && !stay && !(p.autoLock > 0)) {
     const marks = SP.AUTOPILOT;
     if (autoMark < marks.length && p.autoT > marks[autoMark][0]) { tally(marks[autoMark][1], 9); autoMark++; }
   }
@@ -1024,13 +1042,15 @@ export function updateStory(dt) {
   } else if (G.stage === 4) {
     const fl = flow(); G.flowWho = fl.who || null;                 // (Control never possesses this one: src/agents.js spared)
     G.objective = G.rescueLine = stepFourLine(fl);      // (rescueLine: the phone may say the step short when it will not fit, src/ui/instruments.js)
+    // Max said the camp wants her at the lamp: the objective keeps it until she has been (Batch I: his line was up 0.4 s
+    // and then nothing said it). Not over a defence or a walk out.
+    if (!G.stand && fl.step < 3 && meetingCalled()) G.objective += MEETING_TAIL;
     // All six out: Lethe is losing the district. Charon has one thing to say before the Warden walks in.
     // She waits for the last one's words on the way out (src/rescues.js), and the Warden comes once her own dialog is
     // gone, however it went (read through, or pushed aside by another), so nothing can strand the story here.
     if (G.freed.length >= G.goal && sixOut()) {
       if (!wardenCalled) {
         if (!G.dialog && !G.fade && !streetScenes()) {
-          banner({ kicker: Up.district, title: `${Up.control} IS LOSING THE DISTRICT`, text: 'It has sent for the Warden.' }, 'urgent');
           say(Nm.ruth, SP.BEFORE_WARDEN, () => { if (G.stage === 4) setStage(5); }); wardenCalled = G.dialog;
         }
       } else if (G.dialog !== wardenCalled) setStage(5);

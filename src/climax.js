@@ -153,7 +153,7 @@ function openGap(f) {
   G.gapStop = STOP; G.stutter = 0; G.wash = 0; G.slow = true;
   // The two Lethe spent at half are hollow now: one sweep takes them.
   for (const u of G.ushers) if (u.host && u.target === p && live(u) && !u.leaving) u.hp = Math.min(u.hp, 6);
-  think(L.GAP.think, 7);
+  think(L.GAP.think, 7, { story: true });
   G.banner = { ...L.GAP.banner, t0: G.t };
   sfx('perfect');
   emit('gap', cue);                                               // (src/lessons.js L26: Between ticks, in chalk)

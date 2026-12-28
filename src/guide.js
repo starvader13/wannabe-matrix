@@ -79,6 +79,9 @@ export function leadPlace(id, p = G.player) {
 }
 
 export function resetGuide() { G.guide = { lead: null, idle: 0, rung: 0, skip: [], found: G.clues.length, chime: 0, mark: null }; return G.guide; }
+// After a Continue (resume: true) the first lead starts at rung 1, not 0: she has been here before, and a blank
+// objective for the first 20 s read as nothing to do (Batch I). The ring still waits its time after that.
+const first = (g, rung1) => { const idle = g.resume ? rung1 : 0; g.resume = false; return idle; };
 
 // Which lead the objective names: the first not found and not skipped (skipped ones come back once all are tried).
 export function currentLead(leads, g = G.guide || resetGuide()) {
@@ -97,7 +100,7 @@ export function updateGuide(dt, leads, busy = false) {
     if (last !== 'cloud' || last === g.lead) { g.idle = 0; g.rung = 0; g.mark = null; g.skip = []; }
   }
   const lead = currentLead(leads, g);
-  if (lead !== g.lead) { g.lead = lead; g.idle = 0; g.rung = 0; g.mark = null; }
+  if (lead !== g.lead) { g.lead = lead; g.idle = lead ? first(g, LADDER.nudge) : 0; g.rung = 0; g.mark = null; }
   if (!lead) { g.mark = null; return g; }
   if (!busy) g.idle += dt;
   const want = g.idle >= LADDER.mark ? 3 : g.idle >= LADDER.voice ? 2 : g.idle >= LADDER.nudge ? 1 : 0;
@@ -137,7 +140,7 @@ export const PLACE = { nudge: 20, shimmer: 40, mark: 60 };
 export function updatePlaceGuide(dt, lead, busy = false) {
   const g = G.guide || resetGuide();
   const id = lead ? lead.id : null;
-  if (id !== g.lead) { g.lead = id; g.idle = 0; g.rung = 0; g.mark = null; g.place = true; }
+  if (id !== g.lead) { g.lead = id; g.idle = id ? first(g, PLACE.nudge) : 0; g.rung = 0; g.mark = null; g.place = true; }
   if (!lead) { g.mark = null; return g; }
   if (!busy) g.idle += dt;
   const want = g.idle >= PLACE.mark ? 3 : g.idle >= PLACE.shimmer ? 2 : g.idle >= PLACE.nudge ? 1 : 0;

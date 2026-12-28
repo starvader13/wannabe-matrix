@@ -1325,11 +1325,12 @@ function ruthTo(at) {
 /* ---------- for the card (src/ui/lesson.js) ---------- */
 
 // A line said as a banner came up (or under one) is timed from the banner's end: the card was waiting, not showing it.
-const lineFrom = ln => (G.banner && ln.t >= G.banner.t0 - 0.5 && ln.t < G.banner.t0 + BANNER_LIFE ? Math.max(ln.t, G.banner.t0 + BANNER_LIFE) : ln.t);
+const lineFrom = ln => (G.banner && ln.t >= G.banner.t0 - 0.5 && ln.t < G.banner.t0 + lifeB() ? Math.max(ln.t, G.banner.t0 + lifeB()) : ln.t);
 
 // A story banner is up (src/ui/notices.js announce shows one for BANNER_LIFE seconds): the card waits under it.
-const BANNER_LIFE = 6;
-export const bannerUp = () => !!(G.banner && G.t - G.banner.t0 < BANNER_LIFE);
+// (Two teaching banners folded into one card stay up longer: src/banners.js FOLD_LIFE.)
+const lifeB = () => (G.banner && G.banner.life) || 6;
+export const bannerUp = () => !!(G.banner && G.t - G.banner.t0 < lifeB());
 export function cardState() {
   const L = LS.active;
   if (!L) return null;

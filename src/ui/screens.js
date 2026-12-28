@@ -1,3 +1,4 @@
+import { canSkip } from '../readpages.js';
 import { G } from '../state.js';
 import { device, pressed } from '../input.js';
 import { keyed, onPad, onTouch, pick } from '../prompts.js';
@@ -269,7 +270,15 @@ export function dialog(c, w, h, real) {
   if (cardH) { card(c, d.card, x, y + 30, Math.min(measure, 520), cardH - 18 - (d.card.lesson ? 20 : 0), color, dim, accent, compact); y += cardH; }
   y += 39;
   for (const row of lines) { text(c, row, x, y, size, color, 400, 'left', measure, SERIF); y += lh; }
-  if (!n) { label(c, pick('{NEXT}   CONTINUE', '{NEXT}   CONTINUE', 'TAP TO CONTINUE'), right, h - 34, color, 'right', 200, 13); return; }
+  if (!n) {
+    label(c, pick('{NEXT}   CONTINUE', '{NEXT}   CONTINUE', 'TAP TO CONTINUE'), right, h - 34, color, 'right', 200, 13);
+    // A page read before (src/readpages.js): it can be skipped, with every read page after it (Batch I).
+    if (canSkip(d)) {
+      label(c, pick('{BACK}   SKIP, READ BEFORE', '{BACK}   SKIP, READ BEFORE', 'SKIP, READ BEFORE'), x, h - 34, dim, 'left', 240, 12);
+      if (touch) zone(c, x - 12, h - 34 - Math.max(44, tapUnits()) / 2, 240, Math.max(44, tapUnits()), { key: 'skip', tap() { pressed.add('Escape'); } });
+    }
+    return;
+  }
   // Without number keys, a marker is moved down the list and the choice confirmed.
   const chosen = onPad() ? d.sel ?? -1 : touch && d.touching ? d.sel ?? -1 : -1;
   if (touch && !d.locked) {

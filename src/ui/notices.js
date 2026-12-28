@@ -11,6 +11,8 @@ import { canSit, whyNot, whyNotBack } from '../switching.js';
 import { hudMore, focusWay } from '../settings.js';
 import { FOCUS_HOW } from '../script/spine.js';
 import { newMoves, shownFor } from './newmoves.js';
+import { paceLines, readFor, unread, PACE } from '../pace.js';
+import { lifeOf, BANNER_READ } from '../banners.js';
 
 // Keep commands together when wrapping. The compact layout shares
 // the bottom of the picture with dialogue, so report the space used.
@@ -64,40 +66,102 @@ export function controls(c, w, h, d) {
 // 4). An act banner comes first and everything else waits for it; then whoever is speaking (Max before Control: what
 // he says is for now); then the feed's latest line; then Iris's own thoughts. Waiting is not losing: a line that is
 // held back keeps all of its time and is shown when its turn comes.
-export const turn = { banner: false, voice: false, feed: false, on: false, cine: false, hush: false, now: false };
+export const turn = { banner: false, voice: false, feed: false, on: false, cine: false, hush: false, first: false, now: false, tip: false, row: null, show: {} };
 let turnT = 0;
+const PAUSE_MAX = 8;
+// Where Max's voice is heard: in the street under Iris (not while she hides and you are him), or in the Hall when you
+// are Max on his feet there (Batch I: "This is the Hall. Sit down near the console..." was said and never drawn). At
+// the console his words go on the feed's own line (src/switching.js maxSays).
+export const heardMax = d => (G.control === 'tick' ? !!d.real && !G.watch : !d.real && !G.player.away);
 // His offer's line held back: the offer's own clock waits with it (src/tick.js: it stands while it can be read).
 const held = (line, dt) => { const f = G.tick?.offer; if (line && f && f.said === line && G.t < line.until) f.until += dt; };
 const wait = (line, dt) => { if (line && G.t < line.until) { line.until += dt; if (turn.banner) line.held = true; if (line.t0 != null) line.t0 += dt; else if (begun.has(line)) begun.set(line, begun.get(line) + dt); } };
+// A call of Max's that only matters now: a warning (tickSay urgent), one about this very moment (now: a defence's
+// call), or a split-second one (2 s or less when he said it).
+const nowLine = tk => { if (tk.quick == null) tk.quick = !!tk.urgent || !!tk.now || (tk.t0 != null && tk.until - tk.t0 <= 2); return tk.quick; };
 export function takeTurns(d) {
   const dt = Math.max(0, Math.min(.1, G.t - turnT)); turnT = G.t;
   turn.on = true;
   const bn = G.banner, p = G.player;
-  turn.banner = turn.on && !(p.ko > 0) && ((bn && G.t - bn.t0 < 6) || (G.won && G.t - G.wonT < 9));
-  const tl = G.tallyLine, tk = G.tickLine;
-  // A call of Max's that only matters now ("Behind you!", a Caller: tickSay urgent) is not kept for later: it is drawn
-  // at the foot under the banner (messages), never held and never lost (Batch H review).
-  turn.now = !!tk && G.t < tk.until && !p.away && (!!tk.urgent || (tk.t0 != null && tk.until - tk.t0 <= 2));
-  if (turn.banner) { wait(tl, dt); if (!turn.now) { wait(tk, dt); held(tk, dt); } wait(G.thought, dt); }
+  const talk = !!G.dialog;
+  // A banner does not run out under a talk (a dialog has the whole screen): it waits, unless it had been read already.
+  // (At most PAUSE_MAX seconds, and only in the step it was put up in: a long talk makes it old news.)
+  if (talk && bn && G.t - bn.t0 < lifeOf(bn)) {
+    if (G.t - bn.t0 >= BANNER_READ || (bn.paused || 0) > PAUSE_MAX || (bn.st != null && bn.st !== G.stage)) bn.t0 = G.t - lifeOf(bn);
+    else { bn.t0 += dt; bn.paused = (bn.paused || 0) + dt; }
+  }
+  turn.banner = turn.on && !(p.ko > 0) && ((bn && G.t - bn.t0 < lifeOf(bn)) || (G.won && G.t - G.wonT < 9));
+  const tl = G.tallyLine, tk = G.tickLine, th = G.thought;
+  // A call of Max's that only matters now ("Behind you!", a Caller, the defence's call) is not kept for later: it is
+  // drawn at the foot under the banner (messages), never held and never lost (Batch H review; Batch I: the defence's
+  // call waited out the 6 s CONTROL HEARD banner, sometimes until after the fight).
+  turn.now = !!tk && G.t < tk.until && !p.away && !tk.dropped && nowLine(tk);
+  // Someone is talking to her (a dialog has the whole screen): every voice waits, as for a banner (Batch I: a line said
+  // as a talk opened ran out behind it).
+  if (turn.banner || talk) { wait(tl, dt); if (!turn.now || talk) { wait(tk, dt); held(tk, dt); } wait(th, dt); }
   // A large subtitle (cinema) is one voice at a time on any screen: Lethe's and Argus's small lines, her thoughts and
   // the feed's talk wait for it, keeping all their time, and are shown when it is over.
   turn.cine = cineUp(d);
-  if (turn.cine && !turn.banner) { wait(tl, dt); wait(tk, dt); held(tk, dt); }
-  turn.voice = turn.on && !turn.banner && !d.real && ((tl && G.t < tl.until) || (tk && G.t < tk.until && !p.away));
-  turn.hush = turn.voice && !turn.cine && !!tl && G.t < tl.until && !!tk && G.t < tk.until && !p.away;
+  if (turn.cine && !turn.banner && !talk) { wait(tl, dt); wait(tk, dt); held(tk, dt); }
+  // A fight tip in her head (think, now) is for this very moment: it goes before Control and Max's chatter, who wait
+  // for it (Batch I: "Its shoulder drew back..." once came half a minute after the shoulder). A warning of his still
+  // goes first.
+  // (first: a thought that comes before whatever the voices say about it, her waking from the dream.)
+  turn.tip = !turn.banner && !talk && !turn.cine && !!th && (th.now || th.first) && G.t < th.until && !th.dropped && !(turn.now && tk.urgent);
+  if (turn.tip) { wait(tl, dt); if (!turn.now) { wait(tk, dt); held(tk, dt); } }
+  turn.voice = turn.on && !turn.banner && !turn.tip && !d.real && ((tl && G.t < tl.until) || (tk && G.t < tk.until && !p.away));
+  // Max before Control (what he says is for now), but a line of Control's already on screen and not yet read is let
+  // finish first, and Max's waits for it (Batch I: "Please do not wake them" was cut off after 0.7 s by his chatter).
+  const both = turn.voice && !turn.cine && !!tl && G.t < tl.until && !!tk && G.t < tk.until && !p.away;
+  turn.first = both && !turn.now && !!tl.shown && !tl.cut && unread(tl);
+  turn.hush = both && !turn.first;
   if (turn.hush) wait(tl, dt);
-  if (turn.voice || turn.cine) wait(G.thought, dt);
+  if (turn.first) { wait(tk, dt); held(tk, dt); }
+  if ((turn.voice || turn.cine) && !turn.tip) wait(th, dt);
   // The feed's talk waits its turn as well. News that cannot wait (a warning, a loss) only waits for a banner.
-  if (turn.banner || turn.voice || turn.cine) for (const f of G.feed) if (G.t - f.t < 6 && (turn.banner || !urgent(f))) f.t += dt;
-  turn.feed = turn.on && !turn.banner && !turn.voice && !turn.cine && !!latest();
-  if (turn.feed) wait(G.thought, dt);
+  if (turn.banner || turn.voice || turn.cine || turn.tip || talk) for (const f of G.feed) if (G.t - f.t < 6 && (turn.banner || talk || !urgent(f))) f.t += dt;
+  turn.row = pickRow();
+  turn.feed = turn.on && !turn.banner && !turn.voice && !turn.cine && !turn.tip && !!turn.row;
+  if (turn.feed && !talk) turn.row.seenT = (turn.row.seenT || 0) + dt;
+  if (turn.feed) wait(th, dt);
+  // Which voice is on screen this frame (as messages() draws them), so each line keeps time (src/pace.js).
+  const sh = turn.show;
+  sh.tallyLine = !talk && !turn.banner && !turn.tip && !turn.hush && !turn.cine && !d.real && !!tl && G.t < tl.until;
+  sh.tickLine = !talk && (!turn.banner || turn.now) && !(turn.tip && !turn.now) && !turn.first && !turn.cine && heardMax(d) && !!tk && G.t < tk.until;
+  sh.thought = !talk && !turn.banner && (turn.tip || (!turn.voice && !turn.feed)) && !turn.cine && !!th && G.t < th.until;
+  paceLines(dt, sh);
 }
 const urgent = f => f.tone === 'bad' || f.tone === 'warn';
 // (and her thoughts wait for the feed's talk: takeTurns ends by settling that)
-// The newest line of the feed that is still worth showing in the phone's one-line feed, when it is the feed's turn.
 // A line Max is saying (src/tick.js tickSay with log) is kept in the feed for later, but not shown twice at once.
 export const spoken = f => !!G.tickLine && G.t < G.tickLine.until && f.text === `${Nm.max}: ${G.tickLine.text}`;
-export const latest = () => turn.banner ? null : G.feed.find(f => f.tone !== 'think' && G.t - f.t < 6 && !spoken(f) && !((turn.voice || turn.cine) && !urgent(f)));
+// The phone's one-line feed, when it is the feed's turn: one row at a time, oldest first, each up long enough to read
+// (src/pace.js readFor); a warning or a loss goes straight up. A row that waited PACE.soon seconds unshown is dropped
+// (Batch I: four rows of Ruth's in 0.6 s each flashed by for a tenth of a second).
+let rowOn = null;
+// (The row on screen keeps its place until it has had its read time, however old it is by then.)
+const fit = f => f.tone !== 'think' && (G.t - f.t < 6 || (f === rowOn && (f.seenT || 0) < readFor(f.text))) && !spoken(f) && !f.gone && !((turn.voice || turn.cine || turn.tip) && !urgent(f));
+function pickRow() {
+  if (turn.banner) return null;
+  for (const f of G.feed) if (f.born == null) f.born = f.t;
+  if (rowOn && !G.feed.includes(rowOn)) rowOn = null;
+  const fresh = G.feed.find(f => fit(f) && !f.shownAt && urgent(f));
+  // (Read time counts only while it is the feed's turn: a row a voice talked over is not done with.)
+  const keep = rowOn && fit(rowOn) && (rowOn.seenT || 0) < readFor(rowOn.text) && !(fresh && !urgent(rowOn));
+  if (!keep) {
+    let next = fresh;
+    for (let i = G.feed.length - 1; i >= 0 && !next; i--) {
+      const f = G.feed[i];
+      if (f.shownAt || !fit(f)) continue;
+      if (G.t - f.born > PACE.soon && !urgent(f)) { f.gone = true; continue; }
+      next = f;
+    }
+    if (next) { rowOn = next; next.shownAt = G.t; next.seenT = 0; }
+    else if (rowOn && !fit(rowOn)) rowOn = null;
+  }
+  return rowOn && fit(rowOn) ? rowOn : null;
+}
+export const latest = () => turn.banner ? null : turn.row && fit(turn.row) && G.feed.includes(turn.row) ? turn.row : null;
 
 let subtitleFade;
 export function subtitleShade(c, w, h) {
@@ -198,8 +262,8 @@ export function page(line, rows, per) {
 }
 function phoneMessages(c, w, h, d, unit, footer) {
   const bn = turn.banner, th = bn ? null : G.thought, tl = G.tallyLine, cine = cineUp(d);
-  const speaking = !bn && tl && G.t < tl.until && !d.real && !cine && !turn.hush;
-  const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away && !cine;
+  const speaking = !bn && tl && G.t < tl.until && !d.real && !cine && !turn.hush && !turn.tip && !G.dialog;
+  const tk = G.tickLine, calling = tk && G.t < tk.until && heardMax(d) && !cine && !(turn.tip && !turn.now) && !turn.first;
   const vo = G.voice, voicing = !bn && vo && G.t < vo.until && !d.real && !turn.feed && !vo.cine;
   const bottom = h - footer - (d.lift || 0) - 16;
   const [a, b] = stripSpan(w, h, d, unit, bottom), x = a + 12, max = b - a - 16;
@@ -244,14 +308,14 @@ export function messages(c, w, h, d, unit, footer, head = 0) {
   const bn = turn.banner, th = bn ? null : G.thought, tl = G.tallyLine, cine = cineUp(d);
   // Line pitches grow with the text (Text size, and the floor): L for 16-unit lines, T for her 19-unit thoughts.
   const K = lineK(16), L = 20 * K, T = lineK(19);
-  const speaking = !bn && tl && G.t < tl.until && !d.real && !cine && !turn.hush;
+  const speaking = !bn && tl && G.t < tl.until && !d.real && !cine && !turn.hush && !turn.tip;
   // Between the thumbs on a phone: a narrower measure, clear of the stick and the buttons. Argus's calls unfold
   // over the acting side of it, so while they are open the lines are set in what is left (d.clear).
   let max = d.compact ? w-252 : Math.min(600,w-680), left = (w-max)/2;
   const lines = speaking ? wrap(c,tl.text,max,16,500,undefined,true) : [];
   const bottom = h-footer-(d.lift || 0)-(unit > 1.6 ? 17 : 24), top = bottom-(lines.length-1)* L;
   // Argus's line sits where Lethe's does, or stacked above it when both are talking. He is only heard inside the game.
-  const tk = G.tickLine, calling = tk && G.t < tk.until && !d.real && !G.player.away && !cine;
+  const tk = G.tickLine, calling = tk && G.t < tk.until && heardMax(d) && !cine && !(turn.tip && !turn.now) && !turn.first;
   const said = calling ? wrap(c,tk.text,max,16,500,undefined,true) : [];
   const over = (speaking && tl.who ? 48 : 34) * K;            // a loudspeaker's line carries its name above it: clear that too
   const tickTop = (speaking ? top-over : bottom)-(said.length-1)* L;
@@ -354,9 +418,9 @@ export function announce(c, w, h, top, d) {
     return;
   }
   const win = G.won && G.t - G.wonT < 9;
-  if (!win && !(bn && G.t - bn.t0 < 6)) return;
+  if (!win && !(bn && G.t - bn.t0 < lifeOf(bn))) return;
   const age = G.t - (win ? G.wonT : bn.t0);
-  c.globalAlpha = d.still ? 1 : limit(Math.min(age / .32, ((win ? 9 : 6) - age) / .8));
+  c.globalAlpha = d.still ? 1 : limit(Math.min(age / .32, ((win ? 9 : lifeOf(bn)) - age) / .8));
   const y = Math.max(top + 56, h * (win ? .36 : .235));
   // On a phone the banner keeps to the clear middle: between the vitals column and the button cluster.
   const max = Math.min(w - (d.touch ? 408 : d.compact || d.combat ? 330 : 570), 670);

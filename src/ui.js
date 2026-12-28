@@ -12,6 +12,7 @@ import { drawMapPanel } from './ui/map.js';
 import { title, dialog, ending, padLost } from './ui/screens.js';
 import { reference } from './ui/reference.js';
 import { messages, controls, announce, subtitleShade, takeTurns, filingVeil, filingCue, cinema } from './ui/notices.js';
+import { markRead, canSkip, skipTo } from './readpages.js';
 import { initPaint, rect, safe, label, BONE, RED, textUnit } from './ui/paint.js';
 import { getSetting } from './settings.js';
 import { turnBoxes } from './ui/boxes.js';
@@ -61,8 +62,17 @@ export function updateDialog() {
   }
   if (hit('KeyE', 'Enter', 'Space', 'Mouse0', 'NavOk')) {
     sfx('ui');
+    markRead(d.pages[d.idx]);
     if (d.idx < d.pages.length - 1) { d.idx++; if (d.onPage) d.onPage(d); }
     else { G.dialog = null; if (d.onEnd) d.onEnd(); }
+  } else if (hit('Escape') && canSkip(d)) {
+    // A page read before (a reload, a second play): Esc, a pad's B or SKIP on glass goes past it and every page after it
+    // that was read before too, to the first new one, the choices, or the end (src/readpages.js; Batch I). Each page
+    // skipped still happens: its onPage runs (the tin on the Hall's page is still eaten).
+    sfx('ui');
+    const to = skipTo(d);
+    while (G.dialog === d && (to < 0 || d.idx < to) && d.idx < d.pages.length - 1) { d.idx++; if (d.onPage) d.onPage(d); }
+    if (G.dialog === d && to < 0) { G.dialog = null; if (d.onEnd) d.onEnd(); }
   } else if (hit('Escape') && !d.onEnd && !d.locked) G.dialog = null;
 }
 

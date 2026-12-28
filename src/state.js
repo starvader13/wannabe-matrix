@@ -1,5 +1,6 @@
 // Shared game state. Everything that more than one module needs lives here.
 import { Nm, poss } from './names.js';
+import { sayLine } from './pace.js';
 export const G = {
   t: 0, ts: 1, wt: 0,          // wt: the world's own clock. It slows in bullet time and stops when a blow lands.
   started: false,
@@ -49,7 +50,7 @@ export function feed(text, tone = 'info') {
   // The same line again while it is still the newest (a script that fires each tick: "Max: Holding them. Move!" four
   // times, Batch C QA): one row, kept fresh, with a count, not a stack of copies.
   const top = G.feed[0];
-  if (top && top.text === text && G.t - top.t < 20) { top.t = G.t; top.n = (top.n || 1) + 1; top.tone = tone; return; }
+  if (top && top.text === text && G.t - top.t < 20) { top.t = top.born = G.t; top.n = (top.n || 1) + 1; top.tone = tone; top.shownAt = null; top.gone = false; return; }
   G.feed.unshift({ text, tone, t: G.t });
   if (G.feed.length > 7) G.feed.pop();
 }
@@ -63,7 +64,7 @@ export const streetHeard = () => G.realm !== 'real' || (G.control === 'tick' && 
 // loss ('bad': someone disconnected) is never background.
 export const AMBIENT_GAP = 20;
 let ambientT = -1e9;
-export const ambientHushed = () => !!(G.stand || G.dialog || (G.banner && G.t - G.banner.t0 < 6) || G.residents?.some(r => r.follow && !r.out && r.alive));
+export const ambientHushed = () => !!(G.stand || G.dialog || (G.banner && G.t - G.banner.t0 < (G.banner.life || 6)) || G.residents?.some(r => r.follow && !r.out && r.alive));
 export function streetFeed(text, tone = 'info') {
   if (!streetHeard()) return false;
   if (tone !== 'bad') {
@@ -74,8 +75,10 @@ export function streetFeed(text, tone = 'info') {
   feed(text, tone); return true;
 }
 
-export function tally(text, dur = 7) {
-  G.tallyLine = { text, until: G.t + dur };
+// opts (src/pace.js): now (about this moment: it waits PACE.now seconds at most), dl (its own wait), while (a test:
+// the line is dropped once it no longer holds), urgent (never waits).
+export function tally(text, dur = 7, opts = null) {
+  return sayLine('tallyLine', { text, until: G.t + dur, ...opts });
 }
 
 // Lethe runs on the minds of sleeping residents: every one you wake slows it down.
@@ -100,4 +103,5 @@ export const skillOf = (a, trait) => AUTHORED_SKILL[a.authored] || ROLE[trait] |
 export const roleCount = role => { let n = 0; for (const r of G.freed) if (r.role === role && !r.idle) n++; return n; };
 
 // Iris's own thoughts: the only guide she has before anyone explains anything.
-export function think(text, dur = 8) { G.thought = { text, until: G.t + dur }; feed(text, 'think'); }
+// opts as tally's; a fight tip is { now: true, tip: true }: shown before the voices, or dropped within PACE.tip seconds.
+export function think(text, dur = 8, opts = null) { const l = sayLine('thought', { text, until: G.t + dur, ...opts }); feed(text, 'think'); return l; }

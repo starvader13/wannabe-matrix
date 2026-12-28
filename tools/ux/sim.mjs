@@ -139,10 +139,20 @@ function update(dt) {
 }
 
 // everFloated: every floater of the run (floated is cleared now and then); which argument lands first is the dice's.
+// bannerLog: every banner put up, and when (banners queue behind one another now: a check says "within N s", never
+// "on this very frame"; Batch I).
+const bannerLog = []; let lastBanner = null;
+const bannerSince = (re, t0) => bannerLog.some(b => b.t >= t0 && re.test(b.title));
+const BANNER_SOON = Number(process.env.BANNER_SOON || 8);   // (BANNER_SOON=40 measures an older build)
 const fed = [], heard = new WeakSet(), floated = [], banners = new Set(), everFloated = new Set();
 const __N = await import(S + 'ui/notices.js');
 const __lessons = await import(S + 'lessons.js');
 const __prompts = await import(S + 'prompts.js').catch(()=>null);
+// Every line said and every line dropped (src/pace.js, Batch I), for tools/ux/pacing.mjs: SAY when it was said, DROP
+// when it was let go unshown (late: waited too long; over: its moment passed; replaced: a warning took its place).
+const __pace = await import(S + 'pace.js').catch(() => null);
+const __V = { tallyLine: 'CTRL', tickLine: 'MAX', thought: 'THINK', banner: 'BAN' };
+__pace?.hookPace?.((ev, voice, line, why) => console.log(`[${G.t.toFixed(1).padStart(7)}] st${G.stage} ${G.realm} ${(ev === 'say' ? 'SAY' : 'DROP').padEnd(6)}| ${__V[voice] || voice}${ev === 'say' && line.story ? '*' : ''} ${ev === 'drop' ? why + ' ' : ''}${String(line.text).slice(0, 240)}`));
 const __last = {};
 function __log(k, v) { const t = (v==null||v==='')?'':String(v); if (__last[k] === t) return; __last[k] = t; if (t || ['LESSN','BANNR','OBJ','MARK'].includes(k)) console.log(`[${G.t.toFixed(1).padStart(7)}] st${G.stage} ${G.realm} ${k.padEnd(6)}| ${t.slice(0,260)}`); }
 function __watch() {
@@ -161,10 +171,13 @@ function __watch() {
   try {
     const d = { touch: false, real: G.realm === 'real' }; __N.takeTurns(d); const T = __N.turn;
     const tl = G.tallyLine, tk = G.tickLine, th = G.thought;
-    __log('S_BAN', T.banner && G.banner && (G.banner.title));
-    __log('S_CTRL', !T.banner && !T.hush && !T.cine && !d.real && tl && G.t < tl.until && tl.text);
-    __log('S_MAX', !T.banner && !T.cine && !d.real && !G.player.away && tk && G.t < tk.until && tk.text);
-    __log('S_THNK', !T.banner && !T.voice && !T.feed && !T.cine && th && G.t < th.until && th.text);
+    __log('S_BAN', T.banner && (G.won && G.t - G.wonT < 9 ? 'WON' : G.banner && G.banner.title));
+    // (Batch I: takeTurns says which voice is on screen, turn.show: Max's calls about this moment under a banner, a
+    // fight tip before the voices, nothing over a talk.)
+    const sh = T.show || {};
+    __log('S_CTRL', sh.tallyLine && tl.text);
+    __log('S_MAX', sh.tickLine && tk.text);
+    __log('S_THNK', sh.thought && th.text);
     const f = __N.latest(); __log('S_FEED', f && f.text);
   } catch (e) { __log('S_ERR', e.message); }
   __log('MARK', G.guide && G.guide.mark && G.guide.mark.label);
@@ -186,6 +199,7 @@ function frame(dt = 1 / 30) {
   }
   for (const f of G.feed) if (!heard.has(f)) { heard.add(f); fed.push(f.text); }
   if (G.banner) banners.add(G.banner.title);
+  if (G.banner && G.banner !== lastBanner) { lastBanner = G.banner; bannerLog.push({ title: G.banner.title || '', t: G.t }); }
   for (const e of G.ents) if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) throw new Error('NaN position on ' + e.id);
   if (!Number.isFinite(hall.me.x) || !Number.isFinite(hall.me.y)) throw new Error('NaN in the Hall');
   for (const k of ['hold', 'scramble', 'tempExit']) if (!Number.isFinite(G[k])) throw new Error('NaN in G.' + k);
@@ -552,7 +566,7 @@ function wakeUp(a) {
 }
 
 function defend(a) {
-  const x = a.x, y = a.y;
+  const x = a.x, y = a.y, t0 = G.t;
   const won = until(() => !G.stand, 150, i => {
     const u = nearest(foes(), a);
     if (u) strike(u, i); else if (dist(p, a) > 60) goTo(a, 30);
@@ -561,7 +575,9 @@ function defend(a) {
   assert(won, 'the wave ends');
   assert(a.steady && a.follow && a.dazed, `${a.name} is steady (awake ${a.awake}, doubt ${a.doubt}, wren hp ${Math.round(p.hp)})`);
   assert(Math.hypot(a.x - x, a.y - y) < 140, 'they held their ground');
-  assert.match(G.banner.title, /IS STEADY$/);
+  const t1 = G.t;
+  assert(until(() => bannerSince(/IS STEADY$/, t0), BANNER_SOON, () => { if (dist(p, a) > 60) goTo(a, 30); }), 'the steady banner within ' + BANNER_SOON + ' s');
+  say('   steady banner after', (G.t - t1).toFixed(1) + 's');
 }
 
 function walkOut(a, how) {
@@ -771,7 +787,7 @@ function wakeLetGo(a) {
   converse(a); choose(/^Wake her · Control will send no one/);
   assert(until(() => a.dazed, 3)); frame();
   assert(!G.stand && a.steady && a.follow && a.letGo, 'awake, steady, and no wave');
-  assert.match(G.banner.title, /IS AWAKE$/);
+  { const t0 = G.t - 4; assert(until(() => bannerSince(/IS AWAKE$/, t0), BANNER_SOON), 'the awake banner within ' + BANNER_SOON + ' s'); }
   return 0;
 }
 
@@ -842,12 +858,12 @@ assert(seen.out === 1 && seen.steady === 1);
   shoo(corner, a); put(a, corner); a.act = { type: 'idle', t: 9 };
   wakeUp(a);
   put(p, { x: home.door.x, y: home.door.y + 6 });
-  const lost = seen.lost, grabs0 = seen.grabs || 0;
+  const lost = seen.lost, grabs0 = seen.grabs || 0, t0 = G.t;
   assert(until(() => !G.stand, 120, calm), 'the wave reaches them');
   // A Watcher's grip, not a blow, puts them back; they keep two marks and are not sulking.
   assert(!a.awake && !a.dazed && !a.steady, 'resettled'); assert.equal(a.doubt, pe.ESC.backTo); assert.equal(seen.lost, lost + 1);
   assert(!(a.shutT > 0) && !a.argued && !a.shown); assert(a.touched); assert(seen.grabs > grabs0, 'a grab first');
-  assert.match(G.banner.title, /WAS PUT BACK TO SLEEP$/);
+  assert(until(() => bannerSince(/WAS PUT BACK TO SLEEP$/, t0), BANNER_SOON, calm), 'the put-back banner within ' + BANNER_SOON + ' s');
   assert.match(String(walkUp(a, false)), /doubt 2\/3$/);
   say('C. lost stand:', a.name, 'grabbed and put back, doubt', a.doubt);
   quiet(); run(1, calm);

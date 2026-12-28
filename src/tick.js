@@ -19,8 +19,12 @@ import { hunts, ground } from './mind/hunt.js';
 import { Nm, Up, poss, NO_TARGET } from './names.js';
 import { unlocked, walkers, maskOn, exitNear, doorNear, HACKS, UNLOCKS, askHack, hackAt } from './hacks.js';
 import { seamPull, exitPoint, ESC } from './persuade.js';
+import { sayLine, midLine } from './pace.js';
 
 const OFFER_FOR = 9, OFFER_GAP = 10;
+// An offer's line kept from the screen this long (a banner, a talk) is withdrawn with it: a price for a moment that
+// has passed (Batch I).
+const PACE_OFFER = 4;
 // Batch F (Y once did not take DOOR OUT): a press on the frame an offer runs out, or just after, still takes it; and an
 // offer that stops holding (no door in their band now, a door already open) is withdrawn within OFFER_STALE seconds,
 // its "Press Y" line with it, so the button never stands for something Y can no longer do.
@@ -65,7 +69,9 @@ export const saidLately = text => G.t - (lastSaid.get(text) ?? -1e9) < REPEAT_GA
 // own words, else MAX_INTRO), and only a line that played counts as the introduction.
 export const MAX_INTRO = () => `${Nm.max} here, on your line. `;
 export const maxUnnamed = () => G.stage === 4 && !G.story?.maxNamed && !G.story?.metArgus;
-export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again = false, urgent = false, intro = null } = {}) {
+// now / while / dl (src/pace.js): a line about this moment waits PACE.now seconds at most and is drawn under a banner;
+// while is a test, the line dropped once it no longer holds; dl its own longest wait. Returns the line, or false.
+export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again = false, urgent = false, intro = null, now = false, story = false, dl = null, while: still = null } = {}) {
   const k = G.tick || (initTick(), G.tick);
   if (!G.op.unlocked || G.op.down > 0) return false;        // down, he says nothing: the silence is the cost
   const naming = !urgent && maxUnnamed();
@@ -75,10 +81,14 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again
   lastSaid.set(text, G.t);
   const f = k.offer, was = G.tickLine;              // his offer's line put aside: what it had left is owed to it
   if (f?.said && was === f.said && was.until > G.t) f.owed = Math.max(f.owed || 0, was.until - G.t);
-  G.tickLine = { text, until: G.t + dur + (naming ? 2 : 0), t0: G.t, urgent };
-  if (naming) (G.story ??= {}).maxNamed = true;
+  const line = { text, until: G.t + dur + (naming ? 2 : 0), t0: G.t, urgent, again, now, story };
+  if (dl != null) line.dl = dl;
+  if (still) line.while = still;
+  // (A line that never played did not introduce him: the next one says who he is.)
+  if (naming) { (G.story ??= {}).maxNamed = true; line.onDrop = () => { if (G.story && !line.seen) G.story.maxNamed = false; }; }
+  sayLine('tickLine', line);
   if (log) feed(`${Nm.max}: ` + text);
-  return true;
+  return line;
 }
 
 /* ---------- keys 1 to 6: the hack list, and what his scripts add ---------- */
@@ -192,13 +202,17 @@ const OFFERS = [
 function scanOffers(k, p) {
   // A lesson may pin which offers come (src/lessons.js L15: the escort ones, on the first walk out after the meeting).
   const pin = G.on.offerPin?.();
+  // He finishes what he is saying before he offers anything (Batch I: the Warden trip offer landed on his how-to for
+  // the Warden a second after it, and neither was read).
+  if (midLine('tickLine')) return;
   for (const o of OFFERS) {
     if (pin && !pin.includes(o.id)) continue;
     if (G.t - (k.said.get('offer:' + o.id) ?? -999) < o.gap || o.cost > G.op.slack || !o.when(p)) continue;
     if (saidLately(o.line(p) + '  Press {offer}.')) continue;          // (the same offer in the same words: not yet)
     k.said.set('offer:' + o.id, G.t);
     k.offer = { id: o.id, label: o.label, cost: o.cost, until: G.t + OFFER_FOR, o };
-    if (tickSay(o.line(p) + '  Press {offer}.', { dur: 6 })) k.offer.said = G.tickLine;
+    const said = tickSay(o.line(p) + '  Press {offer}.', { dur: 6, dl: PACE_OFFER });
+    if (said) { k.offer.said = said; said.own = true; const f = k.offer; said.onDrop = () => { if (k.offer === f) f.until = Math.min(f.until, G.t); }; }
     sfx('ui');
     return;
   }
@@ -212,7 +226,8 @@ export function lessonOffer(id) {
   k.offer = { id, label: o.label, cost: 0, until: G.t + OFFER_FOR + 4, o: { ...o, when: () => true }, lesson: true };
   k.said.set('offer:' + id, G.t);
   k.gone = null;                                    // (a press now is for this one, never the one it replaced)
-  if (tickSay(o.line(p) + '  Press {offer}.', { dur: 6, again: true })) k.offer.said = G.tickLine;
+  const said = tickSay(o.line(p) + '  Press {offer}.', { dur: 6, again: true });
+  if (said) { k.offer.said = said; said.own = true; }
   sfx('ui');
   return true;
 }
@@ -232,7 +247,7 @@ function withdraw(k, why) {
 function hush(f) { if (f?.said && G.tickLine === f.said) G.tickLine.until = Math.min(G.tickLine.until, G.t + 0.2); }
 // Another line took the screen while the offer stands: once that line is done, the offer's line is back.
 function reshow(f) {
-  if (!f.owed || !f.said || (G.tickLine && G.tickLine.until > G.t)) return;
+  if (!f.owed || !f.said || f.said.dropped || (G.tickLine && G.tickLine.until > G.t)) return;
   const until = G.t + Math.max(f.owed, OFFER_RESHOW);
   f.owed = 0; f.said.until = until; f.said.t0 = G.t; f.until = Math.max(f.until, until);
   G.tickLine = f.said;
@@ -273,8 +288,11 @@ function wire() {
     else if (u.variant === 'caller') tickSay(`Caller, ${d}. Drop it before it finishes the sentence.`, { key: 'caller', gap: 6, urgent: true });
     else if (u.variant === 'bulwark') tickSay(`Big one, ${d}. Do not punch it. Kick it, or leave it to me.`, { key: 'bulwark', gap: 6, urgent: true });
   });
-  listen('stand', (a, n) => tickSay(`${n} coming for ${a.name}. Stand on top of them. Anything behind you, I will call.`, { key: 'stand' }));
-  listen('steady', a => tickSay(`${a.name} is steady. Tower. I have your back the whole way.`, { key: 'steady' }));
+  // The defence's call is about this moment: drawn under the CONTROL HEARD banner, and gone with the defence (Batch I:
+  // held behind the banner it came 6 s late, sometimes after the fight).
+  listen('stand', (a, n) => tickSay(`${n} coming for ${a.name}. Stand on top of them. Anything behind you, I will call.`, { key: 'stand', now: true, while: () => G.stand?.who === a }));
+  // (The IS STEADY banner has just said it: he does not say it again, he says what he will do. Batch I.)
+  listen('steady', a => tickSay('Good. Now the tower. I have your back the whole way.', { key: 'steady', while: () => !!a.follow && !a.out && a.alive !== false }));
   listen('resettle', a => tickSay(`It has ${a && a.name ? a.name : 'them'} again. Not your fault. Next one.`, { key: 'lost', dur: 4 }));
 }
 let wired = false;

@@ -124,7 +124,7 @@ export const LINES = {
   'voice.intro': ['Quick tour. Keys {ask} ask me for a hack.', 'Quick tour. Each arm of {ask} asks me for a hack.', 'Quick tour. My button opens my hacks.'],
   'voice.ask': 'Ask for hack one, FREEZE CAMERA: {ask1}',
   'voice.noask': 'Nothing in my reach to freeze here. Try near a junction.',
-  'voice.offer.say': 'Now and then I have an idea. Then you press {offer}.',
+  'voice.offer.say': 'Sometimes I have an idea. Then you press {offer}.',
   'voice.offer': 'Take his offer: {offer}',
   'voice.free': 'First one is on me.',
   'voice.again': 'Last chance on that one.',

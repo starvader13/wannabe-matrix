@@ -112,7 +112,9 @@ test('letting Control take her hands: twenty seconds at her father\'s table, the
   assert.ok(run(17) || true);
   assert.ok(said().some(t => t === `Adrian: "${SP.STAY_ADRIAN}"`), 'she sat at his table and he looked through her');
   assert.ok(Math.hypot(p.x - G.cafeSeat.hers.x, p.y - G.cafeSeat.hers.y) < 30, 'in the chair he keeps for her');
-  assert.ok(said().includes(SP.AUTOPILOT[0][1]), 'Control\'s autopilot line');
+  // (Batch I: not "You have not pressed a key in fifteen seconds" while no key would do anything: that taunt is for
+  // when she lets Control play by choice.)
+  assert.ok(!said().includes(SP.AUTOPILOT[0][1]), 'no autopilot taunt while Control holds her hands');
   run(1);
   assert.ok(!p.auto, 'her hands come back'); assert.equal(G.tallyLine.text, SP.STAY_LETHE);
   run(5); assert.equal(G.thought.text, SP.STAY_IRIS);

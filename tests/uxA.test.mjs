@@ -186,10 +186,10 @@ test('the Warden\'s objective follows the fight, and agrees with the boss bar', 
 
 test('Max does not say the same thing twice inside 25 seconds, unless answering a press', () => {
   fresh(); G.story.maxNamed = true;
-  assert.equal(TK.tickSay('Behind you!'), true);
+  assert.ok(TK.tickSay('Behind you!'), 'said (tickSay gives the line: Batch I)');
   G.t += 10; assert.equal(TK.tickSay('Behind you!'), false, 'nagging');
-  assert.equal(TK.tickSay('Too late for that one.', { again: true }), true);
-  G.t += TK.REPEAT_GAP; assert.equal(TK.tickSay('Behind you!'), true);
+  assert.ok(TK.tickSay('Too late for that one.', { again: true }));
+  G.t += TK.REPEAT_GAP; assert.ok(TK.tickSay('Behind you!'));
 });
 
 test('before Max has said who he is, his scripts\' chatter stays on his console', async () => {
