@@ -312,7 +312,9 @@ test("the unfolded hack list never covers a fight button on the small phones", (
     pad.fan = true; G.t += 1; frame();
     const where = `${w}x${h} size ${size}${lefty ? ' left-handed' : ''} ${mode}: `;
     const pills = pad.buttons.filter(b => b.pill), fixed = pad.buttons.filter(b => !b.pill);
-    assert.ok(pills.filter(b => b.compact).length === 6, where + 'all six');
+    // Changed on purpose (Batch J): the list keeps to the acting edge, out of the middle, and turns in pages where the
+    // edge cannot hold it all (every page reachable: tests/batchJ-touch.test.mjs); what it covers steps aside.
+    assert.ok(pills.filter(b => b.compact).length >= 3, where + 'the list is open');
     for (const b of pills) for (const o of fixed) {
       const dx = Math.max(Math.abs(o.x - b.x) - b.w / 2, 0), dy = Math.max(Math.abs(o.y - b.y) - b.h / 2, 0);
       if (Math.hypot(dx, dy) < o.r + 3) CL.push(where + b.id + ' over ' + o.id);
@@ -493,7 +495,12 @@ test("Max's calls and the fighters unfold from one button, and fold away again",
   press('tick'); lift(); frame();
   assert.ok(pad.fan);
   // The hack list, the same six as on his feed, two to a row; a locked one and one he cannot pay for stand back.
-  assert.deepEqual(pad.buttons.filter(b => b.pill).map(b => b.id + ' ' + b.label), ['ask1 CAMERA', 'ask2 DOOR', 'ask3 TRAFFIC', 'ask4 NOTICE', 'ask5 MASK', 'ask6 DOOR OUT', 'crew FIGHTERS']);
+  // Changed on purpose (Batch J): kept to the acting edge, out of the middle, so at 844x390 the six and the fighters
+  // take two pages, turned by MORE.
+  assert.deepEqual(pad.buttons.filter(b => b.pill).map(b => b.id + ' ' + b.label), ['ask1 CAMERA', 'ask2 DOOR', 'ask3 TRAFFIC', 'ask4 NOTICE', 'ask5 MASK', 'more MORE 1/2']);
+  press('more'); lift(); frame();
+  assert.deepEqual(pad.buttons.filter(b => b.pill).map(b => b.id + ' ' + b.label), ['ask6 DOOR OUT', 'crew FIGHTERS', 'more MORE 2/2']);
+  press('more'); lift(); frame(); assert.ok(pad.fan && btn('ask1'), 'and back to the first page');
   for (const b of pad.buttons.filter(b => b.pill)) assert.ok(b.h >= 44 && b.y + b.h / 2 <= H && b.y - b.h / 2 >= 0, b.id + ' is thumb-sized and on screen');
   assert.ok(btn('ask1').dim === true && btn('ask2').dim === true, '10 hack time: the camera is past him, the door locked');
   G.op.slack = 25; frame();
@@ -501,18 +508,18 @@ test("Max's calls and the fighters unfold from one button, and fold away again",
   assert.equal(btn('ask1').y, btn('ask2').y, '1 and 2 share a row'); assert.ok(btn('ask3').y > btn('ask1').y);
   press('ask1'); assert.ok(hit('Digit1')); lift(); endFrame(); frame();
   assert.ok(!pad.fan, 'a call made: the list folds away');
-  press('tick'); lift(); frame(); press('crew'); assert.ok(hit('KeyG')); lift(); endFrame();
+  press('tick'); lift(); frame(); press('more'); lift(); frame(); press('crew'); assert.ok(hit('KeyG')); lift(); endFrame(); frame();
   // Left alone, or a touch anywhere else, folds it too.
   press('tick'); lift(); frame(); assert.ok(pad.fan);
-  touchDown(6, 600, 60, clock); touchUp(6, 600, 60, clock); assert.ok(!pad.fan, 'a touch elsewhere');
+  touchDown(6, 600, 60, clock); touchUp(6, 600, 60, clock); assert.ok(!pad.fan, 'a touch elsewhere'); frame();
   press('tick'); lift(); frame(Math.ceil(TOUCH.fanFor * 60) + 5); assert.ok(!pad.fan, 'left alone');
   // His offer is on a clock: it is there without being asked for, and one tap takes it.
   G.tick = { offer: { label: 'PATCH HER UP', cost: 8, until: G.t + 6 } }; frame();
   const o = btn('offer'); assert.ok(o && o.pill && o.left > .5 && !o.dim);
   press('offer'); assert.ok(hit('KeyY')); lift(); endFrame();
-  // With the fan open as well, everything still fits.
+  // With the fan open as well, everything still fits: his offer keeps the top row, the rest in pages (Batch J).
   press('tick'); lift(); frame();
-  assert.equal(pad.buttons.filter(b => b.pill).length, 8);
+  assert.deepEqual(pad.buttons.filter(b => b.pill).map(b => b.id), ['offer', 'ask1', 'ask2', 'ask3', 'more']);
   for (const b of pad.buttons.filter(b => b.pill)) assert.ok(b.y + b.h / 2 <= H && b.y - b.h / 2 >= 90 && b.x - b.w / 2 >= 0, b.id + ' on screen, under the map');
   // One column of one width: his offer is not a wider button sticking out over the calls (polish round). The hacks
   // are two to a row inside that width.
@@ -638,9 +645,10 @@ test('choices: the row a finger lifts from is the one taken, never a locked one,
   open(); updateDialog(); wait();
   touchDown(1, row(0).x, row(0).y, clock); touchMove(1, row(0).x, 20, clock); assert.ok(!G.dialog.touching); touchUp(1, row(0).x, 20, clock + 300); updateDialog(); endFrame();
   assert.ok(chose === null && G.dialog);
-  // A choice cannot be taken in its first moment on screen (hurrying through the pages).
-  open(); updateDialog();
-  touchDown(1, row(0).x, row(0).y, clock); touchUp(1, row(0).x, row(0).y, clock + 30); updateDialog(); endFrame();
+  // A choice cannot be taken in its first moment on screen by a finger that was already down when it came (hurrying
+  // through the pages). Changed on purpose (Batch J): a fresh press and lift on one row is taken at once.
+  open();
+  touchDown(1, row(0).x, row(0).y, clock); updateDialog(); touchUp(1, row(0).x, row(0).y, clock + 30); updateDialog(); endFrame();
   assert.ok(chose === null, 'too soon');
   // Leave, without choosing.
   const lz = zones().find(z => z.key === 'leave'); assert.ok(lz, 'there is a way out');

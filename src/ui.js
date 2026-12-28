@@ -57,7 +57,8 @@ export function updateDialog() {
       const j = (d.sel + dir * k + n * 9) % n;
       if (free(j)) { d.sel = j; sfx('ui'); break; }
     }
-    if (!dir && hit('NavOk') && free(d.sel) && now - d.shown > 350) { sfx('ui'); d.options[d.sel].fn(); }
+    const meant = d.fresh != null && d.fresh === d.sel; d.fresh = null;
+    if (!dir && hit('NavOk') && free(d.sel) && (now - d.shown > 350 || meant)) { sfx('ui'); d.options[d.sel].fn(); }
     return;
   }
   if (hit('KeyE', 'Enter', 'Space', 'Mouse0', 'NavOk')) {

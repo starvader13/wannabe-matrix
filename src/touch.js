@@ -27,6 +27,7 @@ export const TOUCH = {
   tap: 14, tapFor: .4, swipe: 54,             // a tap moves less than this and is shorter than this; a swipe travels this far
   grow: 10,                                   // a thumb is not a point: a near miss still presses
   fanFor: 5,                                  // Argus's calls fold away again after this long untouched
+  arm: .35,                                   // ... and a tap where his button was, this soon after opening them, folds them
   listWide: 1.32,                             // the unfolded column, in pills, where it fits clear of every fight button;
                                               // where it does not, it is one pill wide (the hacks then drop their box)
   again: .32, near: 70,                       // a second tap on the stick side this soon, this close, locks the run on (or lets it go)
@@ -53,7 +54,7 @@ const src = addSource('touch');
 const points = new Map();                     // finger id -> what that finger is doing
 // What is on screen now: read by src/ui/touchpad.js to draw it.
 export const pad = {
-  on: false, w: 0, h: 0, size: 1, place: 1, lefty: false, ctx: 'title', fan: false, fanT: 0, corner: 0, winded: false, fight: false, mapW: 0,
+  on: false, w: 0, h: 0, size: 1, place: 1, lefty: false, ctx: 'title', fan: false, fanT: 0, openT: 0, armed: false, page: 0, away: [], tickAt: null, corner: 0, winded: false, fight: false, mapW: 0,
   safe: { l: 0, r: 0, t: 0, b: 0 },
   stick: { on: false, bx: 0, by: 0, x: 0, y: 0, len: 0, run: false, lock: false, r: TOUCH.stick, restX: 0, restY: 0 },
   buttons: [],
@@ -202,62 +203,100 @@ function button(id, icon, at, more) {
 let spotHand = null;
 export function spotlight(id) { spotHand = id || null; }
 export const spotlit = () => spotHand || G.lessons?.spot || null;
-// A row to the stick side of Argus's button: the first of n is level with it, the rest below, all kept on screen.
-function pill(row, n, wide = 1) {
-  const s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, pitch = h + 6 * s, col = columnAt(n, wide);
-  if (col) { AT.x = col.x; AT.y = col.y0 + row * pitch; AT.r = h / 2; AT.w = w; AT.h = h; return AT; }
-  // Nowhere clear (a very small screen with everything unfolded): beside Max's call button, as before.
-  const t = spot('tick'), dir = pad.lefty ? 1 : -1;
-  const top = Math.min(t.y, pad.h - pad.safe.b - 8 - (n - 1) * pitch - h / 2);
-  AT.x = t.x + dir * (t.r + 10 * s + w / 2); AT.y = top + row * pitch; AT.r = h / 2; AT.w = w; AT.h = h;
-  return AT;
-}
-// Where the column of pills goes (Max's offer, his calls, the fighters): clear of every fixed button (and its name),
-// of the stick's resting ring and of the top band (the map, the objective), as near the acting thumb as that allows.
-// At 667x375 the old column beside Max's call button lay over Stop, Shoot, Kick and Interact (Batch B item 17):
-// an offer pops up by itself, so it must never cover what a fighting thumb is reaching for. Worked out once per
-// layout (the fixed buttons only move when the screen, the hand or the size does), then reused.
+// Where his lists go (Max's offer, his calls, the fighters; his hacks on the feed): a column on the acting edge, never
+// in the middle of the screen (owner, 2026-12-26). Batch J: at 667x375 the open hack list lay over x 236-433, where
+// Iris fights, because the search walked inward until it found room. The acting edge is full of fight buttons, so a
+// list with nowhere clear there covers some of them, and those step aside while it is up (back when it folds). Strike,
+// Dodge, the menu and MAX never do, nor Max's call button while the list is folded (his offer alone must not take
+// the way to the list); on the feed none of his buttons do. Of the places left, the one that covers least
+// (Kick and Stop count most), as near the edge and as low as that allows. A list too long for the edge is turned in
+// pages (plan). Worked out once per layout (the fixed buttons only move when the screen, the hand or the size does).
+const KEEP = new Set(['menu', 'max', 'strike', 'dodge', 'swap', 'leave', 'scripts']);
+const COVER = { kick: 3, stop: 3, focus: 2, use: 2, tick: 2, shoot: 1 };
 const COL = new Map();                       // layout number -> the column's place (columnAt)
 const clearOf = (cx, cy, w, h, x, y, r) => Math.hypot(Math.max(Math.abs(x - cx) - w / 2, 0), Math.max(Math.abs(y - cy) - h / 2, 0)) >= r;
-function columnAt(n, wide) {
-  const s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, pitch = h + 6 * s, sf = pad.safe, st = pad.stick;
+// The acting side's share of the width outside the middle, inside the notch: the only place a list may be.
+export function actingLane() {
+  const sf = pad.safe;
+  return pad.lefty ? { l: sf.l + 4, r: pad.w * (.5 - MIDDLE) - 1 } : { l: pad.w * (.5 + MIDDLE) + 1, r: pad.w - sf.r - 4 };
+}
+function columnAt(n, wide, keepTick = false) {
+  const s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, pitch = h + 6 * s, sf = pad.safe;
   // A number for the layout (no allocation): the screen, the column, and every fixed button's place. Each layout's
   // answer is kept (a few), so the E button coming and going does not search again.
-  let key = ((pad.w | 0) * 31 + (pad.h | 0)) * 31 + n * 7 + wide * 13 + (pad.lefty ? 1 : 0) + s * 977 + sf.l * 3 + sf.r * 5 + sf.b * 11 + sf.t * 17;
+  let key = ((pad.w | 0) * 31 + (pad.h | 0)) * 31 + n * 7 + wide * 13 + (pad.lefty ? 1 : 0) + (keepTick ? 7919 : 0) + s * 977 + sf.l * 3 + sf.r * 5 + sf.b * 11 + sf.t * 17;
   for (const b of pad.buttons) if (!b.pill) { key = (key * 33 + (b.x | 0) * 7 + (b.y | 0) * 13 + b.id.length * 101 + b.id.charCodeAt(0) + b.id.charCodeAt(b.id.length - 1) * 3 + (b.name ? Math.round(nameAt(b).w) * 17 + b.name.length : 0)) % 2147483647; }      // (a name's width too: Text size changes it)
   if (COL.has(key)) return COL.get(key);
   const fixed = pad.buttons.filter(b => !b.pill);
-  const g = TOUCH.grow, top = sf.t + 100 + h / 2, bottom = pad.h - sf.b - 8 - h / 2, span = (n - 1) * pitch;
-  let stickToo = true;
-  const ok = (cx, y0) => {
-    if (y0 < top - 1e-6 || y0 + span > bottom + 1e-6) return false;
-    if (cx - w / 2 < sf.l + 4 || cx + w / 2 > pad.w - sf.r - 4) return false;
+  const g = TOUCH.grow, top = sf.t + 100 + h / 2, bottom = pad.h - sf.b - 8 - h / 2, span = (n - 1) * pitch, lane = actingLane();
+  const under = (b, cx, y0) => {
     for (let i = 0; i < n; i++) {
       const cy = y0 + i * pitch;
-      if (stickToo && !clearOf(cx, cy, w, h, st.restX, st.restY, st.r + g)) return false;
-      for (const b of fixed) {
-        if (!clearOf(cx, cy, w, h, b.x, b.y, b.r + g)) return false;
-        if (b.name) { const nb = nameAt(b); if (!(nb.x + nb.w <= cx - w / 2 || nb.x >= cx + w / 2 || nb.y + nb.h <= cy - h / 2 || nb.y >= cy + h / 2)) return false; }
-      }
+      if (!clearOf(cx, cy, w, h, b.x, b.y, b.r + g)) return true;
+      if (b.name) { const nb = nameAt(b); if (!(nb.x + nb.w <= cx - w / 2 || nb.x >= cx + w / 2 || nb.y + nb.h <= cy - h / 2 || nb.y >= cy + h / 2)) return true; }
     }
-    return true;
+    return false;
   };
-  const dir = pad.lefty ? 1 : -1, edge = pad.lefty ? sf.l + 8 : pad.w - sf.r - 8;
+  const dir = pad.lefty ? 1 : -1, edge = pad.lefty ? lane.l : lane.r;
   let at = null;
-  // Inward from the acting edge, a step at a time; at each, the lowest place the whole column fits, then higher.
-  // If nothing is clear of the stick's resting ring as well, the ring gives way (a thumb can start the stick anywhere
-  // on its side; a fight button is where it is).
-  for (const pass of [true, false]) {
-    stickToo = pass;
-    for (let off = 0; !at && off + w <= pad.w * .78; off += 12 * s) {
-      const x = edge + dir * (off + w / 2);
-      for (let y0 = bottom - span; y0 >= top - 1e-6; y0 -= 10 * s) if (ok(x, y0)) { at = { x, y0 }; break; }
+  // Inward from the acting edge, a step at a time, to the middle's edge and no further; at each, from the lowest
+  // place the whole column fits, then higher.
+  search: for (let off = 0; off + w <= lane.r - lane.l + 1e-6; off += 6 * s) {
+    const x = edge + dir * (off + w / 2);
+    for (let y0 = bottom - span; y0 >= top - 1e-6; y0 -= 5 * s) {
+      let cost = 0, hide = null, kept = true;
+      for (const b of fixed) if (under(b, x, y0)) { if (KEEP.has(b.id) || (keepTick && b.id === 'tick')) { kept = false; break; } cost += COVER[b.id] || 2; (hide ||= []).push(b.id); }
+      if (!kept || (at && cost >= at.cost)) continue;
+      at = { x, y0, cost, hide };
+      if (!cost) break search;
     }
-    if (at) break;
   }
-  if (COL.size >= 12) COL.delete(COL.keys().next().value);
+  if (COL.size >= 16) COL.delete(COL.keys().next().value);
   COL.set(key, at);
   return at;
+}
+// The list's shape: all n rows at once where they fit on the edge (the wider column first, if it covers no more);
+// otherwise as many rows as fit there, and the list is turned in pages.
+function plan(n, wides) {
+  for (let k = n; k >= 1; k--) {
+    let best = null;
+    for (const wide of wides) { const at = columnAt(k, wide); if (at && (!best || at.cost < best.at.cost)) best = { at, wide, rows: k, paged: k < n }; }
+    if (best) return best;
+  }
+  // (Nowhere at all, which no phone comes to: one row at the top of the edge.)
+  const s = pad.place, w = PILL[0] * s, lane = actingLane();
+  return { at: { x: pad.lefty ? lane.l + w / 2 : lane.r - w / 2, y0: pad.safe.t + 100 + PILL[1] * s / 2, cost: 0, hide: null }, wide: 1, rows: 1, paged: n > 1 };
+}
+// A row of the column, and a half of one (the hacks go two to a row).
+function pill(row, at, wide) {
+  const s = pad.place, w = PILL[0] * s * wide, h = PILL[1] * s, pitch = h + 6 * s;
+  AT.x = at.x; AT.y = at.y0 + row * pitch; AT.r = h / 2; AT.w = w; AT.h = h;
+  return AT;
+}
+function cell(row, col, at, wide) {
+  pill(row, at, wide);
+  const gap = 6 * pad.place, cw = (AT.w - gap) / 2;
+  AT.x += (col ? 1 : -1) * (cw + gap) / 2; AT.w = cw;
+  return AT;
+}
+// A list in pages: the cells this page holds, and a MORE cell that turns it. Returns which of items are shown.
+function paged(items, room) {
+  if (items.length <= room) return { show: items, more: null };
+  const per = Math.max(1, room - 1), pages = Math.ceil(items.length / per), pg = (pad.page % pages + pages) % pages;
+  return { show: items.slice(pg * per, pg * per + per), more: 'MORE ' + (pg + 1) + '/' + pages };
+}
+// Whatever a list covers steps aside while it is up: off the screen and out of reach (src/ui/touchpad.js never
+// draws it, buttonAt never finds it). Max's call button among them is remembered, so a second tap where it was, made
+// to fold the list, does not land on a hack instead (touchDown).
+function stepAside(hide) {
+  pad.away = hide && hide.length ? hide.slice() : [];
+  pad.tickAt = null;
+  if (!pad.away.length) return;
+  const t = pad.buttons.find(b => b.id === 'tick');
+  if (t && pad.away.includes('tick')) pad.tickAt = { x: t.x, y: t.y, r: t.r };
+  let j = 0;
+  for (const b of pad.buttons) if (b.pill || !pad.away.includes(b.id)) pad.buttons[j++] = b;
+  pad.buttons.length = j;
 }
 const FN = { mode: 'fn' };
 const playing = ctx => ctx === 'play' || ctx === 'hall' || ctx === 'tick' || ctx === 'feed';
@@ -270,6 +309,7 @@ export function layout(ctx = context(), force = false) {
   const st = pad.stick, sf = pad.safe, ms = Math.max(1, Math.min(s, 1.15));
   pad.place = Math.min(s, Math.max(.7, (pad.h - sf.b - sf.t - 120) / 257));
   pad.corner = 44 * ms + 16; pad.mapW = 0;
+  pad.away = []; pad.tickAt = null;
   st.r = TOUCH.stick * s;
   st.restX = pad.lefty ? pad.w - sf.r - 112 * s : sf.l + 112 * s; st.restY = pad.h - sf.b - 104 * s;
   pad.on = (force || device.kind === 'touch') && playing(ctx) && !G.padLost && !!p;
@@ -295,12 +335,27 @@ export function layout(ctx = context(), force = false) {
     // His scripts: under the menu button (there is no map on the feed), clear of the hack pills.
     const mb = pad.buttons.find(b => b.id === 'menu');
     button('scripts', 'TUSE', { x: mb.x, y: mb.y + mb.r * 2 + 16, r: mb.r }, { code: 'KeyE', mode: 'tap', label: Cap.scripts });
+    // His six, one to a row where the edge has the room; else two to a row (the number boxed, the name's noun, the
+    // price under it: src/ui/touchpad.js), as Iris's list draws them; else that, in pages. Never into the middle, where he picks.
     const sel = G.watch && G.watch.sel, rows = hackRows();
-    rows.forEach((r, i) => {
-      const lit = sel && kindOf(sel) === r.id;
-      button('hack' + r.n, null, pill(i, rows.length, 1.25), { code: 'Digit' + r.n, mode: 'tap', pill: true, n: r.n, label: r.label, urgent: lit,
-        cost: r.state === 'cooling' || r.state === 'locked' ? null : r.cost, secs: r.state === 'cooling' ? r.cool : 0, dim: r.state !== 'ready' || (sel && !lit) });
-    });
+    const full = plan(rows.length, [1.25]);
+    if (!full.paged) {
+      rows.forEach((r, i) => {
+        const lit = sel && kindOf(sel) === r.id;
+        button('hack' + r.n, null, pill(i, full.at, 1.25), { code: 'Digit' + r.n, mode: 'tap', pill: true, n: r.n, label: r.label, urgent: lit,
+          cost: r.state === 'cooling' || r.state === 'locked' ? null : r.cost, secs: r.state === 'cooling' ? r.cool : 0, dim: r.state !== 'ready' || (sel && !lit) });
+      });
+    } else {
+      const pl = plan(Math.ceil(rows.length / 2), [1.25]), boxed = pl.wide > 1, pg = paged(rows, pl.rows * 2);
+      pg.show.forEach((r, j) => {
+        const lit = sel && kindOf(sel) === r.id, name = r.state === 'cooling' ? '' : r.short;
+        button('hack' + r.n, null, cell(j >> 1, j % 2, pl.at, pl.wide), { code: 'Digit' + r.n, mode: 'tap', pill: true, compact: true, n: boxed ? r.n : undefined,
+          label: boxed ? name : (r.n + ' ' + name).trim(), urgent: lit, cost: r.state === 'cooling' || r.state === 'locked' ? null : r.cost,
+          secs: r.state === 'cooling' ? r.cool : 0, dim: r.state !== 'ready' || (sel && !lit) });
+      });
+      if (pg.more) { const j = pg.show.length; button('more', null, cell(j >> 1, j % 2, pl.at, pl.wide), { mode: 'fn', pill: true, compact: true, label: pg.more }); }
+      stepAside(pl.at.hide);
+    }
     return;
   }
   if (ctx !== 'play') {
@@ -332,28 +387,37 @@ export function layout(ctx = context(), force = false) {
   if (!rows.length && !crew) pad.fan = false;
   if (rows.length || crew) button('tick', 'TTICK', spot('tick'), { mode: 'fn', lit: pad.fan });
   // The six go two to a row (1 2 / 3 4 / 5 6), so the whole list takes the room three calls took: one column of one
-  // width, his offer and the fighters full width above and below.
+  // width, his offer and the fighters full width above and below. Wide enough to read two names a row where that
+  // covers no more of the fight than one pill wide does. All on the acting edge (columnAt): where the edge cannot hold
+  // every row, his offer keeps the top row and the rest is turned in pages, the fighters a cell like the hacks.
   const grid = Math.ceil(rows.length / 2), n = (offer ? 1 : 0) + (pad.fan ? grid + (crew ? 1 : 0) : 0);
-  // Wide enough to read two names a row where that is clear of the fight buttons; one pill wide where it is not
-  // (the small phones): a stray thumb on Strike matters more than a squeezed name.
-  const wide = columnAt(n, TOUCH.listWide) ? TOUCH.listWide : 1;
-  let row = 0;
-  if (offer) button('offer', 'TTICK', pill(row++, n, wide), { code: 'KeyY', mode: 'tap', pill: true, label: offer.label, cost: offer.cost, dim: offer.cost > op.slack, left: Math.max(0, Math.min(1, (offer.until - G.t) / 9)), urgent: true });
-  if (pad.fan) {
-    // Drawn as his feed draws them (same number and states, the name's noun): a locked one stands back. In a
-    // half-width cell the price gives way to the name; dimmed, he cannot pay for it now.
-    rows.forEach((r, i) => {
-      const at = pill(row + (i >> 1), n, wide), gap = 6 * pad.place, cw = (at.w - gap) / 2;
-      at.x += (i % 2 ? 1 : -1) * (cw + gap) / 2; at.w = cw;
-      // Cooling, the cell is its number and its seconds: a name and a time do not both fit in half a pill. In the
-      // narrow column the number is written before the name instead of boxed.
-      const boxed = wide > 1, name = r.state === 'cooling' ? '' : r.short;
-      button('ask' + r.n, null, at, { code: 'Digit' + r.n, mode: 'tap', pill: true, n: boxed ? r.n : undefined, label: boxed ? name : (r.n + ' ' + name).trim(), compact: true,
-        cost: null, secs: r.state === 'cooling' ? r.cool : 0, dim: r.state !== 'ready' });
-    });
-    row += grid;
-    if (crew) button('crew', 'TCREW', pill(row++, n, wide), { code: 'KeyG', mode: 'tap', pill: true, label: 'FIGHTERS', secs: G.allyCd > 0 ? G.allyCd : 0, dim: G.allyCd > 0 });
+  if (!n) return;
+  // His offer alone keeps clear of his call button, so the list can still be opened while it is up: one pill wide if
+  // the wider one cannot (the smallest phones at the larger text), and only on a screen with no room at all over it.
+  const lone = !pad.fan && (columnAt(1, TOUCH.listWide, true) ? TOUCH.listWide : columnAt(1, 1, true) ? 1 : 0);
+  const pl = lone ? { at: columnAt(1, lone, true), wide: lone, rows: 1, paged: false } : plan(n, [TOUCH.listWide]), wide = pl.wide, boxed = wide > 1, at0 = pl.at;
+  // Drawn as his feed draws them (same number and states, the name's noun): a locked one stands back. In a
+  // half-width cell the price gives way to the name; dimmed, he cannot pay for it now. Cooling, the cell is its
+  // number and its seconds: a name and a time do not both fit in half a pill. In the narrow column the number is
+  // written before the name instead of boxed.
+  const ask = (r, at) => {
+    const name = r.state === 'cooling' ? '' : r.short;
+    button('ask' + r.n, null, at, { code: 'Digit' + r.n, mode: 'tap', pill: true, n: boxed ? r.n : undefined, label: boxed ? name : (r.n + ' ' + name).trim(), compact: true,
+      cost: null, secs: r.state === 'cooling' ? r.cool : 0, dim: r.state !== 'ready' });
+  };
+  const crewMore = { code: 'KeyG', mode: 'tap', pill: true, label: 'FIGHTERS', secs: G.allyCd > 0 ? G.allyCd : 0, dim: G.allyCd > 0 };
+  // (A one-row edge with the list open as well: the list has it, and his offer waits on Y.)
+  const top = offer && (!pad.fan || pl.rows > 1) ? 1 : 0;
+  if (top) button('offer', 'TTICK', pill(0, at0, wide), { code: 'KeyY', mode: 'tap', pill: true, label: offer.label, cost: offer.cost, dim: offer.cost > op.slack, left: Math.max(0, Math.min(1, (offer.until - G.t) / 9)), urgent: true });
+  if (pad.fan && !pl.paged) {
+    rows.forEach((r, i) => ask(r, cell(top + (i >> 1), i % 2, at0, wide)));
+    if (crew) button('crew', 'TCREW', pill(top + grid, at0, wide), crewMore);
+  } else if (pad.fan) {
+    const items = crew ? [...rows, null] : rows, pg = paged(items, (pl.rows - top) * 2);
+    pg.show.forEach((r, j) => { const at = cell(top + (j >> 1), j % 2, at0, wide); if (r) ask(r, at); else button('crew', null, at, { ...crewMore, compact: true }); });
+    if (pg.more) { const j = pg.show.length; button('more', null, cell(top + (j >> 1), j % 2, at0, wide), { mode: 'fn', pill: true, compact: true, label: pg.more }); }
   }
+  stepAside(at0.hide);
 }
 
 function buttonAt(x, y) {
@@ -386,7 +450,8 @@ function pressButton(b, pt) {
   b.down = true;
   count(b.id);
   if (b.id === 'menu') return;                               // opens on the way up, so the same finger cannot also pick a row
-  if (b.id === 'tick') { pad.fan = !pad.fan; pad.fanT = 0; buzz(8); return; }
+  if (b.id === 'tick') { pad.fan = !pad.fan; pad.fanT = pad.openT = 0; pad.page = 0; pad.armed = pad.fan; buzz(8); return; }
+  if (b.id === 'more') { pad.page++; pad.fanT = 0; buzz(8); return; }   // the next page of a list too long for the edge
   if (b.mode === 'hold') src.press(b.code);
   else if (b.mode === 'tap') { src.tap(b.code); buzz(8); if (b.pill) pad.fan = false; }
 }
@@ -421,6 +486,10 @@ export function touchDown(id, x, y, now = performance.now()) {
     if (first) layout(ctx);                                  // the very first touch: the buttons are not there yet
     const b = buttonAt(x, y);
     if (pad.fan && !(b && (b.pill || b.id === 'tick'))) pad.fan = false;     // a touch anywhere else folds Argus's calls away
+    // The list stepped over Max's call button: the next tap there straight after opening it was meant for that
+    // button (to fold it), not for the hack now drawn where it was.
+    const second = pad.armed; pad.armed = false;
+    if (second && b && b.pill && pad.fan && pad.tickAt && pad.openT < TOUCH.arm && Math.hypot(x - pad.tickAt.x, y - pad.tickAt.y) <= pad.tickAt.r + TOUCH.grow * pad.size) { pad.fan = false; pt.role = 'none'; return pt; }
     if (b) { pressButton(b, pt); return pt; }
     // A tap on the mini-map opens the full map (src/ui/map.js). A drag that starts there still turns the camera.
     const mz = zoneAt(x, y, 6);
@@ -441,6 +510,10 @@ export function touchDown(id, x, y, now = performance.now()) {
   // A menu, a conversation, the notes: whatever was drawn there.
   const z = zoneAt(x, y, 6);
   if (z) { pt.zone = z.key; pt.list = !!z.over; pt.rect = z; if (z.over) z.over(); if (z.drag) z.drag(Math.min(1, Math.max(0, (x - z.x) / z.w))); }
+  // A finger that came down on a conversation's choices once they were already on screen is a fresh one, not one
+  // carried over from the page before: its tap on a row is taken at once (src/ui.js updateDialog, Batch J).
+  const d = G.dialog;
+  if (d && d.options && d.idx === d.pages.length - 1 && d.shown != null) { pt.dlg = d; pt.opts = d.options; }
   return pt;
 }
 
@@ -476,7 +549,12 @@ export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
   look.touchT = now;
   if (onFirst && !cancelled) onFirst();                       // a finger lifting is what a phone accepts as leave to play sound
   const ctx = context(), quick = (now - pt.t0) / 1000 < TOUCH.tapFor && pt.far < TOUCH.tap;
-  if (pt.role === 'stick') { lastTap = quick && !cancelled && (now - pt.t0) < 260 ? { t: now, x: pt.x0, y: pt.y0 } : null; return dropStick(); }
+  if (pt.role === 'stick') {
+    // On Max's feed the whole street is the picture: a short, still tap on the stick side picks there too, as one on
+    // the other side does (Batch J: half his feed ignored taps). A drag there still only moves him.
+    if (pt.ctx === 'feed') { if (quick && !cancelled && ctx === 'feed' && G.watch) G.watch.tap = { x, y }; lastTap = null; return dropStick(); }
+    lastTap = quick && !cancelled && (now - pt.t0) < 260 ? { t: now, x: pt.x0, y: pt.y0 } : null; return dropStick();
+  }
   if (pt.role === 'button') {
     if (pt.mode === 'hold') src.release(pt.code);
     if (pt.id === 'menu' && !cancelled && ctx === pt.ctx) { openPause(); buzz(8); }
@@ -494,7 +572,10 @@ export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
   }
   const z = zoneAt(x, y, pt.list ? 2 : 6);
   // A row is taken where the finger lifts, if it began on a row of the same list (or on that very thing).
-  if (z && z.tap && (pt.list ? !!z.over : z.key === pt.zone) && !(pt.rect && pt.rect.drag)) { z.tap(); buzz(6); return; }
+  if (z && z.tap && (pt.list ? !!z.over : z.key === pt.zone) && !(pt.rect && pt.rect.drag)) {
+    const fresh = !!pt.dlg && pt.dlg === G.dialog && pt.opts === G.dialog.options && z.key === pt.zone;
+    z.tap(fresh ? FRESH : undefined); buzz(6); return;
+  }
   if (pt.zone != null) return;
   if (ctx === 'dialog') { const d = G.dialog; if (quick && d && !(d.options && d.idx === d.pages.length - 1)) src.tap('NavOk'); return; }
   if (ctx === 'help' && !G.menu) {
@@ -506,6 +587,7 @@ export function touchUp(id, x, y, now = performance.now(), cancelled = false) {
   }
 }
 
+const FRESH = { fresh: true };                 // (a row pressed and lifted on, both after it was drawn)
 // No finger is resting on a row any more.
 function offRows() { if (G.dialog) G.dialog.touching = false; if (G.menu) G.menu.touch = -1; }
 // Every finger off, everything let go: the screen changed under them, or the page lost them.
@@ -529,7 +611,7 @@ export function pollTouch(now = performance.now()) {
   if (ctx !== lastCtx) {
     lastCtx = ctx;
     for (const pt of points.values()) { if (pt.role === 'button' && pt.mode === 'hold') src.release(pt.code); if (pt.role !== 'ui' || pt.ctx !== ctx) pt.role = 'none'; }
-    dropStick(); pad.fan = false; pad.stick.lock = false; lastTap = null;
+    dropStick(); pad.fan = false; pad.page = 0; pad.stick.lock = false; lastTap = null;
   }
   clock += dt;
   layout(ctx);
@@ -555,7 +637,7 @@ export function pollTouch(now = performance.now()) {
   pad.winded = winded;
   src.set('ShiftLeft', pad.on && st.on && st.run && !(st.lock && winded));
   if (!pad.on && pad.stick.on) dropStick();
-  if (pad.fan) { pad.fanT += dt; if (pad.fanT > TOUCH.fanFor) pad.fan = false; }
+  if (pad.fan) { pad.fanT += dt; pad.openT += dt; if (pad.fanT > TOUCH.fanFor) pad.fan = false; }
   feel();
 }
 
@@ -681,4 +763,4 @@ function uiUp(id, x, y) {
 }
 
 // For tests: forget every finger and start clean.
-export function resetTouch() { touchClear(); met = used = null; intro.clear(); fade.clear(); clock = 0; introT = 0; lastTap = null; pad.stick.lock = false; pad.fan = false; pad.on = false; pad.winded = false; pad.fight = false; seen = null; lastT = 0; lastCtx = ''; Object.assign(pad.safe, { l: 0, r: 0, t: 0, b: 0 }); }
+export function resetTouch() { touchClear(); met = used = null; intro.clear(); fade.clear(); clock = 0; introT = 0; lastTap = null; pad.stick.lock = false; pad.fan = false; pad.page = 0; pad.on = false; pad.winded = false; pad.fight = false; seen = null; lastT = 0; lastCtx = ''; Object.assign(pad.safe, { l: 0, r: 0, t: 0, b: 0 }); }

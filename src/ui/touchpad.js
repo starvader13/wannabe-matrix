@@ -76,6 +76,15 @@ function pill(c, b, k) {
   if (b.n) { rect(c, x + off * s, b.y - nb / 2 * s, nb * s, nb * s, b.down ? DARK : BONE); text(c, b.n, x + (off + nb / 2) * s, b.y + .5, Math.max(13, (b.compact ? 13 : 14) * s), b.down ? BONE : DARK, 700, 'center'); tx = x + (off + nb + 8) * s; }
   else if (b.compact) tx = x + 7 * s;                       // a narrow hack cell: its number leads its name
   else if (b.icon) { drawIcon(c, b.icon, x + 19 * s, b.y, 11 * s, b.urgent && !b.down ? BLUE : fg); tx = x + 36 * s; }
+  // A half cell with a price (Max's feed, where his six go two to a row on a phone: Batch J): the price is written
+  // small under the name, so neither is cut.
+  if (b.compact && b.cost != null && !(b.secs > 0)) {
+    const room = x + b.w - 8 * s - tx;
+    label(c, b.label, tx, b.y - 7 * s, fg, 'left', room, size * .85);
+    text(c, String(b.cost), tx, b.y + 10 * s, Math.max(10, 10 * s), b.down ? DARK : BLUE, 600, 'left', room);
+    if (b.left != null) rect(c, x + 6 * s, y + b.h - 4, (b.w - 12 * s) * b.left, 2, BLUE);
+    return;
+  }
   const tail = b.secs > 0 ? Math.ceil(b.secs) + 's' : b.cost != null ? String(b.cost) : '';
   const room = x + b.w - 10 * s - tx - (tail ? 30 * s : 0);
   label(c, b.label, tx, b.y + .5, fg, 'left', room, size * .92);

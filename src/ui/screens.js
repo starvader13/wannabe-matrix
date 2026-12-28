@@ -368,7 +368,9 @@ export function dialog(c, w, h, real) {
     const row = i;
     zone(c, left - 12, y - step / 2, right - left + 24, step, { key: 'choice' + i,
       over() { if (!disabled) { d.sel = row; d.touching = true; } },
-      tap() { if (!disabled) { d.sel = row; pressed.add('NavOk'); } } });
+      // A finger pressed and lifted on this row, both after the choices were drawn (src/touch.js), is meant: it is
+      // taken without the moment's wait that keeps a carried-over finger from choosing (src/ui.js updateDialog).
+      tap(how) { if (!disabled) { d.sel = row; if (how && how.fresh) d.fresh = row; pressed.add('NavOk'); } } });
   }
 }
 const shortChoice = option => option.label.length < 45;
