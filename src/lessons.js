@@ -2,7 +2,7 @@
 // before each skill is first needed. This module is the runner and nothing else: no drawing (src/ui/lesson.js draws
 // the card), no words (src/script/lessons.js holds them).
 //
-//   G.lessons = { on, mode, done: {id: grade}, skipped: Set, active, ev, cardShownT, mark, assist }
+//   G.lessons = { on, mode, done: {id: grade}, skipped: Set, active, ev, cardShownT, mark }
 //
 // - Off unless a game was started from the title (src/main.js begin: New Game's "Teach me / I've played", or
 //   Continue). The headless story smokes call initStory and never start lessons, so the story they play is unchanged.
@@ -26,7 +26,8 @@ import { liveNotices } from './civic.js';
 import { cars } from './traffic.js';
 import { plaza, buildings, T, walkPx, roomAt, findPath, followPath, tileAt, ROAD, BUILD, TOWER_HALF, cityStamp } from './world.js';
 import { spawnGuard } from './agents.js';
-import { live, telling } from './combat.js';
+import { live } from './combat.js';
+import { lateWindow } from './player.js';
 import { LESSON } from './mind/fight.js';
 import { down, hit, device } from './input.js';
 import { sfx } from './audio.js';
@@ -54,7 +55,7 @@ const teacherOf = L => TEACHER[L?.def?.teacher] || Nm.ruth;
 export { line as lessonLine };
 
 export const LS = {
-  on: false, mode: 'teach', done: {}, skipped: new Set(), met: new Set(), active: null, ev: {}, cardShownT: 0, mark: null, assist: false,
+  on: false, mode: 'teach', done: {}, skipped: new Set(), met: new Set(), active: null, ev: {}, cardShownT: 0, mark: null,
   last: null, holdT: 0, holdArm: false, started: [], spot: null, pending: null,
 };
 G.lessons = LS;
@@ -769,9 +770,11 @@ function say(L, key) {
   if (L.def.teacher === 'max' && G.realm === 'sim' && tickSay(text, { dur: 5, log: true })) return;
   feed(`${teacherOf(L)}: "${text}"`);
 }
-function float(text) {
+// gold: lesson guidance (the owner's colours: gold = seams and lesson guidance), drawn GOLD by both renderers. (A flag,
+// not a tone: src/ui/callouts.js inChannel wants tone == null.)
+function float(text, gold = false) {
   const q = p();
-  if (q) G.floaters.push({ x: q.x, y: q.y, up: 40, owner: q, text, t: 0, life: 0.9 });
+  if (q) G.floaters.push({ x: q.x, y: q.y, up: 40, owner: q, text, t: 0, life: 0.9, ...(gold ? { gold: true } : null) });
 }
 const near = (u, r) => Math.hypot(u.x - p().x, u.y - p().y) < r;
 
@@ -817,7 +820,7 @@ function begin(id, ctx = null) {
     if (def.next) return begin(def.next);
     return null;
   }
-  LS.active = L; LS.assist = false;
+  LS.active = L;
   def.start?.(L, ctx);
   if (LS.active === L && L.step === 0) def.enter?.(L);
   return LS.active;
@@ -886,7 +889,7 @@ function pass(L, grade) {
 // straight after Ruth's "Good. It will remember that." read as a scolding for something the player did well).
 function end(L, how, quiet = false) {
   if (LS.active !== L) return;
-  LS.active = null; LS.assist = false; LS.mark = null; G.goHere = null; LS.spot = null; L.grace = false;
+  LS.active = null; LS.mark = null; G.goHere = null; LS.spot = null; L.grace = false;
   if (PRACTICE.includes(L.id) && !L.replay) LS.practiceT = G.t;
   // Ruth stops where she is, standing (not frozen mid-stride on a walk that no longer runs).
   if (G.oda) { G.oda.path = null; G.oda.moving = false; }
@@ -924,17 +927,18 @@ export function lessonRows() {
 }
 
 // The third rung of a dodge step (where the wider gap used to be offered): a demonstration of when to press it. Each
-// time a lesson Watcher's blow at her enters its tell (src/combat.js telling: the window a dodge beats), a gold NOW
-// over her and a pip, once a blow, at the blow's own speed: nothing is slowed or widened by it.
+// time a lesson Watcher's blow at her enters the late-dodge window (src/player.js lateWindow: the very test that
+// judges a dodge late, so in range and not frozen by a Stop), a gold NOW over her and a pip, once a blow, at the
+// blow's own speed: nothing is slowed or widened by it.
 function showNow(L) {
   const s = L.def.steps[L.step], q = p();
   if (!L.demo || !s?.assist || !q || !shown(L)) return;
   for (const u of G.ushers) {
     if (!u.lesson || !u.atk) continue;
     if (u.atk.phase !== 'windup') { u.nowCalled = false; continue; }
-    if (u.nowCalled || !telling(u, q)) continue;
+    if (u.nowCalled || !lateWindow(u, q)) continue;
     u.nowCalled = true; L.nows = (L.nows | 0) + 1;
-    float(FLOAT.now); try { sfx('pip'); } catch (e) { /* no sound yet */ }
+    float(FLOAT.now, true); try { sfx('pip'); } catch (e) { /* no sound yet */ }
   }
 }
 // Climb the ladder: a rung on idle time or misses, whichever comes first.
@@ -1072,7 +1076,7 @@ function on(name, ...a) {
 const count = (k, n = 1) => { LS.ev[k] = (LS.ev[k] || 0) + n; };
 let wired = false;
 export function initLessons() {
-  Object.assign(LS, { on: false, mode: 'teach', done: {}, active: null, ev: {}, cardShownT: 0, mark: null, assist: false, last: null, holdT: 0, holdArm: false, started: [], spot: null, pending: null, stopT: -99, practiceT: -1e9 });
+  Object.assign(LS, { on: false, mode: 'teach', done: {}, active: null, ev: {}, cardShownT: 0, mark: null, last: null, holdT: 0, holdArm: false, started: [], spot: null, pending: null, stopT: -99, practiceT: -1e9 });
   LS.skipped = new Set(); LS.met = new Set();
   G.lessons = LS; calmT = 0; hallT = 0; scanT = 0; step4T = 0; step4At = -1;
   G.on.lessonRows = lessonRows; G.on.lessonCard = cardUp; G.on.talkLesson = talkLesson; G.on.offerPin = offerPin;
@@ -1388,7 +1392,7 @@ export function replayBegin(id, step = 0) {
   const def = DEFS[id];
   if (!LS.on || !def || LS.active) return null;
   const L = { id, def, step: 0, n: 0, misses: 0, sm: 0, streak: 0, idle: 0, rung: 0, t: 0, st: 0, items: {}, line: null, rec: null, who: null, replay: true };
-  LS.active = L; LS.assist = false;
+  LS.active = L;
   const mode = LS.mode, ev = LS.ev;
   LS.mode = 'teach'; LS.ev = {};
   try {

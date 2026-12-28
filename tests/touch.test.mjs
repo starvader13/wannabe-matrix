@@ -845,9 +845,10 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   // Wiping what Lethe has learned is asked for twice.
   G.stage = 4; openSettings('notes'); G.menu.tab = settingsTabs().indexOf('PROGRESS'); G.menu.sel = 0; G.feed.length = 0;   // Changed on purpose: the wipe row now heads the PROGRESS tab
   key('Enter'); assert.equal(G.feed.length, 0, 'once: armed, nothing wiped'); key('Enter'); assert.ok(/forgotten/.test(G.feed[0].text));
-  // The row after it deletes the story checkpoint, also asked twice.
+  // The last row deletes the story checkpoint, also asked twice. (Changed on purpose, Batch J: Forget pages I've read
+  // sits between them, so the one for good is last.)
   mem.set('bt.story', '{"v":1,"stage":4}');
-  key('Enter'); key('ArrowDown'); assert.equal(G.menu.sel, 1); key('Enter'); assert.ok(mem.has('bt.story'), 'once: armed, nothing deleted');
+  key('Enter'); key('ArrowDown'); key('ArrowDown'); assert.equal(G.menu.sel, 2); key('Enter'); assert.ok(mem.has('bt.story'), 'once: armed, nothing deleted');
   key('Enter'); assert.ok(!mem.has('bt.story'), 'deleted');
   key('Escape'); assert.ok(G.help && !G.menu, 'opened from the notes, it goes back to them');
   G.help = false;

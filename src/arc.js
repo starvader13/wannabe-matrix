@@ -240,7 +240,7 @@ const pavement = (x, y) => { const t = tileAt(Math.floor(x / T), Math.floor(y / 
 RISE.close = 160;
 export function wardenBackOn(p = G.player, K = G.registrar) {
   if (!K || !K.alive || K.leaving || K.dying || !p) return true;
-  return K.atk?.phase === 'windup' || !!K.grip || G.filing || K.stun > 0 || Math.hypot(K.x - p.x, K.y - p.y) < RISE.close;
+  return (K.atk?.phase === 'windup' && K.target === p) || !!K.grip || G.filing || K.stun > 0 || Math.hypot(K.x - p.x, K.y - p.y) < RISE.close;
 }
 export function riseNearWarden(p = G.player) {
   const K = G.registrar;

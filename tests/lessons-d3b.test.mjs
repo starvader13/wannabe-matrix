@@ -383,9 +383,11 @@ test('Assist: timing assist and a slower world, both off by default; the timing 
   const plain = 0.5 + lessonWind(u, 0.5);
   setSetting('assistTiming', true);
   assert.ok(Math.abs(0.5 + lessonWind(u, 0.5) - 2 * plain) < 1e-9, 'windup ×2 with the setting');
-  setSetting('assistTiming', false); G.lessons.assist = true;
-  assert.ok(Math.abs(0.5 + lessonWind(u, 0.5) - 2 * plain) < 1e-9, 'windup ×2 taken as help in a lesson');
-  G.lessons.assist = false;
+  setSetting('assistTiming', false);
+  // (Changed on purpose, Batch J: no lesson takes it as help any more; a stray flag does nothing.)
+  G.lessons.assist = true;
+  assert.ok(Math.abs(0.5 + lessonWind(u, 0.5) - plain) < 1e-9, 'no help flag widens it');
+  delete G.lessons.assist;
   assert.equal(LESSON.assist, 2);
   // Only lesson Watchers (never the Warden, never a real one): blow() asks lessonWind only for u.lesson.
   const fight = readFileSync(new URL('../src/mind/fight.js', import.meta.url), 'utf8');

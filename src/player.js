@@ -400,17 +400,20 @@ function wallHold(p, dt) {
   return true;
 }
 
-// The wider dodge window (Settings › Wider dodge window, or taken as help in a lesson: src/lessons.js): ×1.6.
+// The wider dodge window (Settings › PLAY › Timing assist, off by default; nothing else turns it on): ×1.6.
 export const ASSIST = 1.6;
-const assist = () => (getSetting('assistTiming') || G.lessons?.assist ? ASSIST : 1);
+const assist = () => (getSetting('assistTiming') ? ASSIST : 1);
+// One enemy's blow is mid wind-up, aimed at her, close, not frozen, and about to land: a dodge now is a "late" dodge.
+// (One test for the judgment and for the lesson's NOW, src/lessons.js showNow: Batch J review.)
+export function lateWindow(e, p) {
+  if (!e || e === p || !live(e) || e.target !== p || !e.atk || e.atk.phase !== 'windup') return false;
+  if (e.stun > 0 || (G.hold > 0 && (e.kind === 'usher' || e.kind === 'registrar'))) return false;   // frozen: that blow is not coming
+  return e.atk.t < TELL * (G.between ? 1.6 : 1) * assist() && dist(e, p) < ATK[e.atk.kind].range + e.r + 34;     // between ticks: a wider window
+}
 // An enemy is mid wind-up, aimed at the player, close, and about to land: dodging now is a "late" dodge.
 export function threatened(p) {
   if (boltNear(p)) return true;
-  for (const e of G.ents) {
-    if (e === p || !live(e) || e.target !== p || e.atk.phase !== 'windup') continue;
-    if (e.stun > 0 || (G.hold > 0 && (e.kind === 'usher' || e.kind === 'registrar'))) continue;   // frozen: that blow is not coming
-    if (e.atk.t < TELL * (G.between ? 1.6 : 1) * assist() && dist(e, p) < ATK[e.atk.kind].range + e.r + 34) return true;     // between ticks: a wider window
-  }
+  for (const e of G.ents) if (lateWindow(e, p)) return true;
   return false;
 }
 // Under threat: a blow or a bolt about to land (threatened), or someone hunting her close by (a Watcher, the Warden,

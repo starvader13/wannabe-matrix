@@ -35,7 +35,8 @@ const MAP = await import(S + 'ui/map.js');
 const { headMark } = await import(S + 'marks.js');
 const { goalText } = await import(S + 'ui/instruments.js');
 const { lessonCard, cardSays } = await import(S + 'ui/lesson.js');
-const { paceLines, resetPace } = await import(S + 'pace.js');
+const PACE = await import(S + 'pace.js');
+const { paceLines, resetPace } = PACE;
 const ARC = await import(S + 'arc.js');
 const GD = await import(S + 'guide.js');
 const UI = await import(S + 'ui.js');
@@ -43,6 +44,11 @@ const SP = await import(S + 'script/spine.js');
 const RP = await import(S + 'readpages.js');
 const menu = await import(S + 'ui/menu.js');
 const { FLOAT } = await import(S + 'script/lessons.js');
+const { FLOAT_GOLD } = await import(S + 'ui/callouts.js');
+const { lateWindow, threatened } = await import(S + 'player.js');
+const { addSource } = await import(S + 'input.js');
+const { readFileSync } = await import('node:fs');
+const glass = addSource('batchJ-glass');
 const { LS } = LN, { MS } = MA;
 
 world.gen(); G.view.w = 1000; G.view.h = 600;
@@ -108,13 +114,18 @@ test('1. a Trial too: no story chips, no green over the story\'s one', () => {
 
 /* ---------- 2. the folded card says the current step ---------- */
 
-test('2. a replay\'s card folded by a real fight says the current step itself; the objective row does not stand in for it', () => {
+// A GUARD TEST, labelled as such: no replay today can fold for real. Only a street lesson's card folds (lessons.js
+// quietNow), and the one street lesson with a replay, Max's chair, runs on his feed or with Max in hand, where it never
+// folds. So the street flag is set on the gap replay's definition for the length of this test; the fight that folds it
+// is a real one, a resident the City has turned on her (lessons.js realFight), not a staged flag.
+test('2. (guard) a replay\'s card folded by a real fight says the current step itself; the objective row does not stand in for it', () => {
   fresh();
   assert.ok(MA.startReplay('gap'));
   throughFade();
   const def = LS.active.def, was = def.street;
-  def.street = true;                                       // (a street lesson's card folds while a real Watcher is on her)
-  const u = ag.spawnGuard(p, { quiet: true }); u.x = p.x + 60; u.y = p.y; u.target = p; u.spawnT = 0;
+  def.street = true;
+  const r = G.residents.find(x => !x.bot && !x.kin && !x.away && x.alive !== false);
+  const act = r.act; r.act = { type: 'fight', other: p }; r.stun = 0;
   try {
     const s = LN.cardState();
     assert.ok(s.quiet, 'the card is folded');
@@ -123,7 +134,7 @@ test('2. a replay\'s card folded by a real fight says the current step itself; t
     assert.equal(cardSays(), step, 'the folded card says the current step');
     assert.equal(goalText(), step, 'the practice goal is that step');
     assert.equal(cardSays(), goalText(), 'so the objective row keeps quiet (src/ui/instruments.js)');
-  } finally { def.street = was; u.alive = false; }
+  } finally { def.street = was; r.act = act; }
   MA.leaveRun(); throughFade();
 });
 
@@ -163,6 +174,38 @@ test('3. up down the street from the Warden, "Rest now." stays while it waits, a
   assert.ok(!G.tallyLine.dropped);
   K.x = p.x + 100; K.y = p.y; pace(0.2);
   assert.ok(G.tallyLine.dropped, 'gone once it is on her');
+  K.alive = false; G.registrar = null; G.stage = 4;
+});
+
+test('3. queued behind a line still being read, the knockout line waits its turn and is shown before it can go; a wind-up at someone else does not count', () => {
+  fresh(); G.stage = 5; G.act = 3;
+  const { queued, sayLine } = PACE;
+  const at = farOpen(), K = ag.spawnKeeper(); K.x = at.x; K.y = at.y; K.spawnT = 0; K.host = null;
+  pace(0.2);
+  // Control is in the middle of a long line: the knockout's comes in behind it.
+  sayLine('tallyLine', { text: 'A line of Control\'s, still being read when the knockout comes in.', until: G.t + 4 });
+  pace(0.3);
+  p.x = at.x + 20; p.y = at.y; p.ko = 1; p.hp = 0; p.lastHitBy = K;
+  G.on.respawn();
+  const ko = queued('tallyLine').find(l => l.text === KO_LINE);
+  assert.ok(ko && G.tallyLine.text !== KO_LINE, 'the knockout line waits behind the line being read');
+  K.x = p.x + 100; K.y = p.y;                              // the Warden on her while it waits
+  pace(1.6);
+  assert.ok(!ko.dropped && queued('tallyLine').includes(ko), 'not dropped unseen while queued');
+  for (let i = 0; i < 200 && G.tallyLine !== ko && !ko.dropped; i++) pace(0.1);
+  assert.equal(G.tallyLine, ko, 'its turn comes');
+  pace(0.5);
+  assert.ok(!ko.dropped, 'on screen for its moment first');
+  pace(0.8);
+  assert.ok(ko.dropped, 'then gone, the Warden being on her');
+  // A wind-up at someone else, far off: the fight is not back on for her.
+  G.tallyLine = null; resetPace(); pace(0.1);
+  K.x = at.x; K.y = at.y; p.ko = 1; p.hp = 0; p.x = at.x + 20; p.y = at.y; p.lastHitBy = K;
+  G.on.respawn(); pace(1.2);
+  K.atk.phase = 'windup'; K.atk.t = 0.4; K.target = G.residents[0];
+  pace(0.3);
+  assert.ok(!G.tallyLine.dropped, 'a swing at someone else leaves it');
+  K.atk.phase = 'idle'; K.target = p;
   K.alive = false; G.registrar = null; G.stage = 4;
 });
 
@@ -223,6 +266,18 @@ test('5. Ruth\'s Hall speech: every page kept, a beat between the tin and the th
   press(); assert.ok(e.pause);
   G.t += UI.BEAT + 0.05; UI.updateDialog(); endFrame();
   assert.ok(!e.pause && e.idx === 6, 'the page comes by itself');
+  // Esc does nothing in the beat (the speech is locked); Z (skip read pages) ends the beat and turns no page; on a phone
+  // a tap (src/touch.js: NavOk) ends it the same way.
+  const key = code => { pressed.add(code); UI.updateDialog(); endFrame(); };
+  for (const [how, go] of [['Z', () => key('KeyZ')], ['a tap on glass', () => { glass.tap('NavOk'); UI.updateDialog(); endFrame(); }]]) {
+    UI.scene(SP.HALL_SPEECH, null, { locked: true, beats: SP.HALL_BEATS });
+    const f = G.dialog; f.idx = 5;
+    press(); assert.ok(f.pause, how + ': in the beat');
+    key('Escape');
+    assert.ok(G.dialog === f && f.pause && f.idx === 6, how + ': Esc does nothing during the beat');
+    go();
+    assert.ok(G.dialog === f && !f.pause && f.idx === 6, how + ': ends the beat, turns no page');
+  }
   G.dialog = null; G.realm = 'sim'; G.stage = 4; p.away = false;
 });
 
@@ -238,20 +293,25 @@ test('6. Settings › PROGRESS has "Forget pages I\'ve read", asked twice, and i
   menu.drawMenu(rec, 1000, 640, 1);
   assert.ok(said.some(s => s === "Forget pages I've read"), 'the row is there: ' + said.join(' | '));
   assert.ok(said.some(s => /can no longer be skipped/.test(s)), 'with its one-line note');
-  G.menu.sel = 2; G.feed.length = 0;
+  G.menu.sel = 1; G.feed.length = 0;                     // (Wipe, then this row, then Delete saved progress last)
   const key = code => { pressed.add(code); menu.updateMenu(); endFrame(); };
   key('Enter'); assert.ok(RP.readBefore(d, 0), 'once: armed, nothing forgotten');
   key('Enter'); assert.ok(!RP.readBefore(d, 0), 'twice: forgotten');
-  assert.ok(G.feed.some(f => /new again/.test(f.text)));
+  assert.ok(G.feed.some(f => /new again/.test(f.text) && f.tone === 'good'), 'said in the good tone, as Wipe is');
   G.menu = null; G.help = false;
 });
 
 /* ---------- 7. no wider gap mid-lesson: the third rung shows the moment ---------- */
 
-test('7. a dodge lesson\'s third rung offers no wider gap (card, pause menu, E); it calls NOW as each blow comes, at its own speed', () => {
+test('7. a dodge lesson\'s third rung offers no wider gap (pause menu, E); NOW, in gold, when a dodge would count as late, once a blow', () => {
   fresh(); G.stage = 3;
-  const u = { lesson: true, target: p, alive: true, x: p.x + 40, y: p.y, r: 10, kind: 'usher', atk: { phase: 'windup', t: 0.7, kind: 'jab' } };
-  G.ushers.push(u);
+  const u = { lesson: true, target: p, alive: true, x: p.x + 40, y: p.y, r: 10, kind: 'usher', stun: 0, atk: { phase: 'windup', t: 0.7, kind: 'jab' } };
+  G.ushers.push(u); G.ents.push(u);
+  const nows = () => G.floaters.filter(f => f.text === FLOAT.now);
+  // No lesson running: nothing called.
+  G.floaters = []; u.atk.t = 0.3; LN.updateLessons(0.05);
+  assert.equal(nows().length, 0, 'silent with no lesson running');
+  u.atk.t = 0.7;
   delete LS.done.gap;
   assert.ok(LN.startLesson('gap'), 'the gap lesson');
   LS.active.sm = 99; LS.active.idle = 999;                  // (as many misses as it takes: the ladder to its top)
@@ -260,18 +320,43 @@ test('7. a dodge lesson\'s third rung offers no wider gap (card, pause menu, E);
   assert.ok(!LS.active.offer, 'no wider gap on offer');
   assert.ok(!LN.lessonRows().some(r => /wider/i.test(r.name)), 'nor in the pause menu: ' + LN.lessonRows().map(r => r.name));
   assert.ok(LN.lessonRows().some(r => r.name === 'Skip this lesson'), 'the skip stays');
-  assert.ok(!LS.assist, 'the timing is not widened');
+  u.atk.t = 0.7; const before = threatened(p);
   pressed.add('KeyE'); LN.updateLessons(0.05); endFrame();
-  assert.ok(!LS.assist, 'E takes nothing');
-  // The demonstration: NOW when the blow enters its tell, once a blow.
+  assert.equal(threatened(p), before, 'E widens nothing');
+  // The demonstration: NOW when the blow enters the late window, once a blow.
   G.floaters = [];
   u.atk.t = 0.7; LN.updateLessons(0.05);
-  assert.ok(!G.floaters.some(f => f.text === FLOAT.now), 'not before the tell');
-  u.atk.t = 0.3; LN.updateLessons(0.05);
-  assert.equal(G.floaters.filter(f => f.text === FLOAT.now).length, 1, 'NOW, in the tell');
+  assert.equal(nows().length, 0, 'not before the late window');
+  u.atk.t = 0.3; assert.ok(lateWindow(u, p)); LN.updateLessons(0.05);
+  assert.equal(nows().length, 1, 'NOW, in the late window');
+  assert.ok(nows()[0].gold && nows()[0].tone == null, 'flagged gold (no tone: it stays a lesson callout)');
+  assert.equal(FLOAT_GOLD, '#ffd27a');
   u.atk.t = 0.2; LN.updateLessons(0.05);
-  assert.equal(G.floaters.filter(f => f.text === FLOAT.now).length, 1, 'once a blow');
+  assert.equal(nows().length, 1, 'once a blow');
   u.atk.phase = 'idle'; LN.updateLessons(0.05); u.atk.phase = 'windup'; u.atk.t = 0.3; LN.updateLessons(0.05);
-  assert.equal(G.floaters.filter(f => f.text === FLOAT.now).length, 2, 'and again for the next blow');
-  LN.skipLesson(); G.ushers.length = 0; G.stage = 4;
+  assert.equal(nows().length, 2, 'and again for the next blow');
+  // Stop (G.hold) in the tell: the blow is not coming, a dodge would not count: no NOW.
+  u.atk.phase = 'idle'; LN.updateLessons(0.05); G.hold = 2; u.atk.phase = 'windup'; u.atk.t = 0.3;
+  LN.updateLessons(0.05);
+  assert.ok(!lateWindow(u, p) && !threatened(p), 'held by a Stop: not late');
+  assert.equal(nows().length, 2, 'no NOW while it is held');
+  G.hold = 0;
+  // Backed out of its reach: no NOW either.
+  u.atk.phase = 'idle'; LN.updateLessons(0.05); u.x = p.x + 200; u.atk.phase = 'windup'; u.atk.t = 0.3;
+  LN.updateLessons(0.05);
+  assert.ok(!lateWindow(u, p), 'out of range: not late');
+  assert.equal(nows().length, 2, 'no NOW out of range');
+  u.x = p.x + 40;
+  // A Watcher that is not the lesson's: ignored.
+  u.atk.phase = 'idle'; LN.updateLessons(0.05);
+  const real = { target: p, alive: true, x: p.x - 40, y: p.y, r: 10, kind: 'usher', stun: 0, atk: { phase: 'windup', t: 0.3, kind: 'jab' } };
+  G.ushers.push(real); G.ents.push(real);
+  LN.updateLessons(0.05);
+  assert.ok(lateWindow(real, p));
+  assert.equal(nows().length, 2, 'a Watcher not the lesson\'s gets no NOW');
+  // Both renderers draw the flag in that gold (src/render.js 2D, src/render3d.js 3D).
+  for (const r of ['render.js', 'render3d.js']) assert.match(readFileSync(new URL('../src/' + r, import.meta.url), 'utf8'), /fillStyle = f\.gold \? FLOAT_GOLD/, r);
+  LN.skipLesson();
+  for (const e of [u, real]) { const k = G.ents.indexOf(e); if (k >= 0) G.ents.splice(k, 1); }
+  G.ushers.length = 0; G.stage = 4;
 });

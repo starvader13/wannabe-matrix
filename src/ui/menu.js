@@ -157,10 +157,10 @@ function settingsRows(tab) {
   if (id === 'progress') {
     const rows = [];
     if (G.stage >= 3) rows.push({ name: `Wipe what ${Nm.control} has learned`, kind: 'action', note: `the ${Nm.watchers} forget how you fight`, confirm: true, go() { resetLearning(); feed(`${Nm.control} has forgotten how you fight. The ${Nm.watchers} start from nothing.`, 'good'); } });
-    rows.push({ name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } });
     // The pages of talk read before (src/readpages.js) are kept across new games on purpose, so they can be skipped;
-    // this lets them all count as new again (Batch J). Asked twice, like the others.
-    rows.push({ name: FORGET_PAGES[0], kind: 'action', note: FORGET_PAGES[1], confirm: true, go() { forgetPages(); feed(FORGET_PAGES[2]); } });
+    // this lets them all count as new again (Batch J). Asked twice, like the others; the one for good stays last.
+    rows.push({ name: FORGET_PAGES[0], kind: 'action', note: FORGET_PAGES[1], confirm: true, go() { forgetPages(); feed(FORGET_PAGES[2], 'good'); } });
+    rows.push({ name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } });
     return rows;
   }
   return [

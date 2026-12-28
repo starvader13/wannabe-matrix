@@ -348,11 +348,11 @@ function done(u, hold) {
 // Its blows hurt about half as much (src/story.js lessonWatcher sets dmgMul).
 export const LESSON = { hold: [0.7, 1.1], cool: [0.9, 1.3], wind: 0.15, dmg: 0.55, follow: 120, assist: 2 };
 // A lesson Watcher's blow: its wind-up made longer (`base` is the blow's own, `extra` what is added already). A lesson's
-// help ladder slows it more (src/lessons.js); the timing assist (Settings › Play, or taken at a lesson's third rung)
+// help ladder slows it more (src/lessons.js); the timing assist (Settings › PLAY only, off by default)
 // doubles the whole wind-up (lessons-design §3.7). Only lesson Watchers: never the Warden, never a real Watcher.
 export function lessonWind(u, base, extra = 0) {
   let e = extra + LESSON.wind + (u.lessonSlow || 0);
-  if (getSetting('assistTiming') || G.lessons?.assist) e += (base + e) * (LESSON.assist - 1);
+  if (getSetting('assistTiming')) e += (base + e) * (LESSON.assist - 1);
   return e;
 }
 

@@ -34,7 +34,7 @@ import { strikes, mix, smooth } from './anim/motion.js';
 import { clearance, roofStop, cutWalls, frameFight, followRun, zoomStep, centreStep, distanceStep, seamWires, wireAway, SEAM3D } from './camera.js';
 import { getSetting } from './settings.js';
 import { headMark, floatAt } from './marks.js';
-import { arrange, clearOf, inChannel } from './ui/callouts.js';
+import { arrange, clearOf, inChannel, FLOAT_GOLD } from './ui/callouts.js';
 import { onGlass, placeSpeech } from './ui/boxes.js';
 import { pad as thumbs } from './touch.js';
 import { edgeThreats, drawThreat } from './ui/threats.js';
@@ -1840,7 +1840,7 @@ function drawCallouts() {
     ctx.font = dmg ? `300 ${Math.round(sz)}px ${SIGN}` : `700 ${Math.round(sz)}px ${SIGN}`;
     if ('letterSpacing' in ctx) ctx.letterSpacing = dmg ? '-0.5px' : `${(2.6 * u).toFixed(1)}px`;
     ctx.strokeStyle = 'rgba(20,16,14,0.8)'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
-    ctx.fillStyle = f.text === 'COUNTER' || f.text === 'BETWEEN TICKS' ? '#ff6a4a' : `rgb(${BONE_RGB})`;
+    ctx.fillStyle = f.gold ? FLOAT_GOLD : f.text === 'COUNTER' || f.text === 'BETWEEN TICKS' ? '#ff6a4a' : `rgb(${BONE_RGB})`;      // gold: a lesson's NOW (src/lessons.js)
     let y = q.y - (1 - (1 - k) ** 3) * 26 * u - (dmg ? 44 : 66) * u - how.row * (dmg ? 26 : 17) * u;
     const tw = ctx.measureText(f.text).width + 8, g0 = onGlass(q.x, y, tw, sz + 6, view.w, view.h, 6 * u, thumbs.safe);
     if (!g0) continue;                                  // (whoever it is over is off screen)

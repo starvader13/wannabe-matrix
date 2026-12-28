@@ -236,8 +236,8 @@ function takenBack(line, quiet = false, ko = false) {
   G.stutter = 1.5; if (!quiet) sfx('ko');
   // Up down the street from the Warden: the line goes once the fight is back on (src/arc.js wardenBackOn), not ten
   // seconds into it (Batch J: "Rest now." stood over the Warden's next swing). RISE.grace to read it, while she gets up.
-  const t0 = G.t;
-  tally(line, 10, rise ? { while: () => G.t - t0 < RISE.grace || !wardenBackOn(p) } : null);
+  // (The grace counts time on screen, src/pace.js line.seen: a line still queued behind another is never dropped unseen.)
+  const said = tally(line, 10, rise ? { while: () => (said?.seen || 0) < RISE.grace || !wardenBackOn(p) } : null);
   feed((rise ? `You were put back under, and came to down the street from the ${Nm.warden}. It is still waiting.` : 'You were put back under, and woke on your own doorstep.') + (!names.length ? '' : ko ? ` ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} hiding in a doorway, waiting for you.` : ` ${names.join(' and ')} went back to sleep.`), 'bad');
 }
 
@@ -650,7 +650,7 @@ function findHint() {
   if (p.auto || p.ko > 0 || p.roof || p.seated?.lock) return;      // held in a chair for a scene: nothing to offer
   const ch = climaxHint(p);                      // the Warden on its knees, Adrian at his table
   if (ch) { G.hint = ch; return; }
-  if (lessonFight()) return;                     // a lesson's fight: E is the lesson's (the wider gap), not a chat
+  if (lessonFight()) return;                     // a lesson's fight: no chat or errand prompt over it
   // In a fight, and in the last two steps (the Warden, Control's cabinet), the street's errands are not offered: no
   // talk with Ruth, no meal, no game, no shift. A way out (the seam, a door Max holds) and the people still are.
   const busy = fighting(p), errands = !busy && G.stage <= 4;

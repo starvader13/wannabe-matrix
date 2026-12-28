@@ -5,6 +5,8 @@
 // Speech in the street (tone 'say') has its own plates and is not a callout.
 // Pure: it reads the floaters and says how to draw each one (src/render3d.js draws them; tests/callouts.test.mjs).
 
+// A floater with gold: true (a lesson's NOW, src/lessons.js showNow) is drawn in the lessons' gold by both renderers.
+export const FLOAT_GOLD = '#ffd27a';
 export const CALLOUT = {
   fade: 0.14,          // seconds an older word lasts once a newer one is up
   olderAlpha: 0.55,    // and how strongly it shows while it goes

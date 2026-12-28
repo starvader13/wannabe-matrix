@@ -13,7 +13,7 @@ const TABLE = {
   hunger: ['campHunger', true],                         // the camp's tins and Iris's body (src/camp.js); off keeps the rest
   lefty: ['touchLefty', false], touchLabels: ['touchLabels', false],      // labels: keep the names under the buttons for good
   holdFocus: ['focusHold', false],                     // Hold Q for Focus (keyboard): off, Q switches it on and off (src/player.js)
-  assistTiming: ['assistTiming', false],              // Timing assist (Settings › Play): the late-dodge window ×1.6 (src/player.js threatened) and lesson Watchers' wind-up ×2 (src/mind/fight.js); a lesson offers it as help at rung 3
+  assistTiming: ['assistTiming', false],              // Timing assist (Settings › Play): the late-dodge window ×1.6 (src/player.js threatened) and lesson Watchers' wind-up ×2 (src/mind/fight.js); only here, off by default (no lesson offers it)
   assistSlow: ['assistSlow', false],                  // Slower world (Settings › Play): the City at four-fifths speed (src/mastery.js worldRate)
   volMaster: ['volMaster', 1, 0, 1], volMusic: ['volMusic', 0.8, 0, 1], volEffects: ['volEffects', 1, 0, 1],   // Settings › SOUND (src/audio.js mix)
   hudMore: ['hudMore', false],                         // More HUD info: every count, key and label back on screen (src/ui/instruments.js)

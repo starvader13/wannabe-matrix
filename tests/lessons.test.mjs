@@ -106,7 +106,6 @@ test('L5 The gap: two late dodges pass it, with Ruth\'s word after the first; mi
   assert.ok(!LN.lessonRows().some(r => /Wider/.test(r.name)), 'and nothing wider in the pause menu');
   emit('perfect'); emit('perfect');
   assert.equal(LS.done.gap, 1, 'many misses: one stroke');
-  assert.ok(!LS.assist, 'the help ends with the lesson');
   assert.equal(G.ushers[0].lessonSlow, 0, 'and so does the slower Watcher');
   G.stage = 4;
 });
@@ -217,8 +216,9 @@ test('the wider dodge window: ×1.6 on the late dodge, from Settings for good or
   G.ents.push(e);
   assert.equal(threatened(p), false, 'outside the usual tell');
   setSetting('assistTiming', true); assert.equal(threatened(p), true, 'Settings › Wider dodge window');
-  setSetting('assistTiming', false); G.lessons.assist = true; assert.equal(threatened(p), true, 'taken as help in a lesson');
-  G.lessons.assist = false; e.atk.t = TELL * 1.7; setSetting('assistTiming', true); assert.equal(threatened(p), false, 'only ×' + ASSIST);
+  // (Changed on purpose, Batch J: a lesson no longer hands it out; only Settings widens it.)
+  setSetting('assistTiming', false); G.lessons.assist = true; assert.equal(threatened(p), false, 'no lesson flag widens it');
+  delete G.lessons.assist; e.atk.t = TELL * 1.7; setSetting('assistTiming', true); assert.equal(threatened(p), false, 'only ×' + ASSIST);
   setSetting('assistTiming', false); G.ents.splice(G.ents.indexOf(e), 1);
   const menu = readFileSync(new URL('../src/ui/menu.js', import.meta.url), 'utf8');
   // (Batch D-3b: the wider dodge window is Settings › Play › Timing assist now, beside Slower world.)
