@@ -68,7 +68,9 @@ export const saidLately = text => G.t - (lastSaid.get(text) ?? -1e9) < REPEAT_GA
 // Before he has said who he is (step 4, not yet met), his first line of anything else says it first (intro: in his
 // own words, else MAX_INTRO), and only a line that played counts as the introduction.
 export const MAX_INTRO = () => `${Nm.max} here, on your line. `;
-export const maxUnnamed = () => G.stage === 4 && !G.story?.maxNamed && !G.story?.metArgus;
+// (G.tick.reintro: his introduction was cut or never seen. A runtime mark, not the story's, so a replay that cuts it
+// leaves the story as it was; the next line he says introduces him again.)
+export const maxUnnamed = () => G.stage === 4 && (!G.story?.maxNamed || G.tick?.reintro) && !G.story?.metArgus;
 // now / while / dl (src/pace.js): a line about this moment waits PACE.now seconds at most and is drawn under a banner;
 // while is a test, the line dropped once it no longer holds; dl its own longest wait. Returns the line, or false.
 export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again = false, urgent = false, intro = null, now = false, story = false, dl = null, while: still = null } = {}) {
@@ -85,7 +87,7 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again
   const line = { text, until: G.t + dur + (naming ? 2 : 0), t0: G.t, urgent, again, now, story, naming };
   if (dl != null) line.dl = dl;
   if (still) line.while = still;
-  if (naming) (G.story ??= {}).maxNamed = true;
+  if (naming) { (G.story ??= {}).maxNamed = true; k.reintro = false; }
   // A line dropped before anyone saw it (src/pace.js) was never said: it does not count against saying it again, a
   // line that never played did not introduce him (the next one says who he is), and one he logs is put back at the
   // top of the feed, fresh, so it is not lost without a word (Batch I review).
@@ -93,7 +95,7 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again
     if (line.seen) return;
     if (lastSaid.get(text) === t) lastSaid.delete(text);
     if (key && k.said.get(key) === t) { if (was0 == null) k.said.delete(key); else k.said.set(key, was0); }
-    if (naming && G.story) G.story.maxNamed = false;
+    if (naming) k.reintro = true;
     if (log) {
       const row = G.feed.find(f => f.text === `${Nm.max}: ` + text);
       if (row) { G.feed.splice(G.feed.indexOf(row), 1); }
@@ -115,7 +117,7 @@ export function unsay(line) {
   line.own = true;                                  // (not put back in the queue if something cuts it now)
   if (live) line.until = Math.min(line.until, G.t + 0.2);
   lastSaid.delete(line.text);
-  if (line.naming && G.story) G.story.maxNamed = false;
+  if (line.naming) (G.tick || (initTick(), G.tick)).reintro = true;
 }
 
 /* ---------- keys 1 to 6: the hack list, and what his scripts add ---------- */

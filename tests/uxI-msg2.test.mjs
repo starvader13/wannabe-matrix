@@ -206,7 +206,8 @@ test('a line of Max\'s unsaid while still waiting its turn is taken out of the q
   assert.equal(G.story.maxNamed, true);
   TK.unsay(ask);
   assert.ok(!P.queued('tickLine').includes(ask), 'out of the queue');
-  assert.equal(G.story.maxNamed, false, 'not counted named');
+  assert.equal(TK.maxUnnamed(), true, 'not counted named: the next line introduces him');
+  assert.equal(G.story.maxNamed, true, 'the story itself untouched');
   frames(12);
   assert.ok(!seen.has(ask.text), 'never comes up');
 });

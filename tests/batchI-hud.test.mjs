@@ -8,6 +8,7 @@ import { onGlass, placeSpeech } from '../src/ui/boxes.js';
 import { G } from '../src/state.js';
 import { updateSwitching, SW } from '../src/switching.js';
 import { MS } from '../src/mastery.js';
+import { maxUnnamed } from '../src/tick.js';
 
 /* ---------- item 2: a speech plate (or any word over a head) is never cut by the screen's edge ---------- */
 
@@ -118,7 +119,8 @@ test('item 4: if the cut line was the one where Max says who he is, he says it a
   assert.ok(G.switchPrompt && G.story.maxNamed, 'the first ask names him');
   const first = G.tickLine.text;
   MS.run = { kind: 'replay', id: 'shoulder', phase: 'in' }; updateSwitching(0.1, () => {});
-  assert.equal(G.story.maxNamed, false, 'cut short: not counted said');
+  assert.equal(maxUnnamed(), true, 'cut short: not counted said');
+  assert.equal(G.story.maxNamed, true, 'and the story is untouched by the replay');
   MS.run = null;
   for (let i = 0; i < (SW.promptAfter + 1) * 10; i++) { G.t += 0.1; updateSwitching(0.1, () => {}); }
   assert.ok(G.switchPrompt, 'asked again');
