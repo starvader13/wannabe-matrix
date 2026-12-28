@@ -3,7 +3,7 @@ import { gen, places } from './world.js';
 import { initInput, hit, endFrame, anyPressed, pressed, holdTick } from './input.js';
 import { initPad, pollPad, padState } from './pad.js';
 import { initTouch, pollTouch } from './touch.js';
-import { updateMenu, openSettings, toggleCalm, menuKeys, escPause } from './ui/menu.js';
+import { updateMenu, openSettings, openPause, toggleCalm, menuKeys, escPause } from './ui/menu.js';
 import './quality.js';
 import { initAudio, prepareAudio, sfx, updateAudio, restAudio } from './audio.js';
 import { makePlayer, updatePlayer } from './player.js';
@@ -275,7 +275,9 @@ function step(now) {
   const wasHelp = !!G.help;
   let pageTook = false;                        // Enter chose a row on the LESSONS page (src/mastery.js pageKeys)
   if (G.started && !G.over && !G.dialog && !G.code) {
-    if (hit('KeyH')) { G.help = !G.help; G.notesPage = 0; G.menu = null; }
+    // A pad's START: the pause menu, where H on the keys is the notes (src/pad.js). (Up already, START is KeyH: it closes.)
+    if (hit('PadPause') && !G.help) openPause();
+    else if (hit('KeyH')) { G.help = !G.help; G.notesPage = 0; G.menu = null; }
     inMenu = !!(G.help && G.menu);
     // The pause menu and the settings sit on the same pause as the notes, and take the keys while they are up.
     if (inMenu) updateMenu();

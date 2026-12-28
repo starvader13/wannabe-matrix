@@ -95,6 +95,9 @@ function pauseRows() {
   return rows;
 }
 
+// The pause menu's rows by name, as they stand (for tests, and anything that needs to find one).
+export const pauseNames = () => pauseRows().map(r => r.name);
+
 // PROGRESS holds the two rows that throw something away, so they sit apart from everyday settings and the
 // GAME tab keeps phone-sized rows (44px and up even at 375px tall). PLAY holds how the game plays (Focus held, the
 // wider dodge window, hunger: Hunger used to sit under PROGRESS, beside the deletes). SOUND: the three volumes.

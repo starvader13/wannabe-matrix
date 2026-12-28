@@ -61,15 +61,15 @@ const MAP = {
   help: { VIEW: 'PadSettings', B: 'Escape', START: 'Escape', LB: 'PageUp', RB: 'PageDown', DL: 'PageUp', DR: 'PageDown', SL: 'PageUp', SR: 'PageDown', X: 'KeyX', Y: 'PadCalm',
     A: 'NavOk', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
   dialog: { A: 'NavOk', B: 'Escape', X: 'KeyZ', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
-  hall: { A: 'KeyE', B: 'KeyE', Y: 'KeyC', START: 'KeyH', VIEW: 'Tab', R3: 'PadCenter' },      // Y: the camp panel (src/ui/camp.js)
+  hall: { A: 'KeyE', B: 'KeyE', Y: 'KeyC', START: 'PadPause', VIEW: 'Tab', R3: 'PadCenter' },      // Y: the camp panel (src/ui/camp.js)
   // Max on his feet: B (like View) is the way back to Iris, X sits him down at the console (src/switching.js).
-  tick: { A: 'KeyE', B: 'Tab', X: 'KeyF', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO', R3: 'PadCenter' },
+  tick: { A: 'KeyE', B: 'Tab', X: 'KeyF', START: 'PadPause', VIEW: 'Tab', Y: 'KeyO', R3: 'PadCenter' },
   // Max's street feed: the stick moves the cursor, A takes the lit target, the D-pad picks a hack by number (LIST),
   // B (like View) goes back to Iris, X stands him up in the Hall, LT opens his scripts.
-  feed: { A: 'HackGo', B: 'Tab', X: 'FeedLeave', LT: 'KeyE', LB: 'HackPrev', RB: 'HackNext', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO' },
+  feed: { A: 'HackGo', B: 'Tab', X: 'FeedLeave', LT: 'KeyE', LB: 'HackPrev', RB: 'HackNext', DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'PadPause', VIEW: 'Tab', Y: 'KeyO' },
   play: {
     A: 'Space', B: 'KeyE', X: 'KeyJ', Y: 'KeyK', RB: 'KeyL', LB: 'KeyF',
-    DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'KeyH',
+    DU: 'Digit1', DL: 'Digit2', DR: 'Digit3', DD: 'Digit4', START: 'PadPause',
   },
 };
 // On the street two buttons do one thing tapped and another held. (A held button cannot be pressed by accident.)
@@ -77,14 +77,17 @@ const MAP = {
 // R3: a click re-centres the camera behind her, as in most third-person games (src/camera.js centreStep); held, it
 // calls the fighters. How far back the camera stands is a setting (Settings › Camera › Camera distance).
 // (L3 is the run latch, so the two stick clicks never share a job.)
-// START: a tap is the field notes, as ever; held, the full map comes up (src/ui/map.js). M on the keyboard.
+// START: a tap is the pause menu, as on every console and as the phone's menu button is (Resume, the field notes, Settings,
+// Skip lesson, Leave a Trial, Quit to title: src/ui/menu.js); held, the full map comes up (src/ui/map.js). M on the
+// keyboard. (Launch audit 2026-12-28: START used to open the field notes, and the pause menu had no way in from a pad,
+// so a pad could not skip a lesson, leave a Trial or quit to the title, though the lesson card said "{help} › Skip".)
 // The D-pad is the hack list (src/hacks.js ORDER), the same on the street as on Max's feed: up, left, right and down
 // tapped are 1 to 4; left and right held are 5 and 6. On the street, down held takes his offer (Y on the keys).
 const LIST = { DL: { tap: 'Digit2', hold: 'Digit5' }, DR: { tap: 'Digit3', hold: 'Digit6' } };
-const HELD = { VIEW: { tap: 'Tab', hold: 'KeyT', after: PAD.viewHold }, R3: { tap: 'PadCenter', hold: 'KeyG' }, START: { tap: 'KeyH', hold: 'KeyM', after: 0.45 },
+const HELD = { VIEW: { tap: 'Tab', hold: 'KeyT', after: PAD.viewHold }, R3: { tap: 'PadCenter', hold: 'KeyG' }, START: { tap: 'PadPause', hold: 'KeyM', after: 0.45 },
   ...LIST, DD: { tap: 'Digit4', hold: 'KeyY' } };
 const REPEATS = new Set(['NavUp', 'NavDown', 'NavLeft', 'NavRight', 'PageUp', 'PageDown']);
-const TAPS = new Set(['PadResume', 'PadCenter']);              // pressed and let go at once, never held
+const TAPS = new Set(['PadResume', 'PadCenter', 'PadPause']);              // pressed and let go at once, never held
 
 export function context() {
   if (G.padLost) return 'lost';
@@ -109,7 +112,7 @@ export function radial(x, y, dead, outer = PAD.outer, curve = 1) {
 const src = addSource('pad');
 const fresh = () => ({ was: new Array(N + 4).fill(false), code: new Array(N + 4).fill(null), t: new Array(N + 4).fill(0), fired: new Array(N + 4).fill(false),
   latch: false, winded: false, restT: 0, lookLen: 0, focus: false, ctx: '', oweQ: false });
-let S = fresh(), active = null, activeId = '', lastT = 0, onFirst = null, wired = false;
+let S = fresh(), active = null, activeId = '', lastT = 0, onFirst = null, wired = false, odd = '';
 export const padState = () => ({ active, id: activeId, latch: S.latch, source: src });
 
 export function initPad(first) {
@@ -139,7 +142,7 @@ function adopt(gp) {
   src.clear(); S = fresh();
   active = gp.index; activeId = gp.id || '';
   const style = padStyle(activeId);
-  if (G.started && !G.over) feed('Controller connected: ' + (style === 'ps' ? 'PlayStation' : style === 'nintendo' ? 'Nintendo' : 'Xbox') + ' layout. ' + buttonName('START', style) + ' opens the field notes.', 'good');
+  if (G.started && !G.over) feed('Controller connected: ' + (style === 'ps' ? 'PlayStation' : style === 'nintendo' ? 'Nintendo' : 'Xbox') + ' layout. ' + buttonName('START', style) + ' opens the menu.', 'good');
 }
 
 function press(i, ctx) {
@@ -187,6 +190,12 @@ export function pollPad(now = performance.now()) {
   const other = pads.find(g => g !== gp && busy(g));
   if (other && (!gp || !busy(gp))) { gp = other; adopt(gp); }
   if (!gp) { feel(null); return; }
+  // A pad the browser cannot lay out (no 'standard' mapping: some generic pads, and Firefox on Linux) reports its
+  // buttons in its own order, so A may not be A. Said once a pad, once the story is under way, so the player knows why.
+  if (gp.mapping !== 'standard' && G.started && !G.over && odd !== (gp.id || '?')) {
+    odd = gp.id || '?';
+    feed('This controller has no standard layout in this browser: its buttons may not match the hints. Chrome or Edge usually know it.', 'bad');
+  }
 
   const ctx = context();
   // A press belongs to the screen it was made on (as a finger's does, src/touch.js): when the screen changes, what is
@@ -303,4 +312,4 @@ export function viewHeld() {
 }
 
 // For tests: forget every pad and start clean.
-export function resetPad() { active = null; activeId = ''; src.clear(); S = fresh(); seen = null; lastT = 0; buzzUntil = 0; G.padLost = false; }
+export function resetPad() { active = null; activeId = ''; odd = ''; src.clear(); S = fresh(); seen = null; lastT = 0; buzzUntil = 0; G.padLost = false; }

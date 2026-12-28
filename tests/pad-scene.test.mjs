@@ -10,6 +10,7 @@ console.error = (...a) => errors.push(a.map(x => (x && x.stack) || String(x)).jo
 const { G, step, pressed } = await import('../tools/anim/scene.mjs');
 const { device, down } = await import('../src/input.js');
 const { say } = await import('../src/ui.js');
+const { pauseNames } = await import('../src/ui/menu.js');
 
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, START: 9, L3: 10, R3: 11, DU: 12, DD: 13, DL: 14, DR: 15 };
 const gp = { id: 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', index: 0, connected: true, mapping: 'standard',
@@ -36,9 +37,12 @@ test('a whole session on the pad: log in, walk, notes, a conversation, and the p
   const yaw = G.camYaw; gp.axes[2] = 1; for (let i = 0; i < 20; i++) step(); gp.axes[2] = 0; step();
   assert.ok(Math.abs(G.camYaw - yaw) > .3, 'the camera turned');
 
-  // Field notes: Start opens (the game waits), the bumper turns the page, Y is the calm camera, B closes.
+  // Start opens the pause menu (the game waits), as on any console (launch audit 2026-12-28); its Field notes row opens the
+  // notes, where the bumper turns the page, Y is the calm camera and B closes.
   G.stage = 4; G.op.unlocked = true; G.rank = 2;
-  tap('START'); assert.ok(G.help);
+  tap('START'); assert.ok(G.help); assert.equal(G.menu?.screen, 'pause');
+  for (let i = pauseNames().indexOf('Field notes'); i > 0; i--) tap('DD');
+  tap('A'); assert.ok(G.help && !G.menu, 'the Field notes row');
   const held = G.t; for (let i = 0; i < 5; i++) step(); assert.equal(G.t, held);
   tap('RB'); assert.equal(G.notesPage, 1);
   tap('LB'); assert.equal(G.notesPage, 0);
