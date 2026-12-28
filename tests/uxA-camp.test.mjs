@@ -146,8 +146,11 @@ test('Ruth tells where the Trials are once, after the second rescue, and the fla
   G.tickLine = null;
   assert.equal(MA.trialWhyNot('answer'), '');
   MA.updateMastery(0.1);
-  assert.deepEqual(G.feed.map(f => f.text), [`Ruth: "${RUN.trialsTold}"`]);
-  assert.match(RUN.trialsTold, /field notes, under Lessons: \{help\}/);
+  assert.deepEqual(G.feed.map(f => f.text), [`Ruth: "${RUN.trialsTold[0]}"`]);
+  // Keys: H is the notes. A pad's START and the menu button on glass open the pause menu, the notes one row down in it.
+  assert.ok(Array.isArray(RUN.trialsTold) && RUN.trialsTold.length === 3, '[keys, pad, touch]');
+  assert.match(RUN.trialsTold[0], /field notes, under Lessons: \{help\}\.$/);
+  for (const line of RUN.trialsTold.slice(1)) assert.match(line, /under Lessons: \{help\} › Field notes\.$/);
   assert.equal(storyFlags(G.story).trialsTold, true);
   G.feed.length = 0; G.t += 600; MA.updateMastery(0.1);
   assert.ok(!G.feed.length, 'never twice');

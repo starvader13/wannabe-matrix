@@ -4,6 +4,7 @@
 // What is on screen depends on where the player is and what she can do yet: two buttons on the first afternoon,
 // the whole cluster once Shades come, Argus's calls behind one button. Menus and conversations are touched directly:
 // whatever draws a row says where it is (src/ui/zones.js) and a finger on it is that row.
+import { urlParam } from './env.js';
 import { G, roleCount } from './state.js';
 import { addSource, device, useDevice, look, onForget, choicesUp } from './input.js';
 import { context } from './pad.js';
@@ -720,7 +721,7 @@ function feel() {
 // Notches and the home bar: how far in from each edge is safe to draw. ?safe=left,right,bottom pretends, for testing.
 let safeN = 0, fixed;
 function readSafe() {
-  if (fixed === undefined) { const q = /[?&]safe=([\d.,]+)/.exec(globalThis.location?.search || ''); fixed = q ? q[1].split(',').map(Number) : null; }
+  if (fixed === undefined) { const q = urlParam('safe'); fixed = q && /^[\d.,]+$/.test(q) ? q.split(',').map(Number) : null; }
   if (fixed) { const [l = 0, r = l, b = 0, t = 0] = fixed; return setSafe(l, r, t, b); }
   const probe = document.getElementById('safe');
   if (!probe || typeof getComputedStyle !== 'function') return;

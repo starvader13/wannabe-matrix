@@ -20,7 +20,7 @@ const CFG = await import(S + 'config.js');
 const { setSetting, getSetting, SETTINGS } = await import(S + 'settings.js');
 const { G } = await import(S + 'state.js');
 
-const SITE = { node: false, host: 'play.example.com', dnt: false, gpc: false };
+const SITE = { node: false, host: 'play.example.com', prod: true, dnt: false, gpc: false };
 const on = (env = SITE) => AN.__analytics({ key: 'phc_test', host: 'https://us.i.posthog.com', env: { ...env }, reset: true });
 const off = () => AN.__analytics({ key: CFG.POSTHOG_KEY, host: CFG.POSTHOG_HOST, env: null, reset: true });
 function stubNet() {
@@ -42,9 +42,11 @@ test('off: no key, node tests, localhost and friends, Do Not Track, GPC, or the 
   assert.equal(AN.offWhy(), 'nokey', 'the shipped config has no key');
   AN.__analytics({ key: 'phc_test', env: null });
   assert.equal(AN.offWhy(), 'node', 'under node tests');
-  for (const host of ['localhost', '127.0.0.1', 'game.localhost', 'between.test', '', '[::1]', '0.0.0.0']) {
+  // Private network addresses too: a phone on the same Wi-Fi testing the game must send nothing.
+  for (const host of ['localhost', '127.0.0.1', 'game.localhost', 'between.test', '', '[::1]', '0.0.0.0', '192.168.1.20', '10.0.0.5', '172.20.1.1', 'mac.local']) {
     on({ ...SITE, host }); assert.equal(AN.offWhy(), 'local', host || '(no host)');
   }
+  on({ ...SITE, prod: false }); assert.equal(AN.offWhy(), 'dev', 'not a deployment (src/env.js PROD off)');
   on({ ...SITE, dnt: true }); assert.equal(AN.offWhy(), 'dnt');
   on({ ...SITE, gpc: true }); assert.equal(AN.offWhy(), 'gpc');
   on(); assert.equal(AN.offWhy(), '', 'a real site with a key');

@@ -4,7 +4,7 @@
 // the page never sees one. Everything it sends back is checked here: it can pick among the actions offered
 // and say a line, and nothing else. A late, refused or malformed answer is simply dropped.
 import { cleanPlan } from './schedule.js';
-import { PROD } from '../env.js';
+import { PROD, urlParam } from '../env.js';
 
 export const MODEL = {
   on: true,              // the player's switch (N, or ?mind=off)
@@ -94,7 +94,7 @@ async function fetchMind(body, wait) {
 export async function initModel(prod = PROD) {
   if (prod) { MODEL.ready = false; return false; }
   if (typeof location === 'undefined' || typeof fetch !== 'function') return false;
-  try { if (/(^|[?&])mind=off\b/.test(location.search) || globalThis.localStorage?.getItem('mind') === 'off') MODEL.on = false; } catch {}
+  try { if (urlParam('mind') === 'off' || globalThis.localStorage?.getItem('mind') === 'off') MODEL.on = false; } catch {}
   try {
     const r = await fetch('/mind', { method: 'GET' });
     if (!r.ok) return false;

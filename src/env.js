@@ -11,8 +11,18 @@ export function isLocalHost(host) {
   const h = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
   if (!h) return true;                                                       // node, file://, a test with no page
   if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.test') || h.endsWith('.local')) return true;
-  if (h === '::1' || h === '0.0.0.0' || /^127\./.test(h)) return true;
-  return /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h);
+  if (h === '::1' || h === '0.0.0.0') return true;
+  // The private ranges only for a real IPv4 address: 10.example.com or 192.168.evil.com is a name, not a range.
+  const ip = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (!ip || ip.slice(1).some(n => +n > 255)) return false;
+  const [a, b] = [+ip[1], +ip[2]];
+  return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
+// One query parameter, parsed properly (`?2d`, `?mute`, `?loom=short`): a substring test would let an ad click id
+// that happens to contain "2d" switch the renderer. Returns null when the parameter is absent, '' for a bare flag.
+export function urlParam(name, search = globalThis.location?.search) {
+  try { return new URLSearchParams(search || '').get(name); } catch { return null; }
 }
 
 export const PROD = BAKED ?? !isLocalHost(globalThis.location?.hostname);

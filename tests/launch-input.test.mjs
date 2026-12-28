@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 
 let pads = [];
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'node', getGamepads: () => pads } });
+// A browser's storage, so Quit to title can write the story the way a page does (src/checkpoint.js).
+const mem = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) } });
 const errors = [];
 console.error = (...a) => errors.push(a.map(x => (x && x.stack) || String(x)).join(' '));
 const { G, step } = await import('../tools/anim/scene.mjs');
@@ -13,6 +16,10 @@ const { device, useDevice } = await import('../src/input.js');
 const { pauseNames } = await import('../src/ui/menu.js');
 const T = await import('../src/touch.js');
 const { setSetting } = await import('../src/settings.js');
+const LN = await import('../src/lessons.js');
+const { SAVE_KEY } = await import('../src/checkpoint.js');
+let reloads = 0;
+globalThis.location.reload = () => { reloads++; };                     // Quit to title reloads the page to the title
 
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, START: 9, L3: 10, R3: 11, DU: 12, DD: 13, DL: 14, DR: 15 };
 const gp = { id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', index: 0, connected: true, mapping: 'standard',
@@ -28,27 +35,45 @@ test("a pad's START opens the pause menu, and from it a pad reaches Skip lesson,
   for (let i = 0; i < 30; i++) step();
   // The lesson card says "Skip: [START] › Skip lesson" on a pad, and the lessons skip "from the pause menu" for a pad and
   // glass (src/lessons.js). Before: START opened the field notes, and nothing on a pad opened the pause menu at all.
-  const lessonOn = !!G.lessons?.active;
+  // A lesson on screen for real, so its Skip row has something to skip. (Its moment is step 4 of the story: any other
+  // step ends it at once without a word, src/lessons.js updateLessons.)
+  G.stage = 4; LN.LS.mode = 'teach';
+  const lesson = LN.startLesson('stand');
+  assert.ok(lesson && LN.LS.active === lesson, 'a lesson is running');
   tap('START');
   assert.ok(G.help, 'the game waits');
   assert.equal(G.menu?.screen, 'pause', 'START is the pause menu, as on any console and as the menu button on glass');
   const t0 = G.t; for (let i = 0; i < 5; i++) step(); assert.equal(G.t, t0, 'nothing moves under it');
   for (const row of ['Resume', 'Field notes', 'Settings', 'Quit to title']) assert.ok(pauseNames().includes(row), row);
-  if (lessonOn) assert.ok(pauseNames().some(n => /skip/i.test(n)), 'with a lesson running, its Skip row: ' + pauseNames().join(', '));
+  assert.ok(pauseNames().includes('Skip this lesson'), 'with a lesson running, its Skip row: ' + pauseNames().join(', '));
   // START again closes it; B too.
   tap('START'); assert.ok(!G.help && !G.menu, 'START closes what it opened');
   tap('START'); tap('B'); assert.ok(!G.help && !G.menu, 'B backs out of it');
+  // Skip this lesson, chosen with the pad: the lesson ends, marked skipped, and the game goes on.
+  tap('START'); goTo('Skip this lesson'); tap('A');
+  assert.equal(LN.LS.active, null, 'the lesson was skipped');
+  assert.ok(LN.LS.skipped.has('stand'), 'and marked skipped');
+  if (G.menu) tap('B');
+  assert.ok(!G.menu && !G.help);
   // Held, START is still the full map (src/ui/map.js), and its release is not also the pause.
-  set('START', true); for (let i = 0; i < 40; i++) step(); set('START', false); step(); step();
-  assert.notEqual(G.menu?.screen, 'pause', 'a held START never also pauses');
-  if (G.menu) { tap('B'); } assert.ok(!G.menu && !G.help);
+  set('START', true); for (let i = 0; i < 40; i++) step();
+  assert.equal(G.menu?.screen, 'map', 'held, START opens the map');
+  set('START', false); step(); step();
+  assert.equal(G.menu?.screen, 'map', 'its release leaves the map up and is not also the pause');
+  tap('B'); assert.ok(!G.menu && !G.help, 'B closes the map');
   // Settings, and back.
   tap('START'); goTo('Settings'); tap('A'); assert.equal(G.menu?.screen, 'settings');
   tap('B'); assert.equal(G.menu?.screen, 'pause', 'B goes back to the pause menu');
-  // Quit to title asks first (the row arms), then goes: the story is written and the page reloads to the title (here
-  // there is no page to reload, so the menu closing, or saying it could not save, is the sign it was taken).
+  // Quit to title asks first (the row arms), then goes: the story is written and the page reloads to the title.
+  mem.delete(SAVE_KEY); reloads = 0;
   goTo('Quit to title'); tap('A'); assert.equal(G.menu?.screen, 'pause', 'the first press only arms it');
-  tap('A'); assert.ok(!G.menu || G.menu.saveFail, 'the second takes it');
+  assert.equal(reloads, 0, 'nothing happens on the first press');
+  tap('A');
+  assert.equal(reloads, 1, 'the second reloads the page, which opens on the title');
+  assert.ok(!G.menu?.saveFail, 'no save failure');
+  assert.ok(!G.menu && !G.help, 'the menu is gone');
+  const saved = JSON.parse(mem.get(SAVE_KEY) || 'null');
+  assert.ok(saved && typeof saved === 'object', 'the story was written first, so Continue on the title picks it up');
   assert.deepEqual(errors, [], 'no frame threw');
 });
 

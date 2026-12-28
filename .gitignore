@@ -1,0 +1,10 @@
+# Secrets and local state: never committed.
+.env
+.env.*
+save/
+
+# Test and tool output.
+out/
+report-shots/
+qa-snaps.json
+node_modules/

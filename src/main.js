@@ -23,7 +23,7 @@ import { initModel, toggleModel, MODEL } from './mind/model.js';
 import { openMap } from './ui/map.js';
 import { tickFight } from './mind/fight.js';
 import { initLearning, wipeKey, watchWipe } from './mind/learn.js';
-import { PROD } from './env.js';
+import { PROD, urlParam } from './env.js';
 import { frameDue, frameWait, frameNow, refreshMs, watchBattery, activeQuality, deviceHints } from './quality.js';
 import { useLite } from './assets.js';
 import { initAnalytics, track, trackError, perfTick, screenBucket } from './analytics.js';
@@ -41,7 +41,7 @@ gen();
 setTimeout(prepareAudio, 0);                   // the sound card opened while the town loads, not on the first key (src/audio.js)
 // The 3D view is the game; add ?2d to the address for the old flat one (also used if 3D cannot start).
 let view = null;
-if (!location.search.includes('2d')) {
+if (urlParam('2d') === null) {
   try { view = await import('./render3d.js'); await view.initRender(cv); }
   catch (err) { console.error('3D view failed to start, falling back to 2D', err); view = null; }
 }
@@ -205,7 +205,7 @@ function begin(how) {
   document.body?.classList?.add('playing');       // the title's small privacy link goes (ui.css)
   writeNow(false);
 }
-if (!PROD && location.search.includes('skipintro')) { G.started = true; document.body?.classList?.add('playing'); }   // for automated screenshots (never in a deployment: src/env.js)
+if (!PROD && urlParam('skipintro') !== null) { G.started = true; document.body?.classList?.add('playing'); }   // for automated screenshots (never in a deployment: src/env.js)
 else if (resumeNow && title.save) begin('continue');
 // The title: Enter or a click starts a new game when there is nothing to continue. With a checkpoint there are two rows,
 // worked by the arrows, the pad or a tap on either one; New game asks again before it throws the save away.

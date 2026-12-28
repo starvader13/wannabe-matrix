@@ -1,37 +1,34 @@
 // The public build: a clean static site for Vercel (or any static host), with only what the game loads.
-//   node tools/release/build.mjs [--out <dir>]
-// Default output: ../../release next to the run folders (/Users/…/matrix-game-sprint/release). Only that folder is
-// wiped. The page code is copied as is, except src/env.js, which gets PROD baked on.
+//   node tools/release/build.mjs
+// Output: /Users/starvader/Developer/matrix-game-sprint/release, and nowhere else (tools/release/guard.mjs: --out is
+// taken only if it is that same folder). It is emptied first, except .vercel/ (the Vercel CLI's project link). The
+// page code is copied as is, except src/env.js, which gets PROD baked on.
 //
-// What is copied: index.html, ui.css, manifest.webmanifest, src/, vendor/, vercel.json, THIRD_PARTY_NOTICES.txt,
-// and the runtime assets the source asks for (read from the lists in the source below, so a new model or sound
-// cannot be forgotten), plus their light copies in assets-lite/ for phones. Never: .env, save/, tests/, tools/,
-// serve.py, reports, .git, the Mixamo FBX sources, or anything else in assets/.
+// What is copied: index.html, ui.css, manifest.webmanifest, privacy.html/.css, vercel.json, THIRD_PARTY_NOTICES.txt;
+// from src/ and vendor/ only the modules the page's imports reach (walked from its two scripts and the import map),
+// the data files in DATA, and three.js's LICENSE; and the runtime assets the source asks for (read from the lists in
+// the source below, so a new model or sound cannot be forgotten), plus their light copies in assets-lite/ for phones.
+// Never: .env, save/, tests/, tools/, serve.py, reports, .git, the Mixamo FBX sources, anything else in assets/, or a
+// link of any kind (only assets/ itself may be one: in a run folder it points at the game's assets). A file in src/
+// that is neither reached, nor in DATA, nor in LEFT_OUT fails the build, so a new file is a decision, not an accident.
 //
 // Checks before it says done: no dotfiles, nothing that looks like a key or token (reported by file and kind,
 // never the value), every import and every asset path resolves inside the output, and the size against Vercel's
 // limits. Exits non-zero on any failure.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, lstatSync, realpathSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, lstatSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RELEASE, KEEP, releaseDir, wipeRelease } from './guard.mjs';
+import { DATA, VENDOR_EXTRA, ENTRIES, importWalk, planSource, isLink, vercel } from './plan.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const out = resolve(arg('out', join(root, '../../release')));
-// >>> ANALYTICS (PostHog): when it is added, put its hosts here, e.g. for the US cloud
-//   script: ['https://us-assets.i.posthog.com'], connect: ['https://us.i.posthog.com', 'https://us-assets.i.posthog.com']
-// (EU cloud: eu.i.posthog.com / eu-assets.i.posthog.com, or your own reverse-proxy path, which needs nothing here).
-const ANALYTICS = { script: [], connect: ['https://us.i.posthog.com'] };   // src/config.js POSTHOG_HOST; use eu.i.posthog.com for an EU project
-// <<<
+const out = releaseDir(arg('out', RELEASE));            // throws for anything but the one release folder
 
 const fail = [];
 const problem = m => { fail.push(m); console.error('FAIL ' + m); };
 
-// Never wipe anything but a folder called release that is not the game itself.
-if (!/(^|[\\/])release$/.test(out) || out === root || root.startsWith(out + sep)) throw new Error('refusing to wipe ' + out);
-rmSync(out, { recursive: true, force: true });
-mkdirSync(out, { recursive: true });
+if (out === root || root.startsWith(out + sep)) throw new Error('refusing to wipe ' + out);
 
 /* ---------- what the game asks for ---------- */
 
@@ -60,15 +57,35 @@ const ASSETS = [
 if (!sounds.length || !hdri.length) throw new Error('sound or sky list not found');
 for (const a of ASSETS) if (!existsSync(join(root, 'assets', a))) problem('missing asset ' + a);
 
+/* ---------- what the page imports ---------- */
+
+// From src/ and vendor/: only what the imports reach, the listed extras, and nothing unaccounted for
+// (tools/release/plan.mjs).
+const { ship: SHIP, problems: planned } = planSource(root);
+for (const m of planned) problem(m);
+
 /* ---------- copy ---------- */
 
+// Only now is the release folder emptied (but its .vercel/), so a tree that fails the plan leaves the last build alone.
+if (fail.length) { console.error(`\n${fail.length} problem(s); the release folder was not touched`); process.exit(1); }
+wipeRelease(out);
+mkdirSync(out, { recursive: true });
+
+// One file at a time, never a link: every folder on the way (but assets/ itself, see above) and the file are checked
+// with lstat, and a link fails the build.
 const copy = (from, to = from) => {
+  const parts = from.split('/');
+  for (let i = 1; i <= parts.length; i++) {
+    const part = parts.slice(0, i).join('/');
+    if (part === 'assets') continue;
+    if (isLink(join(root, part))) { problem('refusing a link: ' + part); return; }
+  }
   const src = join(root, from);
-  if (lstatSync(src).isSymbolicLink() && from !== 'assets') throw new Error('refusing a link: ' + from);
+  if (statSync(src).isDirectory()) { problem('refusing a folder (files only): ' + from); return; }
   mkdirSync(dirname(join(out, to)), { recursive: true });
-  cpSync(src, join(out, to), { recursive: true, dereference: true, filter: s => !relative(src, s).split(sep).some(p => p.startsWith('.')) });
+  cpSync(src, join(out, to), { filter: s => { if (isLink(s)) { problem('refusing a link: ' + relative(root, s)); return false; } return true; } });
 };
-for (const f of ['index.html', 'ui.css', 'manifest.webmanifest', 'privacy.html', 'privacy.css', 'src', 'vendor']) copy(f);
+for (const f of ['index.html', 'ui.css', 'manifest.webmanifest', 'privacy.html', 'privacy.css', ...SHIP]) copy(f);
 for (const a of ASSETS) copy('assets/' + a);
 // Phones: the light copies, only of files that are shipped, and a manifest that lists exactly those.
 const liteAll = JSON.parse(read('assets-lite/manifest.json'));
@@ -79,63 +96,21 @@ writeFileSync(join(out, 'assets-lite/manifest.json'), JSON.stringify(lite, null,
 const envPath = join(out, 'src/env.js'), env = readFileSync(envPath, 'utf8');
 if (!/^const BAKED = null;$/m.test(env)) throw new Error('src/env.js has no BAKED line to set');
 writeFileSync(envPath, env.replace(/^const BAKED = null;$/m, 'const BAKED = true;   // set by tools/release/build.mjs'));
-// Credits, and the host's config (vercel.json, written from VERCEL below).
+// Credits, and the host's config (vercel.json, from tools/release/plan.mjs).
 cpSync(join(root, 'tools/release/THIRD_PARTY_NOTICES.txt'), join(out, 'THIRD_PARTY_NOTICES.txt'));
 writeFileSync(join(out, 'vercel.json'), JSON.stringify(vercel(readFileSync(join(out, 'index.html'), 'utf8')), null, 2) + '\n');
 
-/* ---------- vercel.json ---------- */
-
-
-// The page's one inline script (the import map) is allowed by its hash, so no 'unsafe-inline' is needed for scripts.
-function vercel(html) {
-  const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
-  const csp = [
-    "default-src 'self'",
-    `script-src 'self' ${inline.join(' ')} ${ANALYTICS.script.join(' ')}`,
-    "style-src 'self'",
-    "img-src 'self' data: blob:",                          // GLTFLoader hands embedded textures over as blob: URLs
-    `connect-src 'self' data: blob: ${ANALYTICS.connect.join(' ')}`,
-    "media-src 'self' blob:",
-    "font-src 'self'",
-    "manifest-src 'self'",
-    "worker-src 'self' blob:",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "frame-ancestors 'self'",                               // blocks embedding on other sites (itch.io, portals): owner's call
-  ].map(d => d.replace(/\s+/g, ' ').trim()).join('; ');
-  const cache = v => [{ key: 'Cache-Control', value: v }];
-  const type = v => [{ key: 'Content-Type', value: v }];
-  const FRESH = 'public, max-age=0, must-revalidate';         // the code: not content-hashed, so always checked (ETag)
-  const LONG = 'public, max-age=31536000, immutable';         // assets and three.js: never change a file in place, rename it
-  return {
-    $schema: 'https://openapi.vercel.sh/vercel.json',
-    cleanUrls: false,
-    trailingSlash: false,
-    headers: [
-      { source: '/(.*)', headers: [
-        { key: 'Content-Security-Policy', value: csp },
-        { key: 'X-Content-Type-Options', value: 'nosniff' },
-        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-        { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
-        { key: 'Cache-Control', value: FRESH },
-      ] },
-      { source: '/vendor/(.*)', headers: cache(LONG) },
-      { source: '/assets/(.*)', headers: cache(LONG) },
-      { source: '/assets-lite/(.*)', headers: cache(LONG) },
-      { source: '/assets-lite/manifest.json', headers: cache(FRESH) },
-      { source: '/(.*)\\.glb', headers: type('model/gltf-binary') },
-      { source: '/(.*)\\.hdr', headers: type('application/octet-stream') },
-      { source: '/(.*)\\.ogg', headers: type('audio/ogg') },
-      { source: '/(.*)\\.json', headers: type('application/json; charset=utf-8') },
-      { source: '/(.*)\\.webmanifest', headers: type('application/manifest+json; charset=utf-8') },
-    ],
-  };
-}
-
 /* ---------- checks ---------- */
 
-const walk = (d, acc = []) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); e.isDirectory() ? walk(p, acc) : acc.push(p); } return acc; };
+// (.vercel/ at the top is the CLI's project link, kept across builds and never uploaded: not part of the site.)
+const walk = (d, acc = []) => {
+  for (const e of readdirSync(d, { withFileTypes: true })) {
+    const p = join(d, e.name);
+    if (d === out && KEEP.includes(e.name)) continue;
+    e.isDirectory() ? walk(p, acc) : acc.push(p);                   // (a link is not a directory here: listed, and failed below)
+  }
+  return acc;
+};
 const all = walk(out), rel = p => relative(out, p).split(sep).join('/');
 for (const f of all) {
   if (rel(f).split('/').some(p => p.startsWith('.'))) problem('dotfile in output: ' + rel(f));
@@ -156,23 +131,12 @@ for (const f of all) if (text.test(f)) {
   for (const [kind, re] of SECRET) if (re.test(s)) problem(`possible ${kind} in ${rel(f)} (value not shown)`);
 }
 
-// Every module import resolves inside the output, starting from the page's own scripts.
-const seen = new Set(), queue = ['src/loading.js', 'src/main.js'];
-const importmap = { three: 'vendor/three/three.module.js' };
-while (queue.length) {
-  const f = queue.pop();
-  if (seen.has(f)) continue;
-  seen.add(f);
-  if (!existsSync(join(out, f))) { problem('import not in output: ' + f); continue; }
-  if (!f.endsWith('.js')) continue;
-  const s = readFileSync(join(out, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  for (const m of s.matchAll(/(?:\bimport\s*(?:[\w*{}\s,$]+from\s*)?|\bexport\s*[\w*{}\s,$]+from\s*|\bimport\()\s*['"]([^'"]+)['"]/g)) {
-    const spec = m[1];
-    if (/^https?:/.test(spec)) { problem(`remote import in ${f}: ${spec}`); continue; }
-    queue.push(importmap[spec] || relative(out, resolve(join(out, dirname(f)), spec)).split(sep).join('/'));
-  }
-}
-const unused = all.map(rel).filter(p => p.startsWith('src/') && !seen.has(p));
+// Every module import resolves inside the output, starting from the page's own scripts; and src/ and vendor/ hold
+// nothing else but the listed extras.
+const shipped = importWalk(out, ENTRIES);
+for (const f of shipped.missing) problem('import not in output: ' + f);
+for (const r of shipped.remote) problem('remote import in ' + r);
+for (const f of all.map(rel).filter(p => /^(src|vendor)\//.test(p))) if (!shipped.seen.has(f) && !DATA.includes(f) && !VENDOR_EXTRA.includes(f)) problem('unreached file in output: ' + f);
 // Every asset the source names exists, as does its manifest's light copy.
 for (const a of ASSETS) if (!existsSync(join(out, 'assets', a))) problem('asset not in output: ' + a);
 for (const p of lite) if (!existsSync(join(out, 'assets-lite', p))) problem('lite asset not in output: ' + p);
@@ -188,7 +152,6 @@ console.log(`\nrelease: ${out}`);
 console.log(`files: ${sizes.length}, total ${MB(total)}`);
 console.log('by folder:'); for (const [g, n] of Object.entries(group).sort((a, b) => b[1] - a[1])) console.log(`  ${MB(n).padStart(10)}  ${g}`);
 console.log('largest files:'); for (const [p, n] of sizes.slice(0, 12)) console.log(`  ${MB(n).padStart(10)}  ${p}`);
-if (unused.length) console.log(`src files no module imports (shipped anyway, harmless): ${unused.join(', ')}`);
 // Vercel Hobby, as known in 2026: check https://vercel.com/docs/limits before launch. Static files from the CLI: 100 MB
 // per deployment upload; files per deployment well above this; a single static file's size is not the bottleneck here.
 const LIMIT = { total: 100 * 1048576, files: 15000, file: 100 * 1048576 };

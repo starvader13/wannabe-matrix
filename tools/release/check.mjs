@@ -1,18 +1,18 @@
 // Plays the built release in a private headless Chrome, served the way Vercel would serve it (vercel.json's headers,
 // CSP included), on a desktop and on a phone held sideways.
-//   node tools/release/build.mjs && node tools/release/check.mjs [--dir <release>] [--port 0]
+//   node tools/release/build.mjs && node tools/release/check.mjs [--port 0]
+// It plays /Users/starvader/Developer/matrix-game-sprint/release (tools/release/guard.mjs), the one folder the build writes.
 // Fails on: any request that is not answered 200 from the release folder, any request off the page's own origin
 // (localhost servers, /mind, /hall), a CSP refusal, an uncaught error, window.G or ?skipintro working, the game not
 // starting from the title, or Iris not moving under the keys. No network beyond the local server it starts and stops.
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
-import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { extname, join, normalize, sep } from 'node:path';
 import { launch } from '../perf/cdp.mjs';
+import { RELEASE, releaseDir } from './guard.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const dir = resolve(arg('dir', join(root, '../../release')));
+const dir = releaseDir(arg('dir', RELEASE));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const rules = JSON.parse(readFileSync(join(dir, 'vercel.json'), 'utf8')).headers.map(h => ({ re: new RegExp('^' + h.source + '$'), headers: h.headers }));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.jpg': 'image/jpeg' };
@@ -21,7 +21,7 @@ const served = [];
 const server = createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   const file = normalize(join(dir, path === '/' ? 'index.html' : path));
-  const ok = file.startsWith(dir + sep) && existsSync(file) && statSync(file).isFile() && !file.endsWith('vercel.json');
+  const ok = file.startsWith(dir + sep) && !path.split('/').some(p => p.startsWith('.')) && existsSync(file) && statSync(file).isFile() && !file.endsWith('vercel.json');
   served.push({ path, status: ok ? 200 : 404 });
   if (!ok) { res.writeHead(404); res.end('not found'); return; }
   const headers = { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' };

@@ -108,15 +108,17 @@ function post(sum, target) {
 const take = state => adopt(state, false);
 FIGHT.onEnd = learnFrom;
 
+// The counters a save may carry are capped: a hand-edited bt.hall with fights: 1e300 must not reach the notes.
+export const COUNT_MAX = 1e6;
 // The server's saved state, taken in: the playbook through cleanPlaybook, the words only if they are known words.
 export function adopt(state, withModel = false) {
   if (!state || typeof state !== 'object') return;
   FIGHT.want = cleanPlaybook(state.playbook);
-  HALL.fights = Number.isInteger(state.fights) && state.fights >= 0 ? state.fights : HALL.fights;
+  HALL.fights = Number.isInteger(state.fights) && state.fights >= 0 ? Math.min(state.fights, COUNT_MAX) : HALL.fights;
   HALL.coach = ['model', 'local', 'none'].includes(state.coach) ? state.coach : 'none';
   HALL.focus = TACTICS.includes(state.focus) ? state.focus : '';
   HALL.habits = Array.isArray(state.habits) ? state.habits.filter(h => HABITS.includes(h)).slice(0, 4) : [];
-  if (Number.isInteger(state.epoch) && state.epoch >= 0) HALL.epoch = state.epoch;
+  if (Number.isInteger(state.epoch) && state.epoch >= 0) HALL.epoch = Math.min(state.epoch, COUNT_MAX);
   if (withModel) FIGHT.model = restore(state.wren);
   HALL.version++;
 }
@@ -227,7 +229,7 @@ const NICE = { press: 'pressing', feint: 'feints', delay: 'delayed blows', read:
 export function learnedNotes() {
   const rows = [[`WHAT ${Up.control} HAS LEARNED`]];
   const n = HALL.fights;
-  rows.push(['Fights', n ? `${n} studied${HALL.ready ? ', remembered between visits' : ', until this page closes'}. ` +
+  rows.push(['Fights', n ? `${n} studied${HALL.ready || HALL.local ? ', remembered between visits' : ', until this page closes'}. ` +
     (HALL.coach === 'model' ? `Its last lesson came from a language model coaching the ${Nm.watchers}.` : HALL.coach === 'local' ? `It coaches its ${Nm.watchers} by its own rules.` : '')
     : `None yet. Every fight teaches the ${Nm.watchers} something about how you move.`]);
   const seen = topHabits(FIGHT.model, 4);

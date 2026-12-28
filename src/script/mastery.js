@@ -114,7 +114,11 @@ export const TRIAL_LINES = {
 // A run's card and the pause menu (src/ui/lesson.js, src/ui/menu.js).
 export const RUN = {
   // Batch H: said once, after the second rescue, so the Trials are found (the field notes open on Lessons).
-  trialsTold: 'You are getting good. Want proof? My Trials are in your field notes, under Lessons: {help}.',
+  // [keys, pad, touch]: H opens the notes themselves; a pad's START and the menu button on glass open the pause menu,
+  // where the notes are the row under Resume (launch audit 2026-12-28).
+  trialsTold: ['You are getting good. Want proof? My Trials are in your field notes, under Lessons: {help}.',
+    'You are getting good. Want proof? My Trials are in your field notes, under Lessons: {help} › Field notes.',
+    'You are getting good. Want proof? My Trials are in your field notes, under Lessons: {help} › Field notes.'],
   replay: 'REPLAY',
   leave: ['Hold Backspace to leave', 'Leave: {help} › Leave', 'Leave: menu › Leave'],
   leaveRow: 'Leave the replay', leaveTrial: 'Leave the trial', dropBet: 'Call off the bet',

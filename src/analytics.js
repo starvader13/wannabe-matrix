@@ -1,8 +1,9 @@
 // Anonymous play data for the launch: a few small events posted to PostHog's capture API, so we can see where people
 // stop, which lessons they skip, what knocks them down, and whether the frame rate holds. No library, no cookies.
 //
-// - Off unless all hold: a key in src/config.js, a real site (not localhost, *.localhost, *.test, nor node tests), no
-//   Do Not Track or Global Privacy Control, and Settings › PROGRESS › "Share anonymous play data" on (the default).
+// - Off unless all hold: a key in src/config.js, a deployment (src/env.js: PROD on, and not a local or private-network
+//   host, nor node tests), no Do Not Track or Global Privacy Control, and Settings › PROGRESS › "Share anonymous
+//   play data" on (the default).
 // - The only thing kept in the browser is a random id in localStorage (bt.anon), written the first time an event is
 //   queued. No name, no account, no cookie. Every event is sent with $process_person_profile: false (no person profile).
 // - track(name, props) never throws, never waits and does no network work itself: it pushes onto a queue (50 at most;
@@ -15,6 +16,7 @@
 import { POSTHOG_KEY, POSTHOG_HOST } from './config.js';
 import { getSetting, recall, keep } from './settings.js';
 import { G } from './state.js';
+import { PROD, isLocalHost } from './env.js';
 
 const TYPE = 'text/plain';
 export const LIMITS = { queue: 50, flushMs: 10000, errors: 5, perfAfter: 60, keys: 12, text: 120 };
@@ -31,18 +33,21 @@ function envNow() {
   return {
     node: typeof process !== 'undefined' && !!process.versions?.node && typeof w.document === 'undefined',
     host: String(loc.hostname || ''),
+    prod: PROD,
     dnt: nav.doNotTrack === '1' || nav.doNotTrack === 'yes' || w.doNotTrack === '1' || nav.msDoNotTrack === '1',
     gpc: nav.globalPrivacyControl === true || nav.globalPrivacyControl === '1',
   };
 }
-const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?)$|\.localhost$|\.test$|\.local$/i;
-// Why analytics is off now ('' when it is on): nokey, node, local, dnt, gpc, setting.
+// Why analytics is off now ('' when it is on): nokey, node, local, dev, dnt, gpc, setting.
+// 'local' and 'dev' come from src/env.js, the one place that knows a development machine: its host check (this
+// machine, *.localhost, *.test, *.local, private network addresses such as a phone on the same Wi-Fi) and PROD.
 export function offWhy() {
   try {
     if (!A.key) return 'nokey';
     const e = A.env || (A.env = envNow());
     if (e.node) return 'node';
-    if (!e.host || LOCAL.test(e.host)) return 'local';
+    if (!e.host || isLocalHost(e.host)) return 'local';
+    if (!e.prod) return 'dev';
     if (e.dnt) return 'dnt';
     if (e.gpc) return 'gpc';
     if (!getSetting('shareData')) return 'setting';

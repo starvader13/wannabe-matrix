@@ -22,6 +22,30 @@ test('development hosts are told apart from a deployment', () => {
   assert.equal(PROD, false, 'node and the tests are development');
 });
 
+test('private ranges only match a full IPv4 address, never a host name that starts with the same digits', () => {
+  for (const h of ['10.example.com', '192.168.evil.com', '127.attacker.net', '172.16.cdn.example', '10.0.0.5.nip.io', '10.0.0', '10.0.0.256', '192.168.1.1a'])
+    assert.ok(!isLocalHost(h), h);
+  for (const h of ['10.255.255.255', '172.31.0.1', '172.16.0.1', '127.0.0.1', '192.168.0.1']) assert.ok(isLocalHost(h), h);
+});
+
+test('query parameters are parsed, not substring-matched', async () => {
+  const { urlParam } = await import(S + 'env.js');
+  assert.equal(urlParam('2d', '?gclid=Cj0KCQ2dAbc'), null, 'an ad click id containing 2d is not ?2d');
+  assert.equal(urlParam('2d', '?2d'), '');
+  assert.equal(urlParam('2d', '?x=1&2d'), '');
+  assert.equal(urlParam('skipintro', '?ref=noskipintro'), null);
+  assert.equal(urlParam('loom', '?loom=short'), 'short');
+  assert.equal(urlParam('mind', '?mind=offline'), 'offline');
+  assert.equal(urlParam('2d', ''), null); assert.equal(urlParam('2d', undefined), null);
+  // No page code tests the address with a substring any more.
+  const { readdirSync } = await import('node:fs');
+  const files = (d) => readdirSync(new URL(d, S), { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(d + e.name + '/') : e.name.endsWith('.js') ? [d + e.name] : []);
+  for (const f of files('')) {
+    const code = readFileSync(new URL(f, S), 'utf8');
+    assert.ok(!/location(\?)?\.search\.includes|\.exec\([^)]*location(\?)?\.search|\.test\([^)]*location(\?)?\.search/.test(code), `${f} tests the address with a substring or regex`);
+  }
+});
+
 test('the release build bakes PROD on with one line the build script can find', () => {
   const src = readFileSync(new URL('env.js', S), 'utf8');
   assert.equal(src.match(/^const BAKED = null;$/gm)?.length, 1);
@@ -62,6 +86,14 @@ test('PROD: learning is kept in localStorage, taken back on the next visit, and 
     // A junk save cannot break anything.
     mem.set(L.KEY, '{"playbook":{"w_parry":"x"},"fights":-3,"wren":{"rows":{"bad":[1]}}}');
     assert.equal(L.loadLocal(), true); assert.equal(F.FIGHT.want.w_parry, PB.defaults().w_parry);
+    // Huge counters from a hand-edited save are capped.
+    mem.set(L.KEY, JSON.stringify({ fights: 1e300, epoch: Number.MAX_SAFE_INTEGER, playbook: PB.defaults() }));
+    assert.equal(L.loadLocal(), true); assert.equal(L.HALL.fights, L.COUNT_MAX); assert.equal(L.HALL.epoch, L.COUNT_MAX);
+    // Kept in this browser: the notes say so, not "until this page closes".
+    L.HALL.fights = 3; L.HALL.ready = false;
+    const words = L.learnedNotes().map(r => r.join(' ')).join('\n');
+    assert.match(words, /remembered between visits/); assert.doesNotMatch(words, /until this page closes/);
+    L.HALL.epoch = 0;
     mem.set(L.KEY, 'not json'); assert.equal(L.loadLocal(), false);
     await L.resetLearning();
     assert.equal(mem.has(L.KEY), false);

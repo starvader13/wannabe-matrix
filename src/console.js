@@ -1,4 +1,5 @@
 // Max's scripts console (code name: the loom), a DOM overlay above both canvases. The world is paused while it is open.
+import { urlParam } from './env.js';
 import { G, emit } from './state.js';
 import * as H from './weft_host.js';
 import * as W from './weft.js';
@@ -149,8 +150,8 @@ function focus(node) {
 // each thread does from ready ones (weft_book.js). Tablets and computers get the whole editor. ?loom=short or
 // ?loom=full forces either, for testing.
 export function shortLoom() {
-  const q = /[?&]loom=(short|full)/.exec(globalThis.location?.search || '');
-  if (q) return q[1] === 'short';
+  const q = urlParam('loom');
+  if (q === 'short' || q === 'full') return q === 'short';
   return soft() && Math.min(globalThis.innerWidth || 9999, globalThis.innerHeight || 9999) < 520;
 }
 let armed = '';          // the ready thread that was tapped once over a thread the player wrote: a second tap replaces it

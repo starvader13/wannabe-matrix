@@ -1,5 +1,6 @@
 // Sound: recorded effects (assets/audio, Kenney, CC0), placed by distance from Iris,
 // plus a city that hums, cars that pass, and music that follows what is happening — all made here.
+import { urlParam } from './env.js';
 import { loadAsset } from './assets.js';
 import { G } from './state.js';
 import { getSetting } from './settings.js';
@@ -63,7 +64,7 @@ export function initAudio() {
   }
   comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
   // Muted captures should still exercise mixing, even after a tab switch.
-  muted = new URLSearchParams(globalThis.location?.search).has('mute');
+  muted = urlParam('mute') !== null;
   master = ac.createGain(); master.gain.value = mix().master;
   sfxBus = ac.createGain(); ambBus = ac.createGain(); musBus = ac.createGain();
   sfxBus.gain.value = mix().sfx; ambBus.gain.value = 0; musBus.gain.value = 0;

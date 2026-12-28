@@ -51,7 +51,10 @@ try {
   await frames(40); await shot('4_late');
   set('LT', true); await frames(25); note('focus held: ' + p.focusOn + ', slow ' + G.slow + ', buzz ' + gp.buzz.length); await shot('5_focus'); set('LT', false); await frames(20);
   note('focus released: ' + p.focusOn);
-  await tap('START'); await frames(10); await shot('6_notes'); await tap('RB'); await frames(5); await shot('7_notes2'); await tap('B'); await frames(5);
+  // START tapped is the pause menu (launch audit 2026-12-28); the field notes are the row under Resume.
+  await tap('START'); await frames(10); note('START opened ' + (G.menu && G.menu.screen)); await shot('6_pause');
+  await tap('DD'); await tap('A'); await frames(10); note('notes open ' + (!!G.help && !G.menu)); await shot('6_notes');
+  await tap('RB'); await frames(5); await shot('7_notes2'); await tap('B'); await frames(5);
   note('notes closed ' + !G.help);
   G.dialog = { speaker: 'Remy', sub: 'he is not sure about the clock', idx: 0, onEnd: null, pages: ['You were saying?'],
     options: [{ label: 'The clock has said ten past four all day.', fn() { G.dialog = null; } }, { label: 'Give 2 coins', disabled: true, fn() {} }, { label: 'Wake them · Tally will send 2 Guards', note: 'hold still beside them', fn() { G.dialog = null; } }, { label: 'Never mind.', fn() { G.dialog = null; } }] };
