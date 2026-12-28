@@ -4,6 +4,7 @@ import { view, onView } from './view.js';
 import { T, W, H, PW, PH, tiles, ROAD, PAVE, GRASS, PLAZA, buildings, trees, plaza } from './world.js';
 import { clamp, mulberry, TAU } from './util.js';
 import { ATK, blowLook } from './combat.js';
+import { PISTOL } from './guns.js';
 import { drawHUD } from './ui.js';
 import { drawHall } from './hall.js';
 import { drawHackWorld } from './ui/feed.js';
@@ -296,7 +297,7 @@ export function render() {
     ctx.save(); ctx.translate(u.x, u.y); ctx.rotate(u.facing); ctx.fillStyle = '#2b2b30'; ctx.fillRect(9, 3, 11, 4); ctx.restore();
   }
   for (const u of G.ushers) if (u.aimT > 0 && u.target && u.variant !== 'caller') {
-    ctx.globalAlpha = 0.25 + 0.6 * (1 - u.aimT / 0.6); ctx.strokeStyle = '#e0604a'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]);
+    ctx.globalAlpha = 0.25 + 0.6 * Math.max(0, 1 - u.aimT / PISTOL.aim); ctx.strokeStyle = '#e0604a'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]);
     ctx.beginPath(); ctx.moveTo(u.x, u.y); ctx.lineTo(u.target.x, u.target.y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
   for (const s of G.shots) {

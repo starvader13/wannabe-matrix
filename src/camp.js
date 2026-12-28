@@ -218,7 +218,7 @@ export function campNews(c = G.camp) {
     const m = c.members.find(x => x.id === h.id);
     if (!m || m.gone) continue;
     if (h.k === 'died') out.push(['died:' + m.id, fill(C.RELAY.died, { name: nameOf(m) })]);
-    else if (h.k === 'inform') out.push(['inform:' + c.day, C.RELAY.inform]);
+    else if (h.k === 'inform') out.push(['inform:' + m.id, C.RELAY.inform]);
   }
   if (c.queue.length && !c.metVisit) out.push(['meet:' + (c.visits || 0), C.RELAY.meeting]);     // (once between visits)
   if (c.news.some(n => n[0] === 'hungry')) out.push(['hungry:' + c.day, C.RELAY.hungry]);
@@ -353,7 +353,7 @@ function settle(c) {
       if (m.fading) continue;
       m.told = true; any = true;
       c.raidIn = Math.min(c.raidIn ?? TUNE.raidFirst, 0.05); c.strong = true;
-      feed(C.INFORMER.told, 'bad');
+      feed(heardInform(c, m) ? C.INFORMER.heard : C.INFORMER.told, 'bad');      // (Max told her in the City: he says so, not it all again)
       if (memoryOf(m.id) === 'told') feed(TOLD_AGAIN(nameOf(m)), 'bad');     // they told on the street too (src/civic.js)
     }
   }
@@ -361,6 +361,15 @@ function settle(c) {
   if (any) checkpoint();
 }
 
+// Max has already passed this informer's news on in the City (relay). (A save from before Batch I keyed it by the day
+// he said it: a day on or after the one this informer was decided counts.)
+function heardInform(c, m) {
+  const said = c.relayed;
+  if (!said) return false;
+  if (said.has('inform:' + m.id)) return true;
+  for (const k of said) { const d = /^inform:(\d+)$/.exec(k); if (d && Number(d[1]) >= (c.cool.inform ?? Infinity)) return true; }
+  return false;
+}
 // A person who died out here: their line is silent, and Lethe and the end screen will remember the name.
 function silence(r) { emit('silent', r); }
 const left = (c, name) => { c.left.push(name); if (c.left.length > 8) c.left.shift(); };

@@ -4,16 +4,17 @@
 // picture, on the line towards it (red is danger, the markers' colour language). The glint's ping is panned to the
 // same side (src/audio.js tellPan). Drawn by src/render3d.js; the placing is here, plain, for the tests.
 import { live, TELL } from '../combat.js';
+import { PISTOL } from '../guns.js';
 
 export const EDGE_THREAT = { mx: 54, my: 78, size: 9, nudge: 8, maxNudge: 64 };
 
 // A blow winding up at her, or a pistol raised at her (a Caller's raised arm is a call, not a shot).
 export const threatOf = (e, p) => !!e && !!p && e !== p && e.target === p && live(e) && !e.leaving && !e.away && !e.dying &&
   ((e.atk && e.atk.phase === 'windup') || (e.aimT > 0 && e.variant !== 'caller'));
-// How near it is to landing, 0..1: a blow's wind-up, or the pistol's 0.6 s aim.
+// How near it is to landing, 0..1: a blow's wind-up, or the pistol's aim (src/guns.js PISTOL.aim).
 export function threatK(e) {
   if (e.atk && e.atk.phase === 'windup') return Math.min(1, Math.max(0, 1 - e.atk.t / (e.atk.total || 1)));
-  return Math.min(1, Math.max(0, 1 - (e.aimT || 0) / 0.6));
+  return Math.min(1, Math.max(0, 1 - (e.aimT || 0) / PISTOL.aim));
 }
 const hits = (b, x, y, r) => x + r > b[0] && x - r < b[2] && y + r > b[1] && y - r < b[3];
 // A point on an ellipse inset from the edges, in the direction (dx, dy) from the middle of the screen. The ellipse keeps

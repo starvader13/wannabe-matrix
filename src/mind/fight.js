@@ -9,7 +9,8 @@
 import { G } from '../state.js';
 import { getSetting } from '../settings.js';
 import { ATK, startAttack, TELL, telling, targetable, hooks, live, HURT } from '../combat.js';
-import { moveEntity } from '../world.js';
+import { moveEntity, openAt, girth } from '../world.js';
+import { carOver } from '../traffic.js';
 import { compute } from '../state.js';
 import { mod } from '../deep.js';
 import { dist, clamp, rand, angDiff } from '../util.js';
@@ -374,7 +375,17 @@ function token(u, o) {
     if (m === u || m.target !== o || !live(m) || m.leaving || !threatening(m) || pair(u, m)) continue;
     if (dist(m, o) < (m.atk.phase === 'windup' ? TURN.near : TURN.gun)) n++;
   }
+  if (u.yard && yardWaits(u, o)) return false;
   return n < (FIGHT.play.aggression > 1.25 ? 2 : 1);
+}
+// A Trial's Watchers in the Quiet Yard take turns by who has waited longest (its cool has run furthest below zero),
+// not by who is looked at first each frame: the first two traded the turn and the third, waiting a step outside her
+// reach, never got one (review of Batch I).
+function yardWaits(u, o) {
+  const near = REACH() + o.r + 20;
+  for (const m of G.ushers) if (m !== u && m.yard && m.target === o && live(m) && !m.leaving && !m.dying && m.atk.phase === 'idle' &&
+    (m.cool ?? 0) < Math.min(0, u.cool ?? 0) - 0.3 && dist(m, o) < near) return true;
+  return false;
 }
 // A Watcher with a blow winding up at her, or a pistol raised at her (a Caller's raised arm is a call, not a shot).
 export const threatening = m => m.atk.phase === 'windup' || (m.aimT > 0 && m.variant !== 'caller');
@@ -411,6 +422,18 @@ function ring(u, o, ang, r, dt, speed = u.speed) {
 }
 
 // Every frame a Shade fighting Iris is not mid-blow. act: the movement helpers agents.js lends (chase, circle).
+// How long it tries to get round before it fights from where it is, and how long it then leaves the leash off.
+export const LEASH_GO = { give: 1.5, rest: 1.5 };
+// Room for its body at the spot, clear of cars.
+const leashRoom = (u, at) => openAt(at.x, at.y, girth(u)) && !carOver(at.x, at.y, girth(u), 2);
+function leashSpot(u, o, ang, r) {
+  for (const k of [0, 0.4, -0.4, 0.8, -0.8]) {
+    const a = ang + k;
+    if (leashRoom(u, { x: o.x + Math.cos(a) * r, y: o.y + Math.sin(a) * r })) return a;
+  }
+  return null;
+}
+const LEASH_TURN = 0.6;                     // radians off the yard side of her before a yard Watcher steps round first
 export function guardMelee(u, o, dt, act) {
   const P = FIGHT.play, fm = u.fm || (u.fm = { tac: null, t: 0 });
   const d = dist(u, o), reach = REACH() + o.r - 10;
@@ -449,6 +472,24 @@ export function guardMelee(u, o, dt, act) {
     done(u, rand(0.35, 0.7)); return;
   }
   if (fm.rethink) { fm.rethink = false; if (fm.tac) done(u, 0); u.hold = 0; }
+  // A lesson's Watcher in the Quiet Yard (src/agents.js leashTo): she has drifted off the yard, so before its next blow
+  // it steps round to the yard side of her, in reach. Her answer then carries her back in (Batch I: lesson fights
+  // walked out across the roads, a step and a blow at a time, 450 px from the yard on average).
+  // It lets go (for LEASH.rest seconds) when that spot is no place to stand (a wall, a tree, a car), when it has not got
+  // round in LEASH.give seconds (something in the way), and whenever she is far enough off to be chased by the street.
+  const lw = act?.leash && d <= 190 && !o.focusOn ? act.leash(u, o) : null;
+  // (The yard side blocked there, a wall's corner: the nearest open place either side of it, within a quarter turn.)
+  const at = lw != null ? leashSpot(u, o, lw, reach - 6) : null;
+  if (lw != null && !at) u.leashRest = G.t + LEASH_GO.rest;
+  else if (at && Math.abs(angDiff(at, Math.atan2(u.y - o.y, u.x - o.x))) > LEASH_TURN) {
+    fm.leashT = (fm.leashT || 0) + dt;
+    if (fm.leashT > LEASH_GO.give) { u.leashRest = G.t + LEASH_GO.rest; fm.leashT = 0; }
+    else {
+      if (FIGHT.log) FIGHT.log.leashed = (FIGHT.log.leashed || 0) + dt;
+      ring(u, o, at, reach - 6, dt, u.speed * 1.25);
+      return;
+    }
+  } else fm.leashT = 0;
   if (o.focusOn && fm.tac !== 'wait' && fm.tac !== 'shell') { if (fm.tac) done(u, 0); u.hold = 0; }   // her Focus: everyone stands off
   // Another Shade has its arms crossed: no new blow until they drop (that is the fairness rule), but nobody idles.
   // Each of the rest moves round to her blind side, opposite the parry, and readies the blow for the moment it ends.

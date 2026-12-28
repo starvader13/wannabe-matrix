@@ -4,7 +4,7 @@
 //   urgent   something is happening to her now (Control heard, a count, a seam): takes the screen at once, even
 //            from an older emergency
 //   news     how a rescue went (steady, awake, put back): takes the screen from a lesson, else waits its turn
-//   teach    a new power or move (a rank, the wall kick, an act): waits, and waits out a defence too
+//   teach    a new power or move (a rank, the wall kick, an act): waits, and waits out a defence or a set piece too
 //
 // A teaching banner pushed off the screen before it had been read (BANNER_READ seconds) goes back to the front of the
 // queue and gets all of its time again when its turn comes (news pushed off by something urgent is old news: the feed
@@ -35,7 +35,8 @@ const up = () => !!(G.banner && G.t - G.banner.t0 < lifeOf(G.banner));
 export const bannerOn = up;
 const rank = b => PRIO[b?.prio] || PRIO.news;
 // Not a moment for a teaching banner: a defence (or a lesson's own fight), the Warden, a talk, a scene's large line,
-// the Filing, a count or a seam run, the Hall.
+// the Filing, a set piece (Control's count, the run for a seam: src/arc.js G.beat; Batch I: a RANK banner came up six
+// seconds into EVERYONE STOPS, with the count still running), the Hall.
 const busy = () => !!(G.stand || G.dialog || G.filing || G.beat || G.fade || (G.voice && G.voice.cine && G.t < G.voice.until) ||
   (G.stage === 5 && G.registrar && G.registrar.alive && !G.registrar.leaving) || G.realm !== 'sim');
 // Stale: what it says no longer holds (its own test, holds); news that tells her nothing to do, NEWS_FRESH seconds of a

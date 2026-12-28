@@ -176,9 +176,9 @@ test('in step 3 the objective is the lesson\'s own step', () => {
 test('the Warden\'s objective follows the fight, and agrees with the boss bar', () => {
   fresh(); G.stage = 5;
   const K = { alive: true, hp: 300, maxHp: 300 };
-  assert.match(wardenLine(K), /dodge its big swing, then hit it while it recovers/);
+  assert.match(wardenLine(K), /dodge in past its big swing, then hit it while it recovers/);
   K.hp = 60; assert.equal(wardenLine(K), 'It will not fall. Let it grab you, then {focus}');
-  G.story.filed = true; assert.match(wardenLine(K), /dodge its big swing/, 'filed: it can fall now');
+  G.story.filed = true; assert.match(wardenLine(K), /dodge in past its big swing/, 'filed: it can fall now');
   K.kneel = true; assert.match(wardenLine(K), /Hold his hand/);
 });
 

@@ -6,7 +6,7 @@ import { Nm, Cap, Up, poss } from '../names.js';
 // §6 1. The Warden arrives (Lethe's line and the two feed lines are said by story.js / agents.js as it walks in).
 export const ARRIVAL = {
   think: 'The café table is empty. Two cups. He has never once left that table.',
-  argus: `That is the Warden. ${Nm.watchers} tidy people. That thing files them. My hold costs double on it. Dodge the big swing, hit it while it recovers. Do not trade blows.`,
+  argus: `That is the Warden. ${Nm.watchers} tidy people. That thing files them. My hold costs double on it. When the big swing comes, dodge in past its shoulder and hit it while it recovers. Do not trade blows.`,
 };
 // §6 2. At three quarters: Adrian's voice, out of the Warden.
 export const AT75 = {

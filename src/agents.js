@@ -8,7 +8,7 @@ import { knockedDown } from './reactions.js';
 import { ATK, startAttack, updateAttack, hooks, newFighter, live, targetable, HURT } from './combat.js';
 import { mod } from './deep.js';
 import { sfx } from './audio.js';
-import { fire } from './guns.js';
+import { fire, PISTOL, sinceBolt } from './guns.js';
 import { BIND, mindOf, mindTick, tickWorld, takeOver, handBack, directed, gossip, newsToShare, planFor, planDone, planMiss, finishReport, saferPoint, wary, perform, startReport } from './mind/brain.js';
 import { hunt, hunts, brief, lost, ground } from './mind/hunt.js';
 import { tell, known } from './mind/tally.js';
@@ -1202,6 +1202,7 @@ const VARIANT = {
 
 // The share of plain Watchers sent with a pistol, by act (Batch H: gunfire was 40-50% of an active player's damage from
 // the first rescue on).
+const otherAim = (u, o) => G.ushers.some(m => m !== u && m.aimT > 0 && m.gun && m.target === o && m.variant !== 'caller');
 export const GUN_CHANCE = [0, 0.25, 0.45, 0.45];
 export function spawnGuard(target, opts = {}) {
   const pt = spawnPoint(opts.at || target);           // sent to where Lethe believes the target is
@@ -1378,7 +1379,9 @@ export function updateGuard(u, dt) {
       return;
     }
     const clear = d > 90 && d < 440 && lineClear(u, o) && !covered(u, o);
-    if (clear && u.shotCd <= 0 && myTurn(u, o)) { u.aimT = 0.6; u.shotCd = rand(1.9, 2.7); return; }      // a raised pistol takes its turn like a blow (src/mind/fight.js token)
+    // A raised pistol takes its turn like a blow (src/mind/fight.js token), waits while another is raised at her, and
+    // waits out the gap after the last bolt fired at her, whoever fired it (src/guns.js PISTOL).
+    if (clear && u.shotCd <= 0 && myTurn(u, o) && sinceBolt() >= PISTOL.gap && !otherAim(u, o)) { u.aimT = PISTOL.aim; u.shotCd = rand(1.9, 2.7); return; }
     if (clear && d < 210) { u.facing = Math.atan2(o.y - u.y, o.x - u.x); return; }
   }
   // Iris gets the fight mind (mind/fight.js): it reads her, picks tactics, and works with the other Shades.
@@ -1408,17 +1411,38 @@ function stepIn(u, t) {
   const d = dist(u, t) || 1, k = Math.max(0, d - (u.r + t.r - 2)) / d;
   return legClear(u, { x: u.x + (t.x - u.x) * k, y: u.y + (t.y - u.y) * k }, girth(u));
 }
-const ACT = { chase: (a, o, dt, speed) => chase(a, o, dt, speed), circle: (a, o, dt) => circle(a, o, dt) };
+const ACT = { chase: (a, o, dt, speed) => chase(a, o, dt, speed), circle: (a, o, dt) => circle(a, o, dt), leash: (a, o) => leashTo(a, o) };
 // The face-off: step out to just past reach and circle, square to the target.
 // A lesson's Watcher in the Quiet Yard (src/lessons.js lessonGuard: u.yard) keeps the fight there: once she is off the
-// yard it circles round to the far side of her from it, so its pressure (and her step back from it) is towards the
-// yard, not out into the road. A soft leash: it only chooses which way to circle, and circles a little quicker.
+// yard it circles round to the yard side of her (leashTo), so what she does to it, stepping in and striking, takes her
+// back towards the yard, not out into the road. A soft leash: it only chooses which way to circle, and circles a
+// little quicker. (Batch E had it on the road side; measured, that walked the fight out: Batch I.)
 export const LEASH = { r: 70, k: 1.5 };
 function leashSide(u, o) {
   const y = u.yard;
   if (!y || o !== G.player || Math.hypot(o.x - y.x, o.y - y.y) < LEASH.r) return 0;
-  const want = Math.atan2(o.y - y.y, o.x - y.x), here = Math.atan2(u.y - o.y, u.x - o.x), da = angDiff(want, here);
-  return Math.abs(da) < 0.25 ? 2 : da > 0 ? 1 : -1;             // 2: there, on the road side of her: hold it
+  const want = leashTo(u, o);
+  if (want == null) return 0;
+  const here = Math.atan2(u.y - o.y, u.x - o.x), da = angDiff(want, here);
+  return Math.abs(da) < 0.25 ? 2 : da > 0 ? 1 : -1;             // 2: there, on the yard side of her: hold it
+}
+// Where round her a yard Watcher wants to stand while she is off the yard (the angle from her: between her and the
+// yard), or null: she is on it, or it is no yard Watcher. Measured (tools/ux/yard-drift.mjs): a fight follows her
+// swings, not its blows. She steps in and strikes towards whoever she fights, and chases what she knocks back, so with
+// it on the yard side of her every exchange carries her back in; on the road side, the fight went further out.
+// With more than one yard Watcher on her (a Trial of three), only the first of them (the one that came first) keeps
+// the leash; the rest fight as anywhere. All of them making for the yard side of her crowded it, and the third never
+// got a turn (review of Batch I). (Off, too, while it rests from the leash: src/mind/fight.js, no room there, or it
+// could not get round.)
+const idNo = w => parseInt(String(w.id).replace(/\D/g, ''), 10) || 0;
+function leashLead(u, o) {
+  for (const w of G.ushers) if (w !== u && w.yard && w.target === o && live(w) && !w.leaving && !w.dying && idNo(w) < idNo(u)) return false;
+  return true;
+}
+export function leashTo(u, o) {
+  const y = u.yard;
+  if (!y || o !== G.player || o.roof || (u.leashRest || 0) > G.t || Math.hypot(o.x - y.x, o.y - y.y) < LEASH.r || !leashLead(u, o)) return null;
+  return Math.atan2(y.y - o.y, y.x - o.x);
 }
 function circle(u, o, dt) {
   const d = dist(u, o) || 1, ux = (u.x - o.x) / d, uy = (u.y - o.y) / d, want = ATK.usher.range + o.r + 16;

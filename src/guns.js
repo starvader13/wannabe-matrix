@@ -17,16 +17,33 @@ export function fire(owner, angle, speed, dmg) {
   G.shots.push({ x, y, sx: x, sy: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, owner, dmg, t: 0, life: 2.6, foe: hostile(owner) });
   G.fx.push({ type: 'ring', x, y, r: 2, t: 0, life: 0.18, color: hostile(owner) ? '#ffffff' : '#ffb35c', owner, muzzle: true });
   owner.shotYaw = angle;
+  if (hostile(owner) && owner.target === G.player) lastAtHer = clock;
   sfx('shot', owner);
   emit('noise', 'shot', owner.x, owner.y, { who: owner });         // heard right across the district
 }
 
+// Bolts at Iris, paced (Batch I, the fairness audit: once a pistol was in the fight its bolts did 65-82% of the damage an
+// average or good player took). A raised pistol is held `aim` seconds before it fires (the warning), and no pistol is
+// raised at her until `gap` seconds after the last bolt fired at her, whoever fired it (src/agents.js): one every 3.3 s at most.
+export const PISTOL = { aim: 0.8, gap: 2.5 };
+let clock = 0, lastAtHer = -Infinity;
+export const sinceBolt = () => clock - lastAtHer;
+export function resetBolts() { clock = 0; lastAtHer = -Infinity; }
+
+// A late dodge on a bolt (src/player.js: a dodge while one is about to land) beats it, always: those bolts are slipped
+// and pass through her, however long the slip takes (bullet time slows the bolt, not her i-frames' clock).
+export function slipBolts(p) {
+  let n = 0;
+  for (const s of G.shots) if (s.foe && !s.stopped && !s.slipped && nearing(p, s, 110)) { s.slipped = p; n++; }
+  return n;
+}
+const nearing = (p, s, r) => { const dx = p.x - s.x, dy = p.y - s.y; return Math.hypot(dx, dy) < r && dx * s.vx + dy * s.vy > 0; };
+
 // Is a bolt about to hit Iris? A dodge at this moment is a late dodge, and opens time up.
 export function boltNear(p) {
   for (const s of G.shots) {
-    if (!s.foe || s.stopped) continue;
-    const dx = p.x - s.x, dy = p.y - s.y, d = Math.hypot(dx, dy);
-    if (d < 78 && dx * s.vx + dy * s.vy > 0) return true;
+    if (!s.foe || s.stopped || s.slipped === p) continue;
+    if (nearing(p, s, 78)) return true;
   }
   return false;
 }
@@ -38,6 +55,7 @@ function spark(s, color) {
 // rdt: real seconds. A bolt held by Stop hangs on the same clock as Stop itself, so they let go together.
 export function updateShots(dt, rdt = dt) {
   const p = G.player;
+  clock += dt;
   for (const s of G.shots) {
     s.t += dt;
     // Stop (F), or Argus's freeze: bolts hang in the air while it lasts, then drop and roll on the pavement.
@@ -61,7 +79,7 @@ export function updateShots(dt, rdt = dt) {
     if (wall && wall !== s.from && !(wall.kind === 'bus_stop' && wall.hurt > 0)) { const v = Math.hypot(s.vx, s.vy) || 1; spark(s, '#ffd9a0'); strikeThing(wall, s.x, s.y, s.vx / v, s.vy / v, 0.2); s.t = s.life; continue; }
     const targets = s.foe ? [p, ...G.allies] : G.ents.filter(hostile);
     for (const t of targets) {
-      if (!targetable(t) || t.leaving || t.roof || (t.kind === 'player' && raised(t)) || t.iframes > 0 || Math.hypot(t.x - s.x, t.y - s.y) > t.r + 5) continue;
+      if (s.slipped === t || !targetable(t) || t.leaving || t.roof || (t.kind === 'player' && raised(t)) || t.iframes > 0 || Math.hypot(t.x - s.x, t.y - s.y) > t.r + 5) continue;
       const dmg = s.dmg * (s.owner ? mod(s.owner, 'fist') : 1) / mod(t, 'skin');
       t.hp -= dmg; t.lastHitBy = s.owner; t.hitFlash = 0.12;
       const d = Math.hypot(s.vx, s.vy) || 1;

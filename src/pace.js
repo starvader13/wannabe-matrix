@@ -34,6 +34,8 @@ export const pacing = () => G.t >= beat && G.t - beat < 0.5;
 export const paceBeat = () => { beat = G.t; };
 export function resetPace() { for (const v of VOICES) queues[v].length = 0; dropped.length = 0; beat = -1e9; }
 export const queued = v => queues[v];
+// Take a line out of a voice's queue without a word (src/tick.js unsay): true if it was waiting there.
+export function unqueue(v, line) { const q = queues[v], i = q.indexOf(line); if (i >= 0) q.splice(i, 1); return i >= 0; }
 
 export function stamp(line, voice = null) {
   if (!line || line.born != null) return line;

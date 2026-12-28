@@ -195,3 +195,18 @@ test('a fight tip nobody saw in 1.5 s is let go, and given again the next time t
   assert.notEqual(G.thought, tip);
   G.ushers.length = 0;
 });
+
+test('a line of Max\'s unsaid while still waiting its turn is taken out of the queue, and its introduction with it (src/tick.js unsay)', () => {
+  fresh(4);
+  TK.tickSay('Something he is in the middle of saying, a sentence long enough to hold the floor.', { dur: 9 });
+  frames(0.3);
+  G.story.maxNamed = false;
+  const ask = TK.tickSay('Press {tick}. I will show you your street from up here.', { dur: 8 });
+  assert.ok(ask && ask.naming && P.queued('tickLine').includes(ask), 'queued behind the first, introducing him');
+  assert.equal(G.story.maxNamed, true);
+  TK.unsay(ask);
+  assert.ok(!P.queued('tickLine').includes(ask), 'out of the queue');
+  assert.equal(G.story.maxNamed, false, 'not counted named');
+  frames(12);
+  assert.ok(!seen.has(ask.text), 'never comes up');
+});

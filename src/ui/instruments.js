@@ -11,6 +11,7 @@ import { AREAS, levelOf, levelWord, moodOf, moodWord } from '../civic.js';
 import { cardCover } from './civic.js';
 import { maxPanel } from './layers.js';
 import { cardSays } from './lesson.js';
+import { practiceGoal } from '../mastery.js';
 import { maxHall, whyNot } from '../switching.js';
 import { hudMore } from '../settings.js';
 import { argusDue } from '../hall.js';
@@ -314,6 +315,8 @@ export function objectiveRows(c, str, max, size, more = false, cap = more ? Infi
 // The street's own objective (convince, wake, defend, walk out; the Warden) is not something to do in the Hall: there it
 // gives way to what the Hall is for just then (meeting Max, the way back in). Other steps' objectives are the Hall's own.
 export function goalText() {
+  const practice = practiceGoal();                  // a replay or a Trial on: its own goal (src/mastery.js)
+  if (practice != null) return practice;
   if (G.realm !== 'real') return G.objective || '';
   if (G.campGoal) return G.campGoal;
   if (G.stage === 4 || G.stage === 5) {
@@ -334,7 +337,7 @@ export function wardenNote(K) {
 function mission(c, w, fl, boss) {
   const d = dial, p = G.player, X = w / 2, max = Math.min(720, w - 588);
   const defend = fl.step === 3, warn = defend && G.stand?.phase === 'warn';
-  const objective = d.card && cardSays() === goalText() ? '' : goalText();      // (the lesson card already says it)
+  const objective = cardSays() && cardSays() === goalText() ? '' : goalText();      // (the lesson or Trial card already says it)
   const rows = objectiveRows(c, objective, max, 16, d.more, d.card && !d.more ? 1 : undefined);      // one line over a lesson card
   // The four steps of a rescue are More HUD info; the quiet screen keeps the defence's count, which is the objective.
   const step = d.more || defend ? fl.step : 0;
@@ -672,7 +675,7 @@ function condensed(c, w, h, flow, floor, boss) {
     const warning = G.stand?.phase === 'warn';
     label(c,warning ? 'DEFEND   /   '+G.stand.n+' IN '+Math.ceil(G.stand.t)+'s' : 'DEFEND   /   '+flow.left+' LEFT',mid,y+6,fg,'center',span);
     y += 25;
-  } else if (goalText() && !(d.card && cardSays() === goalText())) {      // (the lesson card already says it: src/ui/lesson.js)
+  } else if (goalText() && !(cardSays() && cardSays() === goalText())) {      // (the lesson card already says it: src/ui/lesson.js)
     c.save(); c.globalAlpha *= 1 - cardCover();          // under a notice card (src/ui/civic.js) it steps back
     shadow(c,mid,y+7,span,82);
     // On a phone it stays clear of Max's button, high in the right-hand arc: one line under the action cue, two without.

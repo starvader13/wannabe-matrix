@@ -19,7 +19,7 @@ import { hunts, ground } from './mind/hunt.js';
 import { Nm, Up, poss, NO_TARGET } from './names.js';
 import { unlocked, walkers, maskOn, exitNear, doorNear, HACKS, UNLOCKS, askHack, hackAt } from './hacks.js';
 import { seamPull, exitPoint, ESC } from './persuade.js';
-import { sayLine, midLine } from './pace.js';
+import { sayLine, midLine, unqueue } from './pace.js';
 
 const OFFER_FOR = 9, OFFER_GAP = 10;
 // An offer's line kept from the screen this long (a banner, a talk) is withdrawn with it: a price for a moment that
@@ -82,7 +82,7 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again
   lastSaid.set(text, G.t);
   const f = k.offer, was = G.tickLine;              // his offer's line put aside: what it had left is owed to it
   if (f?.said && was === f.said && was.until > G.t) f.owed = Math.max(f.owed || 0, was.until - G.t);
-  const line = { text, until: G.t + dur + (naming ? 2 : 0), t0: G.t, urgent, again, now, story };
+  const line = { text, until: G.t + dur + (naming ? 2 : 0), t0: G.t, urgent, again, now, story, naming };
   if (dl != null) line.dl = dl;
   if (still) line.while = still;
   if (naming) (G.story ??= {}).maxNamed = true;
@@ -103,6 +103,19 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again
   sayLine('tickLine', line);
   if (log) feed(`${Nm.max}: ` + text);
   return line;
+}
+// Cut a line of his short (in a blink), as if it had not been said: if it was the one where he says who he is, he is not
+// counted named, and the line may be said again (Batch I: Max's first ask cut by a replay took his introduction with it).
+// (Still waiting its turn behind another line, src/pace.js: taken out of the queue, never to come up.)
+export function unsay(line) {
+  if (!line) return;
+  // (Only a line still on screen or still waiting: one already said and over stays said.)
+  const live = G.tickLine === line && G.t < line.until && !line.dropped;
+  if (!live && !unqueue('tickLine', line)) return;
+  line.own = true;                                  // (not put back in the queue if something cuts it now)
+  if (live) line.until = Math.min(line.until, G.t + 0.2);
+  lastSaid.delete(line.text);
+  if (line.naming && G.story) G.story.maxNamed = false;
 }
 
 /* ---------- keys 1 to 6: the hack list, and what his scripts add ---------- */
@@ -249,6 +262,20 @@ export function lessonOffer(id) {
 export const NO_OFFER = 'NO OFFER';
 // Long enough to read (Batch E2: 0.8 s was gone before the eye got there).
 export const NO_OFFER_LIFE = 1.4;
+// Y with nothing on offer, said quietly under the objective (src/ui/instruments.js nopeLine) whenever his own line
+// cannot be: before step 4, or while another line of his is up (Batch I). In the Hall he is in the room with her: his
+// own words, and no mark (her City body is not on screen there).
+export const NOTHING_NOW = `${Nm.max} has nothing for you right now`;
+export const NOTHING_HALL = `${Nm.max}: Nothing for you in here. I make offers when you are in the City.`;
+const NONE_LINE = `Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`;
+function nothingNow(p, text = NOTHING_NOW) {
+  if (p) {
+    G.floaters = G.floaters.filter(x => !(x.owner === p && x.key === 'nooffer'));
+    G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: NO_OFFER, t: 0, life: NO_OFFER_LIFE, key: 'nooffer' });
+  }
+  sfx('deny');
+  G.nope = { text, t: G.t, feed: '' };
+}
 // The offer withdrawn (run out, Max down or paused, or no longer holding): kept a moment for a late press.
 function withdraw(k, why) {
   const f = k.offer;
@@ -275,9 +302,14 @@ function take(k, p) {
   if (!ready()) { feed(G.op.down > 0 ? `${Nm.max} cannot answer {offer}: he is down for ${Math.ceil(G.op.down)}s.` : `${Nm.max} cannot answer {offer}: his ${Nm.scripts} are paused ({resume}).`, 'warn'); return; }
   // No offer standing: a small mark over her every time (his line has a gap, so a second press used to show nothing).
   if (!f) {
-    G.floaters = G.floaters.filter(x => !(x.owner === p && x.key === 'nooffer'));
-    G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: NO_OFFER, t: 0, life: NO_OFFER_LIFE, key: 'nooffer' }); sfx('deny');
-    tickSay(`Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`, { again: true, dur: 3, key: 'none', gap: 5 }); return;
+    const cur = G.tickLine && G.t < G.tickLine.until ? G.tickLine : null;
+    // His "nothing" still up: the mark again, not "nothing" a second time. An urgent line of his up (a defence, "Seen
+    // again"): it stays, and the "nothing" is said quietly under the objective.
+    if (cur && cur.text === NONE_LINE) { nothingNow(p); G.nope = null; return; }
+    if (cur && cur.urgent) { nothingNow(p); return; }
+    nothingNow(p);
+    if (tickSay(NONE_LINE, { again: true, dur: 3, key: 'none', gap: 5 })) G.nope = null;
+    return;
   }
   if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { again: true, dur: 3 }); sfx('deny'); return; }
   if (!f.o.when(p)) { if (k.offer === f) k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { again: true, dur: 3 }); return; }
@@ -314,7 +346,14 @@ let wired = false;
 export function updateTick(dt) {
   const p = G.player, k = G.tick || (initTick(), G.tick);
   if (!wired) { wired = true; wire(); }
-  if (!G.op.unlocked || G.stage < 4 || G.realm !== 'sim' || !p || p.away) { hush(k.offer); k.offer = null; return; }
+  if (!G.op.unlocked || G.stage < 4 || G.realm !== 'sim' || !p || p.away) {
+    // (Not a silent key, Batch I: in the Hall, where swap() has her City body away, his word; playing Max, nothing.)
+    if (G.op.unlocked && p && G.started && G.control === 'wren' && hit('KeyY')) {
+      if (G.realm === 'real') nothingNow(null, NOTHING_HALL);
+      else if (!p.away) nothingNow(p);
+    }
+    hush(k.offer); k.offer = null; return;
+  }
   const us = onWren(), heat = G.heat.get('player') || 0;
   // A blow winding up where she is not looking.
   for (const u of us) {

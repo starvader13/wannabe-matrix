@@ -588,6 +588,8 @@ export function jamJunction(jx, jy, r, secs) {
 // into a stationary player never counts as a running impact.
 // Is (x, y), with a body of girth g, inside this car?
 const inCar = (c, x, y, g) => Math.abs(x - c.x) < (c.dx ? c.len : c.wid) / 2 + g && Math.abs(y - c.y) < (c.dx ? c.wid : c.len) / 2 + g;
+// Is a body of girth g at (x, y) inside (or within `pad` of) any car? (src/mastery.js: where to put her back after a run.)
+export const carOver = (x, y, g = 0, pad = 0) => !!G.is3d && cars.some(c => inCar(c, x, y, g + pad));
 export function clearCars(e, dt = 0) {
   if (!G.is3d || e.roof || e.vault) return;
   const g = girth(e);

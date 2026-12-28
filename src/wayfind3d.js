@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { BW, BH } from './world.js';
 import { STREETS } from './names.js';
 import { ACCENT, corners, bannerPose } from './wayfind.js';
+import { seeThrough, watchMerged } from './street3d.js';
 export { ACCENT, AWNING, ROOF_SIGN, corners } from './wayfind.js';
 
 const SIGN = '"Avenir Next", "Futura", "Helvetica Neue", Arial, sans-serif';
@@ -44,8 +45,13 @@ export function buildWayfinding(scene, kerb) {
     uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
     idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
   };
+  // Each corner's blades are one part of the lens (src/street3d.js watchMerged): whatever of them stands between the camera
+  // and Iris opens, and the pair veils with its pole near the glass. 16 vertices a corner (four quads).
+  const parts = [];
   for (const s of signs) {
     const y = kerb + 1.5;
+    parts.push({ from: pos.length / 3, count: 16, box: [s.x - BLADE_W / 2, y - BLADE_H / 2, s.y - BLADE_W / 2, s.x + BLADE_W / 2, y + BLADE_H * 1.5 + 0.02, s.y + BLADE_W / 2],
+      post: [s.x - 0.08, kerb, s.y - 0.08, s.x + 0.08, y + BLADE_H * 1.5, s.y + 0.08] });
     // The name of the road that runs north to south, on a blade along it (facing east and west); the other across.
     quad(s.x, y, s.y, false, rows.get('ns' + s.ns + ':' + s.area), false);
     quad(s.x, y, s.y, false, rows.get('ns' + s.ns + ':' + s.area), true);
@@ -56,8 +62,10 @@ export function buildWayfinding(scene, kerb) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
-  const blades = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, color: '#dedad2' }));      // unlit: a name must read in any light
+  // Unlit: a name must read in any light. (All glow and no diffuse, so it takes the lens: a basic material has no view position.)
+  const blades = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: '#000000', emissive: '#dedad2', emissiveMap: tex }));
   blades.name = 'corner signs'; blades.receiveShadow = true;
+  watchMerged(blades, parts);
   scene.add(blades);
 
   // Banners: white cloth with a stitched edge and a ring, tinted per instance.
@@ -69,7 +77,9 @@ export function buildWayfinding(scene, kerb) {
   b.strokeStyle = 'rgba(0,0,0,0.25)'; b.lineWidth = 2; b.strokeRect(4, 12, 56, 98);
   const bt = new THREE.CanvasTexture(bc); bt.colorSpace = THREE.SRGBColorSpace;
   const bg = new THREE.PlaneGeometry(0.24, 0.48);
-  const flags = new THREE.InstancedMesh(bg, new THREE.MeshLambertMaterial({ map: bt, side: THREE.DoubleSide }), banners.length);
+  // In the lens like the lamp it hangs on (src/street3d.js: hangs, it veils near the glass as if it reached the ground).
+  const flags = new THREE.InstancedMesh(bg, seeThrough(new THREE.MeshLambertMaterial({ map: bt, side: THREE.DoubleSide })), banners.length);
+  flags.userData.hangs = true;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   banners.forEach((f, i) => {
     const pose = bannerPose(f);

@@ -69,20 +69,22 @@ test('L12: a running lesson pauses (soft, resumable) while a real Watcher target
 
 /* ---------- the Quiet Yard keeps its fight ---------- */
 
-test('yard leash: a lesson Watcher circles round to the road side of Iris once she is off the yard', () => {
+// (Batch I: the yard side of her, not the road side: measured with tools/ux/yard-drift.mjs, the road side walked the
+// fight out, 450 px from the yard on average; the yard side keeps it within 90.)
+test('yard leash: a lesson Watcher circles round to the yard side of Iris once she is off the yard', () => {
   fresh(); G.stage = 3;
   const yard = { x: p.x, y: p.y };
-  // Iris 140 px east of the yard; the Watcher between her and the yard (west of her).
+  // Iris 140 px east of the yard; the Watcher on the road side of her (east of her).
   const me = { x: yard.x + 140, y: yard.y };
   const ok = world.walkPx(me.x, me.y) && world.walkPx(me.x - 46, me.y) && world.walkPx(me.x + 46, me.y);
   if (!ok) return;                                       // (a city whose doorstep has no room for the test: nothing to check)
   p.x = me.x; p.y = me.y;
   const u = LN.lessonGuard(ag.spawnGuard(p, { quiet: true })); u.yard = yard; u.spawnT = 0;
-  u.x = me.x - 46; u.y = me.y; u.hold = 99; u.side = 1; u.hunt = null;
+  u.x = me.x + 46; u.y = me.y; u.hold = 99; u.side = 1; u.hunt = null;
   for (let i = 0; i < 90; i++) { ag.updateGuard(u, 1 / 30); p.x = me.x; p.y = me.y; }
-  const here = Math.atan2(u.y - p.y, u.x - p.x), want = Math.atan2(p.y - yard.y, p.x - yard.x);
+  const here = Math.atan2(u.y - p.y, u.x - p.x), want = Math.atan2(yard.y - p.y, yard.x - p.x);
   const off = Math.abs(Math.atan2(Math.sin(here - want), Math.cos(here - want)));
-  assert.ok(off < 1.0, `round to the far side of her from the yard (off by ${off.toFixed(2)} rad)`);
+  assert.ok(off < 1.0, `round to the yard side of her (off by ${off.toFixed(2)} rad)`);
   assert.ok(ag.LEASH.r > 0);
 });
 

@@ -15,7 +15,7 @@
 // - Saved: `lt` in the checkpoint, one character per lesson in ORDER, the best Trial/Bet grade (0 none). Old saves
 //   have none and read as untried. A run in progress is never saved (a reload is back where she stood).
 import { G, feed, listen } from './state.js';
-import { LS, DEFS, ORDER, replayBegin, endReplay, lessonGuard, quietYard, lessonLine } from './lessons.js';
+import { LS, DEFS, ORDER, replayBegin, endReplay, lessonGuard, quietYard, lessonLine, cardState } from './lessons.js';
 import { REPLAYS, TRIALS, trialOf, towerFoot } from './trials.js';
 import { spawnGuard } from './agents.js';
 import { CAMS } from './hacks.js';
@@ -23,7 +23,8 @@ import { practiceBegin, practiceEnd } from './mind/senses.js';
 import { BOARD } from './mind/tally.js';
 import { deep } from './deep.js';
 import { live } from './combat.js';
-import { walkPx } from './world.js';
+import { walkPx, openAt, girth, tileAt, ROAD, T } from './world.js';
+import { carOver } from './traffic.js';
 import { resetAction } from './player.js';
 import { checkpoint } from './checkpoint.js';
 import { down, hit, device } from './input.js';
@@ -303,6 +304,27 @@ function near(at) {
   }
   return at;
 }
+// Where to put her back when a run ends: where she stood, unless a car has since stopped or parked on that spot (a long
+// replay, and the lights have changed: Batch I found her put back inside a car). Then the nearest spot clear of every
+// car and person, off the road if one is near enough, else the nearest clear one on it. On a roof, where she stood.
+export const CAR_PAD = 6;
+export function clearSpot(at, roof = false) {
+  const g = girth(p() || { r: 11, kind: 'player' });
+  // Room for her whole body (no wall, trunk or furniture), no car, and nobody standing there.
+  const free = (x, y) => openAt(x, y, g) && !carOver(x, y, g, CAR_PAD) &&
+    !G.ents.some(e => e !== p() && e.alive !== false && !e.away && !e.hidden && e.r && Math.hypot(e.x - x, e.y - y) < g + girth(e) + 2);
+  if (roof || free(at.x, at.y)) return at;
+  const road = (x, y) => tileAt(Math.floor(x / T), Math.floor(y / T)) === ROAD;
+  let onRoad = null;
+  for (let r = 12; r <= 192; r += 12) for (let a = 0; a < 24; a++) {
+    const x = at.x + Math.cos(a / 24 * Math.PI * 2) * r, y = at.y + Math.sin(a / 24 * Math.PI * 2) * r;
+    if (!free(x, y)) continue;
+    if (!road(x, y)) return { x, y };
+    if (!onRoad) onRoad = { x, y };
+    if (r > 96) return onRoad;                               // (no pavement close by: the nearest clear bit of road)
+  }
+  return onRoad || at;
+}
 // The same short fade as the story's (src/story.js go): its middle moves her (src/story.js tickFade calls `then`).
 function fadeThen(then) { G.fade = { t: 0, dur: 1.2, to: 'here', done: false, then }; try { sfx('glitch'); } catch (e) { /* */ } }
 
@@ -435,7 +457,7 @@ function leave(r, how) {
   // (Stage 5, where she stood too: else a run in the street walks her off from a Warden kept waiting.)
   if (r.place === 'yard' || r.place === 'tower' || (r.place === 'here' && r.snap.warden)) {
     r.phase = 'out';
-    fadeThen(() => { putAt(r.snap.x, r.snap.y, r.snap.facing); p().roof = r.snap.roof; p().roofHeight = r.snap.roofHeight; restoreBody(r.snap); restoreStory(r.snap); });
+    fadeThen(() => { const at = clearSpot(r.snap, r.snap.roof); putAt(at.x, at.y, r.snap.facing); p().roof = r.snap.roof; p().roofHeight = r.snap.roofHeight; restoreBody(r.snap); restoreStory(r.snap); });
     return;
   }
   restoreBody(r.snap);
@@ -547,6 +569,21 @@ export function masteryRows() {
   return rows;
 }
 export const replayRun = () => !!(MS.run && MS.run.kind === 'replay');
+// What the objective says while a replay or a Trial is on (src/ui/instruments.js goalText): the practice's own goal,
+// as its card says it, never the story's (Batch I: "Convince someone, wake them..." stood over a Quiet Yard replay).
+// Nothing while it fades in or out; null with no run on (a Bet is played in the real street: the story's objective
+// stays). The story's objective is never changed, so it is simply there again when the run ends.
+export function practiceGoal() {
+  const r = MS.run;
+  if (!r) return null;
+  if (r.phase !== 'on') return '';
+  if (r.kind === 'replay') {
+    const s = LS.active && LS.active === r.L ? cardState() : null;
+    if (!s) return '';
+    return s.items ? (s.items.find(i => !i.done) || s.items[s.items.length - 1]).text : s.goal || '';
+  }
+  return byDevice(TRIAL_LINES[r.def.id]?.goal) || '';
+}
 
 // The card while a Trial runs, or the slim strip while a Bet is on (src/ui/lesson.js).
 export function trialCard() {
