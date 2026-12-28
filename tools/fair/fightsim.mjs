@@ -16,11 +16,11 @@ const { things } = await import(S + 'things.js');
 const F = await import(S + 'mind/fight.js');
 const L = await import(S + 'mind/learn.js');
 const { setSetting } = await import(S + 'settings.js');
-const { updateShots } = await import(S + 'guns.js');
+const GUNS = await import(S + 'guns.js'), { updateShots } = GUNS;
 const C = { x: 1200, y: 900 };
 // TW='{"HURT":{"guard":0},"WARDEN":{"gapFresh":0.12}}': try a balance change without editing the game.
 { const TW = JSON.parse(process.env.TW || '{}'); const CB = await import(S + 'combat.js');
-  for (const [k, v] of Object.entries(TW)) { const o = CB[k] || ag[k] || F[k]; if (o) Object.assign(o, v); } }
+  for (const [k, v] of Object.entries(TW)) { const o = CB[k] || ag[k] || F[k] || (await import(S + 'guns.js'))[k]; if (o) Object.assign(o, v); } }
 const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 
 function arena(stage = 4) {
@@ -30,6 +30,7 @@ function arena(stage = 4) {
   const p = makePlayer(C.x, C.y, { door: C });
   G.player = p; G.ents = [p]; G.ushers = []; G.byId = new Map([['player', p]]);
   keys.clear(); pressed.clear();
+  GUNS.resetBolts?.();
   F.resetFight({ learn: true }); F.FIGHT.onEnd = null; L.HALL.ready = false; L.HALL.transport = null;
   if (globalThis.AGG) { F.FIGHT.play.aggression = F.FIGHT.want.aggression = globalThis.AGG; }
   return p;
@@ -59,7 +60,10 @@ const ARCH = {
 // build without them: two, at once).
 const ARC = await import(S + 'arc.js').catch(() => ({}));
 const AT50 = { send: ARC.AT50_SEND ?? 2, hold: ARC.AT50_HOLD ?? 0 };
-function run({ agg = 0, cue = 'glint', arch, foes = 1, lesson = false, gun = 0, keeper = false, assist = false, slow = false, T = 90, stage = 4, roll = false, act = 1, at50 = false }) {
+// read: the player also reads pistol bolts (Batch I): it sees each one leave the gun and times a dodge to meet it a
+// little before it lands (0.15 s, inside the late window), never sooner than its reaction allows; it misses as often
+// as it misses a blow. Without it, as before, the model answers blows only and every bolt is left to land.
+function run({ agg = 0, cue = 'glint', arch, foes = 1, lesson = false, gun = 0, keeper = false, assist = false, slow = false, T = 90, stage = 4, roll = false, act = 1, at50 = false, read = false }) {
   setSetting('assistTiming', assist); globalThis.AGG = agg;
   const p = arena(stage);
   G.act = act; if (roll) G.freed = [{ id: 'r1' }];
@@ -89,6 +93,14 @@ function run({ agg = 0, cue = 'glint', arch, foes = 1, lesson = false, gun = 0, 
           const react = rnd() < A.miss ? null : t + Math.max(0.1, A.rt + gauss() * (A.sd || 0)) / scale;
           seenTell.set(e.atk, react);
         }
+      }
+      if (read) for (const s of G.shots) {
+        if (!s.foe || s.stopped || seenTell.has(s)) continue;
+        const dx = p.x - s.x, dy = p.y - s.y, v = Math.hypot(s.vx, s.vy) || 1;
+        if (dx * s.vx + dy * s.vy <= 0) continue;
+        tells++;
+        const land = Math.max(0, Math.hypot(dx, dy) - p.r) / v / scale;
+        seenTell.set(s, rnd() < A.miss ? null : t + Math.max(Math.max(0.1, A.rt + gauss() * (A.sd || 0)) / scale, land - 0.15 + gauss() * (A.sd || 0)));
       }
       let press = false;
       for (const [atk, when] of seenTell) if (when != null && t >= when && t < when + dt * 1.5) press = true;
@@ -120,6 +132,7 @@ function run({ agg = 0, cue = 'glint', arch, foes = 1, lesson = false, gun = 0, 
       let rel = null;
       if (src) rel = Math.abs(Math.atan2(Math.sin(Math.atan2(src.y - p.y, src.x - p.x) - p.facing), Math.cos(Math.atan2(src.y - p.y, src.x - p.x) - p.facing))) * 180 / Math.PI;
       hits.push({ t, dmg: hpBefore - p.hp, kind: src ? src.atk.kind : 'shot?', rel, wind: src ? src.atk.lastWind : null, after: engagedWind });
+      if (process.env.DEBUG === '5' && !src) console.log('  bolt', t.toFixed(2), 'perfectT', (p.perfectT || 0).toFixed(2), 'cd', p.dodgeCd.toFixed(2), 'dodge', !!p.dodge, 'stun', (p.stun || 0).toFixed(2), 'atk', p.atk.phase, 'slow', G.slow, 'planned', [...seenTell].filter(([k]) => k.vx !== undefined).slice(-1).map(([k, w]) => w == null ? 'miss' : (w - t).toFixed(2)).join());
     }
     for (const e of G.ents) if (e.atk && e.atk.phase === 'windup' && e.atk.total && e.atk.lastWind !== e.atk.total) e.atk.lastWind = e.atk.total;
     if (process.env.DEBUG) for (const e of G.ents) { if (e === p || !e.atk) continue; const was = e._ph || 'idle', now = e.atk.phase;

@@ -43,7 +43,7 @@ import { cafeSolids } from './agents.js';
 import { propOf, busyOf, filmOf } from './street.js';
 import { makeFeel, feel, sprintBoom } from './feel.js';
 import { TUNE } from './anim/tune.js';
-import { boltNear } from './guns.js';
+import { boltNear, PISTOL } from './guns.js';
 import { rush } from './audio.js';
 import { cars } from './traffic.js';
 import { CAMS } from './hacks.js';
@@ -1638,7 +1638,7 @@ function overlayCity(list, heights) {
   }
 
   if (!paused) for (const g of G.ushers) if (g.aimT > 0 && g.target && g.variant !== 'caller' && !gone(g) && !g.away && sees(g)) {
-    ctx.globalAlpha = 0.3 + 0.6 * (1 - g.aimT / 0.6); ctx.strokeStyle = '#e0604a'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]);
+    ctx.globalAlpha = 0.3 + 0.6 * Math.max(0, 1 - g.aimT / PISTOL.aim); ctx.strokeStyle = '#e0604a'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]);
     ctx.beginPath();
     if (seg(g.x, g.y, floorOf(g) + MUZZLE * tallOf(g), g.target.x, g.target.y, floorOf(g.target) + 0.62)) ctx.stroke();
     ctx.setLineDash([]); ctx.globalAlpha = 1;
