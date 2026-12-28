@@ -15,7 +15,7 @@ import { sfx } from './audio.js';
 import { resetAction, sitIn } from './player.js';
 import { initGrip, updateGrip, look } from './grip.js';
 import { initTick, updateTick, tickSay } from './tick.js';
-import { initArc, updateArc, beatText, keeperArrives, keeperFell, riseNearWarden, RISE } from './arc.js';
+import { initArc, updateArc, beatText, keeperArrives, keeperFell, riseNearWarden, wardenBackOn, RISE } from './arc.js';
 import { slipping } from './mind/tally.js';
 import { LESSON } from './mind/fight.js';
 import { checkpoint, STEPS, writeNow } from './checkpoint.js';
@@ -29,7 +29,7 @@ import { initCamp, updateCamp, resumeCamp, campSnapshot, settleBody, meetingCall
 import { getSetting } from './settings.js';
 import { initCivic, CV, civicSnapshot, resumeCivic, irisAte, civicTag } from './civic.js';
 import { Nm, Up, poss } from './names.js';
-import { updateGuide, stepZeroLine, resetGuide, towerFoot, updatePlaceGuide, placeLine } from './guide.js';
+import { updateGuide, stepZeroLine, resetGuide, resumeGuide, towerFoot, updatePlaceGuide, placeLine } from './guide.js';
 import { initMastery, updateMastery, runSafe, runKO, masteryCapture } from './mastery.js';
 import { initLessons, updateLessons, beginFight, fightDone, holdSpawn, lessonSafe, lessonFight, lessonKO, lessonsWord, lessonsOn, chairTeaches, wallsDue, fightGoal, teachesFight, fightResolved } from './lessons.js';
 import { updateNewMoves, seedKnown } from './ui/newmoves.js';
@@ -234,7 +234,10 @@ function takenBack(line, quiet = false, ko = false) {
   }
   if (G.realm === 'real') swap('sim');
   G.stutter = 1.5; if (!quiet) sfx('ko');
-  tally(line, 10);
+  // Up down the street from the Warden: the line goes once the fight is back on (src/arc.js wardenBackOn), not ten
+  // seconds into it (Batch J: "Rest now." stood over the Warden's next swing). RISE.grace to read it, while she gets up.
+  // (The grace counts time on screen, src/pace.js line.seen: a line still queued behind another is never dropped unseen.)
+  const said = tally(line, 10, rise ? { while: () => (said?.seen || 0) < RISE.grace || !wardenBackOn(p) } : null);
   feed((rise ? `You were put back under, and came to down the street from the ${Nm.warden}. It is still waiting.` : 'You were put back under, and woke on your own doorstep.') + (!names.length ? '' : ko ? ` ${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} hiding in a doorway, waiting for you.` : ` ${names.join(' and ')} went back to sleep.`), 'bad');
 }
 
@@ -647,7 +650,7 @@ function findHint() {
   if (p.auto || p.ko > 0 || p.roof || p.seated?.lock) return;      // held in a chair for a scene: nothing to offer
   const ch = climaxHint(p);                      // the Warden on its knees, Adrian at his table
   if (ch) { G.hint = ch; return; }
-  if (lessonFight()) return;                     // a lesson's fight: E is the lesson's (the wider gap), not a chat
+  if (lessonFight()) return;                     // a lesson's fight: no chat or errand prompt over it
   // In a fight, and in the last two steps (the Warden, Control's cabinet), the street's errands are not offered: no
   // talk with Ruth, no meal, no game, no shift. A way out (the seam, a door Max holds) and the people still are.
   const busy = fighting(p), errands = !busy && G.stage <= 4;
@@ -872,7 +875,7 @@ export function resumeStory(s) {
     startLoom();
   }
   if (s.stage === 0 && G.clues.length >= NEED) G.crackIn = 3;
-  resetGuide().resume = true;                                          // the help ladder starts again, at rung 1 (Batch I: a
+  resumeGuide();                                                       // the help ladder starts again, at rung 1 for this step (Batch I: a
                                                                        // Continue in steps 1 and 2 had no objective for 20 s)
   if (s.stage === 1) G.objective = '';                                  // the step-0 "try: …" line must not carry over
   else if (s.stage === 2) { G.objective = ''; swap('real'); }          // she wakes on her cot in the Hall

@@ -383,15 +383,18 @@ test('Assist: timing assist and a slower world, both off by default; the timing 
   const plain = 0.5 + lessonWind(u, 0.5);
   setSetting('assistTiming', true);
   assert.ok(Math.abs(0.5 + lessonWind(u, 0.5) - 2 * plain) < 1e-9, 'windup ×2 with the setting');
-  setSetting('assistTiming', false); G.lessons.assist = true;
-  assert.ok(Math.abs(0.5 + lessonWind(u, 0.5) - 2 * plain) < 1e-9, 'windup ×2 taken as help in a lesson');
-  G.lessons.assist = false;
+  setSetting('assistTiming', false);
+  // (Changed on purpose, Batch J: no lesson takes it as help any more; a stray flag does nothing.)
+  G.lessons.assist = true;
+  assert.ok(Math.abs(0.5 + lessonWind(u, 0.5) - plain) < 1e-9, 'no help flag widens it');
+  delete G.lessons.assist;
   assert.equal(LESSON.assist, 2);
   // Only lesson Watchers (never the Warden, never a real one): blow() asks lessonWind only for u.lesson.
   const fight = readFileSync(new URL('../src/mind/fight.js', import.meta.url), 'utf8');
   assert.match(fight, /if \(u\.lesson\) extra = lessonWind\(u, u\.atk\.t, extra\);/);
   // Taken at a lesson's third rung, it is for that lesson only: gone when the lesson ends.
-  LN.startLesson('walls'); LS.active.offer = true; LN.takeAssist(); assert.equal(LS.assist, true); LN.skipLesson(); assert.equal(LS.assist, false);
+  // (Changed on purpose, owner 2026-12-28: a lesson no longer offers it mid-lesson; Settings is the only way in.)
+  assert.equal(LN.takeAssist, undefined, 'no mid-lesson offer');
   // Settings › PLAY: one reconciled row (no second "wider dodge window"), plus the slower world.
   const menu = readFileSync(new URL('../src/ui/menu.js', import.meta.url), 'utf8');
   assert.match(menu, /toggle\(ASSIST_ROWS\.timing\[0\], 'assistTiming', ASSIST_ROWS\.timing\[1\]\)/);

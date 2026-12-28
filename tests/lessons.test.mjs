@@ -68,16 +68,16 @@ test('the registry: every lesson in its order, every line written, short, and re
       assert.doesNotMatch(str, /\{[a-z0-9]+\}/i, `${k} has no raw token on ${kind}`);
       if (kind === 'pad' && /\{(dodge|strike|kick|focus|run)\}/.test(lessonLine(k))) assert.match(str, /[\uE000-\uE03F]/, `${k} draws the pad's button`);
     }
-    for (const v of [TX.SKIP, TX.ASSIST]) assert.doesNotMatch(keyed(v[{ keys: 0, pad: 1, touch: 2 }[kind]]), /\{/);
+    for (const v of [TX.SKIP]) assert.doesNotMatch(keyed(v[{ keys: 0, pad: 1, touch: 2 }[kind]]), /\{/);
   }
   useDevice('touch'); assert.match(lessonLine('walls.climb'), /run straight at a wall/, 'glass has no key to hold while pushing');
-  assert.match(TX.SKIP[2], /menu/); assert.match(TX.ASSIST[2], /menu/);
+  assert.match(TX.SKIP[2], /menu/); assert.equal(TX.ASSIST, undefined, 'no wider-gap offer (changed on purpose, owner 2026-12-28)');
   useDevice('keys');
 });
 
 test('original fiction: no lesson line borrows from the films', () => {
   const deny = /\b(pill|construct|jump program|dojo|spoon|the one|white rabbit|there is no|sparring program|loading program)\b/i;
-  const all = [...Object.values(TX.LINES).flat(), ...TX.SKIP, ...TX.ASSIST, TX.ASK.teach.name, TX.ASK.teach.note, TX.ASK.prove.name, TX.ASK.prove.note];
+  const all = [...Object.values(TX.LINES).flat(), ...TX.SKIP, TX.ASK.teach.name, TX.ASK.teach.note, TX.ASK.prove.name, TX.ASK.prove.note];
   for (const s of all) assert.doesNotMatch(s, deny, s);
 });
 
@@ -101,12 +101,11 @@ test('L5 The gap: two late dodges pass it, with Ruth\'s word after the first; mi
   assert.equal(G.ushers[0].lessonSlow, 0.35, 'its wind-up is longer now');
   for (let i = 0; i < 2; i++) emit('dodge', false);
   tickFor(0.1);
-  assert.equal(LS.active.rung, 3); assert.ok(LS.active.offer, 'rung three offers the wider gap');
-  assert.ok(LN.lessonRows().some(r => r.name === 'Wider dodge window'), 'in the pause menu too');
-  assert.ok(LN.takeAssist()); assert.ok(LS.assist && !LS.active.offer);
+  // Changed on purpose (owner 2026-12-28, no easy mode): rung three no longer offers the wider gap; it shows her the moment.
+  assert.equal(LS.active.rung, 3); assert.ok(LS.active.demo && !LS.active.offer, 'rung three: NOW, not the wider gap');
+  assert.ok(!LN.lessonRows().some(r => /Wider/.test(r.name)), 'and nothing wider in the pause menu');
   emit('perfect'); emit('perfect');
   assert.equal(LS.done.gap, 1, 'many misses: one stroke');
-  assert.ok(!LS.assist, 'the help ends with the lesson');
   assert.equal(G.ushers[0].lessonSlow, 0, 'and so does the slower Watcher');
   G.stage = 4;
 });
@@ -217,8 +216,9 @@ test('the wider dodge window: ×1.6 on the late dodge, from Settings for good or
   G.ents.push(e);
   assert.equal(threatened(p), false, 'outside the usual tell');
   setSetting('assistTiming', true); assert.equal(threatened(p), true, 'Settings › Wider dodge window');
-  setSetting('assistTiming', false); G.lessons.assist = true; assert.equal(threatened(p), true, 'taken as help in a lesson');
-  G.lessons.assist = false; e.atk.t = TELL * 1.7; setSetting('assistTiming', true); assert.equal(threatened(p), false, 'only ×' + ASSIST);
+  // (Changed on purpose, Batch J: a lesson no longer hands it out; only Settings widens it.)
+  setSetting('assistTiming', false); G.lessons.assist = true; assert.equal(threatened(p), false, 'no lesson flag widens it');
+  delete G.lessons.assist; e.atk.t = TELL * 1.7; setSetting('assistTiming', true); assert.equal(threatened(p), false, 'only ×' + ASSIST);
   setSetting('assistTiming', false); G.ents.splice(G.ents.indexOf(e), 1);
   const menu = readFileSync(new URL('../src/ui/menu.js', import.meta.url), 'utf8');
   // (Batch D-3b: the wider dodge window is Settings › Play › Timing assist now, beside Slower world.)

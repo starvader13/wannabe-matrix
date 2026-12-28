@@ -16,7 +16,7 @@ export const LINES = {
   'shoulder.goal': 'Wait for the lunge. Dodge as it comes: {dodge}',
   'shoulder.h1': 'Too soon, and it follows you. Wait for the lunge.',
   'shoulder.h2': 'I have slowed it for you. Wait for it, then {dodge}.',
-  'shoulder.h3': 'Stay with it. I can make the gap wider.',
+  'shoulder.h3': 'Watch for my word. When I say now, dodge.',
   'shoulder.pass': 'Good. You saw it coming. Now later.',
   // L5 · The gap
   'gap.title': 'The gap',
@@ -25,7 +25,7 @@ export const LINES = {
   'gap.first': 'There. The gap between two ticks. Nothing watches in it.',
   'gap.h1': 'Too soon. Let it come closer before you go.',
   'gap.h2': 'I have slowed it. Wait for it. Now.',
-  'gap.h3': 'Still early? I can make the gap wider.',
+  'gap.h3': 'Still early? Go when I say now. Not before.',
   // L6 · Answer it (the gate)
   'answer.title': 'Answer it',
   'answer.intro': 'In the gap, answer. Do not wait for it to recover.',
@@ -281,19 +281,17 @@ export const LINES = {
   'any.known': 'You already knew that one.',
   'any.later': 'Another time, then.',
   'any.skip': 'As you like. It is in the field notes.',
-  'any.assist': 'There. The gap is wider now.',
   // On the card while a real Watcher has paused the lesson (Batch H review: it used to vanish without a word).
   'any.waits': `Deal with the ${Nm.watcher} on you first. The lesson waits.`,
 };
 
 // Feedback floaters over Iris (src/lessons.js), short and in capitals like the fight's own.
-export const FLOAT = { clean: 'CLEAN', hit: 'HIT', early: 'EARLY', counter: 'COUNTER ×2', refill: '+20 FOCUS', push: 'KEEP PUSHING', wider: 'WIDER GAP',
+export const FLOAT = { clean: 'CLEAN', hit: 'HIT', early: 'EARLY', counter: 'COUNTER ×2', refill: '+20 FOCUS', push: 'KEEP PUSHING', now: 'NOW',
   missed: 'MISSED', still: 'STAY STILL', unseen: 'UNSEEN', seen: 'SEEN', soon: 'TOO SOON', light: 'TOO LIGHT', few: 'TOO FEW', called: 'CALLED',
   heard: 'HEARD' };
 
-// The card's small print, by device: how to skip, and the help on offer.
+// The card's small print, by device: how to skip.
 export const SKIP = ['Hold Backspace to skip', 'Skip: {help} › Skip lesson', 'Skip: menu › Skip lesson'];
-export const ASSIST = ['Wider gap? Press {use}', 'Wider gap? Press {use}', 'Wider gap: menu › Wider dodge window'];
 
 // The New Game question (src/checkpoint.js titleRows).
 export const ASK = {

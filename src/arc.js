@@ -235,6 +235,13 @@ export function keeperFell() {
 // Getting up, she has RISE.grace seconds before anything can land on her (src/story.js takenBack).
 export const RISE = { r: 300, lo: 220, hi: 420, near: 600, grace: 1, car: 48 };
 const pavement = (x, y) => { const t = tileAt(Math.floor(x / T), Math.floor(y / T)); return t === PAVE || t === PLAZA; };
+// Up again after it, the fight is back on once the Warden swings, grips, closes on her (RISE.close) or reels from her
+// blow, or it is gone: Control's line about the knockout goes then (src/story.js takenBack, Batch J).
+RISE.close = 160;
+export function wardenBackOn(p = G.player, K = G.registrar) {
+  if (!K || !K.alive || K.leaving || K.dying || !p) return true;
+  return (K.atk?.phase === 'windup' && K.target === p) || !!K.grip || G.filing || K.stun > 0 || Math.hypot(K.x - p.x, K.y - p.y) < RISE.close;
+}
 export function riseNearWarden(p = G.player) {
   const K = G.registrar;
   if (!p || !K || !K.alive || K.leaving || K.dying || G.wardenWait || !isFinite(K.x)) return null;

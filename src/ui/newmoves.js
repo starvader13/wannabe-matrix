@@ -53,8 +53,10 @@ export function updateNewMoves() {
   if (changed) save();
 }
 // The chips standing now, newest first, at most SHOWN: [{ id, text }].
+// (None while a replay or a Trial is on, src/mastery.js: practice is not the story, and its cues, "Tab Max · new",
+// are the story's. They are there again, as they were, when the run ends.)
 export function newMoves() {
-  if (!G.story || G.stage < 4) return [];
+  if (!G.story || G.stage < 4 || G.mastery?.run) return [];
   load();
   return MOVES.map((m, i) => ({ m, i, s: NM.moves[m.id] })).filter(x => x.s && !done(x.s) && x.m.open())
     .sort((a, b) => (b.s.since ?? 0) - (a.s.since ?? 0) || b.i - a.i).slice(0, SHOWN).map(x => ({ id: x.m.id, text: x.m.chip() + ' · new' }));

@@ -5,7 +5,7 @@
 //   RUTH  ·  LESSON 4  ·  READ THE SHOULDER                 ||   (Ruth's chalk tally: done of needed)
 //            When its shoulder draws back, dodge: Space
 //            "Not when it moves. When the shoulder goes back."    (her last line, for a few seconds)
-//            Hold Backspace to skip                              (small; with the wider gap on offer when it is)
+//            Hold Backspace to skip                              (small)
 //
 // Every line goes through keyed() when drawn (src/ui/paint.js text), so the key, the pad's button or the on-glass
 // button is right for the device in hand at that moment. After a lesson ends the card says LEARNED (with the chalk
@@ -13,7 +13,7 @@
 import { G } from '../state.js';
 import { device } from '../input.js';
 import { cardUp, cardState, lastWord, bannerUp, cardWaits } from '../lessons.js';
-import { SKIP, ASSIST } from '../script/lessons.js';
+import { SKIP } from '../script/lessons.js';
 import { trialCard, trialWord, replayRun } from '../mastery.js';
 import { RUN } from '../script/mastery.js';
 import { BONE, SERIF, limit, text, label, tally, shadow, measure, font } from './paint.js';
@@ -51,29 +51,33 @@ export function lessonCard(c, w, h, top, d) {
   }
   // The small print only when it is wanted: the first few seconds (to say a skip is there), help, or an offer.
   // A real fight on her (a lesson about the street): the head and the tally only, nothing to read mid-fight.
-  const fine = !s.quiet && (s.age < 8 || s.rung >= 1 || s.offer);
-  const lines = s.quiet ? 0 : 1 + (s.line ? 1 : 0) + (fine ? 1 : 0);
+  const fine = !s.quiet && (s.age < 8 || s.rung >= 1);
+  const replay = replayRun();                       // (from the LESSONS page: src/mastery.js)
+  // The goal: the next thing on a checklist, or the step's line.
+  const goal = s.items ? (s.items.find(i => !i.done) || s.items[s.items.length - 1]).text : s.goal;
+  // Folded in a replay: the objective row would stand in for it with the practice's goal (src/mastery.js practiceGoal),
+  // so the folded card says the current step itself, one small line, as the open card does, and the row keeps quiet.
+  const folded = s.quiet && replay && goal ? goal : '';
+  const lines = s.quiet ? (folded ? 1 : 0) : 1 + (s.line ? 1 : 0) + (fine ? 1 : 0);
   shadow(c, X, y + lines * 10, max, 34 + lines * 22);
   // The head: who teaches, which lesson (a micro-lesson has no number; a replay says so), and the chalk tally of this step.
-  const replay = replayRun();                       // (from the LESSONS page: src/mastery.js)
   const head = `${s.teacher}  ·  ${replay ? RUN.replay + '  ·  ' : s.n ? `LESSON ${s.n}  ·  ` : ''}${s.title.toUpperCase()}`;
   font(c, 11, 700); const hw = Math.min(max - 60, measure(c, head) + 1.6 * head.length);
   if (s.quiet) c.globalAlpha *= 0.7;
   label(c, head, X - 20, y, BONE, 'center', max - 60, 11);
   const step = 6, n = Math.max(1, s.need);
   tally(c, X - 20 + hw / 2 + 14, y, Math.min(s.have, n), n, BONE, step, 12);
+  if (folded) { said = folded; y += 19; text(c, folded, X, y, 13, BONE, 500, 'center', max); c.restore(); return y + 10; }
   if (s.quiet) { c.restore(); return y + 12; }
   y += 21;
-  // The goal: the next thing on a checklist, or the step's line.
-  const goal = s.items ? (s.items.find(i => !i.done) || s.items[s.items.length - 1]).text : s.goal;
   said = goal;
   text(c, goal, X, y, d.touch ? 14 : 15, BONE, 600, 'center', max);
   y += 20;
   if (s.line) { text(c, `\u201C${s.line}\u201D`, X, y, 13, DIM, 'italic 400', 'center', max, SERIF); y += 19; }
-  // The small print: the wider gap when it is on offer, and the skip (always there, quieter until help is wanted).
+  // The small print: the skip (always there, quieter until help is wanted).
   if (!fine) { c.restore(); return y - 7; }
-  const small = (s.offer ? byDevice(ASSIST) + '     ' : '') + byDevice(replay ? RUN.leave : SKIP);
-  c.globalAlpha *= s.rung >= 1 || s.offer ? 0.9 : 0.55;
+  const small = byDevice(replay ? RUN.leave : SKIP);
+  c.globalAlpha *= s.rung >= 1 ? 0.9 : 0.55;
   text(c, small, X, y, 11, BONE, 500, 'center', max);
   c.restore();
   return y + 12;

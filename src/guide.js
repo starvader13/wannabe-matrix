@@ -81,7 +81,12 @@ export function leadPlace(id, p = G.player) {
 export function resetGuide() { G.guide = { lead: null, idle: 0, rung: 0, skip: [], found: G.clues.length, chime: 0, mark: null }; return G.guide; }
 // After a Continue (resume: true) the first lead starts at rung 1, not 0: she has been here before, and a blank
 // objective for the first 20 s read as nothing to do (Batch I). The ring still waits its time after that.
-const first = (g, rung1) => { const idle = g.resume ? rung1 : 0; g.resume = false; return idle; };
+// Only for the step that was loaded (resumeAt, src/story.js): once the story moves on to another step the flag is
+// cleared, so a later step's first lead starts at rung 0 and does not nudge at once (Batch J).
+const first = (g, rung1) => { const idle = g.resume && g.resumeAt === G.stage ? rung1 : 0; g.resume = false; return idle; };
+const stepMoved = g => { if (g.resume && g.resumeAt !== G.stage) g.resume = false; };
+// A Continue: the ladder starts again, at rung 1 for this step's first lead.
+export function resumeGuide() { const g = resetGuide(); g.resume = true; g.resumeAt = G.stage; return g; }
 
 // Which lead the objective names: the first not found and not skipped (skipped ones come back once all are tried).
 export function currentLead(leads, g = G.guide || resetGuide()) {
@@ -92,6 +97,7 @@ export function currentLead(leads, g = G.guide || resetGuide()) {
 // Once a frame in step 0. busy: a conversation, a fade or Control playing her: the ladder waits.
 export function updateGuide(dt, leads, busy = false) {
   const g = G.guide || resetGuide();
+  stepMoved(g);
   // Progress: a clue found by doing something resets the ladder. One that only happened to her (the sky, after a
   // while) counts, but must not take away a marker she is following.
   if (G.clues.length !== g.found) {
@@ -139,6 +145,7 @@ export function stepZeroLine(leads, need) {
 export const PLACE = { nudge: 20, shimmer: 40, mark: 60 };
 export function updatePlaceGuide(dt, lead, busy = false) {
   const g = G.guide || resetGuide();
+  stepMoved(g);
   const id = lead ? lead.id : null;
   if (id !== g.lead) { g.lead = id; g.idle = id ? first(g, PLACE.nudge) : 0; g.rung = 0; g.mark = null; g.place = true; }
   if (!lead) { g.mark = null; return g; }

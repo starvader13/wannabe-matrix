@@ -278,6 +278,8 @@ function titleBody(c, w, h, time, still, scale, create) {
 export const dialogHead = (d, real) => (real ? 'THE HALL' : d && d.head ? d.head : `CONVERSATION   /   ${Up.city}`);
 // Full-width lower third. Nothing in here gates input or advances the conversation.
 export function dialog(c, w, h, real) {
+  // Between two beats of a long speech (src/ui.js scene beats): no box, only the small action, low on the screen.
+  if (G.dialog.pause) { beatPause(c, w, h, real, G.dialog.pause); return; }
   const d = G.dialog, options = d.idx === d.pages.length - 1 && d.options;
   const n = options ? Math.min(9, options.length) : 0;
   const color = real ? ICE : BONE, dim = real ? MUTED : '#e1d6bf', accent = real ? MUTED : RED;
@@ -390,6 +392,11 @@ export function dialog(c, w, h, real) {
 }
 const shortChoice = option => option.label.length < 45;
 export const CHOICE_SURE = 600, CHOICE_HOLD = 120;   // ms: a choice's first moment on glass; a press held this long is meant
+function beatPause(c, w, h, real, pz) {
+  const width = Math.min(760, w - 106);
+  shadow(c, w / 2, h - 70, width, 60);
+  text(c, pz.text, w / 2, h - 70, 18, real ? ICE : BONE, 'italic 400', 'center', width, SERIF);
+}
 
 // The card: DOUBT n/3, then WORDS, PROOF and TRUST, each lit once it has given its mark, with what it still needs.
 function card(c, k, x, y, width, h, color, dim, accent, compact) {

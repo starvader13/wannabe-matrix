@@ -9,6 +9,7 @@ import { getSetting, setSetting, range } from '../settings.js';
 import { getQuality, setQuality, QUALITY_LEVELS, reloadReason, getFrameRate, setFrameRate, getSaver, setSaver, saverOn, deviceHints } from '../quality.js';
 import { resetLearning } from '../mind/learn.js';
 import { forget, quitToTitle } from '../checkpoint.js';
+import { forgetPages } from '../readpages.js';
 import { layout, fingers, canFullscreen, isFullscreen, goFullscreen, leaveFullscreen } from '../touch.js';
 import { drawTouch } from './touchpad.js';
 import { zone } from './zones.js';
@@ -21,6 +22,8 @@ import { updateMapPanel, openMap, canMap } from './map.js';
 import { ASSIST_ROWS, RUN } from '../script/mastery.js';
 
 const queue = [];                                   // keys to press once the menu has closed (T, Tab, O)
+// Settings › PROGRESS: the row that forgets the pages read before, its note, and what the feed says once it is done.
+export const FORGET_PAGES = ["Forget pages I've read", 'talk you have read before can no longer be skipped', 'Every page of talk is new again.'];
 export const menuKeys = () => queue.splice(0);
 const click = () => { try { sfx('ui'); } catch (e) { /* no sound yet */ } };
 
@@ -69,7 +72,7 @@ function pauseRows() {
     { name: 'Field notes', note: `who is who, your powers, the ${Nm.buttons.toLowerCase()}`, go() { G.menu = null; G.notesPage = 0; } },
     { name: 'Settings', note: `camera, ${Nm.buttons.toLowerCase()}, sound, graphics`, go() { openSettings('pause'); } },
   ];
-  // A lesson running (src/lessons.js): skip it from here on every device, and take the wider gap when it is offered.
+  // A lesson running (src/lessons.js): skip it from here on every device.
   const ls = G.on.lessonRows ? G.on.lessonRows() : [];
   // (A replay's skip is a way out of it, said so: src/mastery.js. A Trial or a Bet on: leave it, or call it off.)
   const ms = G.on.masteryRows ? G.on.masteryRows() : [];
@@ -119,7 +122,7 @@ function settingsRows(tab) {
     // always holds, and a phone's button always switches.
     ...(device.kind === 'touch' ? [] : [toggle('Hold Q for Focus', 'holdFocus', 'keyboard: Focus lasts while Q is held; off, Q switches it on and off')]),
     // Assist (lessons-design §3.7). Timing: the wider late-dodge window and slower lesson Watchers (src/player.js
-    // threatened, src/mind/fight.js); a lesson offers it at its third rung for that lesson only, here it is kept for
+    // threatened, src/mind/fight.js); only here (a lesson no longer offers it mid-lesson: owner 2026-12-28), kept for
     // good. Slower world: the City at four-fifths speed (src/mastery.js worldRate). Both off by default.
     toggle(ASSIST_ROWS.timing[0], 'assistTiming', ASSIST_ROWS.timing[1]),
     toggle(ASSIST_ROWS.slow[0], 'assistSlow', ASSIST_ROWS.slow[1]),
@@ -154,6 +157,9 @@ function settingsRows(tab) {
   if (id === 'progress') {
     const rows = [];
     if (G.stage >= 3) rows.push({ name: `Wipe what ${Nm.control} has learned`, kind: 'action', note: `the ${Nm.watchers} forget how you fight`, confirm: true, go() { resetLearning(); feed(`${Nm.control} has forgotten how you fight. The ${Nm.watchers} start from nothing.`, 'good'); } });
+    // The pages of talk read before (src/readpages.js) are kept across new games on purpose, so they can be skipped;
+    // this lets them all count as new again (Batch J). Asked twice, like the others; the one for good stays last.
+    rows.push({ name: FORGET_PAGES[0], kind: 'action', note: FORGET_PAGES[1], confirm: true, go() { forgetPages(); feed(FORGET_PAGES[2], 'good'); } });
     rows.push({ name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } });
     return rows;
   }

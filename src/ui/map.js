@@ -246,6 +246,9 @@ export function mapHeading(here, g) {
 export function goal() {
   const p = G.player;
   if (!p || G.realm === 'real') return null;
+  // A replay or a Trial on (src/mastery.js): the practice's own place (a lesson's or a Trial's "go here"), else nothing:
+  // never the story's target. The story's is back as it was when the run ends.
+  if (G.mastery?.run) return G.goHere && isFinite(G.goHere.x) ? { x: G.goHere.x, y: G.goHere.y, kind: 'place', label: G.goHere.label || '', ladder: true } : null;
   // The help ladder's own "go here" in step 0 (src/guide.js: G.guide.mark), then anyone else's (G.goHere).
   const gm = G.stage === 0 && G.guide?.mark, at = gm && (isFinite(gm.x) ? gm : gm.ref || gm.at);
   if (at && isFinite(at.x) && isFinite(at.y)) return { x: at.x, y: at.y, kind: 'place', label: gm.label || gm.text || '', ladder: true };

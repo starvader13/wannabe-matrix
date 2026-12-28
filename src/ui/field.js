@@ -24,6 +24,8 @@ const more = () => hudMore();
 for (let i = 0; i <= 40; i++) {
   XY[i * 2] = Math.cos(i * TAU / 40); XY[i * 2 + 1] = Math.sin(i * TAU / 40);
 }
+// A replay or a Trial is on (src/mastery.js MS.run): practice, not the story.
+export const practice = () => !!G.mastery?.run;
 const there = e => e && e.alive !== false && !e.away && !e.out && !e.dying && isFinite(e.x) && isFinite(e.y);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 // The mini-map and the full map live in src/ui/map.js (Batch C); the HUD still asks this file for map().
@@ -468,7 +470,7 @@ function hintTag(c, hint, d, w, h) {
 export function field(c, w, h, scale, d, fl) {
   unit = scale; width = w; height = h;
   edgeTags.length = 0;
-  const mapWho = fl?.who || null; G.markWho = mapWho; setMapWho(mapWho);      // the 3D marks over heads and the map read the same target (src/render3d.js, src/ui/map.js)
+  const mapWho = fl?.who || null; G.markWho = mapWho; setMapWho(practice() ? null : mapWho);      // the 3D marks over heads and the map read the same target (src/render3d.js, src/ui/map.js)
   const p = G.player, hint = G.hint;
   // On a phone a label in the world keeps out from under the thumbs: clear of the vitals and of the buttons.
   keepL = d.touch ? (d.lefty ? 232 : 196) : 0; keepR = d.touch ? (d.lefty ? 196 : 232) : 0;
@@ -477,7 +479,9 @@ export function field(c, w, h, scale, d, fl) {
   const ht = hint && (!p.channel || d.real) && !(turn.banner && d.touch) ? hintTag(c, hint, d, w, h) : null;      // (a desktop keeps its prompt under a banner: Batch H review)
   readOthers();
   if (ht) { const tw = tagWidth(c, ht.str), x = tagX(ht.x, tw, ht.key), y = limit(ht.y, tagTop(), h - 68); taken.push([x - tw / 2 - (ht.key ? 48 : 22), y - 18, x + tw / 2 + 22, y + 30]); }
-  if (!d.real && G.stage >= 4) residents(c, fl, d);
+  // (A replay or a Trial on: the story's marks, its green "Ines · 17m", the way out, rest until the run ends. The
+  // practice's own "go here" is the lesson's gold mark, below.)
+  if (!d.real && G.stage >= 4 && !practice()) residents(c, fl, d);
   if (!d.real) guideMark(c, d);
   if (!d.real) lessonMark(c, d);
   if (ht) tag(c, ht.str, ht.x, ht.y, d.fg, ht.key, true);
