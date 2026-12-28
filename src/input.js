@@ -25,7 +25,21 @@ export const mapEsc = (doc = globalThis.document, now = performance.now()) => !!
 let selfRelease = -1e9;
 export function letGo(doc = globalThis.document, now = performance.now()) {
   if (!doc?.pointerLockElement || !doc.exitPointerLock) return false;
+  relock = choicesUp();                          // let go for a talk's choices: taken back when they close (tryRelock)
   selfRelease = now; doc.exitPointerLock(); return true;
+}
+// The mouse let go over a conversation's choices is captured again by the first move of the mouse once they have
+// closed, where the browser allows it (a page may take back a capture it let go itself); where it does not, the next
+// click captures it, as always. Anything else that wants the pointer free (the pause, the notes) cancels it.
+let relock = false;
+export const relockDue = () => relock;
+export function tryRelock(canvas) {
+  if (!relock) return false;
+  if (shouldRelease()) { if (!choicesUp()) relock = false; return false; }
+  if (locked() || !G.is3d || !G.started || !canvas?.requestPointerLock) return false;
+  relock = false;
+  try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* refused: the next click captures it */ }
+  return true;
 }
 // Should the game let a captured mouse go? Over the notes, a menu, the editor, the feed, the ending, yes; over the full
 // map, no (src/ui/map.js keeps it, so M closes the map and play goes straight on).
@@ -127,7 +141,7 @@ export function initInput(canvas, onFirst) {
       look.dx += x * k; look.dy += y * k * lookFlip('mouse'); look.t = performance.now();
       if (Math.abs(x) + Math.abs(y) > 6) useDevice('keys');     // a real sweep of the mouse, not a nudged desk
       mouse.x = innerWidth / 2; mouse.y = innerHeight / 2;
-    } else if (e.target === canvas) { mouse.x = e.clientX; mouse.y = e.clientY; }
+    } else { if (e.target === canvas) { mouse.x = e.clientX; mouse.y = e.clientY; } tryRelock(canvas); }
   });
   canvas.addEventListener('wheel', e => {
     useDevice('keys');

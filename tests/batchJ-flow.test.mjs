@@ -13,10 +13,9 @@ import { registerHooks } from 'node:module';
 registerHooks({ resolve: (id, ctx, next) => id === 'three' ? { shortCircuit: true, url: new URL('../vendor/three/three.module.js', import.meta.url).href } : next(id, ctx) });
 
 const mem = new Map();
-let refuse = false;                 // the disk is full: setItem throws
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
   getItem: k => mem.get(k) ?? null,
-  setItem: (k, v) => { if (refuse) throw new Error('QuotaExceededError'); mem.set(k, String(v)); },
+  setItem: (k, v) => { mem.set(k, String(v)); },
   removeItem: k => mem.delete(k) } });
 const S = new URL('../src/', import.meta.url).href;
 const { G } = await import(S + 'state.js');
@@ -106,9 +105,9 @@ test('1. a bystander convinced to wake is marked optional; the objective still n
   r.doubt = 3;
   fl = pe.flow();
   assert.equal(fl.step, 2); assert.equal(fl.who, r, 'the wake is still playable');
-  assert.match(fl.text, new RegExp(`^Wake ${r.name} \\(optional\\)`), fl.text);
-  assert.ok(fl.next && IDS.some(id => fl.next.includes(G.residents.find(x => x.authored === id).name)), 'the main objective, kept separately: ' + fl.next);
-  assert.ok(fl.text.includes(fl.next), 'and shown: ' + fl.text);
+  const sixNames = IDS.map(id => G.residents.find(x => x.authored === id).name).join('|');
+  assert.match(fl.text, new RegExp(`^Wake ${r.name} \\(optional\\) · next: (${sixNames}), [^·]+  \\(0 of 6 freed\\)$`), 'one clause, the next of the six, the count: ' + fl.text);
+  assert.doesNotMatch(fl.text, /will come/, 'no wave count beside an optional one');
   // Before she commits: the wake row says so.
   G.dialog = null; pe.residentMenu(r);
   for (let i = 0; i < 10 && G.dialog && G.dialog.idx < G.dialog.pages.length - 1; i++) G.dialog.idx++;
@@ -130,9 +129,38 @@ test('1. walking out a bystander: marked optional, the six still named', () => {
   put(p, { x: r.x + 10, y: r.y });
   const fl = pe.flow();
   assert.equal(fl.step, 4); assert.equal(fl.who, r);
-  assert.match(fl.text, /\(optional\)/, fl.text);
-  assert.ok(fl.next, 'the next of the six is kept: ' + fl.text);
-  r.dazed = r.steady = r.follow = false;
+  assert.match(fl.text, new RegExp(`^Walk ${r.name} \\(optional\\) to the clock tower · next: `), fl.text);
+  // Two walking out, one of them of the six: the six one is named, and stays named as they jostle.
+  const six = G.residents.find(x => x.authored === 'elias');
+  six.dazed = six.steady = six.follow = true;
+  put(six, { x: p.x + 60, y: p.y });
+  const names = new Set();
+  for (let i = 0; i < 6; i++) { put(r, { x: p.x + (i % 2 ? 5 : 90), y: p.y }); put(six, { x: p.x + (i % 2 ? 90 : 5), y: p.y }); names.add(pe.flow().who.name); }
+  assert.deepEqual([...names], [six.name], 'the six one is named, steadily: ' + [...names]);
+  assert.match(pe.flow().text, new RegExp(`^Walk ${six.name} to `), pe.flow().text);
+  six.dazed = six.steady = six.follow = false; r.dazed = r.steady = r.follow = false;
+});
+
+test('1. the main objective keeps the six one she was aimed at, across talks with someone optional (review repro)', () => {
+  stageFour();
+  const six = IDS.map(id => G.residents.find(r => r.authored === id));
+  const by = bystander();
+  put(p, { x: six[0].x + 10, y: six[0].y });
+  assert.equal(pe.flow().who, six[0], 'Cass, the nearest');
+  by.chosen = true; by.doubt = 1; pe.aimAt(by);
+  assert.equal(pe.flow().who, six[0], 'Petra aside: Cass stays');
+  pe.aimAt(six[5]); assert.equal(pe.flow().who, six[5], 'she talks to Mira: Mira');
+  pe.aimAt(by);
+  const fl = pe.flow();
+  assert.equal(fl.who, six[5], 'Petra again: Mira is kept, not Cass: ' + fl.text);
+  assert.match(fl.text, new RegExp(`^Talk to ${six[5].name}, [^·]+ · ${by.name} \\(optional\\) is listening  \\(`), fl.text);
+  // With the six all up and about, she is named as optional in step 1 too.
+  for (const r of six) r.awake = true;
+  assert.match(pe.flow().text, new RegExp(`^Talk to ${by.name} \\(optional\\), `), pe.flow().text);
+  by.doubt = 3;
+  assert.match(pe.flow().text, new RegExp(`^Wake ${by.name} \\(optional\\) · 1 ${'Watcher'} will come`), 'no six left to name: the wave instead');
+  for (const r of six) r.awake = false;
+  by.doubt = 1; by.chosen = false; pe.aimAt(null);
 });
 
 /* ---------- 3: Continue keeps the pistol ---------- */
@@ -152,6 +180,19 @@ test('3. the pistol and its shots survive a checkpoint; an older save has none; 
   Object.assign(p, back.wren);
   assert.equal(p.hadGun, true); assert.equal(p.ammo, 5);
   p.hadGun = false; p.ammo = 0;
+});
+
+test('3. a Trial\'s pistol never reaches the save: it is saved as it stood before the run', async () => {
+  const M = await import(S + 'mastery.js');
+  p.hadGun = true; p.ammo = 8;                    // what the Trial handed her
+  M.MS.run = { snap: { kills: 0, strikes: 0, slack: 60, tips: {}, coins: 4, hadGun: false, ammo: 0 } };
+  try {
+    const back = CP.clean(JSON.parse(JSON.stringify(CP.capture())));
+    assert.equal(back.wren.hadGun, false); assert.equal(back.wren.ammo, 0);
+    M.MS.run.snap.hadGun = true; M.MS.run.snap.ammo = 3;
+    const back2 = CP.clean(JSON.parse(JSON.stringify(CP.capture())));
+    assert.equal(back2.wren.hadGun, true); assert.equal(back2.wren.ammo, 3);
+  } finally { M.MS.run = null; p.hadGun = false; p.ammo = 0; }
 });
 
 /* ---------- 4: Max does not offer a blocked switch ---------- */
@@ -184,12 +225,18 @@ test('4. the camera warning: Max on the line when she can switch; otherwise his 
   P.resetPace();
   assert.equal(SW.whyNot(p), null);
   assert.match(camWarn(c).text, /\{tick\}/, 'free to switch: he asks to be put on');
+  // A passing reason (mid-vault) does not swing it.
+  p.vault = { t: 0 }; assert.equal(SW.whyNot(p)?.code, 'move');
+  assert.match(camWarn(c).text, /\{tick\}/, 'a vault is not a reason to say something else'); p.vault = null;
+  // Put on, he could not loop it anyway (no hack time): not "put me on and I will loop it".
+  G.op.slack = 0;
+  assert.doesNotMatch(camWarn(c).text, /\{tick\}|\{ask1\}/, 'no false promise with no hack time'); G.op.slack = 100;
   // The Warden is on her: the switch is shut. He offers the hack she can ask for from the street.
   G.registrar = { alive: true, leaving: false, kind: 'registrar', x: p.x + 400, y: p.y, hp: 10, maxHp: 10 }; G.wardenWait = false;
   assert.equal(SW.whyNot(p)?.code, 'warden');
   let line = camWarn(c);
   assert.doesNotMatch(line.text, /\{tick\}/, 'no switch offered while it is shut: ' + line.text);
-  assert.match(line.text, /\{ask1\}/, 'the street-side Freeze Camera instead: ' + line.text);
+  assert.equal(line.text, 'Camera on you. Press {ask1} and I will loop it.', 'the street-side Freeze Camera instead');
   // Nothing he can do from here (no hack time): get out of its sight.
   G.op.slack = 0;
   line = camWarn(c);
@@ -217,13 +264,39 @@ test('4. a queued switch offer is checked again when it reaches the screen', () 
   G.registrar = null;
 });
 
+test('4. a camera warning on screen is not cut off by a passing moment; it goes once it has stopped holding a second', () => {
+  const c = camOnHer();
+  G.t += 120; G.registrar = null; G.op.slack = 100;
+  P.resetPace(); P.paceBeat();
+  G.tickLine = null;
+  G.hacks.cool.cam = 0; c.spot = 0; c.gap = 0; c.ph = -G.wt * 6.283 / H.HK.camPeriod;
+  for (let i = 0; i < 12 && !G.tickLine; i++) { P.paceBeat(); H.updateHacks(0.1); }
+  const line = G.tickLine;
+  assert.match(line.text, /\{tick\}/);
+  P.paceLines(0.1, { tickLine: true }); assert.ok(line.shown, 'on screen');
+  // The Warden steps in for half a second, then is gone: the line stays.
+  G.registrar = { alive: true, leaving: false, kind: 'registrar', x: p.x + 400, y: p.y, hp: 10, maxHp: 10 };
+  for (let i = 0; i < 5; i++) { G.t += 0.1; P.paceLines(0.1, { tickLine: true }); }
+  assert.ok(!line.dropped, 'half a second: still up');
+  G.registrar = null;
+  for (let i = 0; i < 3; i++) { G.t += 0.1; P.paceLines(0.1, { tickLine: true }); }
+  assert.ok(!line.dropped && G.tickLine === line, 'and it carries on');
+  // Shut for good: it goes, a little over a second later.
+  G.registrar = { alive: true, leaving: false, kind: 'registrar', x: p.x + 400, y: p.y, hp: 10, maxHp: 10 };
+  for (let i = 0; i < 8; i++) { G.t += 0.1; P.paceLines(0.1, { tickLine: true }); }
+  assert.ok(!line.dropped, '0.8 s: not yet');
+  for (let i = 0; i < 4; i++) { G.t += 0.1; P.paceLines(0.1, { tickLine: true }); }
+  assert.ok(line.dropped, 'over a second: dropped');
+  G.registrar = null;
+});
+
 /* ---------- 5: a mouse click on a choice ---------- */
 
 test('5. a desktop click on an enabled choice runs it; a click that began before the choices does not; number keys stay', async () => {
   const T = await import(S + 'touch.js');
   const { dialog: drawDialog } = await import(S + 'ui/screens.js');
   const { zones, clearZones } = await import(S + 'ui/zones.js');
-  const { useDevice, shouldRelease } = await import(S + 'input.js');
+  const { useDevice, shouldRelease, letGo, relockDue, tryRelock } = await import(S + 'input.js');
   useDevice('keys');
   const noop = () => {};
   const ctx = new Proxy({ measureText: s => ({ width: String(s).length * 8 }), createLinearGradient: () => ({ addColorStop: noop }), createRadialGradient: () => ({ addColorStop: noop }) }, { get: (o, k) => o[k] ?? noop });
@@ -250,6 +323,28 @@ test('5. a desktop click on an enabled choice runs it; a click that began before
     assert.ok(chose === null && G.dialog, 'not a fresh click: nothing chosen');
     pressed.add('Digit1'); updateDialog(); endFrame();
     assert.equal(chose, 0, 'the number keys still choose');
+    // A press held while the talk is swapped for another: its release does nothing in the new one.
+    open(); draw(); updateDialog(); clock += 500;
+    T.mouseDown(row(0).x, row(0).y);
+    open(); draw(); updateDialog(); clock += 500;
+    T.mouseUp(row(0).x, row(0).y); updateDialog(); endFrame();
+    assert.ok(chose === null && G.dialog, 'a release after the swap chooses nothing');
+    // The mouse over a row lights it (a locked one is not lit).
+    assert.equal(T.mouseHover(row(2).x, row(2).y), 2); assert.equal(G.dialog.hover, 2);
+    assert.equal(T.mouseHover(row(1).x, row(1).y), null, 'a locked row is not lit');
+    // Let go over the choices, the capture comes back with the first move of the mouse once they have closed.
+    let asked = 0;
+    const cv = { requestPointerLock() { asked++; } };
+    const doc = { pointerLockElement: cv, exitPointerLock() { doc.pointerLockElement = null; } };
+    const real3d = G.is3d; G.is3d = true;
+    assert.ok(letGo(doc)); assert.ok(relockDue());
+    assert.equal(tryRelock(cv), false, 'not while the choices are up'); assert.equal(asked, 0);
+    G.dialog = null;
+    assert.equal(tryRelock(cv), true); assert.equal(asked, 1, 'taken back');
+    assert.equal(tryRelock(cv), false, 'once');
+    // Let go for the pause instead: not taken back.
+    doc.pointerLockElement = cv; G.help = true; assert.ok(letGo(doc)); assert.ok(!relockDue());
+    G.help = false; G.is3d = real3d;
   } finally { performance.now = real; G.dialog = null; }
 });
 
@@ -282,29 +377,26 @@ test('6. wiping what Control learned: armed on real time, shown on the page, dis
 
 /* ---------- 7: a failed autosave ---------- */
 
-test('7. a failed autosave: one quiet status, retries with backoff, cleared once a write lands', () => {
+test('7. a failed autosave: one quiet status, retries after 5, 10, 20, 40 s, cleared once a write lands', () => {
   G.over = null; G.fade = null; p.ko = 0; G.started = true;
-  refuse = true;
-  CP.checkpoint();
-  const t0 = G.t;
-  for (let i = 0; i < 60; i++) { G.t += 0.05; CP.updateCheckpoint(0.05); }
-  assert.equal(G.saveFail, true, 'the status is up');
-  assert.equal(CP.saveStatus(), "Progress hasn't saved");
-  // Retries back off: count the tries over two minutes of play.
   const tries = [];
   const real = globalThis.localStorage.setItem;
   globalThis.localStorage.setItem = (k, v) => { tries.push(G.t); throw new Error('full'); };
-  for (let i = 0; i < 2400; i++) { G.t += 0.05; CP.updateCheckpoint(0.05); }
-  globalThis.localStorage.setItem = real;
-  assert.ok(tries.length >= 3 && tries.length <= 10, `a few tries, not every frame (${tries.length})`);
-  const gaps = tries.slice(1).map((t, i) => t - tries[i]);
-  assert.ok(gaps.every((g, i) => i === 0 || g >= gaps[i - 1] - 0.1), 'each wait at least as long as the last: ' + gaps.map(g => g.toFixed(1)));
+  try {
+    CP.checkpoint();
+    for (let i = 0; i < 60; i++) { G.t += 0.05; CP.updateCheckpoint(0.05); }
+    assert.equal(tries.length, 1, 'the checkpoint was tried');
+    assert.equal(G.saveFail, true, 'the status is up');
+    assert.equal(CP.saveStatus(), 'Progress not saved');
+    for (let i = 0; i < 4000; i++) { G.t += 0.05; CP.updateCheckpoint(0.05); }
+  } finally { globalThis.localStorage.setItem = real; }
+  const gaps = tries.slice(1).map((t, i) => Math.round(t - tries[i]));
+  assert.deepEqual(gaps.slice(0, 4), [5, 10, 20, 40], 'the waits: ' + gaps);
+  assert.ok(gaps.slice(4).length && gaps.slice(4).every(g => g === 60), 'then once a minute: ' + gaps.slice(4));
   // The disk takes it again: the next try clears the status.
-  refuse = false;
   for (let i = 0; i < 1400 && G.saveFail; i++) { G.t += 0.05; CP.updateCheckpoint(0.05); }
   assert.ok(!G.saveFail, 'cleared'); assert.equal(CP.saveStatus(), '');
   assert.ok(mem.get(CP.SAVE_KEY), 'and the save is there');
-  void t0;
 });
 
 /* ---------- 8: the ending's restart ---------- */
@@ -319,4 +411,8 @@ test('8. the ending says Return to title (New Game and its confirm stay on the t
   try { SC.ending(ctx, 1000, 600); } finally { G.over = null; }
   assert.ok(drawn.some(s => /RETURN TO TITLE/i.test(s)), 'drawn: ' + drawn.filter(s => /AGAIN|TITLE/i.test(s)));
   assert.ok(!drawn.some(s => /START AGAIN/i.test(s)));
+  // A long ending turns pages: NEXT keeps clear of the longer words (a wide font: 11 px a letter).
+  const wide = new Proxy({ measureText: s => ({ width: String(s).length * 11 }) }, { get: (o, k) => o[k] ?? noop });
+  G.over = { win: true, title: 'LONG', lines: Array.from({ length: 120 }, (_, i) => 'A long line of the ending, number ' + i + '.') };
+  try { SC.ending(wide, 1280, 720); assert.ok(G.over.nextX >= G.over.restartEnd + 40, `NEXT starts clear of RETURN TO TITLE: ${G.over.nextX} vs ${G.over.restartEnd}`); } finally { G.over = null; }
 });

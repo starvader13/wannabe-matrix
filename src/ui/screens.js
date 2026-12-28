@@ -64,6 +64,7 @@ function prompt(c, x, y, key, action, fg, bg, accent) {
   const end = Math.max(x + width + (key.length > 1 ? 140 : 194), x + width + 18 + Math.min(220, c.measureText(action).width + action.length * 1.6) + 52);
   line(c, end - 36, y, end, y, accent, 2);
   line(c, end, y, end - 8, y - 7, accent, 2); line(c, end, y, end - 8, y + 7, accent, 2);
+  return end;                                        // where its arrow ends: the next prompt keeps clear of it
 }
 
 function hand(c, seconds, length, tail, width, color) {
@@ -339,7 +340,7 @@ export function dialog(c, w, h, real) {
     return;
   }
   // Without number keys, a marker is moved down the list and the choice confirmed.
-  const chosen = onPad() ? d.sel ?? -1 : touch && d.touching ? d.sel ?? -1 : -1;
+  const chosen = onPad() ? d.sel ?? -1 : touch && d.touching ? d.sel ?? -1 : !touch && d.hover != null ? d.hover : -1;      // (the mouse's row: src/touch.js mouseHover)
   if (touch && !d.locked) {
     // A finger takes a choice directly; this is the way out without choosing (a locked scene has none).
     const lx = right - (d.pages.length > 1 ? 150 : 44);
@@ -451,17 +452,18 @@ export function ending(c, w, h) {
   o.footY = fy;
   if (!touch) {
     o.restartY = fy + 66;
-    prompt(c, x, fy + 66, '{RESTART}', RESTART_WORD, fg, bg, accent);
-    if (n > 1) prompt(c, x + 360, fy + 66, '{ENDPAGE}', turnWord, fg, bg, accent);
+    const end = prompt(c, x, fy + 66, '{RESTART}', RESTART_WORD, fg, bg, accent);
+    o.restartEnd = end; o.nextX = Math.max(x + 360, end + 40);           // (RETURN TO TITLE is longer than START AGAIN was: Batch J review)
+    if (n > 1) prompt(c, o.nextX, fy + 66, '{ENDPAGE}', turnWord, fg, bg, accent);
     return;
   }
   // Only the button itself starts again: a stray thumb on the page does not throw the ending away.
   const ry = Math.min(fy + 74, h - 30);
   o.restartY = ry;
   c.save(); c.translate(x, ry); c.scale(1.5, 1.5);
-  prompt(c, 0, 0, '{RESTART}', RESTART_WORD, fg, bg, accent);
-  zone(c, -8, -24, 330, 48, { key: 'restart', tap() { pressed.add('KeyR'); } });
-  if (n > 1) { label(c, turnWord + (at === n - 1 ? '  ‹' : '  ›'), 360, 0, fg, 'left', 200, 15); zone(c, 340, -24, 200, 48, { key: 'endnext', tap() { o.page = (o.page | 0) + 1; } }); }
+  const end = prompt(c, 0, 0, '{RESTART}', RESTART_WORD, fg, bg, accent), nx = Math.max(360, end + 40);
+  zone(c, -8, -24, Math.min(nx - 30, Math.max(330, end + 16)), 48, { key: 'restart', tap() { pressed.add('KeyR'); } });
+  if (n > 1) { label(c, turnWord + (at === n - 1 ? '  ‹' : '  ›'), nx, 0, fg, 'left', 200, 15); zone(c, nx - 20, -24, 200, 48, { key: 'endnext', tap() { o.page = (o.page | 0) + 1; } }); }
   c.restore();
 }
 

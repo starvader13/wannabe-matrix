@@ -164,7 +164,7 @@ let lastWrite = 0;
 // it is tried again after RETRY seconds of play, each wait longer than the last, until one lands and the status goes
 // (Batch J: a failed autosave said nothing at all).
 export const RETRY = [5, 10, 20, 40, 60];
-export const SAVE_FAIL = "Progress hasn't saved";
+export const SAVE_FAIL = 'Progress not saved';
 let fails = 0, retryAt = Infinity;
 export const saveStatus = () => (G.saveFail ? SAVE_FAIL : '');
 // Write the story now. Returns whether it was kept (a private window or a full disk say no, and the game goes on).
