@@ -395,7 +395,10 @@ const GOLD = '#ffd27a';
 
 // The ending is measured before it is drawn: the words shrink a step at a time until they fit above the footer and
 // the restart button, and an ending still too long is turned in pages (Enter, A or a tap on NEXT). The footer and
-// START AGAIN are always on screen.
+// RETURN TO TITLE are always on screen.
+// The ending's way out: back to the title, where Continue, New Game and its confirm are (Batch J: it said START AGAIN
+// and then the title offered Continue).
+export const RESTART_WORD = 'RETURN TO TITLE';
 const TIERS = [[20, 27, 12], [18, 24, 9], [16, 21, 7], [15, 19, 5]];
 const HEAD = 173;                                      // from the top line to the first line of the words
 export function endingLayout(c, o, w, h, touch = onTouch()) {
@@ -448,7 +451,7 @@ export function ending(c, w, h) {
   o.footY = fy;
   if (!touch) {
     o.restartY = fy + 66;
-    prompt(c, x, fy + 66, '{RESTART}', 'START AGAIN', fg, bg, accent);
+    prompt(c, x, fy + 66, '{RESTART}', RESTART_WORD, fg, bg, accent);
     if (n > 1) prompt(c, x + 360, fy + 66, '{ENDPAGE}', turnWord, fg, bg, accent);
     return;
   }
@@ -456,7 +459,7 @@ export function ending(c, w, h) {
   const ry = Math.min(fy + 74, h - 30);
   o.restartY = ry;
   c.save(); c.translate(x, ry); c.scale(1.5, 1.5);
-  prompt(c, 0, 0, '{RESTART}', 'START AGAIN', fg, bg, accent);
+  prompt(c, 0, 0, '{RESTART}', RESTART_WORD, fg, bg, accent);
   zone(c, -8, -24, 330, 48, { key: 'restart', tap() { pressed.add('KeyR'); } });
   if (n > 1) { label(c, turnWord + (at === n - 1 ? '  ‹' : '  ›'), 360, 0, fg, 'left', 200, 15); zone(c, 340, -24, 200, 48, { key: 'endnext', tap() { o.page = (o.page | 0) + 1; } }); }
   c.restore();

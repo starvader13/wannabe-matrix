@@ -15,6 +15,7 @@ import { messages, controls, announce, subtitleShade, takeTurns, filingVeil, fil
 import { markRead, skipRead } from './readpages.js';
 import { initPaint, rect, safe, label, BONE, RED, textUnit } from './ui/paint.js';
 import { getSetting } from './settings.js';
+import { saveStatus } from './checkpoint.js';
 import { turnBoxes } from './ui/boxes.js';
 import { clearZones } from './ui/zones.js';
 import { pad as thumbs, captionAt } from './touch.js';
@@ -87,6 +88,9 @@ function currentStep() {
 
 // A checkpoint was just written: a small word in the top corner, held a moment, then gone.
 function savedMark(c, w, d) {
+  const x0 = !d.touch ? w - 30 : d.lefty ? d.corner + 94 : w - d.corner - 2, y0 = d.touch ? 18 + 92 * PH / PW + 24 : 12;
+  // The last write failed (src/checkpoint.js): one quiet line in the same corner until a write lands.
+  if (saveStatus()) { c.save(); c.globalAlpha = 0.75; label(c, saveStatus(), x0, y0, BONE, 'right', 260, 10); c.restore(); return; }
   const age = G.t - (G.savedAt ?? -99);
   if (!(age >= 0 && age < 2.4)) return;
   c.save(); c.globalAlpha = age < 1.6 ? Math.min(1, age * 5) : (2.4 - age) / 0.8;

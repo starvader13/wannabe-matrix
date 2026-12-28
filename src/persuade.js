@@ -600,7 +600,7 @@ function sleeperMenu(a, conv, line, lead = '') {
   }
   const free = a.authored === 'ines' && story().inesLie;
   options.push(
-    { label: G.stage === 6 ? `Wake them · ${Nm.control} sends no one now` : free ? `Wake her · ${Nm.control} will send no one` : `Wake them · ${Nm.control} will send ${n} ${Nm.watcher}${n > 1 ? 's' : ''}`, disabled: !!block, note: block || 'hold still beside them', fn() {
+    { label: G.stage === 6 ? `Wake them · ${Nm.control} sends no one now` : free ? `Wake her · ${Nm.control} will send no one` : `Wake them · ${Nm.control} will send ${n} ${Nm.watcher}${n > 1 ? 's' : ''}`, disabled: !!block, note: block || (optional(a) ? 'optional · not one of the six' : 'hold still beside them'), fn() {
       G.dialog = null;
       emit('wakeStart', a);                          // the lessons (src/lessons.js L9)
       // A blow in the first half breaks it off; past halfway it holds (src/player.js, firm).
@@ -937,48 +937,77 @@ function out(r) {
 // (G.goal under six) counts everyone.
 export const freedCount = () => freedSplit(G.freed, G.goal).named;
 
+// Someone outside the six (a bystander she chose to talk to): welcome to walk out, but the district does not hang on
+// them, so every line about them says "(optional)" and the next of the six is named beside it (Batch J: "Wake Petra",
+// "Defend Petra", "Walk Petra" read exactly as a rescue that counts, and the count then said "· 1 other"). Adrian
+// is his own story, and a short test game counts everyone: neither is marked.
+export const optional = r => !!r && G.goal >= IDS.length && !r.authored && !r.kin;
+const OPT = ' (optional)';
+
 export function flow() {
   const p = G.player, tail = `  (${freedWords(G.freed, G.goal)})`;
   if (G.stage < 4 || !p) return { step: 0, who: null, left: 0, text: '' };
+  const near = list => list.reduce((b, r) => (!b || dist(r, p) < dist(b, p) ? r : b), null);
+  const asleep = G.residents.filter(r => sleeper(r) && !r.away && r.doubt !== undefined);
+  const six = IDS.map(id => asleep.find(r => r.authored === id)).filter(Boolean);
+  const waiting = six.find(r => r.authored === 'bas' && r.challenged && !r.shown);      // where the arcade run waits
+  // The main objective, kept apart: the next of the six, and where (the one the marker was on, if it is one of them).
+  // (Kept on the same one while they can still be talked to, as the marker is: not flicking between two as she walks.)
+  const nextOf = () => {
+    const ok = r => !!r && six.includes(r) && !(r.shutT > 0);
+    const who = waiting || (ok(flowAim) ? flowAim : ok(mainAim) ? mainAim : near(six.filter(r => !(r.shutT > 0)))) || six[0] || null;
+    if (who) mainAim = who;
+    return who;
+  };
+  const next = () => { const who = nextOf(); return !who ? '' : who === waiting ? 'Bas is waiting at the arcade' : `${who.name}, ${placeWord(who)}`; };
+  // An optional one's line: marked, and the next of the six after it.
+  const opt = (r, text, withNext = true) => {
+    if (!optional(r)) return { text, next: '' };
+    const n = six.length ? next() : '';
+    return { text: text.replace(r.name, r.name + OPT) + (withNext && n ? ` · then ${n}` : ''), next: n };
+  };
   const s = G.stand;
   if (s) {
     // One clause, and the one being defended's state in it: grabbed (and how long the grip has left), or the wave.
     const left = (s.n - s.spawned) + waveAlive(s.id), g = s.who.grab;
     const state = g ? `grabbed · ${Math.max(1, Math.ceil(ESC.grab - g.t))}s` : s.phase === 'warn' ? `${s.n} ${s.n === 1 ? Nm.watcher : Nm.watchers} coming`
       : `${left} ${left === 1 ? Nm.watcher : Nm.watchers} left`;
-    return { step: 3, who: s.who, left, text: `Defend ${s.who.name} · ${state}` };
+    // (No "then" in a fight: the fight is the thing now. The next of the six is still kept, for the HUD.)
+    return { step: 3, who: s.who, left, ...opt(s.who, `Defend ${s.who.name} · ${state}`, false) };
   }
-  const near = list => list.reduce((b, r) => (!b || dist(r, p) < dist(b, p) ? r : b), null);
   const steady = near(G.residents.filter(r => r.dazed && r.steady && live(r)));
   if (steady) {
     const where = G.exitDoor ? 'the clock tower, or the door Max opened' : G.tempExit > 0 ? 'the clock tower, or your front door' : 'the clock tower';
-    return { step: 4, who: steady, left: 0, text: (steady.stay ? `Fetch ${steady.name}, then ${where}` : `Walk ${steady.name} to ${where}`) + tail };
+    const o = opt(steady, steady.stay ? `Fetch ${steady.name}, then ${where}` : `Walk ${steady.name} to ${where}`);
+    return { step: 4, who: steady, left: 0, text: o.text + tail, next: o.next };
   }
-  const asleep = G.residents.filter(r => sleeper(r) && !r.away && r.doubt !== undefined);
   // Convinced and ready to wake: one of the six, or someone she chose to talk to. A bystander a fright in the street
   // talked round does not take the objective by themselves (Batch H: "Wake Maren" out of nowhere).
   const ready = near(asleep.filter(r => r.doubt >= 3 && !tooDeep(r) && (r.authored || r.chosen)));
   if (ready && inesAsks(ready)) return { step: 2, who: ready, left: 0, text: `Answer ${ready.name}` + tail };
   if (ready && ready.authored === 'ines' && story().inesLie) return { step: 2, who: ready, left: 0, text: `Wake ${ready.name} · nobody will come` + tail };
-  if (ready) return { step: 2, who: ready, left: 0, text: `Wake ${ready.name} · ${waveSize()} ${waveSize() > 1 ? Nm.watchers : Nm.watcher} will come` + tail };
+  if (ready) {
+    const o = opt(ready, `Wake ${ready.name} · ${waveSize()} ${waveSize() > 1 ? Nm.watchers : Nm.watcher} will come`);
+    return { step: 2, who: ready, left: 0, text: o.text + tail, next: o.next };
+  }
   // The six close to waking are named until they are out; after that, anyone who will listen.
-  const six = IDS.map(id => asleep.find(r => r.authored === id)).filter(Boolean);
   const top = Math.max(0, ...asleep.filter(r => !r.kin).map(r => r.doubt));
-  const waiting = six.find(r => r.authored === 'bas' && r.challenged && !r.shown);      // where the arcade run waits
   // One name, the one the marker is over, and where they are (Batch H: six names and no places). It stays on them
-  // while they can still be talked to; the one she last talked to takes it over.
+  // while they can still be talked to; the one she last talked to takes it over. One outside the six she talked to
+  // does not take it from the six (Batch J): the six are named, and they are said beside it, as optional.
   const open = r => !!r && sleeper(r) && !r.away && !(r.shutT > 0) && asleep.includes(r);
   const aimed = flowAim && open(flowAim) && (six.includes(flowAim) || flowAim.chosen) ? flowAim : null;
-  const who = waiting || aimed || near(six.filter(r => !(r.shutT > 0))) || near(asleep.filter(r => !r.kin && r.doubt === top && !(r.shutT > 0)));
-  if (who) flowAim = who;
+  const aside = aimed && optional(aimed) && six.length ? aimed : null;
+  const who = waiting || (aside ? nextOf() : aimed) || near(six.filter(r => !(r.shutT > 0))) || near(asleep.filter(r => !r.kin && r.doubt === top && !(r.shutT > 0)));
+  if (who && !aside) flowAim = who;
   const more = six.filter(r => r !== who).length, rest = more ? ` · ${more} more asleep` : '';
   const text = waiting ? `Bas is waiting at the arcade${rest}` : who && (six.includes(who) || who.chosen) ? `Talk to ${who.name}, ${placeWord(who)}${rest}`
     : six.length ? `${stillAsleep(six.map(r => r.name))} · talk to them` : 'Convince a sleeper: talk, make your case, point at what does not add up';
-  return { step: 1, who, left: 0, text: text + tail };
+  return { step: 1, who, left: 0, text: text + (aside ? ` · ${aside.name}${OPT} is listening` : '') + tail };
 }
 // Who step 1's objective names: kept while they can still be talked to, so the name does not flick between two people
 // as she walks (src/persuade.js residentMenu: the one she talks to takes it).
-let flowAim = null;
+let flowAim = null, mainAim = null;            // mainAim: the next of the six, named beside an optional one
 export const aimAt = a => { flowAim = a || null; };
 
 // Where someone is, in a few words, for the objective: a door they stand at, the square, a park, else the part of town.

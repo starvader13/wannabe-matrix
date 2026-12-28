@@ -5,7 +5,7 @@
 // the whole cluster once Shades come, Argus's calls behind one button. Menus and conversations are touched directly:
 // whatever draws a row says where it is (src/ui/zones.js) and a finger on it is that row.
 import { G, roleCount } from './state.js';
-import { addSource, device, useDevice, look, onForget } from './input.js';
+import { addSource, device, useDevice, look, onForget, choicesUp } from './input.js';
 import { context } from './pad.js';
 import { getSetting, lookScale, lookFlip, recall, keep } from './settings.js';
 import { view, onView, watchView } from './view.js';
@@ -648,9 +648,10 @@ export function initTouch(canvas, first) {
   document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('#loom')) stop(e); });
 
   // The mouse can click the same rows a finger can (the settings, the pause menu, Continue and New game).
-  canvas.addEventListener('mousedown', e => { if ((G.menu || (!G.started && hasChoice())) && e.button === 0 && now() - (look.touchT ?? -1e9) > 900) { points.delete('mouse'); const pt = uiDown('mouse', e.clientX - view.x, e.clientY - view.y); if (pt) pt.mouse = true; } });
+  // And a conversation's choices (Batch J: on a desktop a click on a choice did nothing; only the number keys chose).
+  canvas.addEventListener('mousedown', e => { if (now() - (look.touchT ?? -1e9) > 900) mouseDown(e.clientX - view.x, e.clientY - view.y, e.button); });
   addEventListener('mousemove', e => { if (points.has('mouse')) touchMove('mouse', e.clientX - view.x, e.clientY - view.y); });
-  addEventListener('mouseup', e => { if (points.has('mouse')) uiUp('mouse', e.clientX - view.x, e.clientY - view.y); });
+  addEventListener('mouseup', e => mouseUp(e.clientX - view.x, e.clientY - view.y));
 
   // Leaving the game (another app, another tab, the phone turned upright) pauses it, and lets go of everything.
   onForget(touchClear);                                      // (the window lost: src/input.js lets go of the keys, this of the fingers)
@@ -661,6 +662,18 @@ export function initTouch(canvas, first) {
   if (tall) { if (tall.addEventListener) tall.addEventListener('change', turned); else tall.addListener?.(turned); }
 }
 const now = () => performance.now();
+// Where a mouse press is a press on a row: a menu, the title's choice, or a conversation's choices once they are up.
+// A press that went down before the choices came (the click that turned the last page) is not one: only a fresh
+// click on a row takes it (and src/ui.js still asks for the choices to have been up a moment). Elsewhere a click
+// stays what it was: the next page of a talk, a punch on the street.
+export function mouseDown(x, y, button = 0) {
+  if (button !== 0 || !(G.menu || (!G.started && hasChoice()) || choicesUp())) return null;
+  points.delete('mouse');
+  const pt = uiDown('mouse', x, y);
+  if (pt) pt.mouse = true;
+  return pt;
+}
+export function mouseUp(x, y) { if (points.has('mouse')) uiUp('mouse', x, y); }
 // A mouse press on a menu row: the same path as a finger, without becoming "touch" (the hints stay the keyboard's).
 function uiDown(id, x, y) {
   const z = zoneAt(x, y, 0);

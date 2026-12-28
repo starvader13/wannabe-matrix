@@ -983,8 +983,12 @@ export function updateStory(dt) {
     updatePlaceGuide(dt, lead, !!G.dialog || !!G.fade || !!p.auto);
     const line = placeLine(lead);
     // A lead done (the lamp's speech heard): its line goes with it, not twenty seconds later when the next one's comes.
-    if (G.guide.lead !== was && was) G.objective = '';
-    if (line || (G.stage === 1 && !G.dreamed)) G.objective = line;
+    // (Not while she chose to stay and the stranger is away: the café walk owns the line until she is back, updateStay.
+    // Batch J: the stranger hidden ended her lead, and the café line was cleared the moment it went up.)
+    if (!(stay && G.oda?.hidden)) {
+      if (G.guide.lead !== was && was) G.objective = '';
+      if (line || (G.stage === 1 && !G.dreamed)) G.objective = line;
+    }
   }
   if (real) {
     if (G.stage === 1 && !G.dreamed && hall.outT > 32) takenBack('');       // half a minute, and Lethe has you again

@@ -165,6 +165,8 @@ function frame(dt = 1 / 30) {
 
 const say = (...a) => console.log(...a);
 const press = code => pressed.add(code);
+// A blow's hitstop holds keys until it thaws (src/main.js): a key pressed then lands a few frames late, as in the browser.
+const thaw = () => { for (let i = 0; i < 30 && G.hitstop > 0; i++) frame(); };
 const run = (secs, each) => { for (let i = 0; i < secs * 30; i++) { if (each) each(i); frame(); } };
 const until = (cond, secs, each) => { for (let i = 0; i < secs * 30 && !cond(); i++) { if (each) each(i); frame(); } return !!cond(); };
 const adv = () => { for (let i = 0; i < 14 && G.dialog && !(G.dialog.options && G.dialog.idx === G.dialog.pages.length - 1); i++) { press('KeyE'); frame(); } };
@@ -406,7 +408,7 @@ if (!G.bodyOff) {
 // Argus's seat, and the console
 {
   quiet();                                       // no Watcher left on her from the minutes above: this is about the seat
-  press('Tab'); frame(); assert.equal(G.control, 'tick'); assert.equal(G.realm, 'real');
+  thaw(); press('Tab'); frame(); assert.equal(G.control, 'tick'); assert.equal(G.realm, 'real');
   // Tab sits him down at his console and puts him straight on the street feed (src/switching.js). Before he and Iris
   // have met he stays on the line; after, F stands him up in the Hall.
   assert(G.watch, 'Max starts on the street feed'); press('KeyF'); frame(); assert(G.watch, 'before they have met, F keeps him on the line');
@@ -415,15 +417,15 @@ if (!G.bodyOff) {
   put(hall.me, { x: hall.console.x + 10, y: hall.console.y + 20 }); hall.grace = 99; frame();
   assert.equal(G.hint.kind, 'console'); press('KeyE'); frame();
   assert.equal(consoleOpen(), false); assert.equal(G.code, false, 'no page to draw on: the editor stays shut');
-  press('Tab'); frame(); assert.equal(G.control, 'wren'); assert.equal(G.realm, 'sim');
+  thaw(); press('Tab'); frame(); assert.equal(G.control, 'wren'); assert.equal(G.realm, 'sim');
   quiet();
   // a Drone catches Argus: he is down for 45 seconds and so are his threads (after the moment before he can be played again)
-  assert(until(() => !(G.swapCd > 0), 3)); press('Tab'); frame(); assert.equal(G.control, 'tick');
+  assert(until(() => !(G.swapCd > 0), 3)); thaw(); press('Tab'); frame(); assert.equal(G.control, 'tick');
   const mark = fed.length, w = hall.wardens[0];
   assert(until(() => G.control === 'wren', 4, () => { hall.grace = 0; put(hall.me, { x: w.x + Math.cos(w.facing) * 70, y: w.y + Math.sin(w.facing) * 70 }); }), 'the Drone sees Max');
   assert(said(/caught Max/, mark)); assert(G.op.down > 43);
   G.hold = 0; G.op.slack = 100; press('Digit1'); frame(); assert.equal(G.hold, 0, 'no thread answers while Max is down');
-  press('Tab'); frame(); assert.equal(G.control, 'wren', 'and Tab does not reach him');
+  thaw(); press('Tab'); frame(); assert.equal(G.control, 'wren', 'and Tab does not reach him');
   assert(until(() => G.op.down <= 0, 46, calm)); assert(said(/Max is back at the console/, mark));
   until(() => !(p.ko > 0), 5, calm);           // a Shade may have stepped out of Tobiah meanwhile (src/rescues.js)
   const back = fed.length; press('Digit1'); frame();
@@ -831,13 +833,13 @@ assert(everFloated.has('+1 doubt'), 'a landed argument shows its pip over their 
 // from three out, someone at the camp wavers: Argus goes and talks to them
 function steadyTheDoubter() {
   if (!G.doubt || G.doubt === 'done') return;
-  quiet(); until(() => !(G.swapCd > 0), 3); press('Tab'); frame(); assert.equal(G.control, 'tick');
+  quiet(); until(() => !(G.swapCd > 0), 3); thaw(); press('Tab'); frame(); assert.equal(G.control, 'tick');
   if (G.watch) { press('KeyF'); frame(); }     // he sits down at the console: up, to walk to the lamp
   put(hall.me, { x: hall.camp.x + 20, y: hall.camp.y - 20 }); hall.grace = 99; frame();
   if (G.hint && G.hint.kind === 'douse') { press('KeyE'); frame(); frame(); }
   assert.equal(G.hint.kind, 'doubt'); press('KeyE'); frame(); adv();
   choose(/The truth/); assert.equal(G.doubt, 'done');
-  press('Tab'); frame(); assert.equal(G.control, 'wren');
+  thaw(); press('Tab'); frame(); assert.equal(G.control, 'wren');
   say('D. the doubter stays');
 }
 

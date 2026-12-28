@@ -22,7 +22,7 @@ import { initTraffic, updateTraffic, cars } from './traffic.js';
 import { initModel, toggleModel, MODEL } from './mind/model.js';
 import { openMap } from './ui/map.js';
 import { tickFight } from './mind/fight.js';
-import { initLearning, resetLearning } from './mind/learn.js';
+import { initLearning, wipeKey, watchWipe } from './mind/learn.js';
 import { frameDue, frameWait, frameNow, refreshMs, watchBattery } from './quality.js';
 import { makeLoop, screenRate } from './loop.js';
 import { loading } from './loading.js';
@@ -283,14 +283,17 @@ function step(now) {
       if (!G.menu && pageOn() && (G.notesPage || 0) === 0) pageTook = pageKeys();      // the LESSONS page: replay, a Trial
       if (hit('ArrowRight','KeyD','PageDown')) G.notesPage++;
       if (hit('ArrowLeft','KeyA','PageUp')) G.notesPage--;
-      // X twice: forget what Lethe has learned about how she fights (the save too).
+      // X twice: forget what Lethe has learned about how she fights (the save too). Real time, not the paused game
+      // clock; the page shows it armed, and turning the page disarms it (src/mind/learn.js wipeKey).
+      watchWipe(true, G.notesPage | 0);
       if (hit('KeyX')) {
-        if (G.t - (G.forgetAt ?? -9) < 3) { G.forgetAt = -9; resetLearning(); feed(`${Nm.control} has forgotten how you fight. The ${Nm.watchers} start from nothing.`, 'good'); }
-        else { G.forgetAt = G.t; feed(`Press {wipe} again to wipe what ${Nm.control} has learned about you.`); }
+        if (wipeKey(G.notesPage | 0) === 'wiped') feed(`${Nm.control} has forgotten how you fight. The ${Nm.watchers} start from nothing.`, 'good');
+        else feed(`Press {wipe} again to wipe what ${Nm.control} has learned about you.`);
       }
       if (hit('PadCalm')) calm();                // a pad has no spare button on the street, so the switch lives on this page
     }
   }
+  if (!G.help || G.menu) watchWipe(false);        // the notes closed, or a menu over them: the wipe disarms
   // Help is a pause: the keys under it wait.
   // Esc on the street: the mouse is let go and the pause menu comes up (src/ui/menu.js), and nothing else this frame.
   if (G.started && !G.over && !G.dialog && !G.code && !G.help && !wasHelp && escPause()) { /* paused */ }
