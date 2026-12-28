@@ -3,7 +3,7 @@
 // Use in an isolated Node process, from the game directory.
 import {registerHooks} from 'node:module';
 
-let ms=1000, frame, draws=0, seed=321;
+let ms=1000, frame, draws=0, seed=+(process.env.SCENE_SEED||321);
 const noop=()=>{},canvas=()=>{
  const ctx=new Proxy({
     measureText:s=>({width:String(s).length*8}),

@@ -23,3 +23,28 @@ export function turnBoxes() {
 }
 // For tests: forget every claim.
 export function clearBoxes() { now.length = 0; last.length = 0; }
+
+// Keep a box drawn over the world (a speech plate, a word over a head) whole on the glass (Batch I: a resident's line at
+// the left edge of a phone showed as "…uesday." on a dark plate cut by the screen's edge). x, y: where its middle wants
+// to be; w, h: its size; sw, sh: the screen; m: the margin it keeps; safe: a notch or home bar's insets { l, r, t, b }.
+// Returns its middle, moved in as little as it takes. All in the same pixels.
+export function onGlass(x, y, w, h, sw, sh, m = 6, safe = null) {
+  const l = m + (safe?.l || 0), r = sw - m - (safe?.r || 0), t = m + (safe?.t || 0), b = sh - m - (safe?.b || 0);
+  const cx = w >= r - l ? (l + r) / 2 : Math.min(r - w / 2, Math.max(l + w / 2, x));
+  const cy = h >= b - t ? (t + b) / 2 : Math.min(b - h / 2, Math.max(t + h / 2, y));
+  return { x: cx, y: cy };
+}
+// A speech plate's place: over the speaker (x, y), on the glass, and above any plate already drawn there this frame (a
+// later line stands over an earlier one, never across it). plates: [{ x, y, w }] so far, this one is added. h: the
+// plate's height; u: the lettering scale.
+export function placeSpeech(x, y, w, h, plates, sw, sh, u = 1, safe = null) {
+  let at = onGlass(x, y, w, h, sw, sh, 6 * u, safe);
+  for (let k = 0; k < 4; k++) {
+    const over = plates.find(b => Math.abs(b.x - at.x) < (b.w + w) / 2 + 4 * u && Math.abs(b.y - at.y) < h + 3 * u);
+    if (!over) break;
+    at = onGlass(at.x, over.y - h - 4 * u, w, h, sw, sh, 6 * u, safe);
+    if (Math.abs(at.y - over.y) < h) break;            // no room above: stop rather than loop
+  }
+  plates.push({ x: at.x, y: at.y, w });
+  return at;
+}

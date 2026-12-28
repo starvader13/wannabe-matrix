@@ -5,7 +5,7 @@ import { zone } from './zones.js';
 import { title as saved, titleRows, hasChoice, pickRow, doneText } from '../checkpoint.js';
 import { drawIcon } from './glyphs.js';
 import { footer } from '../script/climax.js';
-import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe, tapUnits, zoomText } from './paint.js';
+import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe, tapUnits, zoomText, fit } from './paint.js';
 import { Nm, Up } from '../names.js';
 
 // Two lines cut to the same measure. The I shares the proportions of the sweep hand.
@@ -120,8 +120,9 @@ function titleBase(c, w, h) {
   c.clip();
   wordmark(c, 0, 0);
   c.restore();
-  text(c, 'Everyone here logged in years ago.', x, h / 2 + 98, 23, BONE, 400, 'left', 480, SERIF);
-  text(c, 'Nobody logged out.', x, h / 2 + 128, 23, BONE, 'italic 400', 'left', 400, SERIF);
+  const tag = TAGLINE[touch ? 'touch' : 'keys'];
+  text(c, 'Everyone here logged in years ago.', x, h / 2 + tag[0], 23, BONE, 400, 'left', 480, SERIF);
+  text(c, 'Nobody logged out.', x, h / 2 + tag[1], 23, BONE, 'italic 400', 'left', 400, SERIF);
   const choice = hasChoice();                        // Continue and New game are drawn live, over the sheet
   if (touch) {
     // No strip of keys: there are none. The one instruction, at a size a thumb can read.
@@ -160,6 +161,34 @@ function quiet(c, x, y, action, fg, dir = 0) {
   c.lineWidth = 2; c.lineCap = c.lineJoin = 'round'; c.stroke();
   label(c, action, x + 56, y + 1, fg, 'left', 220, 15);
 }
+// The title's rows: where a row's note goes under its button (noteAt, from the button's middle) and how far the next row
+// stands below a row with a note (pitch). noteH: the note's drawn size; gap: the least room around it; both in the rows'
+// own units. A button is 34 tall (prompt), so its edge is 17 from its middle. Never closer than the layout always was.
+export const TITLE_GAP = 8;
+export function titleRowsLayout(touch, ask, noteH, gap) {
+  const was = touch ? 26 : ask ? 26 : 30, wasPitch = touch ? 54 : ask ? 58 : 68;
+  const noteAt = Math.max(was, 17 + gap + noteH / 2);
+  return { noteAt, pitch: Math.max(wasPitch, noteAt + noteH / 2 + gap + 17) };
+}
+// The tagline's two lines, from the middle of the sheet. On glass a little higher, to leave the rows their room.
+export const TAGLINE = { keys: [98, 128], touch: [80, 110] };
+// Where the rows go on glass, in the sheet's units: the scale k they are drawn at and the first row's middle y. h: the
+// sheet's height; noted: a row carries a note; head: a line over the first row (an ending reached, the question);
+// footInset: a home bar's inset. The stack keeps TITLE_GAP CSS px from the tagline above and 12 CSS px (plus the inset)
+// from the foot, nearest its old place (h / 2 + 168); from 1.3 down to 1.05 until it fits.
+export function titleStack(h, noted, head, footInset = 0) {
+  const tagBottom = h / 2 + TAGLINE.touch[1] + fit(23) / 2, foot = h - tapUnits(12) - footInset;
+  let out = null;
+  for (const k of [1.3, 1.2, 1.1, 1.05]) {
+    const gap = tapUnits(TITLE_GAP) / k, noteH = fit(13);
+    const { pitch } = titleRowsLayout(true, false, noteH, gap);
+    const above = (head ? 27 + fit(11) / 2 : 17) * k, below = ((noted ? pitch : 54) + 17) * k;
+    const lo = tagBottom + tapUnits(TITLE_GAP) + above, hi = foot - below;
+    out = { k, y: Math.max(lo, Math.min(h / 2 + 168, hi)) };
+    if (lo <= hi) return out;
+  }
+  return out;
+}
 // Continue / New game (and, once New game is chosen, the question). Keys and the pad move the filled key between
 // the rows; on glass both rows are buttons, the first filled. Each row can be clicked or tapped (src/touch.js).
 function titleChoice(c, w, h) {
@@ -170,17 +199,26 @@ function titleChoice(c, w, h) {
     else if (done) label(c, done, x, h / 2 + 166, '#e1d6bf', 'left', 520, 11);         // an ending reached (src/checkpoint.js doneInfo)
     return;
   }
-  const rows = titleRows(), k = touch ? 1.3 : 1;
-  c.save(); c.translate(x, h / 2 + (touch ? 168 : 182)); c.scale(k, k);
+  const rows = titleRows();
+  // On glass the rows are drawn larger (1.3) for a thumb, and stand between the tagline and the foot of the screen with a
+  // real gap above and below (Batch I): on a short phone they shrink a little rather than crowd either.
+  const { k, y: y0 } = touch ? titleStack(h, rows.some(r => r.note), !!(done && !saved.confirm) || saved.ask, safe.b * (titleW || w) / w) : { k: 1, y: h / 2 + 182 };
+  c.save(); c.translate(x, y0); c.scale(k, k);
   if (saved.ask) label(c, 'ONE THING FIRST  /  HOW DO YOU LIKE TO LEARN?', 0, -27, '#e1d6bf', 'left', 420, 11);      // New Game's last question (src/checkpoint.js)
   else if (done && !saved.confirm) label(c, done, 0, -27, '#e1d6bf', 'left', 420, 11);      // an ending reached, over Continue
+  // A row's note sits a real gap under its button, and the next row a real gap under the note, whatever the 12 px floor
+  // and the Text size make of the note (Batch I: on a phone the floor grew the saved game's line until it touched the
+  // CONTINUE button above it and the NEW GAME row below). gap: TITLE_GAP CSS px, in the units of this scaled layer.
+  const { noteAt, pitch } = titleRowsLayout(touch, saved.ask, fit(13), tapUnits(TITLE_GAP) / k);
+  let y = 0;
   rows.forEach((r, i) => {
     // On glass the first row is filled, except in the question, where the safe answer is.
     // (The question's rows carry a note each: a little closer, so the second clears the strip of keys below.)
-    const y = i ? (touch ? 54 : saved.ask ? 58 : 68) : 0, on = touch && !saved.confirm ? i === 0 : i === saved.sel, fg = r.danger ? RED : BONE;
+    if (i) y += rows[i - 1].note ? pitch : (touch ? 54 : saved.ask ? 58 : 68);
+    const on = touch && !saved.confirm ? i === 0 : i === saved.sel, fg = r.danger ? RED : BONE;
     if (on) prompt(c, 0, y, '{CONFIRM}', r.name, fg, INK, RED); else quiet(c, 0, y, r.name, r.danger ? RED : '#fff5dcb8', touch && !saved.confirm ? 0 : Math.sign(i - saved.sel));
-    if (r.note) text(c, r.note, 0, y + (touch ? 26 : saved.ask ? 26 : 30), 13, r.danger ? '#ffb4a6' : '#e1d6bf', 500, 'left', 420);
-    zone(c, -10, y - 24, 400, r.note ? 62 : 48, { key: 'title' + (saved.ask ? 'a' : saved.confirm ? 'q' : '') + i, tap() { pickRow(i); } });
+    if (r.note) text(c, r.note, 0, y + noteAt, 13, r.danger ? '#ffb4a6' : '#e1d6bf', 500, 'left', 420);
+    zone(c, -10, y - 24, 400, r.note ? Math.max(62, noteAt + fit(13) / 2 + 24) : 48, { key: 'title' + (saved.ask ? 'a' : saved.confirm ? 'q' : '') + i, tap() { pickRow(i); } });
   });
   c.restore();
 }

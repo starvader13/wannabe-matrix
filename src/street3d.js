@@ -24,11 +24,12 @@ export const HOLE = { IN: 0.3, OUT: 0.62, TALL: 2.2, GAP: 0.4, FADE: 0.45, NEAR:
 export const DITHER = `
   float lensB2(vec2 a) { a = floor(a); return fract(a.x / 2. + a.y * a.y * .75); }
   float lensB8(vec2 a) { return lensB2(.25 * a) * .0625 + lensB2(.5 * a) * .25 + lensB2(a); }\n`;
-const sight = { eye: new THREE.Vector3(), to: new THREE.Vector3(), sx: 0, sz: 0, on: false, air: false, dt: 0, last: 0, foe: false, foeTo: new THREE.Vector3(), fx: 0, fz: 0 };
+const sight = { eye: new THREE.Vector3(), to: new THREE.Vector3(), sx: 0, sz: 0, on: false, air: false, fight: false, dt: 0, last: 0, foe: false, foeTo: new THREE.Vector3(), fx: 0, fz: 0 };
 const wp = new THREE.Vector3(), fp = new THREE.Vector3();
 // air: she is in a jump, a slide, a climb or a fall. The camera sweeps past things then; they only cross the view.
-export function aimLens(camera, x, y, z, on, air = false, foe = null) {
-  wp.set(x, y, z); sight.eye.copy(camera.position); sight.on = !!on; sight.air = !!air;
+// fight: the shot is framing a fight (SEE.fight).
+export function aimLens(camera, x, y, z, on, air = false, foe = null, fight = false) {
+  wp.set(x, y, z); sight.eye.copy(camera.position); sight.on = !!on; sight.air = !!air; sight.fight = !!(on && fight);
   // The hole has half faded in by GAP + FADE / 2 short of her; the sight line stops there too.
   const d = wp.distanceTo(sight.eye); sight.to.copy(wp).lerp(sight.eye, Math.min(1, (HOLE.GAP + HOLE.FADE * 0.5) / Math.max(d, 1e-3)));
   // Across the picture, flat on the ground: where her shoulders are.
@@ -57,8 +58,8 @@ export function seeThrough(m, see = NONE) {
   m.onBeforeCompile = function (s, r) {
     before.call(this, s, r);
     Object.assign(s.uniforms, lens); s.uniforms.uSee = see;
-    s.vertexShader = 'uniform float uSee; varying float vSee; varying float vNear;\n#ifdef USE_INSTANCING\nattribute float aSee; attribute float aNear;\n#endif\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      #ifdef USE_INSTANCING
+    s.vertexShader = 'uniform float uSee; varying float vSee; varying float vNear;\n#if defined(USE_INSTANCING) || defined(LENS_VERTEX)\nattribute float aSee; attribute float aNear;\n#endif\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #if defined(USE_INSTANCING) || defined(LENS_VERTEX)
         vSee = aSee; vNear = aNear;
       #else
         vSee = uSee; vNear = 0.;
@@ -118,10 +119,15 @@ const OUTLINE = [[0, 0.75], [0, -0.6], [0.22, 0.2], [-0.22, 0.2]];
 // One thing's hole, a frame on. o: { see: how far open, 0..1; dwell: seconds it has been in the way }.
 // It must stand in the way for `wait` before it starts to open, so a post she runs past is left whole, and that
 // clock does not run while she is in the air: nothing new opens during a jump. Then it opens and closes by easing.
-export const SEE = { wait: 0.22, open: 0.16, close: 0.24 };
-export function seeStep(o, hit, air, dt) {
-  if (!hit) o.dwell = 0; else if (!air) o.dwell += dt;
-  const go = hit && (o.see > 0 || o.dwell > SEE.wait), k = o.see + ((go ? 1 : 0) - o.see) * (1 - Math.exp(-dt / (go ? SEE.open : SEE.close)));
+// In a fight (fight: the shot is framing someone she is fighting) Iris's body is the picture: a pole or a sign that comes
+// between the lens and her opens after only `fight.wait`, faster, and in the air too (Batch I: a corner's street sign and
+// its pole hid her whole dodge, the hole held shut for the length of the jump and the wait after it). A post a dodge
+// sweeps past may open for a moment then; in a fight that is the lesser harm.
+export const SEE = { wait: 0.22, open: 0.16, close: 0.24, fight: { wait: 0.05, open: 0.09 } };
+export function seeStep(o, hit, air, dt, fight = false) {
+  if (!hit) o.dwell = 0; else if (!air || fight) o.dwell += dt;
+  const wait = fight ? SEE.fight.wait : SEE.wait, open = fight ? SEE.fight.open : SEE.open;
+  const go = hit && (o.see > 0 || o.dwell > wait), k = o.see + ((go ? 1 : 0) - o.see) * (1 - Math.exp(-dt / (go ? open : SEE.close)));
   o.see = k < 0.004 && !go ? 0 : k;
   return o;
 }
@@ -204,14 +210,52 @@ export function inCrown(box, at, eye, pad = CROWN_EYE.pad) {
   return eye.x > box[at] - pad && eye.x < box[at + 3] + pad && eye.y > box[at + 1] - pad && eye.y < box[at + 4] + pad &&
     eye.z > box[at + 2] - pad && eye.z < box[at + 5] + pad;
 }
+// Many things merged into one mesh, one draw (the corner signs: every junction's pair of street-name blades): each has its
+// own hole and near veil all the same, carried on its vertices (aSee, aNear, read by the shader under LENS_VERTEX). Batch I:
+// the blades stood in no lens at all, and a corner's sign hid Iris's dodge in a fight (Mercer Street). parts, in tiles:
+// [{ box: [x0, y0, z0, x1, y1, z1] (what is in the way), post: the same for its pole, or null (near the glass, the whole
+// part veils with its pole, as a lamp's head does), from, count (its vertices) }].
+const merged = [];
+export const _merged = merged;                       // (for tools and checks)
+export const _lensDebug = { sight, blocks: (box, at) => blocks(box, at) };
+export function watchMerged(mesh, parts) {
+  const g = mesh.geometry, n = g.attributes.position.count;
+  for (const k of ['aSee', 'aNear']) { const a = new THREE.BufferAttribute(new Float32Array(n), 1); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); }
+  for (const m of [].concat(mesh.material)) { m.defines = { ...(m.defines || {}), LENS_VERTEX: '' }; seeThrough(m); }
+  mesh.userData.see = { parts: parts.map(p => ({ ...p, see: 0, dwell: 0, near: 0, nDwell: 0 })) };
+  merged.push(mesh);
+  return mesh;
+}
+// One hole for many things that share a material and are part of bigger meshes (the café awnings: one striped cloth for
+// each part of town, on many buildings). The hole is only ever cut in front of Iris in the picture, so one number for all
+// of them is enough: it opens while any of their boxes (tiles, [x0, y0, z0, x1, y1, z1]) is in the way. Batch I: an
+// awning between the lens and Iris at a café front hid a fight; only a look from high up had thinned it.
+const shared = [];
+export const _shared = shared;                       // (for tools and checks)
+export function shareLens(m) {
+  const see = { value: 0 };
+  seeThrough(m, see); shared.push({ m, see, boxes: [], dwell: 0 });
+  return m;
+}
+export function shareBox(m, box) { shared.find(e => e.m === m)?.boxes.push(box); }
+// A thing that hangs off a pole (a banner, userData.hangs): near the glass it veils as if it reached the ground, like the
+// pole it is on.
+const hung = new Float32Array(6);
+function postBox(o, box, at) {
+  if (!o.userData.hangs) return [box, at];
+  for (let k = 0; k < 6; k++) hung[k] = box[at + k];
+  hung[1] = Math.min(hung[1], 0.2);
+  return [hung, 0];
+}
 // Once a frame, after the camera is aimed and before the cars are drawn. Real time: a hole still opens in bullet time.
 export function seeProps() {
   const now = performance.now(), dt = sight.dt = Math.min(0.05, sight.last ? (now - sight.last) / 1000 : 0.016); sight.last = now;
+  const fl = Math.hypot(sight.to.x - sight.eye.x, sight.to.z - sight.eye.z) || 1, fx = (sight.to.x - sight.eye.x) / fl, fz = (sight.to.z - sight.eye.z) / fl;
   for (const o of watched) {
     const w = o.userData.see, a = w.see.array;
     if (w.stamp !== o.instanceMatrix.version) boxes(o, w);
     let changed = false, nChanged = false;
-    const na = w.near.array, fl = Math.hypot(sight.to.x - sight.eye.x, sight.to.z - sight.eye.z) || 1, fx = (sight.to.x - sight.eye.x) / fl, fz = (sight.to.z - sight.eye.z) / fl;
+    const na = w.near.array;
     // One thing is several meshes (a lamp post's pole, its head, its bulb): copy i of each is the same post. The veil is
     // decided for the post as a whole, so a lamp's head (too small to count as thin furniture on its own) fades with its
     // pole, not left as a bright stippled blob against the glass (the Chrome QA).
@@ -221,17 +265,35 @@ export function seeProps() {
       let close = false;
       if (w.crown === undefined) w.crown = [].concat(o.material).some(m => m.userData.crown);
       if (w.crown) close = sight.on && inCrown(w.box, i * 6, sight.eye);
-      else if (sight.on) for (const q of kin) { const qw = q.userData.see; if (qw.stamp !== q.instanceMatrix.version) boxes(q, qw); if (nearPost(qw.box, i * 6, sight.eye, fx, fz, fl)) { close = true; break; } }
+      else if (sight.on) for (const q of kin) { const qw = q.userData.see; if (qw.stamp !== q.instanceMatrix.version) boxes(q, qw); const [pb, at] = postBox(q, qw.box, i * 6); if (nearPost(pb, at, sight.eye, fx, fz, fl)) { close = true; break; } }
       if (close || na[i] !== 0) {
-        own.see = na[i]; own.dwell = w.nDwell[i]; seeStep(own, close, sight.air, dt);
+        own.see = na[i]; own.dwell = w.nDwell[i]; seeStep(own, close, sight.air, dt, sight.fight);
         w.nDwell[i] = own.dwell; if (own.see !== na[i]) { na[i] = own.see; nChanged = true; }
       } else w.nDwell[i] = 0;
       if (!hit && a[i] === 0) { w.dwell[i] = 0; continue; }
-      own.see = a[i]; own.dwell = w.dwell[i]; seeStep(own, hit, sight.air, dt);
+      own.see = a[i]; own.dwell = w.dwell[i]; seeStep(own, hit, sight.air, dt, sight.fight);
       w.dwell[i] = own.dwell; if (own.see !== a[i]) { a[i] = own.see; changed = true; }
     }
     if (changed) w.see.needsUpdate = true;
     if (nChanged) w.near.needsUpdate = true;
+  }
+  for (const e of shared) {
+    const hit = sight.on && e.boxes.some(b => blocks(b, 0));
+    if (!hit && e.see.value === 0) { e.dwell = 0; continue; }
+    own.see = e.see.value; own.dwell = e.dwell; seeStep(own, hit, sight.air, dt, sight.fight); e.see.value = own.see; e.dwell = own.dwell;
+  }
+  for (const o of merged) {
+    const g = o.geometry, A = g.attributes.aSee, N = g.attributes.aNear;
+    for (const p of o.userData.see.parts) {
+      const hit = sight.on && blocks(p.box, 0), close = sight.on && !!p.post && nearPost(p.post, 0, sight.eye, fx, fz, fl);
+      if (close || p.near !== 0) {
+        own.see = p.near; own.dwell = p.nDwell; seeStep(own, close, sight.air, dt, sight.fight); p.nDwell = own.dwell;
+        if (own.see !== p.near) { p.near = own.see; N.array.fill(p.near, p.from, p.from + p.count); N.needsUpdate = true; }
+      } else p.nDwell = 0;
+      if (!hit && p.see === 0) { p.dwell = 0; continue; }
+      own.see = p.see; own.dwell = p.dwell; seeStep(own, hit, sight.air, dt, sight.fight); p.dwell = own.dwell;
+      if (own.see !== p.see) { p.see = own.see; A.array.fill(p.see, p.from, p.from + p.count); A.needsUpdate = true; }
+    }
   }
 }
 
@@ -422,7 +484,7 @@ export function carDamage(v, c, dt) {
   if (v.coat !== detail.clearcoat) { v.coat = detail.clearcoat; const m = v.by.Paint; if (m?.isMeshPhysicalMaterial) { m.clearcoat = v.coat ? 1 : 0; m.needsUpdate = true; } }
   // Its hole opens only while it stands between the eye and Iris.
   const hit = gap < 17 && sight.on && carBlocks(c);
-  if (hit || v.u.uSee.value) { own.see = v.u.uSee.value; own.dwell = v.dwell || 0; seeStep(own, hit, sight.air, sight.dt); v.u.uSee.value = own.see; v.dwell = own.dwell; } else v.dwell = 0;
+  if (hit || v.u.uSee.value) { own.see = v.u.uSee.value; own.dwell = v.dwell || 0; seeStep(own, hit, sight.air, sight.dt, sight.fight); v.u.uSee.value = own.see; v.dwell = own.dwell; } else v.dwell = 0;
   for (let i = 0; i < 3; i++) {
     const d = c.dents && c.dents[i], D = v.u.uDent.value[i];
     if (!d || !(c.hurt > 0)) { D.w = 0; continue; }
