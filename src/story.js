@@ -103,7 +103,7 @@ const RANK_AT = [0, 1, 2, 3, 4, 5];
 const ACTS = SP.ACT_TEXT;
 const exitPoint = () => ({ x: plaza.tower.x - 80, y: plaza.tower.y });
 
-function setStage(s) {
+export function setStage(s) {        // (exported for the tests: tests/uxI-msg2.test.mjs plays the step-5 opening)
   G.stage = s;
   const p = G.player;
   checkpoint();                                   // every step of the story is a checkpoint
@@ -790,7 +790,7 @@ export function initStory() {
   } });
   listen('wallDown', n => {
     const w = WALLS[n - 1];
-    banner({ title: w.name + ' IS DOWN', text: `Deep calls for ${w.opens} are open. ${Nm.max} can keep ${n} for good.`, kicker: `CLEARANCE ${n} OF 5` });
+    banner({ title: w.name + ' IS DOWN', text: `Deep calls for ${w.opens} are open. ${Nm.max} can keep ${n} for good.`, kicker: `CLEARANCE ${n} OF 5`, how: true });
     G.stutter = Math.max(G.stutter, 1.6); sfx('glitch');
     tally(n < 5 ? 'Something of mine just stopped working. I am sure it is nothing.' : `You are in my hands now, ${Nm.max}. Please be careful with them. I have had to be.`, 10);
   });

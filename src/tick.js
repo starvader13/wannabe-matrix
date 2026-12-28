@@ -77,15 +77,29 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again
   const naming = !urgent && maxUnnamed();
   if (naming) text = (intro ?? MAX_INTRO()) + text;
   if (!again && !urgent && !key && saidLately(text)) return false;
-  if (key) { if (G.t - (k.said.get(key) ?? -999) < gap) return false; k.said.set(key, G.t); }
+  const was0 = key ? k.said.get(key) : undefined, t = G.t;
+  if (key) { if (G.t - (was0 ?? -999) < gap) return false; k.said.set(key, G.t); }
   lastSaid.set(text, G.t);
   const f = k.offer, was = G.tickLine;              // his offer's line put aside: what it had left is owed to it
   if (f?.said && was === f.said && was.until > G.t) f.owed = Math.max(f.owed || 0, was.until - G.t);
   const line = { text, until: G.t + dur + (naming ? 2 : 0), t0: G.t, urgent, again, now, story };
   if (dl != null) line.dl = dl;
   if (still) line.while = still;
-  // (A line that never played did not introduce him: the next one says who he is.)
-  if (naming) { (G.story ??= {}).maxNamed = true; line.onDrop = () => { if (G.story && !line.seen) G.story.maxNamed = false; }; }
+  if (naming) (G.story ??= {}).maxNamed = true;
+  // A line dropped before anyone saw it (src/pace.js) was never said: it does not count against saying it again, a
+  // line that never played did not introduce him (the next one says who he is), and one he logs is put back at the
+  // top of the feed, fresh, so it is not lost without a word (Batch I review).
+  line.undo = () => {
+    if (line.seen) return;
+    if (lastSaid.get(text) === t) lastSaid.delete(text);
+    if (key && k.said.get(key) === t) { if (was0 == null) k.said.delete(key); else k.said.set(key, was0); }
+    if (naming && G.story) G.story.maxNamed = false;
+    if (log) {
+      const row = G.feed.find(f => f.text === `${Nm.max}: ` + text);
+      if (row) { G.feed.splice(G.feed.indexOf(row), 1); }
+      feed(`${Nm.max}: ` + text);
+    }
+  };
   sayLine('tickLine', line);
   if (log) feed(`${Nm.max}: ` + text);
   return line;

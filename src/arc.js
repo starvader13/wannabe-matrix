@@ -190,7 +190,7 @@ export function keeperArrives(K) {
   G.beat = null; a.queue.length = 0; a.keeper = 1; a.owed = 0;
   if (K && cut) { K.maxHp = Math.round(K.maxHp * (1 - cut)); K.hp = K.maxHp; feed(`The Warden arrives ${Math.round(cut * 100)}% lighter: the seams you pulled were part of it.`, 'good'); }
   look({ r: 520, dur: 2.2 });
-  if (K && K.host && K.host.kin) think(ARRIVAL.think, 9, { story: true, while: () => G.stage === 5 });           // it is wearing her father
+  if (K && K.host && K.host.kin) think(ARRIVAL.think, 9, { story: true, first: true, while: () => G.stage === 5 });           // it is wearing her father
   tickSay(ARRIVAL.argus, { dur: 9, log: true, story: true, while: () => G.stage === 5 && !!G.registrar });      // (story: the script's own lines wait longer, src/pace.js)
 }
 

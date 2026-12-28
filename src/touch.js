@@ -66,6 +66,7 @@ let clock = 0, lastTap = null;                // seconds of play the pad has see
 // Every button wears its name until the player has used it a few times; a button that has just been unlocked is
 // shown off for a few seconds first. Both are remembered between visits. 'Keep button names' in Settings holds them.
 const NAMES = { dodge: 'DODGE', strike: 'STRIKE', kick: 'KICK', focus: 'FOCUS', shoot: 'SHOOT', stop: 'STOP', tick: 'HACKS', swap: 'IRIS', max: Up.max };
+export const PLATES = NAMES;                  // (what a hint may call a button: tests/uxI-msg.test.mjs)
 let met = null, used = null;
 const intro = new Map(), fade = new Map();
 let introT = 0;

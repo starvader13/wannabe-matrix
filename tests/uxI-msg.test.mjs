@@ -88,7 +88,6 @@ test('a line about this moment waits 3 s at most; a fight tip 1.5 s, and it is l
   assert.equal(tip.dl, P.PACE.tip);
   run(1.7, {});
   assert.equal(tip.dropped, 'late'); assert.ok(gone, 'the tip is free to fire again (src/story.js resets tips[id])');
-  assert.match(src('story.js'), /now: true, tip: true, onDrop: \(\) => \{ tips\[id\] = false; \}/, 'the fight tips use it');
 });
 
 test('a line whose moment has passed (while) is dropped the frame it stops holding', () => {
@@ -130,17 +129,33 @@ test('a line from another step of the story, not on screen, is dropped when the 
 
 /* ---------- A3, A5, A6: banners (src/banners.js) ---------- */
 
-test('news not up within 8 s of being asked for is dropped (A3: PUT BACK came back 15 s later)', () => {
+test('news waits behind other banners without going stale; pushed off unread, it comes back only while it still holds (A3)', () => {
   reset();
-  BN.banner({ title: 'FLYING KICK', text: 'x' }, 'teach'); G.t += 0.5;
-  G.stand = { who: {} };                           // the teaching banner waits out a defence; the news does not
-  BN.banner({ title: 'RAVI WAS PUT BACK TO SLEEP', text: 'y' }, 'news');
-  assert.match(G.banner.title, /PUT BACK/, 'news takes the screen from a lesson');
-  G.t += 2; BN.updateBanners();
+  let holds = true;
   BN.banner({ title: 'CONTROL HEARD', text: 'z' }, 'urgent');
-  G.t += BN.NEWS_FRESH + 1; BN.updateBanners();
-  G.banner = null; BN.updateBanners();
-  assert.ok(!BN.bannerQueued(/PUT BACK/), 'not brought back once old');
+  BN.banner({ title: 'RAVI WAS PUT BACK TO SLEEP', text: 'Talk to them again.', how: true, holds: () => holds }, 'news');
+  for (let t = 0; t < 11.5; t += 0.1) { G.t += 0.1; BN.updateBanners(); if (t > 4.95 && t < 5.05) BN.banner({ title: 'EVERYONE STOPS', text: 'y' }, 'urgent'); }
+  assert.match(G.banner?.title || '', /PUT BACK/, 'up after 11 s behind two warnings: time under a banner is not waiting');
+  G.t += 1; BN.banner({ title: 'CONTROL HEARD · 2', text: 'w' }, 'urgent');
+  assert.ok(BN.bannerQueued(/PUT BACK/), 'pushed off unread: back in the queue');
+  holds = false;
+  for (let t = 0; t < 7; t += 0.1) { G.t += 0.1; BN.updateBanners(); }
+  assert.ok(!/PUT BACK/.test(G.banner?.title || '') && !BN.bannerQueued(/PUT BACK/), 'no longer true (they are awake): not shown again');
+});
+
+test('plain news is old after 8 s of a free screen (time under another banner does not count)', () => {
+  reset(); frame({});
+  G.dialog = null;
+  BN.banner({ title: 'A', text: 'x' }, 'urgent');
+  BN.banner({ title: 'B NEWS', text: 'y' }, 'news');
+  for (let t = 0; t < 5.9; t += 0.1) { G.t += 0.1; BN.updateBanners(); }
+  assert.ok(BN.bannerQueued(/B NEWS/), 'still waiting under the banner');
+  G.t += 0.2; BN.updateBanners();
+  assert.match(G.banner?.title || '', /B NEWS/, 'up once the screen is free');
+  const fold = { title: 'F1', text: 'a', kicker: 'RANK   /   2 OF 6' }, fold2 = { title: 'F2', text: 'b', kicker: 'ACT' };
+  reset(); G.stand = { who: {} };
+  BN.banner(fold, 'teach'); BN.banner(fold2, 'teach'); G.stand = null; BN.updateBanners();
+  assert.equal(G.banner.kicker, undefined, 'a folded card does not wear one banner\'s kicker over both');
 });
 
 test('a teaching banner waits out the Warden and a talk, and is dropped once its step has passed (A6)', () => {
@@ -181,79 +196,96 @@ test('a line being read holds the next banner (teach 6 s, news 3 s at most), not
 
 /* ---------- A4: phone words (src/prompts.js) ---------- */
 
-// The labels on a phone's buttons (src/touch.js NAMES, src/ui/hud's MENU, the gold offer, the close X).
-const ON_SCREEN = ['DODGE', 'STRIKE', 'KICK', 'FOCUS', 'SHOOT', 'STOP', 'HACKS', 'IRIS', 'MAX', 'Interact', 'Fighters', 'Menu', 'gold', 'Close'];
-test('every touch hint names a button by a label that is on the screen (A4)', () => {
+// A hint on glass calls a button by the word on its plate (src/touch.js PLATES; the fighters' pill reads FIGHTERS), or,
+// for a button that wears no fixed word, says what it is: the action button (it wears the action, Talk or Open), the
+// menu and close icons. His offer is named by its own label while one is up.
+const { PLATES } = await import(S + 'touch.js');
+const CALLED = new Set([...Object.values(PLATES), 'FIGHTERS'].map(n => `the ${n.toUpperCase()} button`));
+const DESCRIBED = new Set(['the action button', 'the \u2261 button', 'the \u2715 button']);
+test('every touch hint names a button by the label on its plate, or describes one that has none (A4)', () => {
   const was = device.kind; device.kind = 'touch'; device.epoch = (device.epoch || 0) + 1;
   try {
+    G.tick = null;
     for (const name of Object.keys(PR.PROMPTS)) {
       const said = PR.spoken(`Press {${name}}.`);
-      const named = [...said.matchAll(/the (\w+) button/g)].map(m => m[1]);
-      for (const n of named) assert.ok(ON_SCREEN.some(l => l.toUpperCase() === n.toUpperCase()), `{${name}} on a phone says "${said}": no button reads ${n}`);
-      assert.doesNotMatch(said, /Max's button|Max button \d|the Tick/i, `{${name}}: an old name`);
+      for (const m of said.matchAll(/the (\S+) button/g)) {
+        const phrase = m[0];
+        assert.ok(CALLED.has(phrase.replace(/the (\S+) button/, (a, w) => `the ${w.toUpperCase()} button`)) || DESCRIBED.has(phrase), `{${name}} on a phone says "${said}": no button reads ${m[1]}`);
+      }
+      assert.doesNotMatch(said, /gold|Interact|Menu button|Close button|Max's button|Max button \d|the Tick/i, `{${name}}: a name no button wears`);
     }
     assert.equal(PR.spoken('{tick}'), 'the MAX button');
-    assert.equal(PR.spoken('{ask5}'), 'the HACKS button, then 5');
-    assert.equal(PR.spoken('Press {offer}.'), 'Tap the gold button.');
+    assert.equal(PR.spoken('{ask5}'), 'the HACKS button, then number 5');
     assert.equal(PR.spoken('Press {fighter}.'), 'Tap HACKS and choose Fighters.');
     assert.equal(PR.spoken('{wren}'), 'the IRIS button');
-  } finally { device.kind = was; device.epoch++; }
+    assert.equal(PR.spoken('Press {offer}.'), "Tap Max's offer.", 'no offer up: what it is');
+    G.t = 50; G.tick = { offer: { label: 'DOOR OUT', until: 55 } };
+    assert.equal(PR.spoken('Press {offer}.'), 'Tap DOOR OUT.', 'one up: the label on its pill');
+    G.t = 56;
+    assert.equal(PR.spoken('Press {offer}.'), "Tap Max's offer.", 'gone again');
+  } finally { device.kind = was; device.epoch++; G.tick = null; }
 });
 
 /* ---------- A14: pages read before (src/readpages.js) ---------- */
 
-test('a page read before can be skipped, up to the first new page; the page with the choices never is (A14)', () => {
+test('pages read before: skipped one at a time to the first new page, never past the choices; keyed by scene and speaker (A14)', () => {
   RP.forgetPages();
-  const d = { pages: ['One.', 'Two.', 'Three.', 'Choose.'], idx: 0, options: [{ label: 'a' }] };
+  const d = { speaker: 'Ruth', pages: ['One.', 'Two.', 'Three.', 'Choose.'], idx: 0, options: [{ label: 'a' }] };
+  G.dialog = d;
   assert.equal(RP.canSkip(d), false, 'nothing read yet');
-  RP.markRead('One.'); RP.markRead('Two.');
-  assert.equal(RP.canSkip(d), true);
-  assert.equal(RP.skipTo(d), 2, 'to the first page not read');
-  RP.markRead('Three.'); RP.markRead('Choose.');
-  assert.equal(RP.skipTo(d), 3, 'to the choices, never past them');
-  d.idx = 3; assert.equal(RP.canSkip(d), false);
-  const e = { pages: ['One.', 'Two.'], idx: 0 };
-  assert.equal(RP.skipTo(e), -1, 'all read, no choices: to the end');
-  assert.ok(RP.readBefore('Two.'), 'kept');
-  RP.forgetPages(); assert.ok(!RP.readBefore('Two.'));
+  RP.markRead(d, 0); RP.markRead(d, 1);
+  assert.equal(RP.skipRead(d), 2); assert.equal(d.idx, 2, 'to the first page not read');
+  RP.markRead(d, 2); RP.markRead(d, 3);
+  assert.equal(RP.skipRead(d), 1); assert.equal(d.idx, 3, 'to the choices, never past them');
+  assert.equal(RP.canSkip(d), false);
+  // The same words from someone else, or in another scene, are another page.
+  assert.equal(RP.readBefore({ speaker: 'Max', pages: ['One.'], idx: 0 }), false);
+  assert.equal(RP.readBefore({ scene: 'hall', speaker: 'Ruth', pages: ['One.'], idx: 0 }), false);
+  // A page's onPage may change what follows: the next is judged on what is there then.
+  const e = { speaker: 'Ruth', pages: ['One.', 'Two.', 'x'], idx: 0, onPage(dd) { if (dd.idx === 1) dd.pages[2] = 'Brand new.'; } };
+  RP.markRead(e, 0); RP.markRead(e, 1); RP.markRead(e, 2);
+  G.dialog = e; RP.skipRead(e);
+  assert.equal(e.idx, 2, 'stopped at the page onPage put there'); assert.equal(G.dialog, e);
+  // All read, no choices: the talk ends and its onEnd runs.
+  let ended = false;
+  const f = { speaker: 'Ruth', pages: ['One.', 'Two.'], idx: 0, onEnd() { ended = true; } };
+  G.dialog = f; RP.skipRead(f);
+  assert.ok(ended && G.dialog === null);
+  RP.forgetPages(); assert.ok(!RP.readBefore(f, 0));
+});
+
+test('Esc keeps its old meaning in a talk; Z skips pages read before (src/ui.js updateDialog)', async () => {
+  const UI = await import(S + 'ui.js');
+  const { pressed, endFrame } = await import(S + 'input.js');
+  RP.forgetPages();
+  const d = { speaker: 'Ruth', pages: ['One.', 'Two.', 'Three.'], idx: 0, onEnd: () => {} };
+  RP.markRead(d, 0); RP.markRead(d, 1);
+  G.dialog = d; pressed.add('Escape'); UI.updateDialog(); endFrame();
+  assert.equal(G.dialog, d, 'Esc on a talk with an ending does not skip or close it (as before)');
+  assert.equal(d.idx, 0);
+  pressed.add('KeyZ'); UI.updateDialog(); endFrame();
+  assert.equal(d.idx, 2, 'Z: past the two read pages');
+  const free = { speaker: 'Bas', pages: ['Hi.'], idx: 0, onEnd: null };
+  RP.markRead(free, 0);
+  G.dialog = free; pressed.add('Escape'); UI.updateDialog(); endFrame();
+  assert.equal(G.dialog, null, 'Esc still closes a talk that may be closed');
+  RP.forgetPages();
 });
 
 /* ---------- A13: the hint ladder on Continue (src/guide.js) ---------- */
 
-test('after a Continue the hint ladder starts at rung 1, a new game at 0 (A13)', () => {
+test('the hint ladder starts at rung 1 when marked resumed, a new game at 0 (A13; Continue itself: uxI-msg2)', () => {
   reset(); G.clues = []; G.stage = 0;
   const leads = [['clock', 1]];
   GD.resetGuide(); GD.updateGuide(0.1, leads);
   assert.equal(G.guide.rung, 0, 'new game: no nudge yet');
   GD.resetGuide().resume = true; GD.updateGuide(0.1, leads);
   assert.equal(G.guide.rung, 1, 'Continue: the first nudge at once');
-  assert.match(src('story.js'), /resetGuide\(\)\.resume = true/, 'resumeStory sets it');
 });
-
-/* ---------- A12, A15: the story's own words ---------- */
 
 test('while Control has her hands the objective says so, then that they are hers again (A12)', () => {
   assert.equal(ST.STAY_WORDS.held, 'Control has your hands. It is walking you to the café');
   assert.equal(ST.STAY_WORDS.back, 'Your hands are your own again');
-  assert.match(src('story.js'), /p\.auto && !stay && !\(p\.autoLock > 0\)/, 'no "fifteen seconds" taunt while her hands are locked');
-});
-
-test('the camp meeting is in the objective, not only a line up for 0.4 s (A15)', () => {
-  assert.equal(ST.MEETING_TAIL, '  ·  the camp is meeting at the lamp');
-  assert.match(src('story.js'), /meetingCalled\(\)\) G\.objective \+= MEETING_TAIL/);
-});
-
-test("Max's steady line does not repeat the banner, and is said only while they follow; his defence call ends with the defence (A3, A15)", () => {
-  const tk = src('tick.js');
-  assert.match(tk, /tickSay\('Good\. Now the tower\. I have your back the whole way\.', \{ key: 'steady', while: /);
-  assert.doesNotMatch(tk, /is steady\. Now the tower/i);
-  assert.match(tk, /key: 'stand', now: true, while: \(\) => G\.stand\?\.who === a/);
-});
-
-test('the stage-5 banner comes after Ruth\'s talk, and the Warden lines hold only in step 5 (A5)', () => {
-  const s = src('story.js'), arc = src('arc.js');
-  assert.match(s, /story: true, while: \(\) => G\.stage === 5/);
-  assert.match(arc, /story: true/);
 });
 
 test('the pacing limits catch the old pacing: a late line, a lost line (tools/ux/pacing.mjs, A11)', async () => {

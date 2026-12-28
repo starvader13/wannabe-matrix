@@ -60,7 +60,7 @@ const MAP = {
   // (A, up and down: the LESSONS page's rows, replay and Trials: src/mastery.js pageKeys.)
   help: { VIEW: 'PadSettings', B: 'Escape', START: 'Escape', LB: 'PageUp', RB: 'PageDown', DL: 'PageUp', DR: 'PageDown', SL: 'PageUp', SR: 'PageDown', X: 'KeyX', Y: 'PadCalm',
     A: 'NavOk', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
-  dialog: { A: 'NavOk', B: 'Escape', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
+  dialog: { A: 'NavOk', B: 'Escape', X: 'KeyZ', DU: 'NavUp', DD: 'NavDown', SU: 'NavUp', SD: 'NavDown' },
   hall: { A: 'KeyE', B: 'KeyE', Y: 'KeyC', START: 'KeyH', VIEW: 'Tab', R3: 'PadCenter' },      // Y: the camp panel (src/ui/camp.js)
   // Max on his feet: B (like View) is the way back to Iris, X sits him down at the console (src/switching.js).
   tick: { A: 'KeyE', B: 'Tab', X: 'KeyF', START: 'KeyH', VIEW: 'Tab', Y: 'KeyO', R3: 'PadCenter' },

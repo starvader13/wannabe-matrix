@@ -274,8 +274,8 @@ export function dialog(c, w, h, real) {
     label(c, pick('{NEXT}   CONTINUE', '{NEXT}   CONTINUE', 'TAP TO CONTINUE'), right, h - 34, color, 'right', 200, 13);
     // A page read before (src/readpages.js): it can be skipped, with every read page after it (Batch I).
     if (canSkip(d)) {
-      label(c, pick('{BACK}   SKIP, READ BEFORE', '{BACK}   SKIP, READ BEFORE', 'SKIP, READ BEFORE'), x, h - 34, dim, 'left', 240, 12);
-      if (touch) zone(c, x - 12, h - 34 - Math.max(44, tapUnits()) / 2, 240, Math.max(44, tapUnits()), { key: 'skip', tap() { pressed.add('Escape'); } });
+      label(c, pick('{SKIP}   SKIP · ALREADY READ', '{SKIP}   SKIP · ALREADY READ', 'SKIP · ALREADY READ'), x, h - 34, dim, 'left', 260, 12);
+      if (touch) zone(c, x - 12, h - 34 - Math.max(44, tapUnits()) / 2, 260, Math.max(44, tapUnits()), { key: 'skip', tap() { pressed.add('KeyZ'); } });
     }
     return;
   }

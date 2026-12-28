@@ -107,7 +107,8 @@ export function takeTurns(d) {
   // for it (Batch I: "Its shoulder drew back..." once came half a minute after the shoulder). A warning of his still
   // goes first.
   // (first: a thought that comes before whatever the voices say about it, her waking from the dream.)
-  turn.tip = !turn.banner && !talk && !turn.cine && !!th && (th.now || th.first) && G.t < th.until && !th.dropped && !(turn.now && tk.urgent);
+  // (Only for its read time: then it is an ordinary thought, and the voices it held go on; Batch I review.)
+  turn.tip = !turn.banner && !talk && !turn.cine && !!th && (th.now || th.first) && unread(th) && !(turn.now && tk.urgent);
   if (turn.tip) { wait(tl, dt); if (!turn.now) { wait(tk, dt); held(tk, dt); } }
   turn.voice = turn.on && !turn.banner && !turn.tip && !d.real && ((tl && G.t < tl.until) || (tk && G.t < tk.until && !p.away));
   // Max before Control (what he says is for now), but a line of Control's already on screen and not yet read is let
@@ -136,29 +137,27 @@ const urgent = f => f.tone === 'bad' || f.tone === 'warn';
 // A line Max is saying (src/tick.js tickSay with log) is kept in the feed for later, but not shown twice at once.
 export const spoken = f => !!G.tickLine && G.t < G.tickLine.until && f.text === `${Nm.max}: ${G.tickLine.text}`;
 // The phone's one-line feed, when it is the feed's turn: one row at a time, oldest first, each up long enough to read
-// (src/pace.js readFor); a warning or a loss goes straight up. A row that waited PACE.soon seconds unshown is dropped
-// (Batch I: four rows of Ruth's in 0.6 s each flashed by for a tenth of a second).
+// (src/pace.js readFor); a warning or a loss goes straight up. A row is done once it has been on screen for its read
+// time (counted only while it is the feed's turn: one a voice or a warning talked over comes back, Batch I review). A
+// row that waited PACE.soon seconds of the feed's own time and never came up is let go (Batch I: four rows of Ruth's
+// in 0.6 s each flashed by for a tenth of a second).
 let rowOn = null;
-// (The row on screen keeps its place until it has had its read time, however old it is by then.)
-const fit = f => f.tone !== 'think' && (G.t - f.t < 6 || (f === rowOn && (f.seenT || 0) < readFor(f.text))) && !spoken(f) && !f.gone && !((turn.voice || turn.cine || turn.tip) && !urgent(f));
+const done = f => (f.seenT || 0) >= readFor(f.text) - 0.05;
+// (A row begun and not finished keeps its place, however old it is by then.)
+const fit = f => f.tone !== 'think' && !done(f) && (G.t - f.t < 6 || (f.seenT || 0) > 0) && !spoken(f) && !f.gone && !((turn.voice || turn.cine || turn.tip) && !urgent(f));
 function pickRow() {
   if (turn.banner) return null;
-  for (const f of G.feed) if (f.born == null) f.born = f.t;
-  if (rowOn && !G.feed.includes(rowOn)) rowOn = null;
-  const fresh = G.feed.find(f => fit(f) && !f.shownAt && urgent(f));
-  // (Read time counts only while it is the feed's turn: a row a voice talked over is not done with.)
-  const keep = rowOn && fit(rowOn) && (rowOn.seenT || 0) < readFor(rowOn.text) && !(fresh && !urgent(rowOn));
-  if (!keep) {
-    let next = fresh;
-    for (let i = G.feed.length - 1; i >= 0 && !next; i--) {
-      const f = G.feed[i];
-      if (f.shownAt || !fit(f)) continue;
-      if (G.t - f.born > PACE.soon && !urgent(f)) { f.gone = true; continue; }
-      next = f;
-    }
-    if (next) { rowOn = next; next.shownAt = G.t; next.seenT = 0; }
-    else if (rowOn && !fit(rowOn)) rowOn = null;
+  if (rowOn && (!G.feed.includes(rowOn) || done(rowOn))) rowOn = null;
+  const fresh = G.feed.find(f => f !== rowOn && fit(f) && !f.seenT && urgent(f));
+  if (rowOn && fit(rowOn) && !(fresh && !urgent(rowOn))) return rowOn;
+  let next = fresh;
+  for (let i = G.feed.length - 1; i >= 0 && !next; i--) {
+    const f = G.feed[i];
+    if (!fit(f)) continue;
+    if (G.t - f.t > PACE.soon && !urgent(f) && !f.seenT) { f.gone = true; continue; }
+    next = f;
   }
+  if (next) { rowOn = next; if (next.shownAt == null) next.shownAt = G.t; }
   return rowOn && fit(rowOn) ? rowOn : null;
 }
 export const latest = () => turn.banner ? null : turn.row && fit(turn.row) && G.feed.includes(turn.row) ? turn.row : null;

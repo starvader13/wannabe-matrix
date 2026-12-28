@@ -38,10 +38,15 @@ const rank = b => PRIO[b?.prio] || PRIO.news;
 // the Filing, a count or a seam run, the Hall.
 const busy = () => !!(G.stand || G.dialog || G.filing || G.beat || G.fade || (G.voice && G.voice.cine && G.t < G.voice.until) ||
   (G.stage === 5 && G.registrar && G.registrar.alive && !G.registrar.leaving) || G.realm !== 'sim');
-const stale = b => (rank(b) === PRIO.news && G.t - (b.asked ?? G.t) > NEWS_FRESH) || (rank(b) === PRIO.teach && b.stage != null && G.stage > b.stage);
+// Stale: what it says no longer holds (its own test, holds); news that tells her nothing to do, NEWS_FRESH seconds of a
+// free screen after it was asked for (time under another banner does not count; Batch I review); a lesson whose step
+// has passed. News that tells her what to do (how: "Walk Bas to the clock tower") is never old by age alone.
+const stale = b => (b.holds && !safe(b.holds)) || (rank(b) === PRIO.news && !b.how && (b.freeWait || 0) > NEWS_FRESH) ||
+  (rank(b) !== PRIO.urgent && b.stage != null && G.stage > b.stage && (rank(b) === PRIO.teach || b.how));
+const safe = fn => { try { return !!fn(); } catch (e) { return false; } };
 
 function put(b) {
-  const { prio, quiet, again, asked, stage, fold, ...rest } = b;
+  const { prio, quiet, again, asked, stage, fold, how, holds, freeWait, ...rest } = b;
   G.banner = { ...rest, t0: G.t, st: G.stage };
   shown = { b, banner: G.banner };
   if (!quiet && !again && !(G.t - (G.chimeAt ?? -9) < 1.2)) sfx('perfect');      // someone walking out just chimed: one chime is enough
@@ -75,8 +80,10 @@ export function banner(b, prio = 'news') {
   if (up() && over && rank(item) >= PRIO.news) { bump(); put(item); return true; }
   // Waits: after anything that matters as much, ahead of anything that matters less (and, the screen free, the best
   // of them goes up now).
+  // (News brought back after being pushed off waits behind news that is newer: IS STEADY is what is true now.)
+  const place = b => rank(b) - (b.again ? 0.5 : 0);
   let i = queue.length;
-  while (i > 0 && rank(queue[i - 1]) < rank(item)) i--;
+  while (i > 0 && place(queue[i - 1]) < place(item)) i--;
   queue.splice(i, 0, item);
   updateBanners();
   return !!shown && shown.b === item;
@@ -88,7 +95,7 @@ export function banner(b, prio = 'news') {
 // one, the next non-urgent banner waits for it to be said (up to CHAIN_WAIT seconds; Batch H review: two banners
 // after a defence once left 18 s with no subtitles and no prompt). News waits NEWS_CHAIN at most (Batch I).
 export const CHAIN_WAIT = 6, NEWS_CHAIN = 3;
-let freeAt = null, readAt = null;
+let freeAt = null, readAt = null, lastT = null;
 // (Only a line the banner held back, src/ui/notices.js marks it, and that is still to be said: a line said just now,
 // or one dropped as stale, does not hold one up.)
 const voiceOwed = () => [G.tickLine, G.tallyLine].some(l => l && l.held && !l.dropped && G.t < l.until);
@@ -97,6 +104,8 @@ const voiceOwed = () => [G.tickLine, G.tallyLine].some(l => l && l.held && !l.dr
 const reading = () => pacing() && VOICES.some(v => { const l = G[v]; return l && !l.cut && !l.dropped && unread(l); });
 export function updateBanners() {
   caught();
+  const dt = lastT == null ? 0 : Math.max(0, Math.min(0.5, G.t - lastT)); lastT = G.t;
+  if (!up()) for (const b of queue) b.freeWait = (b.freeWait || 0) + dt;
   for (let i = queue.length - 1; i >= 0; i--) if (stale(queue[i])) paceEvent('drop', 'banner', { text: queue.splice(i, 1)[0].title || '' }, 'late');
   if (up()) { freeAt = readAt = null; return; }
   if (freeAt == null) freeAt = G.t;
@@ -114,14 +123,15 @@ export function updateBanners() {
   const j = rank(b) === PRIO.teach && !b.fold ? queue.findIndex(x => rank(x) === PRIO.teach && !x.fold) : -1;
   if (j >= 0) {
     const c = queue.splice(j, 1)[0];
-    put({ ...b, title: `${b.title}  ·  ${c.title}`, text: `${b.text} ${c.text}`, focusHow: b.focusHow || c.focusHow, life: FOLD_LIFE, fold: [b, c] });
+    // (One kicker over both only if it is true of both: a rank's "RANK / 2 OF 6" is not the act's.)
+    put({ ...b, title: `${b.title}  ·  ${c.title}`, text: `${b.text} ${c.text}`, kicker: b.kicker === c.kicker ? b.kicker : undefined, focusHow: b.focusHow || c.focusHow, life: FOLD_LIFE, fold: [b, c] });
   } else put(b);
 }
 
 // For the story's own pacing (rank 2's extra skills wait for an empty queue) and the tests.
 export const bannersWaiting = () => queue.length;
 export const bannerQueued = re => queue.some(b => re.test(b.title || ''));
-export function resetBanners() { queue.length = 0; shown = null; freeAt = null; readAt = null; }
+export function resetBanners() { queue.length = 0; shown = null; freeAt = null; readAt = null; lastT = null; }
 
 // For a checkpoint: the teaching banners still to be read (one up now and not yet read, then the queue), as plain
 // data; read back on Continue so a reload does not lose them (Batch H review).

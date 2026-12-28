@@ -288,7 +288,8 @@ export function initPersuade() {
     a.hideCd = 0; a.hides = 0; a.exitUsed = false; a.outWarned = false; a.stagger = 0;
     if (G.exitDoor?.who === a) G.exitDoor = null;
     if (G.player?.hand === a) dropHand();
-    banner({ title: `${a.name.toUpperCase()} WAS PUT BACK TO SLEEP`, text: `Their doubt is down to ${ESC.backTo} of 3. Talk to them again: one more doubt and they are ready.`, kicker: `THE ${Up.watchers} GOT THROUGH`, quiet: true }, 'news');
+    banner({ title: `${a.name.toUpperCase()} WAS PUT BACK TO SLEEP`, text: `Their doubt is down to ${ESC.backTo} of 3. Talk to them again: one more doubt and they are ready.`, kicker: `THE ${Up.watchers} GOT THROUGH`, quiet: true,
+      how: true, holds: () => !a.steady && !a.follow && (a.doubt ?? 0) < 3 && a.alive !== false }, 'news');     // (while talking to them again is still the thing to do)
     if (G.stand && G.stand.who === a) endStand();
   });
 }
@@ -525,7 +526,7 @@ function letGo(a) {
   wake(a);
   if (!a.dazed) return;
   a.letGo = a.steady = a.follow = true; a.stay = false; a.insideT = 0;
-  banner({ title: `${a.name.toUpperCase()} IS AWAKE`, text: `${Nm.control} let her go. Walk ${a.name} to the clock tower.`, kicker: 'NOBODY CAME FOR HER', quiet: true }, 'news');
+  banner({ title: `${a.name.toUpperCase()} IS AWAKE`, text: `${Nm.control} let her go. Walk ${a.name} to the clock tower.`, kicker: 'NOBODY CAME FOR HER', quiet: true, how: true, holds: () => !!a.follow && !a.out }, 'news');
   emit('steady', a);
 }
 
@@ -827,7 +828,7 @@ function steadyNow(s) {
   const a = s.who, p = G.player, clean = !a.touched, focus = G.rank >= 1;
   G.stand = null;
   a.steady = a.follow = true; a.stay = false; a.insideT = 0;
-  banner({ title: `${a.name.toUpperCase()} IS STEADY`, text: `${a.name} will follow you without being asked. Walk them to the clock tower.`, kicker: clean ? `CLEAN WAKE · +5 coins${focus ? ' · +30 focus' : ''}` : waveKicker(s, a, p) , quiet: true }, 'news');
+  banner({ title: `${a.name.toUpperCase()} IS STEADY`, text: `${a.name} will follow you without being asked. Walk them to the clock tower.`, kicker: clean ? `CLEAN WAKE · +5 coins${focus ? ' · +30 focus' : ''}` : waveKicker(s, a, p) , quiet: true, how: true, holds: () => !!a.follow && !a.out }, 'news');
   sfx('clear');
   G.fx.push({ type: 'ring', x: a.x, y: a.y, r: 12, t: 0, life: 0.7, color: '#2f8f5b', owner: a });
   if (clean) {

@@ -720,7 +720,9 @@ test('on a phone the voices take turns: a banner, then whoever speaks, then the 
   for (let i = 0; i < 120; i++) { G.t += 1 / 60; takeTurns(d); }
   assert.ok(Math.abs((G.thought.until - G.t) - th) < .1, 'and still her thought waits');
   for (let i = 0; i < 300; i++) { G.t += 1 / 60; takeTurns(d); }
-  assert.ok(!turn.feed && !latest() && G.thought.until > G.t + 5, 'and then it is its turn, with all of its time');
+  // (The feed's row has its read time on screen, then the thought every second it had: Batch I counts a row's time
+  // only while it is up.)
+  assert.ok(!turn.feed && !latest() && G.thought.until > G.t + 2.5 && Math.abs(G.thought.until - G.t + G.thought.seen - th) < .2, 'and then it is its turn, with all of its time');
   // A desktop window takes turns as well (Batch H).
   G.banner = { t0: G.t }; G.tallyLine = { text: 'x', until: G.t + 5 };
   const until = G.tallyLine.until; G.t += 1; takeTurns({ touch: false, real: false }); G.t += 1 / 60; takeTurns({ touch: false, real: false });

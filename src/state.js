@@ -50,7 +50,7 @@ export function feed(text, tone = 'info') {
   // The same line again while it is still the newest (a script that fires each tick: "Max: Holding them. Move!" four
   // times, Batch C QA): one row, kept fresh, with a count, not a stack of copies.
   const top = G.feed[0];
-  if (top && top.text === text && G.t - top.t < 20) { top.t = top.born = G.t; top.n = (top.n || 1) + 1; top.tone = tone; top.shownAt = null; top.gone = false; return; }
+  if (top && top.text === text && G.t - top.t < 20) { top.t = top.born = G.t; top.n = (top.n || 1) + 1; top.tone = tone; top.shownAt = null; top.gone = false; top.seenT = 0; return; }
   G.feed.unshift({ text, tone, t: G.t });
   if (G.feed.length > 7) G.feed.pop();
 }
