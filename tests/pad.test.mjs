@@ -288,8 +288,8 @@ test('on the street every button presses the key it stands for', () => {
     assert.ok(!down(code));
   }
   assert.equal(context(), 'play');
-  // START (Batch C): a tap opens the field notes as it lets go; held, the full map (M) comes up instead.
-  G.help = false; assert.deepEqual([...tap(gp, 'START')], ['KeyH'], 'a tap of START is the notes');
+  // START (Batch C): a tap opens the pause menu as it lets go (launch audit: it was the notes); held, the full map (M) comes up instead.
+  G.help = false; assert.deepEqual([...tap(gp, 'START')], ['PadPause'], 'a tap of START is the pause menu');
   G.help = false; push(gp, 'START'); assert.equal(poll().size, 0, 'nothing yet while START is down'); endFrame();
   const held = []; for (let i = 0; i < 40; i++) { held.push(...poll()); endFrame(); }
   assert.deepEqual(held, ['KeyM'], 'held, START opens the map'); lift(gp, 'START'); assert.equal(poll().size, 0, 'and its release is not also the notes'); endFrame();
@@ -415,7 +415,7 @@ test('the title, a conversation, its choices and the field notes are all worked 
   // (Batch D-3b: A is NavOk here, which takes a row on the LESSONS page only once up or down has chosen one: src/mastery.js pageKeys.)
   assert.deepEqual([...tap(gp, 'A')], ['NavOk'], 'A takes a chosen LESSONS row, and nothing else under the notes');
   // The button that opened the notes, still held, does not close them again.
-  G.help = false; push(gp, 'START'); poll(); endFrame(); lift(gp, 'START'); assert.deepEqual([...poll()], ['KeyH']); endFrame();
+  G.help = false; push(gp, 'START'); poll(); endFrame(); lift(gp, 'START'); assert.deepEqual([...poll()], ['PadPause']); endFrame();
   G.help = true; push(gp, 'START'); assert.deepEqual([...poll()], ['Escape'], 'START closes the notes'); endFrame(); lift(gp, 'START'); poll(); endFrame();
   G.help = false;
 

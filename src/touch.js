@@ -362,7 +362,11 @@ export function layout(ctx = context(), force = false) {
   pad.lefty = getSetting('lefty'); pad.ctx = ctx;
   pad.buttons.length = 0;
   const st = pad.stick, sf = pad.safe, ms = Math.max(1, Math.min(s, 1.15));
-  pad.place = Math.min(s, Math.max(.7, (pad.h - sf.b - sf.t - 120) / 257));
+  // (And as wide as the acting side has room for outside the middle: launch audit 2026-12-28, at 732x412 and 736x414,
+  // the common Android and Plus sizes, a 130% cluster was short enough to fit but put the action button 8 px into the
+  // middle. Use is the cluster's innermost button: its reach is its offset plus its radius at most 5% over the place.)
+  const [ux, , ur] = SPOT.use, room = (pad.w * (.5 - MIDDLE) - (pad.lefty ? sf.l : sf.r) - 9) / (ux + ur * 1.05);
+  pad.place = Math.min(s, Math.max(.7, Math.min(room, (pad.h - sf.b - sf.t - 120) / 257)));
   pad.corner = 44 * ms + 16; pad.mapW = 0;
   pad.away = [];
   st.r = TOUCH.stick * s;
