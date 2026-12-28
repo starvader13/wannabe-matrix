@@ -25,11 +25,27 @@ export const mapEsc = (doc = globalThis.document, now = performance.now()) => !!
 let selfRelease = -1e9;
 export function letGo(doc = globalThis.document, now = performance.now()) {
   if (!doc?.pointerLockElement || !doc.exitPointerLock) return false;
+  relock = choicesUp();                          // let go for a talk's choices: taken back when they close (tryRelock)
   selfRelease = now; doc.exitPointerLock(); return true;
+}
+// The mouse let go over a conversation's choices is captured again by the first move of the mouse once they have
+// closed, where the browser allows it (a page may take back a capture it let go itself); where it does not, the next
+// click captures it, as always. Anything else that wants the pointer free (the pause, the notes) cancels it.
+let relock = false;
+export const relockDue = () => relock;
+export function tryRelock(canvas) {
+  if (!relock) return false;
+  if (shouldRelease()) { if (!choicesUp()) relock = false; return false; }
+  if (locked() || !G.is3d || !G.started || !canvas?.requestPointerLock) return false;
+  relock = false;
+  try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* refused: the next click captures it */ }
+  return true;
 }
 // Should the game let a captured mouse go? Over the notes, a menu, the editor, the feed, the ending, yes; over the full
 // map, no (src/ui/map.js keeps it, so M closes the map and play goes straight on).
-export const shouldRelease = () => !!(G.code || (G.help && G.menu?.screen !== 'map') || G.over || !G.started || G.watch);
+// A conversation's choices too (Batch J): they are rows to click, so the pointer is shown over them.
+export const choicesUp = () => !!(G.dialog && G.dialog.options && G.dialog.idx === G.dialog.pages.length - 1);
+export const shouldRelease = () => !!(G.code || (G.help && G.menu?.screen !== 'map') || G.over || !G.started || G.watch || choicesUp());
 // One Esc can reach the page twice (the key itself, and the capture it let go): the second within this many ms is the
 // same press, and must not close the pause the first one opened.
 export const ESC_SAME = 400;
@@ -125,7 +141,7 @@ export function initInput(canvas, onFirst) {
       look.dx += x * k; look.dy += y * k * lookFlip('mouse'); look.t = performance.now();
       if (Math.abs(x) + Math.abs(y) > 6) useDevice('keys');     // a real sweep of the mouse, not a nudged desk
       mouse.x = innerWidth / 2; mouse.y = innerHeight / 2;
-    } else if (e.target === canvas) { mouse.x = e.clientX; mouse.y = e.clientY; }
+    } else { if (e.target === canvas) { mouse.x = e.clientX; mouse.y = e.clientY; } tryRelock(canvas); }
   });
   canvas.addEventListener('wheel', e => {
     useDevice('keys');
@@ -146,7 +162,7 @@ export function initInput(canvas, onFirst) {
     // In 3D, a click in the game captures the mouse so it can turn the camera (Esc lets it go).
     let capture = false;
     // On Argus's street feed the mouse points at things instead: no capture.
-    if (G.is3d && G.started && !G.code && !G.help && !G.over && !G.watch && !locked() && canvas.requestPointerLock) {
+    if (G.is3d && G.started && !G.code && !G.help && !G.over && !G.watch && !choicesUp() && !locked() && canvas.requestPointerLock) {
       capture = true;
       // Raw movement where the browser offers it (no OS acceleration: the same hand move always turns the same amount).
       const plain = () => { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not allowed here */ } };

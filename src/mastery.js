@@ -282,7 +282,7 @@ export function masteryCapture(save) {
   save.kills = s.kills; save.strikes = s.strikes;
   if (save.op && s.slack != null) save.op.slack = Math.round(s.slack);
   save.tips = Object.keys(s.tips).filter(k => s.tips[k]);
-  if (save.wren) save.wren.coins = s.coins;
+  if (save.wren) { save.wren.coins = s.coins; save.wren.hadGun = !!s.hadGun; save.wren.ammo = s.hadGun ? Math.max(0, Math.min(8, s.ammo | 0)) : 0; }      // (a Trial's pistol is the Trial's)
   return save;
 }
 

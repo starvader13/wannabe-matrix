@@ -32,6 +32,8 @@ function readRaw() { try { return disk()?.getItem(SAVE_KEY) ?? null; } catch (e)
 
 // A number, or a plain numeric string; never anything coerced (an object in a save can throw, or recurse, if asked).
 const asNum = v => (typeof v === 'number' ? v : typeof v === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(v) ? +v : NaN);
+// The most shots she can carry (src/agents.js: a dropped pistol tops her up to this).
+export const AMMO_MAX = 8;
 const int = (v, lo, hi, def = lo) => Number.isFinite(asNum(v)) ? Math.min(hi, Math.max(lo, Math.round(asNum(v)))) : def;
 const num = (v, lo, hi, def = lo) => Number.isFinite(asNum(v)) ? Math.min(hi, Math.max(lo, asNum(v))) : def;
 // The story's flags (G.story: what Iris chose, who she met, who she brought out). Plain values only, read back
@@ -69,7 +71,8 @@ export function capture() {
     v: VERSION, build: BUILD, at: Date.now(), t: Math.round(G.t * 10) / 10,
     stage: G.stage, goal: G.goal, dreamed: !!G.dreamed, rank: G.rank, act: G.act, strikes: G.strikes, kills: G.usherKills,
     clues: G.clues.slice(), forgot: !!G.residents.find(r => r.friend)?.forgot,
-    wren: { coins: p.coins, shifts: p.shifts || 0, plays: p.plays || 0 },
+    // Her pistol and what is left in it (Batch J: Continue took them away, and the phone's SHOOT button with them).
+    wren: { coins: p.coins, shifts: p.shifts || 0, plays: p.plays || 0, hadGun: !!p.hadGun, ammo: p.hadGun ? int(p.ammo, 0, AMMO_MAX, 0) : 0 },
     freed: freedWord(G.freed),
     sol: sol ? { cracked: !!sol.cracked, loosened: !!sol.loosened } : null,
     op: { auto: op.auto !== false, slack: Math.round(op.slack) },
@@ -106,7 +109,8 @@ export function clean(d) {
       v: VERSION, build: typeof d.build === 'string' ? d.build.slice(0, 40) : '', at: num(d.at, 0, 1e15, 0), t: num(d.t, 0, 1e7, 0),
       stage, goal: int(d.goal, 1, 6, 6), dreamed: !!d.dreamed || stage >= 2, rank: int(d.rank, 0, 6, 0), act: int(d.act, 1, 3, 1),
       strikes: int(d.strikes, 0, 3, 0), kills: int(d.kills, 0, 1e6, 0), clues: words(d.clues), forgot: !!d.forgot,
-      wren: { coins: int(w.coins, 0, 1e6, 10), shifts: int(w.shifts, 0, 1e6, 0), plays: int(w.plays, 0, 1e6, 0) },
+      wren: { coins: int(w.coins, 0, 1e6, 10), shifts: int(w.shifts, 0, 1e6, 0), plays: int(w.plays, 0, 1e6, 0),
+        hadGun: w.hadGun === true, ammo: w.hadGun === true ? int(w.ammo, 0, AMMO_MAX, 0) : 0 },          // (an older save: no pistol)
       freed, sol: d.sol && typeof d.sol === 'object' ? { cracked: !!d.sol.cracked, loosened: !!d.sol.loosened } : null,
       op: { auto: op.auto !== false, slack: num(op.slack, 0, 200, 60) },
       arc: { counts: int(a.counts, 0, 99), runs: int(a.runs, 0, 99), clean: int(a.clean, 0, 99), splinters: int(a.splinters, 0, 99), keeper: int(a.keeper, 0, 3),
@@ -156,16 +160,25 @@ export function peek() {
 }
 
 let lastWrite = 0;
+// A write that failed (a full disk, a private window): G.saveFail puts one quiet status on the HUD (saveStatus), and
+// it is tried again after RETRY seconds of play, each wait longer than the last, until one lands and the status goes
+// (Batch J: a failed autosave said nothing at all).
+export const RETRY = [5, 10, 20, 40, 60];
+export const SAVE_FAIL = 'Progress not saved';
+let fails = 0, retryAt = Infinity;
+export const saveStatus = () => (G.saveFail ? SAVE_FAIL : '');
 // Write the story now. Returns whether it was kept (a private window or a full disk say no, and the game goes on).
 export function writeNow(show = true) {
   if (held || !G.started || !G.player || (G.over && !G.over.win)) return false;
-  let ok = false;
+  let ok = false, tried = false;
   try {
     const d = disk();
+    tried = !!d || !bare;                          // (outside a browser with no storage put in place: nothing to fail)
     if (d) { d.setItem(SAVE_KEY, JSON.stringify(capture())); ok = true; }
   } catch (e) { ok = false; }
   due = -1; lastWrite = G.t;
-  if (ok && show) G.savedAt = G.t;                 // the HUD shows SAVED for a moment
+  if (ok) { if (show) G.savedAt = G.t; G.saveFail = false; fails = 0; retryAt = Infinity; }      // the HUD shows SAVED for a moment
+  else if (tried) { G.saveFail = true; retryAt = G.t + RETRY[Math.min(fails, RETRY.length - 1)]; fails++; }
   return ok;
 }
 // hold: nothing more is written in this visit (the page is about to go back to the title).
@@ -183,7 +196,8 @@ export function updateCheckpoint(dt) {
     if (G.fade || G.player?.ko > 0) return;
     due -= dt;
     if (due < 0) writeNow(true);
-  } else if (G.t - lastWrite > 60) writeNow(false);  // once a minute anyway, quietly, so the play time stays honest
+  } else if (G.saveFail) { if (G.t >= retryAt && !G.fade && !(G.player?.ko > 0)) writeNow(true); }     // the last write failed: try again, backing off
+  else if (G.t - lastWrite > 60) writeNow(false);  // once a minute anyway, quietly, so the play time stays honest
 }
 
 // Leaving the page (another tab, the phone locked, the tab closed): write at once, whatever is going on.

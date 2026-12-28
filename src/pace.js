@@ -95,7 +95,12 @@ export function paceLines(dt, shown) {
   paceBeat();
   for (const v of VOICES) {
     let line = G[v];
-    if (line && !line.dropped && line.while && G.t < line.until && !safe(line.while)) drop(line, 'over', v);
+    // (A line on screen with a grace, `grace` seconds, is let go only once its test has failed that long: a passing
+    // moment, a vault or a stumble, does not cut it off mid-read. Batch J review.)
+    if (line && !line.dropped && line.while && G.t < line.until) {
+      if (safe(line.while)) line.offT = 0;
+      else if (!(line.grace > 0 && line.shown && (line.offT = (line.offT || 0) + dt) < line.grace)) drop(line, 'over', v);
+    }
     // A line from another step of the story, or the other world, not on screen now: its moment is gone (Batch I: a
     // thought from the street before the Hall came back after it).
     if (line && !line.dropped && G.t < line.until && line.born != null && (!line.shown || line.cut) && (line.st !== G.stage || line.realm !== G.realm)) drop(line, 'over', v);

@@ -22,6 +22,7 @@ import { hit, down, moveAxes, mouse, device } from './input.js';
 import { mulberry, dist } from './util.js';
 import { hall } from './hall.js';
 import { tickSay } from './tick.js';
+import { whyNot } from './switching.js';
 import { Nm, Up, poss, NO_TARGET } from './names.js';
 import { liveNotices, noticeRefusal, correctNotice, noticeEp } from './civic.js';
 import { FIX_FROM, MAX_FIX, FIX_BOUNCE } from './script/civic.js';
@@ -332,6 +333,25 @@ export function camSees(c, p = G.player) {
 // A camera that can see her right now, for the count.
 export const camEye = p => (G.stage >= 4 ? CAMS.find(c => camSees(c, p)) || null : null);
 
+// Max's word when a camera has filed her: put him on (the switch open), or ask him for FREEZE CAMERA from the street
+// (her {ask1}: he loops it from where he sits), or, with neither, get out of its sight.
+export const CAM_WORDS = {
+  switch: 'Camera on you. Put me on ({tick}) and I will loop it.',
+  ask: 'Camera on you. Press {ask1} and I will loop it.',
+  hide: 'Camera on you. Get out of its sight: round a corner, or behind something.',
+  line: 'Camera on her. Loop it before it files her again.',
+};
+// Only what keeps the switch shut for a while decides it (the Warden, Max down, Control walking her, the Hall): a vault,
+// a stumble, a Watcher passing or the moment after a switch do not swing the line one way and back (Batch J review).
+// And "put me on and I will loop it" only when the loop itself would take.
+const SHUT = new Set(['locked', 'hall', 'down', 'auto', 'warden']);
+export function camLine(c, p = G.player) {
+  if (!unlocked('cam')) return `That camera just filed you with ${Nm.control}.`;
+  if (G.control === 'tick') return CAM_WORDS.line;          // he is already on (a set piece goes on in the street)
+  if (refusal('cam', c)) return CAM_WORDS.hide;
+  const no = whyNot(p);
+  return no && SHUT.has(no.code) ? CAM_WORDS.ask : CAM_WORDS.switch;
+}
 function updateCams(dt) {
   const p = G.player, hunting = G.stage >= 4;
   for (const c of CAMS) {
@@ -350,7 +370,10 @@ function updateCams(dt) {
     if (!hunted && !G.stand && (G.heat.get('player') || 0) > 0) { G.heat.set('player', (G.heat.get('player') || 0) + HK.camHeat); G.heatAt = { x: p.x, y: p.y, t: MIND.now }; }
     G.floaters.push({ x: c.x, y: c.y, up: 40, owner: c, text: 'CAMERA', t: 0, life: 1.1 });
     if (G.realm === 'sim') sfx('tick');
-    tickSay(unlocked('cam') ? 'Camera on you. Put me on ({tick}) and I will loop it.' : `That camera just filed you with ${Nm.control}.`, { key: 'cam', gap: 45, dur: 4 });
+    // What he tells her to do is what she can do now (Batch J: he asked to be put on while the Warden or a Watcher on
+    // her had the switch shut). Checked again when it reaches the screen: a line that no longer holds is dropped.
+    const said = camLine(c, p);
+    tickSay(said, { key: 'cam', gap: 45, dur: 4, while: () => camLine(c, G.player) === said, grace: 1 });
   }
 }
 

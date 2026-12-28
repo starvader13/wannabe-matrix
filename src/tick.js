@@ -73,7 +73,7 @@ export const MAX_INTRO = () => `${Nm.max} here, on your line. `;
 export const maxUnnamed = () => G.stage === 4 && (!G.story?.maxNamed || G.tick?.reintro) && !G.story?.metArgus;
 // now / while / dl (src/pace.js): a line about this moment waits PACE.now seconds at most and is drawn under a banner;
 // while is a test, the line dropped once it no longer holds; dl its own longest wait. Returns the line, or false.
-export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again = false, urgent = false, intro = null, now = false, story = false, dl = null, while: still = null } = {}) {
+export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again = false, urgent = false, intro = null, now = false, story = false, dl = null, while: still = null, grace = 0 } = {}) {
   const k = G.tick || (initTick(), G.tick);
   if (!G.op.unlocked || G.op.down > 0) return false;        // down, he says nothing: the silence is the cost
   const naming = !urgent && maxUnnamed();
@@ -86,7 +86,7 @@ export function tickSay(text, { dur = 5, key = null, gap = 0, log = false, again
   if (f?.said && was === f.said && was.until > G.t) f.owed = Math.max(f.owed || 0, was.until - G.t);
   const line = { text, until: G.t + dur + (naming ? 2 : 0), t0: G.t, urgent, again, now, story, naming };
   if (dl != null) line.dl = dl;
-  if (still) line.while = still;
+  if (still) { line.while = still; if (grace > 0) line.grace = grace; }
   if (naming) { (G.story ??= {}).maxNamed = true; k.reintro = false; }
   // A line dropped before anyone saw it (src/pace.js) was never said: it does not count against saying it again, a
   // line that never played did not introduce him (the next one says who he is), and one he logs is put back at the

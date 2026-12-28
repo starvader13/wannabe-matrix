@@ -131,6 +131,27 @@ export function resetLearning() {
   }, () => false);
 }
 
+// {wipe} twice on the notes: the first press arms it, the second within WIPE_MS wipes. Timed in real milliseconds
+// (Batch J: it was timed on the game clock, which stands still while the notes are up, so once armed it never
+// disarmed), shown on the page while armed, and disarmed when the player turns the page, closes the notes or waits.
+export const WIPE_MS = 3000;
+export const wipe = { at: -1e9, page: null };
+export const wipeArmed = (now = performance.now()) => wipe.page !== null && now - wipe.at < WIPE_MS;
+export function disarmWipe() {
+  if (wipe.page === null) return;
+  wipe.at = -1e9; wipe.page = null; HALL.version++;          // (the page is drawn again, without the armed line)
+}
+// The key, pressed on notes page `page`: 'armed' or 'wiped'.
+export function wipeKey(page, now = performance.now()) {
+  if (wipeArmed(now) && wipe.page === page) { disarmWipe(); resetLearning(); return 'wiped'; }
+  wipe.at = now; wipe.page = page; HALL.version++;
+  return 'armed';
+}
+// Each frame the notes could be up: open, and which page. Off the page, or out of time, it disarms.
+export function watchWipe(open, page, now = performance.now()) {
+  if (wipe.page !== null && (!open || page !== wipe.page || !wipeArmed(now))) disarmWipe();
+}
+
 /* ---------- the server ---------- */
 
 async function send(body) {
@@ -189,6 +210,7 @@ export function learnedNotes() {
   if (off.length) rows.push(['Gave up on', off.slice(0, 4).join(', ') + '. You beat them.']);
   if (HALL.focus) rows.push(['Next', 'The coach wants ' + NICE[HALL.focus] + ' tried on you.']);
   rows.push(['Change', 'They learn habits, not skill. Change how you fight and they are a step behind until they catch up.']);
-  rows.push(['Forget', pick('{wipe} twice on this page wipes', '{wipe} twice on this page wipes', 'Settings, under Game, can wipe') + ` everything ${Nm.control} has learned about you.`]);
+  rows.push(['Forget', wipe.page !== null ? `Press {wipe} again now to wipe everything ${Nm.control} has learned about you. Wait, or turn the page, and nothing is wiped.`
+    : pick('{wipe} twice on this page wipes', '{wipe} twice on this page wipes', 'Settings, under Game, can wipe') + ` everything ${Nm.control} has learned about you.`]);
   return rows;
 }

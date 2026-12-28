@@ -61,7 +61,8 @@ test('E1: a wake during a seam run puts the run back in the queue; the objective
   assert.equal(G.arc.queue[0], 'run', 'and waits at the front of the queue');
   assert.ok(!G.marks.some(m => m.ref === b.at), 'its mark is gone with it');
   const line = story.stepFourLine();
-  assert.match(line, new RegExp(`^Defend ${a.name} · \\d (Watcher|Watchers) coming`), line);
+  assert.ok(pe.optional(a), 'a plain resident: optional');
+  assert.match(line, new RegExp(`^Defend ${a.name}${pe.optional(a) ? ' \\(optional\\)' : ''} · \\d (Watcher|Watchers) coming`), line);
   assert.doesNotMatch(line, /seam/);
 });
 
@@ -93,9 +94,9 @@ test('E1: the defence line shows the grip on the one being defended', () => {
   pe.beginStand(a);
   G.stand.phase = 'wave'; G.stand.spawned = G.stand.n;
   a.grab = { u: {}, t: 1.2 };
-  assert.match(pe.flow().text, new RegExp(`^Defend ${a.name} · grabbed · 2s$`));
+  assert.match(pe.flow().text, new RegExp(`^Defend ${a.name}${pe.optional(a) ? ' \\(optional\\)' : ''} · grabbed · 2s$`));
   a.grab = null;
-  assert.match(pe.flow().text, new RegExp(`^Defend ${a.name} · \\d (Watcher|Watchers) left$`));
+  assert.match(pe.flow().text, new RegExp(`^Defend ${a.name}${pe.optional(a) ? ' \\(optional\\)' : ''} · \\d (Watcher|Watchers) left$`));
 });
 
 /* ---------- the step-4 objective: one clause, the most urgent goal ---------- */
@@ -110,7 +111,9 @@ test('objective: one clause; the meeting with Max only when nothing more pressin
   assert.equal(line.split(' · ').length <= 2, true, line);
   const a = sleeper(3, 3); put(a, { x: p.x + 30, y: p.y }); a.chosen = true;      // (she talked to them: Batch H)
   const w = story.stepFourLine();
-  assert.match(w, new RegExp(`^Wake ${a.name} · \\d (Watcher|Watchers) will come`), w);
+  assert.ok(pe.optional(a), 'a plain resident: optional');
+  // (Someone outside the six: marked optional, and the next of the six named instead of the wave: Batch J.)
+  assert.match(w, pe.optional(a) ? new RegExp(`^Wake ${a.name} \\(optional\\) · next: `) : new RegExp(`^Wake ${a.name} · \\d (Watcher|Watchers) will come`), w);
   assert.doesNotMatch(w, /console/, 'the wake wins over the meeting');
   G.freed.pop(); a.doubt = 0; a.chosen = false;
 });
