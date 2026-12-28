@@ -4,7 +4,7 @@
 //   urgent   something is happening to her now (Control heard, a count, a seam): takes the screen at once, even
 //            from an older emergency
 //   news     how a rescue went (steady, awake, put back): takes the screen from a lesson, else waits its turn
-//   teach    a new power or move (a rank, the wall kick, an act): waits, and waits out a defence too
+//   teach    a new power or move (a rank, the wall kick, an act): waits, and waits out a defence or a set piece too
 //
 // A teaching banner pushed off the screen before it had been read (BANNER_READ seconds) goes back to the front of the
 // queue and gets all of its time again when its turn comes (news pushed off by something urgent is old news: the feed
@@ -21,8 +21,10 @@ let shown = null;                      // the banner this module last put up, an
 
 const up = () => !!(G.banner && G.t - G.banner.t0 < BANNER_LIFE);
 const rank = b => PRIO[b?.prio] || PRIO.news;
-// A defence (or a lesson's own fight) on: a teaching banner would be talking over it.
-const busy = () => !!G.stand;
+// A defence, or a set piece (Control's count, the run for a seam: src/arc.js G.beat), on: a teaching banner would be
+// talking over it. (Batch I: a RANK banner came up six seconds into EVERYONE STOPS, as soon as that one's time was up,
+// with the count still running.)
+const busy = () => !!(G.stand || G.beat);
 
 function put(b) {
   const { prio, quiet, again, ...rest } = b;

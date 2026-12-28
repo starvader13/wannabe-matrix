@@ -411,6 +411,7 @@ function ring(u, o, ang, r, dt, speed = u.speed) {
 }
 
 // Every frame a Shade fighting Iris is not mid-blow. act: the movement helpers agents.js lends (chase, circle).
+const LEASH_TURN = 0.6;                     // radians off the yard side of her before a yard Watcher steps round first
 export function guardMelee(u, o, dt, act) {
   const P = FIGHT.play, fm = u.fm || (u.fm = { tac: null, t: 0 });
   const d = dist(u, o), reach = REACH() + o.r - 10;
@@ -449,6 +450,15 @@ export function guardMelee(u, o, dt, act) {
     done(u, rand(0.35, 0.7)); return;
   }
   if (fm.rethink) { fm.rethink = false; if (fm.tac) done(u, 0); u.hold = 0; }
+  // A lesson's Watcher in the Quiet Yard (src/agents.js leashTo): she has drifted off the yard, so before its next blow
+  // it steps round to the yard side of her, in reach. Her answer then carries her back in (Batch I: lesson fights
+  // walked out across the roads, a step and a blow at a time, 450 px from the yard on average).
+  const lw = act?.leash ? act.leash(u, o) : null;
+  if (lw != null && !o.focusOn && Math.abs(angDiff(lw, Math.atan2(u.y - o.y, u.x - o.x))) > LEASH_TURN) {
+    if (FIGHT.log) FIGHT.log.leashed = (FIGHT.log.leashed || 0) + dt;
+    ring(u, o, lw, reach - 6, dt, u.speed * 1.25);
+    return;
+  }
   if (o.focusOn && fm.tac !== 'wait' && fm.tac !== 'shell') { if (fm.tac) done(u, 0); u.hold = 0; }   // her Focus: everyone stands off
   // Another Shade has its arms crossed: no new blow until they drop (that is the fairness rule), but nobody idles.
   // Each of the rest moves round to her blind side, opposite the parry, and readies the blow for the moment it ends.

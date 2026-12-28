@@ -1408,17 +1408,27 @@ function stepIn(u, t) {
   const d = dist(u, t) || 1, k = Math.max(0, d - (u.r + t.r - 2)) / d;
   return legClear(u, { x: u.x + (t.x - u.x) * k, y: u.y + (t.y - u.y) * k }, girth(u));
 }
-const ACT = { chase: (a, o, dt, speed) => chase(a, o, dt, speed), circle: (a, o, dt) => circle(a, o, dt) };
+const ACT = { chase: (a, o, dt, speed) => chase(a, o, dt, speed), circle: (a, o, dt) => circle(a, o, dt), leash: (a, o) => leashTo(a, o) };
 // The face-off: step out to just past reach and circle, square to the target.
 // A lesson's Watcher in the Quiet Yard (src/lessons.js lessonGuard: u.yard) keeps the fight there: once she is off the
-// yard it circles round to the far side of her from it, so its pressure (and her step back from it) is towards the
-// yard, not out into the road. A soft leash: it only chooses which way to circle, and circles a little quicker.
+// yard it circles round to the yard side of her (leashTo), so what she does to it, stepping in and striking, takes her
+// back towards the yard, not out into the road. A soft leash: it only chooses which way to circle, and circles a
+// little quicker. (Batch E had it on the road side; measured, that walked the fight out: Batch I.)
 export const LEASH = { r: 70, k: 1.5 };
 function leashSide(u, o) {
   const y = u.yard;
   if (!y || o !== G.player || Math.hypot(o.x - y.x, o.y - y.y) < LEASH.r) return 0;
-  const want = Math.atan2(o.y - y.y, o.x - y.x), here = Math.atan2(u.y - o.y, u.x - o.x), da = angDiff(want, here);
-  return Math.abs(da) < 0.25 ? 2 : da > 0 ? 1 : -1;             // 2: there, on the road side of her: hold it
+  const want = leashTo(u, o), here = Math.atan2(u.y - o.y, u.x - o.x), da = angDiff(want, here);
+  return Math.abs(da) < 0.25 ? 2 : da > 0 ? 1 : -1;             // 2: there, on the yard side of her: hold it
+}
+// Where round her a yard Watcher wants to stand while she is off the yard (the angle from her: between her and the
+// yard), or null: she is on it, or it is no yard Watcher. Measured (tools/ux/yard-drift.mjs): a fight follows her
+// swings, not its blows. She steps in and strikes towards whoever she fights, and chases what she knocks back, so with
+// it on the yard side of her every exchange carries her back in; on the road side, the fight went further out.
+export function leashTo(u, o) {
+  const y = u.yard;
+  if (!y || o !== G.player || o.roof || Math.hypot(o.x - y.x, o.y - y.y) < LEASH.r) return null;
+  return Math.atan2(y.y - o.y, y.x - o.x);
 }
 function circle(u, o, dt) {
   const d = dist(u, o) || 1, ux = (u.x - o.x) / d, uy = (u.y - o.y) / d, want = ATK.usher.range + o.r + 16;

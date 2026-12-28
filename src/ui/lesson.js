@@ -126,6 +126,7 @@ function trialStrip(c, w, h, top, d) {
   if (s.need) tally(c, X - 20 + hw / 2 + 14, y, Math.min(s.have, s.need), s.need, BONE, 6, 12);
   else if (count) label(c, count, X - 20 + hw / 2 + 14, y, BONE, 'left', 80, 11);
   y += 21;
+  said = s.goal;                                    // (the objective says the Trial's goal too: not twice, one over the other)
   text(c, s.goal, X, y, d.touch ? 14 : 15, BONE, 600, 'center', max);
   y += 20;
   if (s.line) { text(c, `\u201C${s.line}\u201D`, X, y, 13, DIM, 'italic 400', 'center', max, SERIF); y += 19; }

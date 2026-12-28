@@ -220,6 +220,14 @@ export function lessonOffer(id) {
 export const NO_OFFER = 'NO OFFER';
 // Long enough to read (Batch E2: 0.8 s was gone before the eye got there).
 export const NO_OFFER_LIFE = 1.4;
+// Y with nothing on offer, said quietly under the objective (src/ui/instruments.js nopeLine) whenever his own line
+// cannot be: in the Hall, before step 4, or while another line of his is up (Batch I).
+export const NOTHING_NOW = `${Nm.max} has nothing for you right now`;
+function nothingNow(p) {
+  G.floaters = G.floaters.filter(x => !(x.owner === p && x.key === 'nooffer'));
+  G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: NO_OFFER, t: 0, life: NO_OFFER_LIFE, key: 'nooffer' }); sfx('deny');
+  G.nope = { text: NOTHING_NOW, t: G.t, feed: '' };
+}
 // The offer withdrawn (run out, Max down or paused, or no longer holding): kept a moment for a late press.
 function withdraw(k, why) {
   const f = k.offer;
@@ -246,9 +254,9 @@ function take(k, p) {
   if (!ready()) { feed(G.op.down > 0 ? `${Nm.max} cannot answer {offer}: he is down for ${Math.ceil(G.op.down)}s.` : `${Nm.max} cannot answer {offer}: his ${Nm.scripts} are paused ({resume}).`, 'warn'); return; }
   // No offer standing: a small mark over her every time (his line has a gap, so a second press used to show nothing).
   if (!f) {
-    G.floaters = G.floaters.filter(x => !(x.owner === p && x.key === 'nooffer'));
-    G.floaters.push({ x: p.x, y: p.y, up: 26, owner: p, text: NO_OFFER, t: 0, life: NO_OFFER_LIFE, key: 'nooffer' }); sfx('deny');
-    tickSay(`Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`, { again: true, dur: 3, key: 'none', gap: 5 }); return;
+    nothingNow(p);
+    if (tickSay(`Nothing worth your ${Nm.hackTime} right now. I will shout when there is.`, { again: true, dur: 3, key: 'none', gap: 5 })) G.nope = null;
+    return;
   }
   if (f.cost > G.op.slack) { tickSay('I am dry. Give me a few seconds.', { again: true, dur: 3 }); sfx('deny'); return; }
   if (!f.o.when(p)) { if (k.offer === f) k.offer = null; k.offerT = 3; tickSay('Too late for that one.', { again: true, dur: 3 }); return; }
@@ -282,7 +290,10 @@ let wired = false;
 export function updateTick(dt) {
   const p = G.player, k = G.tick || (initTick(), G.tick);
   if (!wired) { wired = true; wire(); }
-  if (!G.op.unlocked || G.stage < 4 || G.realm !== 'sim' || !p || p.away) { hush(k.offer); k.offer = null; return; }
+  if (!G.op.unlocked || G.stage < 4 || G.realm !== 'sim' || !p || p.away) {
+    if (G.op.unlocked && p && !p.away && G.started && hit('KeyY')) nothingNow(p);      // (not a silent key: Batch I)
+    hush(k.offer); k.offer = null; return;
+  }
   const us = onWren(), heat = G.heat.get('player') || 0;
   // A blow winding up where she is not looking.
   for (const u of us) {

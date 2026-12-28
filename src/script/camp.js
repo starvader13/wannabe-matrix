@@ -186,6 +186,8 @@ export const RAID = {
 };
 export const INFORMER = {
   told: `${Nm.max}: Somebody's cot line was live for a minute last night. ${Nm.control} knows where we sleep now.`,
+  // Said in the Hall instead of `told` when Max already passed the news on in the City (src/camp.js relay).
+  heard: `${Nm.max}: Like I told you out there. ${Nm.control} knows where we sleep now. Keep the lamp low.`,
   panel: `talked to ${Nm.control}`,
 };
 
