@@ -23,7 +23,9 @@ import { initModel, toggleModel, MODEL } from './mind/model.js';
 import { openMap } from './ui/map.js';
 import { tickFight } from './mind/fight.js';
 import { initLearning, wipeKey, watchWipe } from './mind/learn.js';
-import { frameDue, frameWait, frameNow, refreshMs, watchBattery } from './quality.js';
+import { frameDue, frameWait, frameNow, refreshMs, watchBattery, activeQuality, deviceHints } from './quality.js';
+import { useLite } from './assets.js';
+import { initAnalytics, track, trackError, perfTick, screenBucket } from './analytics.js';
 import { makeLoop, screenRate } from './loop.js';
 import { loading } from './loading.js';
 import { initCheckpoint, updateCheckpoint, readTitle, title, titleRows, chooseRow, takePicked, writeNow, forget } from './checkpoint.js';
@@ -33,6 +35,7 @@ import { crowd } from './crowd.js';
 import { navWarm } from './nav.js';
 
 const cv = document.getElementById('c');
+initAnalytics();                               // anonymous play data, if the owner set a key and the player allows it (src/analytics.js)
 gen();
 setTimeout(prepareAudio, 0);                   // the sound card opened while the town loads, not on the first key (src/audio.js)
 // The 3D view is the game; add ?2d to the address for the old flat one (also used if 3D cannot start).
@@ -45,6 +48,7 @@ if (!view) { view = await import('./render.js'); view.initRender(cv); }
 const render = view.render;
 navWarm();                                      // the street's clearance map, while the loading screen is still up
 loading.done();                                 // whichever view started, the wait is over
+track('game_open', { device: padState().id ? 'pad' : deviceHints().touch ? 'touch' : 'desktop', screen: screenBucket(innerWidth, innerHeight), lite: useLite(deviceHints(), activeQuality()), ref: (() => { try { return document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) { return ''; } })() });
 initInput(cv, initAudio);
 initPad(initAudio);
 initTouch(cv, initAudio);
@@ -196,9 +200,11 @@ function begin(how) {
   if (how === 'continue' && title.save) { G.on.resume(title.save); lessonsBack(title.save); masteryBack(title.save); }      // the lessons as saved (src/lessons.js), and the Trials' best (src/mastery.js)
   else { forget(); startLessons(title.mode); initMastery(); }    // a new story: the old checkpoint goes; Teach me or I've played
   G.started = true; sfx('ui');
+  track(how === 'continue' && title.save ? 'continue' : 'new_game', { mode: how === 'continue' ? '' : title.mode, stage: G.stage });
+  document.body?.classList?.add('playing');       // the title's small privacy link goes (ui.css)
   writeNow(false);
 }
-if (location.search.includes('skipintro')) G.started = true;   // for automated screenshots
+if (location.search.includes('skipintro')) { G.started = true; document.body?.classList?.add('playing'); }   // for automated screenshots
 else if (resumeNow && title.save) begin('continue');
 // The title: Enter or a click starts a new game when there is nothing to continue. With a checkpoint there are two rows,
 // worked by the arrows, the pad or a tap on either one; New game asks again before it throws the save away.
@@ -230,7 +236,7 @@ const loop = makeLoop(
     restAudio(idle > 0 && !!(G.help || G.code) && now - inputAt > 60000);
     // One bad frame must not stop the game: log it once and keep the loop alive.
     try { step(now); }
-    catch (err) { const m = String(err && err.stack || err); if (m !== lastErr) { lastErr = m; console.error(err); } last = now; endFrame(); next(); }
+    catch (err) { const m = String(err && err.stack || err); if (m !== lastErr) { lastErr = m; console.error(err); trackError(err); } last = now; endFrame(); next(); }
   });
 const next = () => loop.next();
 for (const type of ['keydown', 'keyup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'wheel'])
@@ -243,6 +249,7 @@ let inMenu = false;
 function step(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  perfTick(now, G.started && !G.over && !G.help && !G.dialog && !G.code, activeQuality);      // one coarse frame-rate bucket after a minute of play
   const wdt = dt * worldRate();               // Settings › Slower world: the City's own step (src/mastery.js)
   realDt = dt;                                 // (Space held is counted in real seconds: update below)
   pollPad(now);                                // the gamepad presses its keys before anything reads them

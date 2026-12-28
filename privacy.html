@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Between Ticks: privacy</title>
+<meta name="theme-color" content="#131614">
+<style>
+  body { margin: 0; background: #131614; color: #fff5dc; font: 17px/1.6 Georgia, "Times New Roman", serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 40px 24px 64px; }
+  h1 { font: 300 30px/1.2 "Helvetica Neue", Helvetica, Arial, sans-serif; margin: 0 0 24px; }
+  h2 { font: 600 14px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; letter-spacing: 1.6px; text-transform: uppercase; color: #ff5034; margin: 32px 0 8px; }
+  p, li { color: #e1d6bf; } a { color: #fff5dc; }
+  ul { padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy</h1>
+<p>Between Ticks sends a little anonymous play data so we can see where players get stuck and fix it. That is all it is for.</p>
+
+<h2>What is sent</h2>
+<ul>
+  <li>When the game opens: the kind of device (desktop, touch or controller), a rough screen size, whether the lighter graphics are in use, and the site that linked you here.</li>
+  <li>Progress: starting or continuing a story, each story step reached, lessons passed, skipped or missed, Trials and their grade, people freed, knockouts, and the ending reached, each with minutes played.</li>
+  <li>When you leave: the story step you were on and the minutes played.</li>
+  <li>Once a visit: a rough frame rate, such as "40 to 52", and the graphics level.</li>
+  <li>If the game hits a bug: the error message and the line of code, at most five times a visit.</li>
+</ul>
+
+<h2>What is never sent</h2>
+<ul>
+  <li>Your name, email or any account. The game has no accounts.</li>
+  <li>What you type, your saved game, or anything from other sites.</li>
+</ul>
+
+<h2>How</h2>
+<ul>
+  <li>No cookies. The game keeps one random id in your browser's local storage, so visits from the same browser can be counted together. It is not linked to you.</li>
+  <li>The data goes to PostHog, our analytics service. We have asked it to discard IP addresses. Before it does, it may look up a rough country from the address.</li>
+  <li>Your saved game and settings stay in your browser and are never sent.</li>
+</ul>
+
+<h2>Turning it off</h2>
+<p>In the game: Settings › Progress › <em>Share anonymous play data</em>. If your browser sends Do Not Track or Global Privacy Control, nothing is sent at all. Clearing the site's data in your browser removes the random id.</p>
+
+<p><a href="./">Back to the game</a></p>
+</main>
+</body>
+</html>

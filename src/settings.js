@@ -17,6 +17,7 @@ const TABLE = {
   assistSlow: ['assistSlow', false],                  // Slower world (Settings › Play): the City at four-fifths speed (src/mastery.js worldRate)
   volMaster: ['volMaster', 1, 0, 1], volMusic: ['volMusic', 0.8, 0, 1], volEffects: ['volEffects', 1, 0, 1],   // Settings › SOUND (src/audio.js mix)
   hudMore: ['hudMore', false],                         // More HUD info: every count, key and label back on screen (src/ui/instruments.js)
+  shareData: ['shareData', true],                     // Share anonymous play data (Settings › PROGRESS): src/analytics.js sends nothing when off
   textSize: ['textSize', 1, 1, 1.3],                   // Text size (Settings › Game): 100, 115 or 130% for the small and middling HUD text (src/ui/paint.js fit)
 };
 const spare = new Map();                              // where there is no local storage (a private window, a test)

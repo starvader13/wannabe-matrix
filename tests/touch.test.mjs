@@ -765,7 +765,7 @@ test('the ready threads a phone weaves all read as Weft, and say what they add t
 test('settings are kept, each within its range, and older visits are honoured', () => {
   street();
   // Changed on purpose: 'hunger' joined with the camp (src/camp.js), Settings › Progress › Hunger.
-  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead', 'hunger', 'hudMore', 'holdFocus', 'assistTiming', 'assistSlow', 'volMaster', 'volMusic', 'volEffects', 'textSize'].sort());     // Batch H stream C: Text size;  Batch E: the three volumes     // and Batch B's More HUD info, Batch C's Hold Q for Focus, Batch D-1's Wider dodge window
+  assert.deepEqual(SETTINGS.sort(), ['lefty', 'mouseInvert', 'mouseSens', 'padInvert', 'padSens', 'touchInvert', 'touchLabels', 'touchOpacity', 'touchSens', 'touchSize', 'vibrate', 'rumble', 'camDist', 'padDead', 'hunger', 'hudMore', 'holdFocus', 'assistTiming', 'assistSlow', 'volMaster', 'volMusic', 'volEffects', 'textSize', 'shareData'].sort());   // (launch: Share anonymous play data, src/analytics.js)     // Batch H stream C: Text size;  Batch E: the three volumes     // and Batch B's More HUD info, Batch C's Hold Q for Focus, Batch D-1's Wider dodge window
   assert.equal(getSetting('touchSens'), 1); assert.equal(getSetting('vibrate'), true); assert.equal(getSetting('lefty'), false); assert.equal(getSetting('touchOpacity'), .8);
   setSetting('touchSens', 1.7); setSetting('touchInvert', true); setSetting('lefty', true); setSetting('touchSize', 1.2); setSetting('touchOpacity', .5); setSetting('mouseSens', .6); setSetting('padSens', 2); setSetting('vibrate', false);
   assert.deepEqual([mem.get('lookTouch'), mem.get('touchInvertY'), mem.get('touchLefty'), mem.get('touchSize'), mem.get('touchOpacity'), mem.get('lookMouse'), mem.get('lookPad'), mem.get('padRumble')], ['1.7', '1', '1', '1.2', '0.5', '0.6', '2', '0']);
@@ -860,9 +860,10 @@ test('the pause menu and the Settings screen: by touch, by keys, and what each r
   G.stage = 4; openSettings('notes'); G.menu.tab = settingsTabs().indexOf('PROGRESS'); G.menu.sel = 0; G.feed.length = 0;   // Changed on purpose: the wipe row now heads the PROGRESS tab
   key('Enter'); assert.equal(G.feed.length, 0, 'once: armed, nothing wiped'); key('Enter'); assert.ok(/forgotten/.test(G.feed[0].text));
   // The last row deletes the story checkpoint, also asked twice. (Changed on purpose, Batch J: Forget pages I've read
-  // sits between them, so the one for good is last.)
+  // sits between them, so the one for good is last. Changed on purpose, launch: Share anonymous play data and the
+  // Privacy note sit before it too.)
   mem.set('bt.story', '{"v":1,"stage":4}');
-  key('Enter'); key('ArrowDown'); key('ArrowDown'); assert.equal(G.menu.sel, 2); key('Enter'); assert.ok(mem.has('bt.story'), 'once: armed, nothing deleted');
+  key('Enter'); key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); assert.equal(G.menu.sel, 4); key('Enter'); assert.ok(mem.has('bt.story'), 'once: armed, nothing deleted');
   key('Enter'); assert.ok(!mem.has('bt.story'), 'deleted');
   key('Escape'); assert.ok(G.help && !G.menu, 'opened from the notes, it goes back to them');
   G.help = false;

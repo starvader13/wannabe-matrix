@@ -18,6 +18,7 @@
 // - Lesson events come over the bus (src/state.js emit), one emit per state change (a dodge, a blow landed, Focus on),
 //   never per frame. With lessons off they are counted by nobody.
 // - Saved as one short string in the checkpoint (`ls`): the mode, then one character per lesson in ORDER.
+import { track } from './analytics.js';
 import { G, feed, listen, think } from './state.js';
 import { exitPoint, hideSpot } from './persuade.js';
 import { tickSay, lessonOffer } from './tick.js';
@@ -889,6 +890,7 @@ function pass(L, grade) {
 // straight after Ruth's "Good. It will remember that." read as a scolding for something the player did well).
 function end(L, how, quiet = false) {
   if (LS.active !== L) return;
+  if (how === 'pass' || how === 'skip' || how === 'later') track('lesson', { id: L.id, result: how === 'later' ? 'fail' : how, replay: !!L.replay });
   LS.active = null; LS.mark = null; G.goHere = null; LS.spot = null; L.grace = false;
   if (PRACTICE.includes(L.id) && !L.replay) LS.practiceT = G.t;
   // Ruth stops where she is, standing (not frozen mid-stride on a walk that no longer runs).

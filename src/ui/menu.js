@@ -24,6 +24,8 @@ import { ASSIST_ROWS, RUN } from '../script/mastery.js';
 const queue = [];                                   // keys to press once the menu has closed (T, Tab, O)
 // Settings › PROGRESS: the row that forgets the pages read before, its note, and what the feed says once it is done.
 export const FORGET_PAGES = ["Forget pages I've read", 'talk you have read before can no longer be skipped', 'Every page of talk is new again.'];
+// Settings › PROGRESS: the analytics switch and its one-line note.
+export const SHARE_DATA = ['Share anonymous play data', 'no name, no cookies: which steps and lessons people reach'];
 export const menuKeys = () => queue.splice(0);
 const click = () => { try { sfx('ui'); } catch (e) { /* no sound yet */ } };
 
@@ -160,6 +162,9 @@ function settingsRows(tab) {
     // The pages of talk read before (src/readpages.js) are kept across new games on purpose, so they can be skipped;
     // this lets them all count as new again (Batch J). Asked twice, like the others; the one for good stays last.
     rows.push({ name: FORGET_PAGES[0], kind: 'action', note: FORGET_PAGES[1], confirm: true, go() { forgetPages(); feed(FORGET_PAGES[2], 'good'); } });
+    // Anonymous play data (src/analytics.js): on by default, before the delete that stays last, never with a name or a cookie; the note is privacy.html.
+    rows.push(toggle(SHARE_DATA[0], 'shareData', SHARE_DATA[1]));
+    rows.push({ name: 'Privacy note', kind: 'action', verb: 'OPEN', note: 'what is shared, and what never is', go() { try { globalThis.open?.('privacy.html', '_blank', 'noopener'); } catch (e) { /* not in a page */ } } });
     rows.push({ name: 'Delete saved progress', kind: 'action', note: 'the story starts over from the title', verb: 'DELETE', confirm: true, go() { forget(true); try { location.reload(); } catch (e) { /* not in a page */ } } });
     return rows;
   }
