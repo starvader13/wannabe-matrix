@@ -73,7 +73,7 @@ export function plan(world = { tower: plaza.tower, seat: G.cafeSeat, home: G.pla
     S('street', 8, 15.5, [[ax - 9.5, 1.75, az + 1.35], [ax + 2, 1.35, az - 0.5]], [[ax - 6, 1.7, az + 1.25], [ax + 2, 1.3, az - 0.5]], 52),
     S('table', 15.5, 23, [[bx - 1.75, 1.5, az + 0.75], [ax, 1.12, az - 0.05]], [[bx - 1.35, 1.44, az + 0.6], [ax, 1.12, az - 0.05]], 40, { repeat: true }),
     S('tower', 23, 30, [[tx - 3, 1.75, tz + 8.2], [tx, 6.2, tz]], [[tx - 2.6, 1.85, tz + 7.6], [tx, 9.6, tz]], 56, { birds: true }),
-    { id: 'row', t0: 30, t1: 30.85, scene: 'hall', from: [[4.2, 1.05, 12.9], [30, 0.45, 10.6]], to: [[4.6, 1.02, 12.85], [30, 0.45, 10.6]], fov: 46 },
+    { id: 'row', t0: 30, t1: 30.85, scene: 'hall', from: [[6.4, 1.0, 12.75], [24, 0.45, 10.9]], to: [[6.75, 0.98, 12.45], [24, 0.45, 10.9]], fov: 44 },
     { id: 'hand', t0: 30.85, t1: 31.5, scene: 'hall', from: [[17.78, 0.92, 12.02], [17.12, 0.52, 11.2]], to: [[17.75, 0.9, 11.99], [17.12, 0.52, 11.2]], fov: 36 },
     S('again', 31.5, 37.5, [[ax + 3.3, 3.5, az + 3.3], [ax - 1.6, 0.9, az + 0.3]], [[ax + 2.4, 3.35, az + 3.6], [ax - 1.6, 0.9, az + 0.3]], 50),
     S('dial', 37.5, 44.5, [[tx + 0.35, DIAL_Y - 0.75, fz + 3.9], [tx, DIAL_Y, fz]], [[tx + 0.2, DIAL_Y - 0.5, fz + 3.1], [tx, DIAL_Y, fz]], 38, { slowAfter: 43.5 }),
@@ -244,6 +244,8 @@ export function endIntro(how = 'skip') {
 /* ---------- the words over it ---------- */
 
 const CREAM = '#fff5dc', GOLD = '#e7c98a', BAR = '#0b0c0b';
+// The title's shade over the street, ahead of the title itself (src/render3d.js drawIntro): 0 to 1.
+export const introShade = t => smooth(BEATS.title[0] - 1.4, BEATS.title[0] + 0.1, t);
 export const introBars = (w, h) => Math.max(0, Math.round((h - w / 2.25) / 2));     // a wide frame; none on a phone already that wide
 // c: the HUD's 2D context, scaled to CSS pixels; w, h: the view in CSS pixels. Drawn over the picture, under nothing.
 export function drawIntroOverlay(c, w, h, v = introView()) {

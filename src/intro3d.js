@@ -68,33 +68,63 @@ export function introGone(scene) {
   flock.userData.mat.dispose();
   flock = null;
 }
-// The Hall's close shot: a sleeper's hand lying still on the blanket, a forearm out from under it. Built from a few
-// rounded shapes in the sleepers' own soft style, in their skin; shown for the shot only.
-let hand = null;
-export function introHand(scene, skin, x, y, z, on) {
-  if (!hand) {
-    hand = new THREE.Group();
-    const geos = [], add = (geo, px, py, pz, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
-      const m = new THREE.Mesh(geo, skin); m.position.set(px, py, pz); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); hand.add(m); geos.push(geo); return m;
-    };
-    add(new THREE.CapsuleGeometry(0.027, 0.3, 4, 10), 0, 0.022, -0.17, Math.PI / 2 + 0.12, 0, 0, 1, 1, 0.82);          // the forearm
-    add(new THREE.SphereGeometry(0.04, 12, 8), 0, 0, 0, 0, 0, 0, 1.05, 0.42, 1.2);                               // the back of the hand
-    for (let i = 0; i < 4; i++) {                                                                                 // fingers, a little curled
-      const fx = (i - 1.5) * 0.017;
-      add(new THREE.CapsuleGeometry(0.0085, 0.042 - Math.abs(i - 1.3) * 0.006, 3, 6), fx, -0.008, 0.062, Math.PI / 2 + 0.35, 0, -fx * 1.5);
-    }
-    add(new THREE.CapsuleGeometry(0.009, 0.03, 3, 6), -0.042, -0.004, 0.02, Math.PI / 2, 0, 0.9);               // the thumb
-    hand.userData.geos = geos;
-    hand.rotation.y = 0.42; hand.scale.setScalar(0.86);
-    scene.add(hand);
+// The Hall's glimpse. The sleepers are the game's own people (src/people3d.js Body, already loaded for the street),
+// dressed as the Hall dresses them and laid on their backs on the cots: the idle clip held still (arms at the sides,
+// hands loose) and the whole body tipped flat, face up. No new pose or asset.
+const _h = new THREE.Vector3(), _d = new THREE.Vector3();
+export function layAsleep(body, x, z, top, seed = 0) {
+  const g = body.g;
+  body.stack.add('idle', 0.4 + seed * 0.37, false, 1); body.stack.apply(false);
+  g.rotation.set(-Math.PI / 2, 0, 0); g.position.set(0, 0, 0); g.updateMatrixWorld(true);
+  body.bones.Hips.getWorldPosition(_h); body.head.getWorldPosition(_d);
+  g.rotation.y = Math.PI - Math.atan2(_d.x - _h.x, _d.z - _h.z);         // the head to the cot's head end (-z)
+  g.rotation.z = (seed % 3 - 1) * 0.04;                                   // nobody lies quite square
+  g.updateMatrixWorld(true);
+  body.bones.Hips.getWorldPosition(_h); body.head.getWorldPosition(_d);
+  g.position.set(x - (_h.x + _d.x) / 2, top - _h.y + 0.07, z - (_h.z + _d.z) / 2 - 0.05);
+  g.updateMatrixWorld(true);
+  // Standing, the arms hang a little forward; lying, that lifts the hands off the mattress. Swing each upper arm back
+  // down to the body's side until its hand rests on the cot.
+  for (let i = 0; i < 2; i++) {
+    const arm = body.arm[i], hand = body.hand[i];
+    if (!arm || !hand) continue;
+    arm.getWorldPosition(_s); hand.getWorldPosition(_d);
+    _a.subVectors(_d, _s); _b.copy(_a); _b.y = top + 0.035 - _s.y;
+    _q.setFromUnitVectors(_a.normalize(), _b.normalize());
+    arm.parent.getWorldQuaternion(_p); arm.getWorldQuaternion(_w);
+    arm.quaternion.copy(_p.invert().multiply(_q.multiply(_w)));
+    arm.updateMatrixWorld(true);
   }
-  hand.visible = !!on;
-  hand.position.set(x, y, z);
 }
-export function introHandGone(scene) {
-  if (!hand) return;
-  scene.remove(hand);
-  hand.userData.geos.forEach(g => g.dispose());
-  hand = null;
+const _s = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _w = new THREE.Quaternion();
+// The hand nearer the lens's side of the cot (+x): where it lies, for the close shot to find.
+export function sleeperHand(body, out) {
+  const [l, r] = body.hand;
+  l.getWorldPosition(_h); r.getWorldPosition(_d);
+  return out.copy(_h.x > _d.x ? _h : _d);
+}
+// The fingers let go a little: half open, as a sleeping hand lies.
+export function easeFingers(body, k = 0.35) {
+  for (const j of body.stack.joints) if (j.finger && j.rest) j.b.quaternion.slerp(j.rest, k);
+}
+let lamp = null;
+export function introLamp(scene, x, z, at, on) {
+  if (!lamp) {
+    lamp = new THREE.SpotLight(0xc4dbe8, 0, 9, 0.36, 0.85, 1.6);
+    lamp.castShadow = false;
+    scene.add(lamp, lamp.target);
+  }
+  lamp.visible = !!on;
+  lamp.position.set(x, 4.3, z);
+  lamp.target.position.copy(at);
+  lamp.target.updateMatrixWorld();
+  return lamp;
+}
+export function introLampGone(scene) {
+  if (!lamp) return;
+  scene.remove(lamp, lamp.target);
+  lamp.dispose?.();
+  lamp = null;
 }
 export const introBirdCount = () => (flock ? flock.children.length : 0);
