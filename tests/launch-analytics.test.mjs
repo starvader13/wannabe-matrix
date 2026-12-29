@@ -22,7 +22,7 @@ const { G } = await import(S + 'state.js');
 
 const SITE = { node: false, host: 'play.example.com', prod: true, dnt: false, gpc: false };
 const on = (env = SITE) => AN.__analytics({ key: 'phc_test', host: 'https://us.i.posthog.com', env: { ...env }, reset: true });
-const off = () => AN.__analytics({ key: CFG.POSTHOG_KEY, host: CFG.POSTHOG_HOST, env: null, reset: true });
+const off = () => AN.__analytics({ key: '', host: CFG.POSTHOG_HOST, env: null, reset: true });
 function stubNet() {
   const posts = [], beacons = [];
   const was = { fetch: globalThis.fetch, nav: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
@@ -31,15 +31,15 @@ function stubNet() {
   return { posts, beacons, restore() { globalThis.fetch = was.fetch; if (was.nav) Object.defineProperty(globalThis, 'navigator', was.nav); else delete globalThis.navigator; } };
 }
 
-test('config: the key ships empty, the host is a PostHog cloud ingestion host', () => {
-  assert.equal(CFG.POSTHOG_KEY, '');
+test('config: the key is empty or a public PostHog project key, the host is a PostHog cloud ingestion host', () => {
+  assert.match(CFG.POSTHOG_KEY, /^(|phc_[A-Za-z0-9]{20,})$/);
   assert.match(CFG.POSTHOG_HOST, /^https:\/\/(us|eu)\.i\.posthog\.com$/);
   assert.match(src('config.js'), /owner/i);
 });
 
 test('off: no key, node tests, localhost and friends, Do Not Track, GPC, or the setting off', () => {
   off();
-  assert.equal(AN.offWhy(), 'nokey', 'the shipped config has no key');
+  assert.equal(AN.offWhy(), 'nokey', 'no key means off');
   AN.__analytics({ key: 'phc_test', env: null });
   assert.equal(AN.offWhy(), 'node', 'under node tests');
   // Private network addresses too: a phone on the same Wi-Fi testing the game must send nothing.

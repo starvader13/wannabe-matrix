@@ -5,5 +5,5 @@
 //   Left empty, analytics is off everywhere and nothing is sent (src/analytics.js).
 // POSTHOG_HOST: the project's region. US cloud: 'https://us.i.posthog.com'. EU cloud: 'https://eu.i.posthog.com'.
 //   It must match the region the project was created in, and the site's Content-Security-Policy connect-src (vercel.json).
-export const POSTHOG_KEY = '';
+export const POSTHOG_KEY = 'phc_t345gnvdmHykhBf8RezvFpnBrqJKvyGFcmV3REAGz6fx';
 export const POSTHOG_HOST = 'https://us.i.posthog.com';
