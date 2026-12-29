@@ -20,6 +20,7 @@ import { openCamp, updateCampPanel, drawCampPanel } from './camp.js';
 import { Nm, poss } from '../names.js';
 import { updateMapPanel, openMap, canMap } from './map.js';
 import { ASSIST_ROWS, RUN } from '../script/mastery.js';
+import { INTRO_ROW } from '../script/intro.js';
 
 const queue = [];                                   // keys to press once the menu has closed (T, Tab, O)
 // Settings › PROGRESS: the row that forgets the pages read before, its note, and what the feed says once it is done.
@@ -91,6 +92,8 @@ function pauseRows() {
   // The camp panel, also on C, the pad's Y and a button in the Hall (src/ui/camp.js).
   if (G.camp && G.stage >= 4) rows.push({ name: 'The camp', note: 'day ' + G.camp.day + ' · who is out, the tins, the council', go() { openCamp('pause'); } });
   if (fingers() && canFullscreen()) rows.push({ name: isFullscreen() ? 'Leave full screen' : 'Full screen', go() { if (isFullscreen()) leaveFullscreen(); else goFullscreen(true); } });
+  // The opening again (src/intro.js), from the City only: it is drawn from the street. The game waits under it.
+  if (G.on.replayIntro && G.is3d && G.realm === 'sim' && !tick && !G.watch) rows.push({ name: INTRO_ROW[0], note: INTRO_ROW[1], go() { resume(); G.on.replayIntro(); } });
   // Last, and asked twice: the story is saved as it stands and the title comes back, where Continue picks it up.
   rows.push({ name: 'Quit to title', kind: 'action', confirm: true, note: 'your story is saved; Continue picks it up',
     go() { if (quitToTitle()) resume(); else if (G.menu) G.menu.saveFail = performance.now() + 5000; } });

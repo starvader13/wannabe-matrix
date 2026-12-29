@@ -61,6 +61,10 @@ import { buildTower, dialTexture, handAngles, DIAL, TOWER_SIGHT, TOP } from './t
 import { campSpots, dark as campDark, eventSpot, DOOR, RAIL } from './camp.js';
 import { dressBody, flashMaterial, groundPeople, peopleDetail } from './people_material.js';
 import { Nm, Up } from './names.js';
+// INTRO HOOK: the opening (src/intro.js) draws through this view; its own lens and birds are in src/intro3d.js.
+import { introView, introShade, drawIntroOverlay, lookAt as introLookAt } from './intro.js';
+import { introLens, introBirds, introGone, layAsleep, sleeperHand, easeFingers, introLamp, introLampGone } from './intro3d.js';
+import { wordmark, WORDMARK } from './ui/screens.js';
 
 const S = 1 / T;                                   // pixels -> units: one tile is one unit
 const CYAN = '#2aa7c9', CORAL = '#e0604a';
@@ -1203,7 +1207,7 @@ function pose(A, e, o = {}) {
   const big = (A.base || 1) * clamp(mod(e, 'size'), 0.45, 2.2);
   if (Math.abs(big - A.g.scale.x) > 0.001) A.g.scale.setScalar(A.g.scale.x + (big - A.g.scale.x) * 0.09);
   // The game clock stands still on the title, but the street behind it still breathes: use real time there.
-  const now = G.started ? G.t : performance.now() / 1000;
+  const now = G.intro ? G.intro.clock : G.started ? G.t : performance.now() / 1000;     // (INTRO HOOK: the opening's own clock, which slows to a stop)
   const gap = A.lastT === undefined ? .016 : now-A.lastT;
   const dt = A.dt = clamp(gap,0,.05); A.lastT = now;
   const dx = e.x-(A.px ?? e.x), dz = e.y-(A.py ?? e.y), moved = Math.hypot(dx,dz);
@@ -2288,7 +2292,7 @@ function placeSun() {
   sun.position.copy(sunTarget.position).addScaledVector(SUN_DIR, 110);
   // Behind the title and under a conversation the world stands still: the map drawn last is still right, unless the
   // shadow box itself moved. (In play every frame draws it: people move.)
-  const still = !G.started || (!!G.dialog && !G.bleed), moved = !sunWas.equals(sun.position);
+  const still = (!G.started && !G.intro) || (!!G.dialog && !G.bleed), moved = !sunWas.equals(sun.position);
   sunWas.copy(sun.position);
   if (!still || moved || shadowFresh) renderer.shadowMap.needsUpdate = true;
   shadowFresh = false;
@@ -2433,7 +2437,7 @@ function warm2D(src = glc) {
   return true;
 }
 const heightsSay = new Map();                  // where each body was drawn this frame, for the words over their heads
-function drawCity(sw, sh) {
+function drawCity(sw, sh, iv = null) {          // iv: the opening's shot, when it plays (INTRO HOOK, src/intro.js)
   heightsSay.clear();
   const p = G.player;
   const A0 = actorFor(actors,city,p);
@@ -2461,6 +2465,12 @@ function drawCity(sw, sh) {
   cam.bodyY = playerHeight;
   if (G.watch) watchAim();                       // Argus's street feed: high over the street, following his cursor
   else aim(p.x,p.y,A0.h + (p.dodge?.leap ? .25*(playerHeight-A0.h) : 0));
+  if (iv) {
+    // INTRO HOOK: the opening's lens over the one just aimed at Iris (it hands back to that one at the end). Nothing is
+    // cut out of the walls for it, and the shadows and the people drawn follow what it looks at.
+    const at = introLens(camera, iv);
+    if (iv.game < 0.98) { cutWalls(wallPlanes, () => false, camera.position, cutRoot, null); aimLens(camera, at.x, at.y, at.z, false); focus.set(at.x, focus.y, at.z); }
+  }
   placeSun();
   sky.position.copy(camera.position);
   street.update(); carView.update(); wind.value = G.wt;
@@ -2521,7 +2531,7 @@ function drawCity(sw, sh) {
 
     // what Lethe's residents wear over their heads
     const mk = A.mark; mk.visible = false;
-    if (e.kind === 'resident' && !wire && !e.dazed) {
+    if (e.kind === 'resident' && !wire && !e.dazed && !iv) {
       const y = hh + 1.36 + Math.sin(G.t * 2) * 0.05;
       // A mark over a head is a marker: on the quiet screen only the one the objective names and anyone ready to be
       // woken (green); every sleeper (white) and the stand-ins (grey boxes) with More HUD info.
@@ -2531,6 +2541,11 @@ function drawCity(sw, sh) {
     }
   }
   sweep(actors);
+  if (iv?.repeat) {
+    // INTRO HOOK: Adrian looks to the café door, the same turn of the head three times over (src/intro.js lookAt).
+    const ad = G.residents.find(r => r.kin), A = ad && actors.get(ad), k = introLookAt(iv.t);
+    if (A?.body && !A.body.far && k > 0) { A.body.bones.Neck.rotateY(-0.32 * k); A.body.bones.Head.rotateY(-0.62 * k); A.body.bones.Head.rotateX(-0.06 * k); }
+  }
 
   for (const c of cityB) { const wire = seamOn.has(c); if (wire !== c.wire) cityB.setWire(c, wire, seamEdgeMat); }
   seeRules(p);
@@ -2548,7 +2563,7 @@ function drawCity(sw, sh) {
   const minute = Math.PI / 2 - minuteHand(G, performance.now() / 1000);     // held at ten past; it trembles as Lethe slows
   for (const h of hands) {
     const A = handAngles(Math.PI / 2 - minute, G.wt);     // four o'clock and a bit: the hour hand follows the minute
-    h.hour.rotation.z = A.hour; h.min.rotation.z = minute; h.sec.rotation.z = A.sec;
+    h.hour.rotation.z = A.hour; h.min.rotation.z = minute; h.sec.rotation.z = iv ? Math.PI / 2 - iv.sec / 60 * TAU : A.sec;      // (INTRO HOOK: the opening's second hand)
     h.ghost.visible = G.glitchLv > 0.05 || G.stage >= 1; h.ghost.rotation.z = -(sec * 1.7 + 1 + G.glitchLv * 3);
     if (G.story?.met411 || G.gapStop > 0) h.ghost.visible = false;        // the minute hand is pinned by minuteHand (src/climax.js)
   }
@@ -2589,12 +2604,13 @@ function drawCity(sw, sh) {
     warmedAt = performance.now();
   } else if (!hallX && !G.started && performance.now() - warmedAt > 250) warmHall();       // a moment later, still behind the title
   streetCams();
+  if (iv) introBirds(city, iv);                     // INTRO HOOK
   renderer.render(city, camera);
 
   ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
   ctx.clearRect(0, 0, sw, sh);
   drawHackWorld(ctx, HACK_VIEW);                   // the cameras' cones, Argus's doors and jams, and on the feed his targets
-  const amt = overlayCity(list.filter(e => ahead(e.x, e.y)), heights);
+  const amt = overlayCity(iv ? [] : list.filter(e => ahead(e.x, e.y)), heights);
   // (the bullet-time colour grade is set in bulletTime())
 
   // warm light pooling at the edges
@@ -2603,8 +2619,9 @@ function drawCity(sw, sh) {
   ctx.fillStyle = grad; ctx.fillRect(0, 0, sw, sh);
 
   // The stutter: bands of the picture slip sideways.
-  if (G.stutter > 0) {
-    const k = Math.min(1, G.stutter);
+  const stK = iv ? iv.stutter : G.stutter;        // (INTRO HOOK: the opening's own stutter)
+  if (stK > 0) {
+    const k = Math.min(1, stK);
     for (let i = 0; i < 6; i++) {
       const by = Math.random() * sh, bh = 6 + Math.random() * 36, off = (Math.random() - 0.5) * 70 * k, ry = glc.height / sh;
       ctx.filter = glc.style.filter || 'none';      // the slipped bands keep the bullet-time grade
@@ -2712,7 +2729,7 @@ function buildHall() {
   const beamM = new THREE.MeshStandardMaterial({ color: 0x16262c, roughness: 0.9 });
   for (let x = 4; x < HW * S; x += 7.8) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, HH * S), beamM); b.position.set(x, HALL_H - 0.25, HH * S / 2); hallS.add(b); }
   // a thin strip of cold light high along every wall, so the room has edges
-  const stripM = new THREE.MeshBasicMaterial({ color: 0x1d5f70 });
+  const stripM = X.strip = new THREE.MeshBasicMaterial({ color: 0x1d5f70 });
   for (const [w2, d2, x2, z2] of [[HW * S, 0.06, HW * S / 2, 0.02], [HW * S, 0.06, HW * S / 2, HH * S - 0.02], [0.06, HH * S, 0.02, HH * S / 2], [0.06, HH * S, HW * S - 0.02, HH * S / 2]]) {
     for (const y of [4.6, 0.25]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w2, 0.05, d2), stripM); m.position.set(x2, y, z2); hallS.add(m); }
   }
@@ -3031,6 +3048,154 @@ function drawHall(sw, sh, flash) {
 }
 const cab = hall.cabinet;
 
+/* ---------- the opening (INTRO HOOK: src/intro.js) ---------- */
+
+// The opening draws the City (or, for a second and a half, the Hall) through its own lens, then its words over the
+// top. On a first visit the title itself fades in over the last shot: drawn onto a plate of its own and laid over at
+// the opening's strength, so the picture under it does not fade with it. From the pause menu it ends on a title card.
+let introOn = false, introPlate = null;
+function drawIntro(sw, sh) {
+  const v = introView();
+  introOn = true;
+  if (v.scene === 'hall') introHall(v, sw, sh);
+  else { drawCity(sw, sh, v); if (v.t > 28.6 && v.t < 30) introWarm(); }
+  // The colour drains as everything stops; the Hall is cold and dim. (Set after the city's own grade, which is told
+  // nothing changed, so it leaves this one alone.)
+  const g = Math.round(v.grade * 40) / 40;
+  const f = v.scene === 'hall' ? 'saturate(0.8) brightness(1.12) contrast(1.1)' : g > 0 ? `saturate(${1 - 0.62 * g}) contrast(${1 + 0.1 * g}) brightness(${1 - 0.07 * g})` : '';
+  if (glc.style.filter !== f) glc.style.filter = f;
+  lastGrade = 0;
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  // Under the title, the street darkens first, the way the title sheet itself shades it, so the logotype comes up out of
+  // the dark and never stands faint on bright brick. It gives way as the sheet (which carries its own shade) arrives.
+  const shade = introShade(v.t) * (1 - v.titleIn);
+  if (shade > 0.003 && !G.started) {
+    ctx.save(); ctx.globalAlpha = shade;
+    const g = ctx.createLinearGradient(0, 0, sw, 0);
+    g.addColorStop(0, '#0e100ef2'); g.addColorStop(.36, '#10100fd9'); g.addColorStop(.514, '#10100fb0'); g.addColorStop(.66, '#12120f66'); g.addColorStop(1, '#10121038');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, sw, sh);
+    const f = ctx.createLinearGradient(0, sh, 0, sh - 134);
+    f.addColorStop(0, '#080b0cf5'); f.addColorStop(.42, '#080b0caa'); f.addColorStop(1, '#080b0c00');
+    ctx.fillStyle = f; ctx.fillRect(0, sh - 134, sw, 134);
+    ctx.restore();
+  }
+  if (v.titleIn > 0.001 && !G.started) {
+    if (!introPlate) introPlate = canvas(hud.width, hud.height);
+    if (introPlate.width !== hud.width || introPlate.height !== hud.height) { introPlate.width = hud.width; introPlate.height = hud.height; }
+    const pc = introPlate.getContext('2d');
+    pc.setTransform(1, 0, 0, 1, 0, 0); pc.clearRect(0, 0, introPlate.width, introPlate.height);
+    pc.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+    drawHUD(pc, sw, sh, mini);                          // the title, exactly as it will stand a moment later
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = v.titleIn; ctx.drawImage(introPlate, 0, 0); ctx.restore();
+  }
+  if (v.card > 0.001) introCard(sw, sh, v.card);
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  drawIntroOverlay(ctx, sw, sh, v);
+}
+// From the pause menu there is no title to land on: the logotype and the tagline, centred over the stopped street.
+function introCard(sw, sh, k) {
+  ctx.save();
+  ctx.globalAlpha = k;
+  ctx.fillStyle = 'rgba(12,13,12,0.62)'; ctx.fillRect(0, 0, sw, sh);
+  const ww = 568, hh = WORDMARK.top + WORDMARK.gap + WORDMARK.low, z = Math.min(sw * 0.5 / ww, sh * 0.34 / hh);
+  ctx.save(); ctx.translate(sw / 2 - ww * z / 2, sh * 0.44 - hh * z); ctx.scale(z, z); wordmark(ctx, 0, 0); ctx.restore();
+  const size = Math.max(15, Math.round(23 * Math.min(1, z * 1.6)));
+  ctx.fillStyle = '#fff5dc'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `400 ${size}px Georgia, "Times New Roman", serif`;
+  ctx.fillText('Everyone here logged in years ago.', sw / 2, sh * 0.44 + size * 2.2);
+  ctx.font = `italic 400 ${size}px Georgia, "Times New Roman", serif`;
+  ctx.fillText('Nobody logged out.', sw / 2, sh * 0.44 + size * 3.6);
+  ctx.restore();
+}
+// The glimpse of the Hall: a row of sleepers on their cots in the near dark, then one still hand. The sleepers are
+// the street's own people (lookFor's Hall dress), laid on the cots of row 2 for the glimpse only (src/intro3d.js
+// layAsleep). Everything set here drawHall sets again for itself the next time the Hall is really drawn.
+const HALL_HAND = { x: 16.875, z: 11.25 };           // the close shot's cot: row 2, third from the west
+const introSleepers = [], introAt = new THREE.Vector3(), introRow = ROWS[1];
+// Built once, under the stutter (a hitch there reads as part of it), so the cut to the Hall is clean.
+function introWarm() {
+  if (introSleepers.length) return;
+  if (!hallX) buildHall();
+  for (const o of hallX.cots) {
+    const c = o.c;
+    if (!c.res || Math.abs(c.y - introRow) > 60 || introSleepers.length >= 9) continue;
+    const A = new Actor(hallS, c.res);
+    A.look(lookFor(c.res, true));
+    if (!A.body) { A.drop(); continue; }
+    if (A.n.Gun) A.n.Gun.visible = false;
+    if (A.n.Prop) A.n.Prop.visible = false;
+    layAsleep(A.body, c.x * S, c.y * S, 0.5, introSleepers.length);
+    easeFingers(A.body);
+    A.g.visible = false;
+    introSleepers.push({ A, o });
+  }
+  introLamp(hallS, 0, 0, introAt, true).intensity = 0;              // in the scene before the shaders are made
+  renderer.compile?.(hallS, camera);
+}
+function introHall(v, sw, sh) {
+  introWarm();
+  const X = hallX;
+  for (const o of X.cots) {
+    if (o.g) o.g.visible = false;                                    // the stand-in sleepers: the real ones lie here
+    if (o.halo) { o.halo.visible = false; o.halo.material = X.pulse; o.stub.visible = true; o.dot.visible = false; }
+  }
+  let near = null;
+  for (const s of introSleepers) {
+    s.A.g.visible = true;
+    if (s.o.halo) s.o.halo.visible = true;              // (their lines; the empty cots' rings stay dark)
+    if (Math.abs(s.o.c.x * S - HALL_HAND.x) < 0.6) near = s;
+  }
+  for (const d of X.drones) d.g.visible = d.beam.visible = d.spot.visible = false;
+  for (const A of hallActors.values()) A.g.visible = false;
+  for (const b of X.beds) b.g.visible = b.mat.visible = false;
+  for (const t of X.carry) t.visible = false;
+  X.tin.visible = false;
+  // A memory, not a showroom: almost no fill, the rings and wires barely there, one cold light from above.
+  X.pulse.color.setRGB(0.04, 0.12, 0.15); X.line.color.setRGB(0.01, 0.035, 0.045); X.strip.color.setRGB(0.012, 0.04, 0.05);
+  X.amb.intensity = 0.05; X.top.intensity = 0.05;
+  hallS.environmentIntensity = 0.02;
+  X.lampLight.intensity = 0; X.lanternGlow.material.emissiveIntensity = 0;
+  X.glow.emissiveIntensity = 0.5; X.cabLight.intensity = 0.6; X.meLight.intensity = 0;
+  if (v.shot === 'hand' && near) {
+    // The lens finds the hand where the body put it, and holds on it, drifting a hair.
+    sleeperHand(near.A.body, introAt);
+    const k = (v.t - 30.85) / 0.65;
+    v.at[0] = introAt.x; v.at[1] = introAt.y; v.at[2] = introAt.z;
+    v.eye[0] = introAt.x + 0.34 - 0.02 * k; v.eye[1] = introAt.y + 0.3; v.eye[2] = introAt.z - 0.3 + 0.015 * k;
+    v.fov = 32;
+    introAt.z += 0.1; introAt.x -= 0.04;                               // (the pool's centre on the hand as the lens sees it)
+    const L = introLamp(hallS, introAt.x - 0.1, introAt.z - 0.05, introAt, true);
+    L.intensity = 40; L.distance = 9; L.angle = 0.075;
+  } else {
+    // Down the row: the cots go back into the dark, the sleepers only shapes against the light far down it.
+    introAt.set(HALL_HAND.x, 0.5, introRow * S);
+    const L = introLamp(hallS, HALL_HAND.x - 0.4, introRow * S - 0.2, introAt, true);
+    L.intensity = 90; L.distance = 13; L.angle = 0.5;
+    X.amb.intensity = 0.32; X.top.intensity = 0.8;
+  }
+  introLens(camera, v);
+  renderer.render(hallS, camera);
+  ctx.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  ctx.clearRect(0, 0, sw, sh);
+  const gr = ctx.createRadialGradient(sw / 2, sh / 2, sh * 0.15, sw / 2, sh / 2, sh * 0.9);
+  gr.addColorStop(0, 'rgba(1,3,4,0)'); gr.addColorStop(1, 'rgba(1,3,4,0.85)');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, sw, sh);
+}
+// The opening is over (ended or skipped): its birds go, its colour goes, and the game's own view carries on.
+function introOff() {
+  introOn = false;
+  if (city) introGone(city);
+  if (hallS) {
+    introLampGone(hallS);
+    for (const s of introSleepers) s.A.drop();
+    introSleepers.length = 0;
+    if (hallS.environment) hallS.environmentIntensity = 0.08;
+    if (hallX) { hallX.strip.color.set(0x1d5f70); for (const o of hallX.cots) if (o.g) o.g.visible = true; }
+  }
+  if (glc.style.filter) glc.style.filter = '';
+  lastGrade = -1;
+}
+
 /* ---------- one frame ---------- */
 
 // The pointer is only held while you are steering the camera.
@@ -3061,6 +3226,8 @@ export function render() {
   }
   if (lost) { lastF = 0; lostNotice(); return; }
   frameNo++; Body.tick = frameNo; watchSpeed();
+  if (G.intro) { drawIntro(view.w, view.h); return; }          // INTRO HOOK: the opening owns the picture while it plays
+  if (introOn) introOff();
   if (G.started && !G.code && !G.help && !G.over && look.tryAgain) look.tryAgain();   // a click that came too soon after Esc
   const sw = view.w, sh = view.h;
   // A new realm, or a new body to follow: drop the old fight framing and cut straight to whoever is in control.

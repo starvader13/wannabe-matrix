@@ -32,6 +32,9 @@ canvas { position: fixed; left: var(--view-x, 0px); top: var(--view-y, 0px); dis
   letter-spacing: .6px; color: #fff5dc; opacity: .55; text-decoration: none; padding: 4px 6px; }
 #privacy:hover, #privacy:focus-visible { opacity: 1; text-decoration: underline; }
 body.playing #privacy { display: none; }
+/* The opening (src/intro.js): nothing of the page over it, not even the pointer. */
+body.intro #privacy { display: none; }
+body.intro, body.intro canvas { cursor: none; }
 #gl { display: none; }            /* the 3D picture; shown once it has loaded */
 #c { cursor: crosshair; }         /* everything drawn flat on top: prompts, health, menus */
 
