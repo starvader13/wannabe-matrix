@@ -6,7 +6,7 @@ import { zone } from './zones.js';
 import { title as saved, titleRows, hasChoice, pickRow, doneText } from '../checkpoint.js';
 import { drawIcon } from './glyphs.js';
 import { footer } from '../script/climax.js';
-import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe, tapUnits, zoomText, fit } from './paint.js';
+import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, font, safe, tapUnits, zoomText, fit } from './paint.js';
 import { Nm, Up } from '../names.js';
 
 // DEAD over SECOND, two lines cut to the same measure. The O of SECOND is a clock face, its red second hand stopped
@@ -116,9 +116,14 @@ function titleBase(c, w, h) {
   const up = touch ? 1.4 : 1;
   c.save(); c.translate(x, touch ? 40 : 58); c.scale(up, up);
   tally(c, 3, 0, 5, 5, RED, 5, 23);
-  label(c, Up.city, 40, 1, BONE, 'left', 120, 13);
-  line(c, 157, -6, 157, 7, BONE);
-  label(c, Up.district, 178, 1, BONE, 'left', 140, 13);
+  // The divider and DISTRICT follow the measured width of THE CITY: on a phone the letters are drawn larger (fit), and
+  // fixed places ran them together at 568 wide (launch QA).
+  font(c, 13, 700); c.letterSpacing = '1.6px';
+  const cityW = measure(c, Up.city); c.letterSpacing = '0px';
+  const bar = 40 + Math.max(117, cityW + 20);
+  label(c, Up.city, 40, 1, BONE, 'left', 4096, 13);
+  line(c, bar, -6, bar, 7, BONE);
+  label(c, Up.district, bar + 21, 1, BONE, 'left', 4096, 13);
   c.restore();
   c.save(); c.translate(x, h / 2 - 208);
   c.scale(Math.min(1.12, w / 1220), 1);
