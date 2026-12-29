@@ -37,6 +37,7 @@ window.requestAnimationFrame = f => raf(t => {
   }
 });
 await import('/src/main.js');
+await (await import('/src/render3d.js')).whenPeople?.();   // the people load behind the title (render3d peopleBehind)
 const { _debug } = await import('/src/render3d.js'), { T, W, H, plaza, walkPx, tileAt } = await import('/src/world.js');
 const quality = await import('/src/quality.js').catch(() => null);
 const frames = n => new Promise(done => { const f = () => --n > 0 ? raf(f) : done(); raf(f); });

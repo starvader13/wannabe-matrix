@@ -1,0 +1,216 @@
+{
+ "hdri/venice_sunset_2k.hdr": {
+  "src": "cbfac020ee17ab36",
+  "bytes": 1441334,
+  "was": 5723224
+ },
+ "models/ac_unit.glb": {
+  "src": "784478fd39d10f63",
+  "bytes": 79112,
+  "was": 110064
+ },
+ "models/antenna.glb": {
+  "src": "64469068c7d94034",
+  "bytes": 32292,
+  "was": 43336
+ },
+ "models/bench.glb": {
+  "src": "3773d21020c4afc9",
+  "bytes": 18200,
+  "was": 24956
+ },
+ "models/bin.glb": {
+  "src": "ae201afe08f0e4b5",
+  "bytes": 55216,
+  "was": 76188
+ },
+ "models/bus_stop.glb": {
+  "src": "364db2e8a3c4f23b",
+  "bytes": 65316,
+  "was": 90984
+ },
+ "models/car_hatch.glb": {
+  "src": "4581a5da9fa2181c",
+  "bytes": 349360,
+  "was": 464832
+ },
+ "models/car_sedan.glb": {
+  "src": "64ba44f35755d26a",
+  "bytes": 360360,
+  "was": 480144
+ },
+ "models/car_van.glb": {
+  "src": "2c29711ae3df2bf4",
+  "bytes": 328772,
+  "was": 437512
+ },
+ "models/character.glb": {
+  "src": "97a2f13898b6557e",
+  "bytes": 98744,
+  "was": 124824
+ },
+ "models/cot.glb": {
+  "src": "f9ee1683f4ad6511",
+  "bytes": 13472,
+  "was": 17608
+ },
+ "models/drone.glb": {
+  "src": "5841ec8ecba5d8ff",
+  "bytes": 23260,
+  "was": 29924
+ },
+ "models/hall_props.glb": {
+  "src": "336145790d56500f",
+  "bytes": 75256,
+  "was": 99216
+ },
+ "models/hydrant.glb": {
+  "src": "3797d289b9a7ec69",
+  "bytes": 25852,
+  "was": 34576
+ },
+ "models/lamp.glb": {
+  "src": "8acb8a20882f3dd9",
+  "bytes": 23168,
+  "was": 30424
+ },
+ "models/parking_meter.glb": {
+  "src": "8fd068af5c4a9208",
+  "bytes": 21160,
+  "was": 26736
+ },
+ "models/planter.glb": {
+  "src": "1f3d1b08eae00603",
+  "bytes": 23836,
+  "was": 31016
+ },
+ "models/sleeper.glb": {
+  "src": "4e4b979f2339d7b6",
+  "bytes": 44584,
+  "was": 56724
+ },
+ "models/street_sign.glb": {
+  "src": "e96a99a447a4827d",
+  "bytes": 17124,
+  "was": 22380
+ },
+ "models/tower.glb": {
+  "src": "e86bb8104a14affe",
+  "bytes": 73568,
+  "was": 101488
+ },
+ "models/traffic_light.glb": {
+  "src": "1421201581f03554",
+  "bytes": 56956,
+  "was": 75576
+ },
+ "models/tree.glb": {
+  "src": "dbc8a15b80d2e0ab",
+  "bytes": 16248,
+  "was": 21148
+ },
+ "models/water_tank.glb": {
+  "src": "57c4133eef8781c7",
+  "bytes": 69416,
+  "was": 95952
+ },
+ "people/anims.glb": {
+  "src": "ec78e1befc323726",
+  "bytes": 830344,
+  "was": 1836732
+ },
+ "people/guard.glb": {
+  "src": "51ea3fd922fed4dd",
+  "bytes": 1234420,
+  "was": 1387652
+ },
+ "people/oda.glb": {
+  "src": "79788b51783a10dc",
+  "bytes": 2105176,
+  "was": 2321084
+ },
+ "people/res1.glb": {
+  "src": "b966dadbb48c996c",
+  "bytes": 2500492,
+  "was": 2793820
+ },
+ "people/res2.glb": {
+  "src": "cb36677f7901d327",
+  "bytes": 2191940,
+  "was": 2424228
+ },
+ "people/res3.glb": {
+  "src": "837fd909d5e6c134",
+  "bytes": 2160608,
+  "was": 2397620
+ },
+ "people/res4.glb": {
+  "src": "e3197747dabb5d57",
+  "bytes": 2521004,
+  "was": 2677636
+ },
+ "people/sol.glb": {
+  "src": "e352d541b3cdda10",
+  "bytes": 2347228,
+  "was": 2510948
+ },
+ "people/wren.glb": {
+  "src": "39ca2c9ae10757d2",
+  "bytes": 3563876,
+  "was": 3853836
+ },
+ "textures/leafy_grass_arm.jpg": {
+  "src": "95432451cb269379",
+  "bytes": 531416,
+  "was": 1010081,
+  "psnr": 37.5
+ },
+ "textures/leafy_grass_diff.jpg": {
+  "src": "cfa40bc9d9417d18",
+  "bytes": 667934,
+  "was": 1195394,
+  "psnr": 37.5
+ },
+ "textures/leafy_grass_nor.jpg": {
+  "src": "832328216adc0a7e",
+  "bytes": 824315,
+  "was": 1466049,
+  "psnr": 34.2
+ },
+ "textures/painted_plaster_wall_arm.jpg": {
+  "src": "2f13ed444e3e8f13",
+  "bytes": 177871,
+  "was": 511105,
+  "psnr": 44.2
+ },
+ "textures/painted_plaster_wall_diff.jpg": {
+  "src": "440310f05af089f2",
+  "bytes": 405988,
+  "was": 686726,
+  "psnr": 42
+ },
+ "textures/painted_plaster_wall_nor.jpg": {
+  "src": "8eb01647d126eb53",
+  "bytes": 443264,
+  "was": 900461,
+  "psnr": 39.2
+ },
+ "textures/pavement_02_arm.jpg": {
+  "src": "3788c9299f45167a",
+  "bytes": 428961,
+  "was": 874480,
+  "psnr": 38.5
+ },
+ "textures/pavement_02_diff.jpg": {
+  "src": "791d39aadbd48b48",
+  "bytes": 672774,
+  "was": 1178347,
+  "psnr": 40.3
+ },
+ "textures/pavement_02_nor.jpg": {
+  "src": "a7c962384c155498",
+  "bytes": 332150,
+  "was": 738746,
+  "psnr": 40.8
+ }
+}

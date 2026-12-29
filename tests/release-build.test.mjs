@@ -50,12 +50,41 @@ test('wiping keeps .vercel/ (the Vercel CLI project link) and nothing else', () 
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
-test('assets, light assets and three.js are cached a day with stale-while-revalidate, never immutable (names are reused)', () => {
+test('assets and light assets carry their fingerprint and are kept a year (immutable); three.js a day with stale-while-revalidate (its names are reused)', () => {
   const v = P.vercel('<script type="importmap">{}</script>');
   const cache = src => v.headers.find(h => h.source === src)?.headers.find(x => x.key === 'Cache-Control')?.value;
-  for (const src of ['/assets/(.*)', '/assets-lite/(.*)', '/vendor/(.*)']) assert.equal(cache(src), 'public, max-age=86400, stale-while-revalidate=604800', src);
-  assert.doesNotMatch(JSON.stringify(v), /immutable/);
+  for (const src of ['/assets/(.*)', '/assets-lite/(.*)']) assert.equal(cache(src), 'public, max-age=31536000, immutable', src);
+  assert.equal(cache('/vendor/(.*)'), 'public, max-age=86400, stale-while-revalidate=604800');
   assert.equal(cache('/assets-lite/manifest.json'), 'public, max-age=0, must-revalidate');
+  // The code is not fingerprinted: always checked again.
+  assert.equal(v.headers.find(h => h.source === '/(.*)').headers.find(x => x.key === 'Cache-Control').value, 'public, max-age=0, must-revalidate');
+});
+
+test('the build bakes the fingerprinted names into src/assets.js, which asks for them (light copies too) and needs no manifest', async () => {
+  assert.match(readFileSync(join(root, 'src/assets.js'), 'utf8'), /^const NAMES = null;$/m, 'the line tools/release/build.mjs replaces');
+  assert.match(readFileSync(join(root, 'tools/release/build.mjs'), 'utf8'), /const NAMES = null;/);
+  const { assetLoader } = await import('../src/assets.js');
+  const { _reset, setQuality } = await import('../src/quality.js');
+  const names = { 'assets/people/wren.glb': 'assets/people/wren.0123456789.glb', 'assets-lite/people/wren.glb': 'assets-lite/people/wren.abcdef0123.glb', 'assets/audio/cloth1.ogg': 'assets/audio/cloth1.9999999999.ogg' };
+  const asked = [], load = assetLoader(async url => { asked.push(url); throw Error('no manifest wanted'); }, names);
+  _reset({ touch: false, width: 1440, height: 900 }); setQuality('high');
+  assert.equal(await load('assets/people/wren.glb', p => p), 'assets/people/wren.0123456789.glb');
+  setQuality('low');
+  assert.equal(await load('assets/people/wren.glb', p => p), 'assets-lite/people/wren.abcdef0123.glb');
+  assert.equal(await load('assets/audio/cloth1.ogg', p => p), 'assets/audio/cloth1.9999999999.ogg', 'no light copy: the original, by its name');
+  assert.equal(await load('assets/models/tree.glb', p => p), 'assets/models/tree.glb', 'a name the build did not write: as asked');
+  assert.deepEqual(asked, []);
+  setQuality('high');
+});
+
+test('the page preloads every module it always loads (its scripts\' and the 3D view\'s static imports), three.js first', () => {
+  const list = P.preloadList(root);
+  assert.equal(list[0], 'vendor/three/three.module.js');
+  for (const f of ['src/render3d.js', 'src/people3d.js', 'src/state.js', 'src/assets.js']) assert.ok(list.includes(f), f);
+  assert.ok(!list.includes('src/main.js') && !list.includes('src/loading.js'), 'the page\'s own scripts are already asked for');
+  assert.equal(new Set(list).size, list.length);
+  const all = P.importWalk(root, P.ENTRIES).seen;
+  assert.ok(list.every(f => all.has(f)), 'nothing outside what ships');
 });
 
 test('from src/ and vendor/ only what the imports reach ships, plus the listed data and the licence', () => {

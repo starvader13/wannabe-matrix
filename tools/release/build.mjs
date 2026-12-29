@@ -2,13 +2,17 @@
 //   node tools/release/build.mjs
 // Output: /Users/starvader/Developer/matrix-game-sprint/release, and nowhere else (tools/release/guard.mjs: --out is
 // taken only if it is that same folder). It is emptied first, except .vercel/ (the Vercel CLI's project link). The
-// page code is copied as is, except src/env.js, which gets PROD baked on.
+// page code is copied as is, except src/env.js, which gets PROD baked on, and src/assets.js, which gets the asset names.
 //
 // What is copied: index.html, ui.css, manifest.webmanifest, privacy.html/.css, the icons in ICONS, vercel.json,
 // THIRD_PARTY_NOTICES.txt;
 // from src/ and vendor/ only the modules the page's imports reach (walked from its two scripts and the import map),
 // the data files in DATA, and three.js's LICENSE; and the runtime assets the source asks for (read from the lists in
 // the source below, so a new model or sound cannot be forgotten), plus their light copies in assets-lite/ for phones.
+// Each asset ships under a fingerprinted name (wren.15895fdee7.glb) baked into the release copy of src/assets.js, so
+// the host keeps them a year; where tools/assets/opt.mjs made a smaller copy with the same look (assets-opt/), that
+// copy ships instead while it is still of the same original. index.html gets a <link rel=modulepreload> for every
+// module the page always loads (tools/release/plan.mjs preloadList).
 // Never: .env, save/, tests/, tools/, serve.py, reports, .git, the Mixamo FBX sources, anything else in assets/, or a
 // link of any kind (only assets/ itself may be one: in a run folder it points at the game's assets). A file in src/
 // that is neither reached, nor in DATA, nor in LEFT_OUT fails the build, so a new file is a decision, not an accident.
@@ -20,7 +24,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, wri
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RELEASE, KEEP, releaseDir, wipeRelease } from './guard.mjs';
-import { DATA, VENDOR_EXTRA, ICONS, ENTRIES, importWalk, planSource, isLink, vercel } from './plan.mjs';
+import { DATA, VENDOR_EXTRA, ICONS, ENTRIES, importWalk, planSource, preloadList, isLink, vercel } from './plan.mjs';
+import { createHash } from 'node:crypto';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
@@ -87,12 +92,42 @@ const copy = (from, to = from) => {
   cpSync(src, join(out, to), { filter: s => { if (isLink(s)) { problem('refusing a link: ' + relative(root, s)); return false; } return true; } });
 };
 for (const f of ['index.html', 'ui.css', 'manifest.webmanifest', 'privacy.html', 'privacy.css', ...ICONS, ...SHIP]) copy(f);
-for (const a of ASSETS) copy('assets/' + a);
+// The assets, each under a name that carries its content's fingerprint (anims.3f9c1a2b7d.glb), so the host can let
+// browsers keep them for a year (vercel.json): a changed file is a new name. The names are baked into the release
+// copy of src/assets.js below, which is how the game asks for them. Where tools/assets/opt.mjs made a smaller copy of
+// an original with the same look (assets-opt/), that copy is shipped instead, but only while its manifest's
+// fingerprint of the original still matches: a model or picture replaced since then ships as it is, with a warning.
+const NAMES = {}, optUsed = [], optStale = [];
+const fingerprint = b => createHash('sha256').update(b).digest('hex').slice(0, 10);
+const opt = existsSync(join(root, 'assets-opt/manifest.json')) ? JSON.parse(read('assets-opt/manifest.json')) : {};
+const ship = (dir, a) => {
+  let from = `${dir}/${a}`;
+  if (dir === 'assets' && opt[a]) {
+    if (opt[a].src === createHash('sha256').update(readFileSync(join(root, from))).digest('hex').slice(0, 16) && existsSync(join(root, 'assets-opt', a))) { from = 'assets-opt/' + a; optUsed.push(a); }
+    else optStale.push(a);
+  }
+  const to = `${dir}/${a.replace(/(\.[\w]+)$/, '.' + fingerprint(readFileSync(join(root, from))) + '$1')}`;
+  copy(from, to);
+  NAMES[`${dir}/${a}`] = to;
+};
+for (const a of ASSETS) ship('assets', a);
+if (optStale.length) console.warn(`note: assets-opt/ is out of date for ${optStale.join(', ')} (shipped as is); run node tools/assets/opt.mjs`);
 // Phones: the light copies, only of files that are shipped, and a manifest that lists exactly those.
 const liteAll = JSON.parse(read('assets-lite/manifest.json'));
 const lite = liteAll.filter(p => ASSETS.includes(p) && existsSync(join(root, 'assets-lite', p)));
-for (const p of lite) copy('assets-lite/' + p);
+for (const p of lite) ship('assets-lite', p);
 writeFileSync(join(out, 'assets-lite/manifest.json'), JSON.stringify(lite, null, 2) + '\n');
+// The names, into the release copy of src/assets.js.
+const assetsJs = join(out, 'src/assets.js'), assetsSrc = readFileSync(assetsJs, 'utf8');
+if (!/^const NAMES = null;$/m.test(assetsSrc)) throw new Error('src/assets.js has no NAMES line to set');
+writeFileSync(assetsJs, assetsSrc.replace(/^const NAMES = null;$/m, () => `const NAMES = ${JSON.stringify(NAMES)};   // set by tools/release/build.mjs`));
+// The page asks for every module it will need at once (<link rel=modulepreload>), instead of finding them a level of
+// imports at a time: about 140 files, which on a phone's connection was a waterfall of round trips before the first
+// asset was even asked for. Only what is always loaded: the static imports of the two scripts and of the 3D view.
+const pagePath = join(out, 'index.html'), pageHtml = readFileSync(pagePath, 'utf8');
+const preload = preloadList(out).map(f => `<link rel="modulepreload" href="${f}">`).join('\n');
+if (!/<\/script>\n<\/head>/.test(pageHtml)) throw new Error('index.html: no </script></head> after the import map to put the module preloads at');
+writeFileSync(pagePath, pageHtml.replace(/<\/script>\n<\/head>/, () => `</script>\n<!-- Every module the page always loads, asked for at once (tools/release/build.mjs). -->\n${preload}\n</head>`));
 // The deployment switch.
 const envPath = join(out, 'src/env.js'), env = readFileSync(envPath, 'utf8');
 if (!/^const BAKED = null;$/m.test(env)) throw new Error('src/env.js has no BAKED line to set');
@@ -139,9 +174,14 @@ for (const f of shipped.missing) problem('import not in output: ' + f);
 for (const r of shipped.remote) problem('remote import in ' + r);
 for (const f of all.map(rel).filter(p => /^(src|vendor)\//.test(p))) if (!shipped.seen.has(f) && !DATA.includes(f) && !VENDOR_EXTRA.includes(f)) problem('unreached file in output: ' + f);
 // Every asset the source names exists, as does its manifest's light copy.
-for (const a of ASSETS) if (!existsSync(join(out, 'assets', a))) problem('asset not in output: ' + a);
-for (const p of lite) if (!existsSync(join(out, 'assets-lite', p))) problem('lite asset not in output: ' + p);
-for (const f of all.map(rel).filter(p => p.startsWith('assets/'))) if (!ASSETS.includes(f.slice(7))) problem('unlisted asset shipped: ' + f);
+for (const a of ASSETS) if (!NAMES['assets/' + a] || !existsSync(join(out, NAMES['assets/' + a]))) problem('asset not in output: ' + a);
+for (const p of lite) if (!NAMES['assets-lite/' + p] || !existsSync(join(out, NAMES['assets-lite/' + p]))) problem('lite asset not in output: ' + p);
+const hashed = new Set(Object.values(NAMES));
+for (const f of all.map(rel).filter(p => /^assets(-lite)?\//.test(p) && p !== 'assets-lite/manifest.json')) if (!hashed.has(f)) problem('unlisted asset shipped: ' + f);
+// Each fingerprint is the file's own: what is in the output is what its name says.
+for (const f of hashed) { const m = /\.([0-9a-f]{10})\.\w+$/.exec(f); if (!m || !existsSync(join(out, f)) || fingerprint(readFileSync(join(out, f))) !== m[1]) problem('fingerprint does not match: ' + f); }
+// Every module preloaded is shipped.
+for (const m of readFileSync(join(out, 'index.html'), 'utf8').matchAll(/rel="modulepreload" href="([^"]+)"/g)) if (!existsSync(join(out, m[1]))) problem('preloaded module not in output: ' + m[1]);
 
 // Every icon the pages and the manifest name is shipped, and icons/ holds nothing else.
 const named = new Set();
@@ -159,6 +199,7 @@ const group = {};
 for (const [p, n] of sizes) { const g = p.split('/').slice(0, p.startsWith('assets') ? 2 : 1).join('/'); group[g] = (group[g] || 0) + n; }
 console.log(`\nrelease: ${out}`);
 console.log(`files: ${sizes.length}, total ${MB(total)}`);
+console.log(`optimized copies (assets-opt/): ${optUsed.length} of ${ASSETS.length} assets`);
 console.log('by folder:'); for (const [g, n] of Object.entries(group).sort((a, b) => b[1] - a[1])) console.log(`  ${MB(n).padStart(10)}  ${g}`);
 console.log('largest files:'); for (const [p, n] of sizes.slice(0, 12)) console.log(`  ${MB(n).padStart(10)}  ${p}`);
 // Vercel Hobby, as known in 2026: check https://vercel.com/docs/limits before launch. Static files from the CLI: 100 MB

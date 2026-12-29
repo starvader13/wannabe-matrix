@@ -274,6 +274,8 @@ function titleBody(c, w, h, time, still, scale, create) {
   titlePlate(c, w, h, scale * z, 2 * G.is3d + +!!G.calm + 4 * device.epoch + 8 * hasChoice() + 16 * !!(hasChoice() && stackNow(w, h).tagless), titleBase, create);
   titleChoice(c, w, h);
   c.translate(w * .765, h * .49);
+  // The people still on their way (src/render3d.js peopleBehind): how far along, in the clock's empty lower half.
+  if (G.peopleWait != null) label(c, `LOADING PEOPLE  ${Math.floor(G.peopleWait * 100)}%`, 0, 137, BONE, 'center', 300, 11);
   const t = still ? 0 : time % 6;
   // The hand approaches twelve, hesitates on the last second and slips back.
   const sec = t < 2 ? 57 + Math.floor(t) + Math.min(1, (t % 1) * 8) :

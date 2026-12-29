@@ -26,7 +26,7 @@ export const VENDOR_EXTRA = ['vendor/three/LICENSE'];
 // Every module reached from the page's two scripts, through the import map, static and dynamic imports alike. Run on
 // the working tree to choose what is copied, and again on the output to prove it all arrived (tools/release/build.mjs).
 export const IMPORTMAP = { three: 'vendor/three/three.module.js' };
-export function importWalk(base, entries) {
+export function importWalk(base, entries, { dynamic = true } = {}) {
   const seen = new Set(), missing = [], remote = [], queue = [...entries];
   while (queue.length) {
     const f = queue.pop();
@@ -37,6 +37,7 @@ export function importWalk(base, entries) {
     const s = readFileSync(join(base, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     for (const m of s.matchAll(/(?:\bimport\s*(?:[\w*{}\s,$]+from\s*)?|\bexport\s*[\w*{}\s,$]+from\s*|\bimport\()\s*['"]([^'"]+)['"]/g)) {
       const spec = m[1];
+      if (!dynamic && /\bimport\($/.test(m[0].slice(0, m[0].indexOf(spec) - 1).trim())) continue;
       if (/^https?:/.test(spec)) { remote.push(`${f}: ${spec}`); continue; }
       queue.push(IMPORTMAP[spec] || relative(base, resolve(join(base, dirname(f)), spec)).split(sep).join('/'));
     }
@@ -44,6 +45,15 @@ export function importWalk(base, entries) {
   return { seen, missing, remote };
 }
 export const ENTRIES = ['src/loading.js', 'src/main.js'];
+// The modules the page always loads, for <link rel=modulepreload> (tools/release/build.mjs): the static imports of its
+// two scripts and of the 3D view (src/main.js imports it dynamically, but always unless ?2d). The 2D fallback and other
+// dynamic imports are left to be asked for when they are needed. three.js first: the largest.
+export const PRELOAD_DYNAMIC = ['src/render3d.js'];
+export function preloadList(base) {
+  const { seen } = importWalk(base, [...ENTRIES, ...PRELOAD_DYNAMIC], { dynamic: false });
+  const all = [...seen].filter(f => f.endsWith('.js') && existsSync(join(base, f)) && !ENTRIES.includes(f));
+  return [...all.filter(f => f.startsWith('vendor/')), ...all.filter(f => !f.startsWith('vendor/')).sort()];
+}
 
 export const isLink = p => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } };
 
@@ -96,10 +106,12 @@ export function vercel(html) {
   const cache = v => [{ key: 'Cache-Control', value: v }];
   const type = v => [{ key: 'Content-Type', value: v }];
   const FRESH = 'public, max-age=0, must-revalidate';         // the code: not content-hashed, so always checked (ETag)
-  // Assets and three.js: a day fresh, then served from cache for up to a week while it is checked again. Not immutable:
-  // these names are reused when a file is replaced (people/anims.glb, models/*.glb, three.module.js on an upgrade).
-  // Content-hashed file names (anims.3f9c1a.glb) would allow 'max-age=31536000, immutable' later.
+  // three.js: a day fresh, then served from cache for up to a week while it is checked again. Not immutable: its
+  // names are reused on an upgrade.
   const LONG = 'public, max-age=86400, stale-while-revalidate=604800';
+  // The assets: their names carry their content's fingerprint (anims.3f9c1a2b7d.glb, tools/release/build.mjs), so a
+  // changed file is a new name, and a browser may keep each one for a year without asking again.
+  const FOREVER = 'public, max-age=31536000, immutable';
   return {
     $schema: 'https://openapi.vercel.sh/vercel.json',
     cleanUrls: false,
@@ -113,8 +125,8 @@ export function vercel(html) {
         { key: 'Cache-Control', value: FRESH },
       ] },
       { source: '/vendor/(.*)', headers: cache(LONG) },
-      { source: '/assets/(.*)', headers: cache(LONG) },
-      { source: '/assets-lite/(.*)', headers: cache(LONG) },
+      { source: '/assets/(.*)', headers: cache(FOREVER) },
+      { source: '/assets-lite/(.*)', headers: cache(FOREVER) },
       { source: '/assets-lite/manifest.json', headers: cache(FRESH) },
       { source: '/(.*)\\.glb', headers: type('model/gltf-binary') },
       { source: '/(.*)\\.hdr', headers: type('application/octet-stream') },

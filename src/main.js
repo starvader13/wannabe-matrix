@@ -197,7 +197,15 @@ initCheckpoint();
 readTitle();
 let resumeNow = false;
 try { resumeNow = sessionStorage.getItem('bt.resume') === '1'; sessionStorage.removeItem('bt.resume'); } catch (e) {}
+// The people are loaded behind the title (src/render3d.js peopleBehind): a story asked for before they are in starts
+// the moment they are (the title says how far along they are), once, whatever was pressed meanwhile.
+let beginLater = null;
 function begin(how) {
+  if (view.peopleWaiting?.()) {
+    if (!beginLater) { sfx('ui'); view.whenPeople().then(() => { const h = beginLater; beginLater = null; begin(h); }); }
+    beginLater = how;
+    return;
+  }
   if (how === 'continue' && title.save) { G.on.resume(title.save); lessonsBack(title.save); masteryBack(title.save); }      // the lessons as saved (src/lessons.js), and the Trials' best (src/mastery.js)
   else { forget(); startLessons(title.mode); initMastery(); }    // a new story: the old checkpoint goes; Teach me or I've played
   G.started = true; sfx('ui');
@@ -210,6 +218,7 @@ else if (resumeNow && title.save) begin('continue');
 // The title: Enter or a click starts a new game when there is nothing to continue. With a checkpoint there are two rows,
 // worked by the arrows, the pad or a tap on either one; New game asks again before it throws the save away.
 function titleInput() {
+  if (beginLater) return;                        // chosen already: starting the moment the people are in (begin)
   const rows = titleRows(), n = rows.length;
   let pick = takePicked();
   // V on the title is what its footer says: the calm camera, on or off, before the story starts (Batch E QA).

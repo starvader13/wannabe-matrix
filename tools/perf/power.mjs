@@ -3,7 +3,7 @@
 // loop frames, 3D renders, HUD redraws, shadow-map renders, main-thread busy time, CPU of the page, GPU and browser
 // processes, timers; and per frame: draw calls, triangles, textures, canvas pixels and the frame-to-frame spacing.
 //   node tools/perf/power.mjs --base http://127.0.0.1:5190 [--hz 120] [--secs 4] [--label before] [--scenes title,street,...]
-//                             [--tweak '<js>'] [--profile street,fight] [--w 1512 --h 945 --dpr 2] [--shots out/folder] [--port 9350] [--battery discharging]
+//                             [--mobile 1 --cpu 4] [--tweak '<js>'] [--profile street,fight] [--w 1512 --h 945 --dpr 2] [--shots out/folder] [--port 9350] [--battery discharging]
 // --hz N    stands in for an N Hz display: requestAnimationFrame is replaced by a clock that calls back on an N Hz grid
 //           (headless Chrome's own is fixed at 60). 0 keeps the browser's own.
 // Writes tools/perf/out/power-<label>.json and prints a table.
@@ -74,11 +74,12 @@ let bid = 0; const bwait = new Map(); bws.onmessage = m => { const d = JSON.pars
 const bsend = (method, params = {}) => new Promise(ok => { bwait.set(++bid, ok); bws.send(JSON.stringify({ id: bid, method, params })); });
 const cpu = async () => { const r = await bsend('SystemInfo.getProcessInfo'); const o = {}; for (const p of r?.processInfo || []) o[p.type] = (o[p.type] || 0) + p.cpuTime; return o; };
 
-await page.device({ w: W, h: H, dpr: DPR });
+// --mobile 1 [--cpu 4]: a phone (touch, mobile viewport, so the light assets), its CPU slowed N times.
+await page.device({ w: W, h: H, dpr: DPR, mobile: arg('mobile', '') === '1', cpu: +arg('cpu', 1) });
 await page.send('Page.addScriptToEvaluateOnNewDocument', { source: PRELUDE });
 await page.send('Performance.enable', { timeDomain: 'timeTicks' });
 await page.goto(base + '/index.html?mute');
-for (let i = 0; i < 240; i++) { await sleep(250); if (await ev('!!(window.G && G.is3d)').catch(() => false)) break; }
+for (let i = 0; i < 240; i++) { await sleep(250); if (await ev('!!(window.G && G.is3d && G.peopleWait == null)').catch(() => false)) break; }
 if (!await ev('!!(window.G && G.is3d)')) throw new Error('the game did not start:\n' + page.log.join('\n'));
 await ev(HOOK);
 // --tweak '<js>': run in the page before measuring, for experiments (e.g. switching a pass off to see its cost).
@@ -188,7 +189,7 @@ for (const name of scenes) {
     const s = [...gaps].sort((a, b) => a - b), gl = document.getElementById('gl'), hud = document.getElementById('c');
     let ac = null; try { ac = window.__ac?.state ?? null; } catch (e) {}
     return { loopHz: (P.raf - P.raf0) / dt, glHz: (P.gl - P.gl0) / dt, hudHz: (P.hud - P.hud0) / dt, shadowHz: (P.shadow - P.shadow0) / dt, timeoutsHz: (P.timeouts - P.to0) / dt, gpuMs: P.timer ? +((P.gpu - P.gpu0) / dt).toFixed(1) : null, intervals: P.intervals.size,
-      gapMs: +mean.toFixed(2), gapSd: +sd.toFixed(2), gapP95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), gapMax: +(s[s.length - 1] || 0).toFixed(2),
+      gapMs: +mean.toFixed(2), gapSd: +sd.toFixed(2), gapP50: +(s[Math.floor(s.length * 0.5)] || 0).toFixed(2), gapP99: +(s[Math.floor(s.length * 0.99)] || 0).toFixed(2), gapP95: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(2), gapMax: +(s[s.length - 1] || 0).toFixed(2),
       calls: R.info.render.calls, tris: R.info.render.triangles, textures: R.info.memory.textures, geometries: R.info.memory.geometries,
       gl: gl.width + 'x' + gl.height, glPx: gl.width * gl.height, rdpr: +R.getPixelRatio().toFixed(3), hud: hud.width + 'x' + hud.height, hudPx: hud.width * hud.height, dpr: devicePixelRatio,
       filter: gl.style.filter || '', q: M.quality._state?.(), state: { started: G.started, help: G.help, dialog: !!G.dialog, realm: G.realm, slow: G.slow, ushers: G.ushers.length } };
@@ -197,9 +198,10 @@ for (const name of scenes) {
   const cp = k => +(((c1[k] || 0) - (c0[k] || 0)) * 100 / wall).toFixed(1);          // % of one core
   const row = { scene: name, ...r, taskMs: per('TaskDuration'), scriptMs: per('ScriptDuration'), layoutMs: per('LayoutDuration'), cpuRenderer: cp('renderer'), cpuGpu: cp('GPU'), cpuBrowser: cp('browser'), cpuTotal: +Object.keys(c1).reduce((a, k) => a + (c1[k] - (c0[k] || 0)), 0).toFixed(3) };
   row.cpuTotal = +(row.cpuTotal * 100 / wall).toFixed(1);
+  row.scriptPerFrame = row.loopHz ? +(row.scriptMs / row.loopHz).toFixed(2) : null;     // main-thread JS per loop frame, ms
   for (const k of ['loopHz', 'glHz', 'hudHz', 'shadowHz', 'timeoutsHz']) row[k] = +row[k].toFixed(1);
   results.push(row);
-  console.log(name.padEnd(7), `loop ${row.loopHz}  3D ${row.glHz}  hud ${row.hudHz}  shadow ${row.shadowHz}  gpu ${row.gpuMs}ms/s  busy ${row.taskMs}ms/s  script ${row.scriptMs}  cpu r/g/b ${row.cpuRenderer}/${row.cpuGpu}/${row.cpuBrowser} = ${row.cpuTotal}%  gap ${row.gapMs}±${row.gapSd} p95 ${row.gapP95}  calls ${row.calls} tris ${row.tris} tex ${row.textures}  gl ${row.gl} (${row.rdpr}) hud ${row.hud}  timeouts ${row.timeoutsHz}/s int ${row.intervals}`);
+  console.log(name.padEnd(7), `loop ${row.loopHz}  3D ${row.glHz}  hud ${row.hudHz}  shadow ${row.shadowHz}  gpu ${row.gpuMs}ms/s  busy ${row.taskMs}ms/s  script ${row.scriptMs}  cpu r/g/b ${row.cpuRenderer}/${row.cpuGpu}/${row.cpuBrowser} = ${row.cpuTotal}%  gap ${row.gapMs}±${row.gapSd} p50 ${row.gapP50} p95 ${row.gapP95} p99 ${row.gapP99} max ${row.gapMax}  js/frame ${row.scriptPerFrame}ms  calls ${row.calls} tris ${row.tris} tex ${row.textures}  gl ${row.gl} (${row.rdpr}) hud ${row.hud}  timeouts ${row.timeoutsHz}/s int ${row.intervals}`);
   if (shots && (name === 'street' || name === 'fight')) { mkdirSync(shots, { recursive: true }); await page.shot(join(shots, `${label}-${name}.png`)); }
 }
 const errs = page.log.filter(l => /uncaught|error/i.test(l));

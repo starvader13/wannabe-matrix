@@ -186,8 +186,9 @@ export async function initRender(hudCanvas) {
   onQuality(applyQuality);
   watchContext();
   Object.assign(limits, { skyline: Q.tex.skyline, env: Q.env, surface: Math.min(Q.tex.surface, Q.budget.tight && Q.tier !== 'high' ? 512 : 4096), maps: Q.tex.maps });
-  // Everything fetched below ticks the loading bar: the sky, three pictures for each surface, every model and person.
-  const total = 1 + SURF.length * (limits.maps === 'all' ? 3 : 2) + MODELS.length + EXTRA.length + PEOPLE.length + 1;
+  // Everything fetched below ticks the loading bar: the sky, three pictures for each surface, every model. The people
+  // (the largest files by far) come after, behind the title (peopleBehind).
+  const total = 1 + SURF.length * (limits.maps === 'all' ? 3 : 2) + MODELS.length + EXTRA.length;
   let got = 0; const tick = () => loading.progress(0.04 + 0.8 * ++got / total), tk = p => p.then(v => (tick(), v), e => { tick(); throw e; });
   limits.onLoad = tick; loading.progress(0.04, `Loading ${Nm.city}`);
   renderer.localClippingEnabled = true;
@@ -202,9 +203,11 @@ export async function initRender(hudCanvas) {
     tk(loadEnvironment(renderer, 'assets/hdri/venice_sunset_2k.hdr')).catch(e => (console.warn('sky light:', e.message), null)), loadSurfaces(),
     Promise.all(MODELS.map(n => ticking.loadAsync(`assets/models/${n}.glb`))),
     Promise.all(EXTRA.map(n => ticking.loadAsync(`assets/models/${n}.glb`).then(g => g.scene, () => null))),
-    // Motion-captured people, if they have been converted into assets/people. Otherwise the jointed figures stay.
-    loadPeople(ticking).catch(err => console.warn('people:', err.message)),
   ]);
+  // Motion-captured people, if they have been converted into assets/people (otherwise the jointed figures stay). Asked
+  // for only now, so the town's own files have the connection to themselves and the title comes up first: the people
+  // were two thirds of a first visit's bytes, and the title waited for every one of them. They arrive behind it.
+  peopleBehind(loader);
   envMap = env;
   MODELS.forEach((n, i) => {
     M[n] = models[i].scene;
@@ -231,6 +234,37 @@ export async function initRender(hudCanvas) {
   G.inView = (x, y) => { bounds.center.set(x*S,.8,y*S); bounds.radius = 1.6; return camera.position.distanceToSquared(bounds.center) < 7*7 || windowPlanes.intersectsSphere(bounds); };
   G.toWorld = unproject;
   const p = G.player; if (p) focus.set(p.x * S, 0, p.y * S);
+}
+
+// The people, loaded behind the title. Until they are in, G.peopleWait says how far along (0..1) for the title's note
+// (src/ui/screens.js), nobody is drawn as a stand-in figure, and starting the story waits for them (src/main.js
+// begin). When they arrive, everyone is dressed again, the new looks are drawn once out of sight so their shaders are
+// built now and not in the first fight (warmed), and the textures are held to the device's budget again (setLook).
+// If they cannot be loaded, the jointed figures stand in, as before.
+let peopleDone = Promise.resolve(false), peopleGen = 0;
+export const peopleWaiting = () => G.peopleWait != null;
+export const whenPeople = () => peopleDone;
+function peopleBehind(loader) {
+  const got = new Map();
+  G.peopleWait = 0;
+  const progress = (url, e) => {
+    got.set(url, [e.loaded, e.total || 0]);
+    let a = 0, b = 0; for (const [l, t] of got.values()) { a += l; b += Math.max(t, l); }
+    // (every file counts once it has started; the share asked for but not yet begun is guessed from the others)
+    const n = PEOPLE.length + 1, k = b ? a / b * got.size / n : 0;
+    if (G.peopleWait != null) G.peopleWait = Math.max(G.peopleWait, Math.min(0.99, k));
+  };
+  const via = { loadAsync: path => loadAsset(path, url => loader.loadAsync(url, e => progress(url, e))) };
+  return peopleDone = loadPeople(via).catch(err => (console.warn('people:', err.message), false)).then(ok => {
+    G.peopleWait = null;
+    if (ok) {
+      peopleGen++;
+      for (const map of [actors, hallActors]) for (const A of map.values()) A.key = '';
+      warmed = false;                                // the next frame warms every look, the people's too, and the Hall's (drawCity)
+      setLook(true);
+    }
+    return !!ok;
+  });
 }
 
 // A phone short of memory can take the graphics context away. The game waits (main.js holds the clock while
@@ -764,9 +798,9 @@ const outfits = new WeakMap();
 function lookFor(e, real = false) {
   const dress = appearance(e, real);
   let L = outfits.get(e);
-  if (L && L.dress === dress) return L;
+  if (L && L.dress === dress && L.gen === peopleGen) return L;
   L = lookOf(e);
-  L.dress = dress;
+  L.dress = dress; L.gen = peopleGen;                // (dressed again once the people are in: peopleBehind)
   L.model = dress.model;
   if (!hasModel(L.model) && (dress.resident || dress.name === 'tick')) L.model = residentModel(nameHash(dress.name));
   if (real) {
@@ -2482,6 +2516,8 @@ function drawCity(sw, sh) {
     if (e === p && koHide) A.g.visible = false;
     // Nobody is drawn when they are right up against the lens.
     if (camera.position.distanceTo(v3b.set(e.x * S, hh + 0.8, e.y * S)) < 0.85) A.g.visible = false;
+    // Nor as a stand-in figure while the people are still on their way (peopleBehind).
+    if (G.peopleWait != null && !A.body) A.g.visible = false;
 
     // what Lethe's residents wear over their heads
     const mk = A.mark; mk.visible = false;
@@ -2547,6 +2583,7 @@ function drawCity(sw, sh) {
     for (const [o, f, v] of was) { o.frustumCulled = f; o.visible = v; }
     held.forEach((o, i) => { o.visible = heldWas[i]; });
     warmKit();
+    if (hallX) warmKit(renderer, hallS, camera);     // the Hall's lights too, once it is built (people who came in after it)
     renderer.shadowMap.needsUpdate = true;
     warm2D();
     warmedAt = performance.now();

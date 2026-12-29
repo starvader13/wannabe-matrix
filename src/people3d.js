@@ -22,10 +22,13 @@ export const residentModel = h => P.res.length ? P.res[h % P.res.length] : null;
 
 export async function loadPeople(loader) {
   P.ready = false; P.src = {}; P.res = [];
-  const anims = await loader.loadAsync('assets/people/anims.glb').catch(() => null);
-  if (!anims || !anims.animations.length) return false;
-  const got = await Promise.all(MODELS.map(n => loader.loadAsync(`assets/people/${n}.glb`)
+  // The clips and every figure asked for together: one wait on the connection, not two in a row.
+  const clipsP = loader.loadAsync('assets/people/anims.glb').catch(() => null);
+  const gotP = Promise.all(MODELS.map(n => loader.loadAsync(`assets/people/${n}.glb`)
     .then(g => prepare(g, n)).catch(() => null)));
+  const anims = await clipsP;
+  if (!anims || !anims.animations.length) { await gotP; return false; }
+  const got = await gotP;
   if (!got[MODELS.indexOf('wren')]) return false;
   MODELS.forEach((n, i) => { if (got[i]) P.src[n] = got[i]; });
   P.res = MODELS.filter(n => n.startsWith('res') && P.src[n]);

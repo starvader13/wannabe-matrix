@@ -15,6 +15,7 @@ Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () 
 </head><body><canvas id="gl"></canvas><canvas id="c"></canvas>
 <script type="module">
 await import('/src/main.js');
+await (await import('/src/render3d.js')).whenPeople?.();   // the people load behind the title (render3d peopleBehind)
 const { say } = await import('/src/ui.js'), { device } = await import('/src/input.js');
 const tag = new URLSearchParams(location.search).get('ps') != null ? 'pad_ps_' : 'pad_';
 const post = (name, data) => fetch('/' + name, { method: 'POST', body: data });
