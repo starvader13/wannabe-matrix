@@ -10,7 +10,7 @@ function build() {
   root.style.cssText = 'position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;' +
     'background:#131614;color:#d9e8ee;font:600 13px/1 "Avenir Next","Futura","Helvetica Neue",Arial,sans-serif;letter-spacing:.32em;text-transform:uppercase;' +
     'transition:opacity .45s ease;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';
-  const title = page.createElement('div'); title.textContent = 'Between Ticks'; title.style.cssText = 'font-size:clamp(18px,4.2vw,30px);letter-spacing:.42em;margin-right:-.42em;color:#f4fafb;';
+  const title = page.createElement('div'); title.textContent = 'Dead Second'; title.style.cssText = 'font-size:clamp(18px,4.2vw,30px);letter-spacing:.42em;margin-right:-.42em;color:#f4fafb;';
   const track = page.createElement('div'); track.style.cssText = 'width:min(300px,58vw);height:2px;background:#2a3338;overflow:hidden;';
   bar = page.createElement('div'); bar.style.cssText = 'width:100%;height:100%;background:#2aa7c9;transform-origin:0 50%;transform:scaleX(0);transition:transform .25s ease-out;';
   note = page.createElement('div'); note.style.cssText = 'font-size:11px;font-weight:500;color:#95abb7;min-height:1em;';

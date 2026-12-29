@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Between Ticks, small: the same mark with only the four quarters and the 1, so it holds at 16-32 px. -->
+  <!-- Dead Second, small: the same mark with only the four quarters and the 1, so it holds at 16-32 px. -->
   <rect width="512" height="512" rx="112" fill="#161a17"/>
   <g transform="translate(256 256)">
     <g stroke="#f2e8cf" stroke-linecap="round" stroke-width="34">

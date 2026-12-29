@@ -1,6 +1,6 @@
 {
-  "name": "Between Ticks",
-  "short_name": "Between Ticks",
+  "name": "Dead Second",
+  "short_name": "Dead Second",
   "start_url": "./index.html",
   "display": "fullscreen",
   "orientation": "landscape",

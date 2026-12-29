@@ -17,7 +17,7 @@ const { MODEL, initModel, ask } = await import(S + 'mind/model.js');
 test('development hosts are told apart from a deployment', () => {
   for (const h of ['', 'localhost', '127.0.0.1', '127.0.1.1', '[::1]', '::1', 'game.localhost', 'between.test', 'mac.local', '192.168.1.20', '10.0.0.5', '172.20.1.1', '0.0.0.0'])
     assert.ok(isLocalHost(h), h);
-  for (const h of ['between-ticks.vercel.app', 'example.com', '172.32.0.1', '8.8.8.8', 'localhost.example.com'])
+  for (const h of ['dead-second.vercel.app', 'example.com', '172.32.0.1', '8.8.8.8', 'localhost.example.com'])
     assert.ok(!isLocalHost(h), h);
   assert.equal(PROD, false, 'node and the tests are development');
 });

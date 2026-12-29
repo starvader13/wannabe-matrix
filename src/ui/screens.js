@@ -9,48 +9,53 @@ import { footer } from '../script/climax.js';
 import { BONE, INK, RED, RUST, ICE, DARK, MUTED, FACE, SERIF, MONO, TAU, pad, text, rect, dot, line, label, tally, marks, wrap, shadow, plate, measure, safe, tapUnits, zoomText, fit } from './paint.js';
 import { Nm, Up } from '../names.js';
 
-// Two lines cut to the same measure. The I shares the proportions of the sweep hand.
+// DEAD over SECOND, two lines cut to the same measure. The O of SECOND is a clock face, its red second hand stopped
+// one second past twelve (the app icon's mark), standing a little proud of the rim as the sweep hand does.
+export const WORDMARK = { top: 134, gap: 16, low: 92, oX: 294 };       // row heights, and the clock O's middle
 function wordmark(c, x, y) {
   c.save(); c.translate(x, y);
-  c.strokeStyle = BONE; c.lineWidth = 17;
-  c.beginPath();
-  c.moveTo(9, 45); c.lineTo(9, 9); c.lineTo(36, 9);
-  c.bezierCurveTo(64, 9, 64, 45, 36, 45); c.lineTo(8, 45);
-  c.lineTo(40, 45); c.bezierCurveTo(69, 45, 69, 83, 40, 83);
-  c.lineTo(9, 83); c.lineTo(9, 44); c.stroke();
-  function E(x) {
-    rect(c, x, 0, 17, 92, BONE);
-    rect(c, x, 0, 59, 15, BONE); rect(c, x, 38, 53, 15, BONE); rect(c, x, 77, 59, 15, BONE);
+  c.fillStyle = c.strokeStyle = BONE; c.lineJoin = 'miter';
+  // A D: a stem and a half round, stroked (w the stroke, h the height).
+  function D(x, h, w, inner) {
+    const r = h / 2 - w / 2, a = x + w / 2 + inner;
+    c.lineWidth = w; c.beginPath();
+    c.moveTo(x + w / 2, h - w / 2); c.lineTo(x + w / 2, w / 2); c.lineTo(a, w / 2);
+    c.arc(a, h / 2, r, -TAU / 4, TAU / 4); c.closePath(); c.stroke();
   }
-  E(80);
-  rect(c, 145, 0, 69, 15, BONE); rect(c, 171, 0, 17, 92, BONE);
-  c.beginPath(); c.moveTo(218, 0); c.lineTo(236, 0); c.lineTo(246, 63);
-  c.lineTo(261, 0); c.lineTo(277, 0); c.lineTo(292, 63); c.lineTo(302, 0);
-  c.lineTo(320, 0); c.lineTo(301, 92); c.lineTo(284, 92); c.lineTo(269, 31);
-  c.lineTo(254, 92); c.lineTo(237, 92); c.closePath(); c.fill();
-  E(327); E(397);
-  rect(c, 467, 0, 17, 92, BONE); rect(c, 523, 0, 17, 92, BONE);
-  c.beginPath(); c.moveTo(473, -6); c.lineTo(534, 98); c.stroke();
+  function E(x, h, s, bar, arm, mid) {
+    rect(c, x, 0, s, h, BONE);
+    rect(c, x, 0, arm, bar, BONE); rect(c, x, (h - bar) / 2, mid, bar, BONE); rect(c, x, h - bar, arm, bar, BONE);
+  }
+  // DEAD: 134 tall, the heavy line.
+  const T = WORDMARK.top;
+  D(0, T, 26, 40);
+  E(146, T, 26, 23, 88, 76);
+  c.beginPath(); c.moveTo(297, 0); c.lineTo(327, 0); c.lineTo(372, T); c.lineTo(345, T);
+  c.lineTo(312, 31); c.lineTo(279, T); c.lineTo(252, T); c.closePath(); c.fill();
+  rect(c, 288, 86, 48, 22, BONE);
+  D(397, T, 26, 40);
 
-  c.translate(0, 108);
-  rect(c, 0, 0, 103, 23, BONE); rect(c, 38, 0, 27, 134, BONE);
-  rect(c, 129, -6, 13, 152, RED);
-  for (let i = 1; i <= 3; i++) {
-    const h = i === 2 ? 16 : 9;
-    rect(c, 127 - i * 6, 134 - h, 2, h, BONE);
-    rect(c, 142 + i * 6, 134 - h, 2, h, BONE);
-  }
-  c.lineWidth = 26;
-  c.beginPath(); c.moveTo(278, 45);
-  c.bezierCurveTo(265, -5, 184, -3, 184, 67);
-  c.bezierCurveTo(184, 137, 266, 140, 279, 88); c.stroke();
-  rect(c, 308, 0, 26, 134, BONE);
-  c.beginPath(); c.moveTo(321, 84); c.lineTo(409, -10); c.moveTo(356, 48); c.lineTo(416, 144); c.stroke();
-  c.lineWidth = 24;
-  c.beginPath(); c.moveTo(524, 39);
-  c.bezierCurveTo(519, -2, 440, 2, 444, 40);
-  c.bezierCurveTo(447, 72, 528, 55, 528, 96);
-  c.bezierCurveTo(528, 132, 443, 136, 439, 93); c.stroke();
+  // SECOND: 92 tall, the light line.
+  c.translate(0, T + WORDMARK.gap);
+  const L = WORDMARK.low;
+  c.lineWidth = 16; c.beginPath(); c.moveTo(64, 27);
+  c.bezierCurveTo(61, -1, 8, 1, 11, 27);
+  c.bezierCurveTo(13, 49, 67, 38, 67, 66);
+  c.bezierCurveTo(67, 91, 10, 94, 8, 64); c.stroke();
+  E(86, L, 17, 15, 59, 53);
+  c.lineWidth = 18; c.beginPath(); c.moveTo(225, 31);
+  c.bezierCurveTo(216, -3, 161, -2, 161, 46);
+  c.bezierCurveTo(161, 94, 217, 96, 226, 60); c.stroke();
+  const ox = WORDMARK.oX, oy = L / 2;
+  c.lineWidth = 17; c.beginPath(); c.arc(ox, oy, oy - 8.5, 0, TAU); c.stroke();
+  for (let i = 1; i < 4; i++) { c.save(); c.translate(ox, oy); c.rotate(i * TAU / 4); rect(c, -1.5, -oy + 19, 3, 7, BONE); c.restore(); }
+  c.save(); c.translate(ox, oy); c.rotate(TAU / 60);
+  rect(c, -3.5, -oy - 10, 7, oy + 24, RED);
+  c.restore();
+  dot(c, ox, oy, 7.5, RED); dot(c, ox, oy, 2.5, INK);
+  rect(c, 356, 0, 17, L, BONE); rect(c, 409, 0, 17, L, BONE);
+  c.lineWidth = 17; c.beginPath(); c.moveTo(362, -6); c.lineTo(420, 98); c.stroke();
+  D(442, L, 17, 22);
   c.restore();
 }
 
@@ -117,8 +122,10 @@ function titleBase(c, w, h) {
   c.restore();
   c.save(); c.translate(x, h / 2 - 208);
   c.scale(Math.min(1.12, w / 1220), 1);
-  c.beginPath(); c.rect(-2, 0, 550, 92); c.rect(-2, 108, 550, 134);
-  c.rect(125, 101, 20, 7); c.rect(125, 242, 20, 14);
+  // (Each line clipped to its own band; the clock O's hand stands up into the gap between them.)
+  const lowAt = WORDMARK.top + WORDMARK.gap;
+  c.beginPath(); c.rect(-2, 0, 560, WORDMARK.top); c.rect(-2, lowAt, 560, WORDMARK.low);
+  c.rect(WORDMARK.oX - 12, WORDMARK.top + 2, 24, WORDMARK.gap - 2);
   c.clip();
   wordmark(c, 0, 0);
   c.restore();

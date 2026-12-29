@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Between Ticks: a clock face of cream ticks on charcoal; one gold hand stops between the 12 and the 1. -->
+  <!-- Dead Second: a clock face of cream ticks on charcoal; one gold hand stops between the 12 and the 1. -->
   <defs>
     <radialGradient id="bg" cx="50%" cy="42%" r="70%">
       <stop offset="0" stop-color="#1f2420"/>

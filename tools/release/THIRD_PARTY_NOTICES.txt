@@ -1,4 +1,4 @@
-Between Ticks: third-party software and assets
+Dead Second: third-party software and assets
 ================================================
 
 The game code (src/, index.html, ui.css) and the 3D props in assets/models (built from scratch in Blender by

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const base = process.argv[2] || 'http://127.0.0.1:5187';
 const out = process.argv[3] || fileURLToPath(new URL('../../out', import.meta.url));
-const profile = (process.env.TMPDIR || '/tmp') + '/between-ticks-touch-profile' + (process.env.CDP_PORT || '');
+const profile = (process.env.TMPDIR || '/tmp') + '/dead-second-touch-profile' + (process.env.CDP_PORT || '');
 const W = 844, H = 390, SAFE = [47, 47, 21];
 const ph = await phone({ url: base + '/index.html?safe=' + SAFE.join(','), out, profile, width: W, height: H, port: +(process.env.CDP_PORT || 9333) });
 const { run, frames, touch, shot } = ph;
