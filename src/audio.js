@@ -370,6 +370,7 @@ export function updateAudio(dt, cars = []) {
   if (!ac || !amb || ac.state !== 'running') return;
   const now = ac.currentTime, real = G.realm === 'real', p = G.player;
   const set = (param, v, k = 0.4) => param.setTargetAtTime(v, now, k);
+  if (G.intro) { introSound(G.intro.sound || {}, set); return; }      // INTRO HOOK: the opening's own sparse mix (src/intro.js)
   const lv = busLevels(G), hush = hushed(G), m = mix();
   set(ambBus.gain, lv.amb * m.fx, hush ? 0.5 : 0.4); set(musBus.gain, lv.mus * m.music, hush ? 0.5 : 0.4); set(amb.hum.gain, lv.hum * m.fx, 0.6);
   set(sfxBus.gain, m.sfx, 0.05);
@@ -403,6 +404,22 @@ export function updateAudio(dt, cars = []) {
     chord(mood[mus.i % mood.length], dur); mus.i++; mus.t = dur * 0.92;
   }
   if (fightLv > 0.2 && !real) { mus.pulseT -= dt; if (mus.pulseT <= 0) { mus.pulseT = 0.48; pulse(55); } }
+}
+
+// INTRO HOOK (src/intro.js): the opening's sound, from the same voices as the game's. The street's hum (s.city, 0 to 1),
+// cut hard to the Hall's cold machinery for its second and a half (s.hall), no music, no cars, no birds; and as the
+// street goes quiet the hum is closed down, as bullet time closes it, until there is nothing at all. The player's
+// volumes and mute hold (mix()). When it ends updateAudio takes every voice back where it belongs, gently.
+function introSound(s, set) {
+  const m = mix(), hall = !!s.hall, city = Math.max(0, Math.min(1, s.city ?? 1)), k = hall || s.cutT ? 0.015 : 0.12;
+  set(ambBus.gain, (hall ? 1 : city) * m.fx, hall ? 0.015 : city < 0.05 ? 0.04 : 0.25);
+  set(musBus.gain, 0, 0.3); set(amb.hum.gain, 0, 0.3); set(sfxBus.gain, m.sfx, 0.05);
+  set(slowLP.frequency, hall ? 20000 : 500 + 19500 * city * city, 0.08);
+  set(amb.rumble.gain, hall ? 0 : 0.5, k); set(amb.air.gain, hall ? 0.02 : 0.05, k);
+  set(amb.hall.gain, hall ? 0.5 : 0, k); set(amb.hallTone.gain, hall ? 0.03 : 0, k);
+  set(amb.walla.gain, hall ? 0 : 0.1 * city, k);
+  for (const v of amb.cars) set(v.eg.gain, 0, 0.2);
+  slowWas = false;
 }
 
 // For checking from the browser console: is sound running, and how many recordings have loaded.

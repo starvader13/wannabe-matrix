@@ -60,6 +60,15 @@ async function play(name, device, { start = true, query = '' } = {}) {
   if (r.startedBeforeKey) problem(`${name}: the game started without the title (?skipintro or similar)`);
   if (start && booted) {
     const key = async (type, code, keyName, vk) => page.send('Input.dispatchKeyEvent', { type, code, key: keyName, windowsVirtualKeyCode: vk });
+    // The opening (src/intro.js) plays first on a first visit in a browser that is not marked headless (the phone's UA):
+    // Esc skips it, and nothing of it may stay.
+    r.intro = await page.evaluate(`(async () => !!${G}.intro)()`);
+    if (r.intro) {
+      await key('keyDown', 'Escape', 'Escape', 27); await sleep(80); await key('keyUp', 'Escape', 'Escape', 27);
+      await sleep(600);
+      if (await page.evaluate(`(async () => !!${G}.intro)()`)) problem(`${name}: Esc did not skip the opening`);
+      if (await page.evaluate(`(async () => ${G}.started)()`)) problem(`${name}: skipping the opening started the game`);
+    }
     // The title takes two Enters: past the log-in, then "Teach me as I go".
     for (let i = 0; i < 4 && !r.started; i++) {
       await key('keyDown', 'Enter', 'Enter', 13); await sleep(80); await key('keyUp', 'Enter', 'Enter', 13);

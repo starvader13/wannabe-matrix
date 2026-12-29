@@ -12,7 +12,7 @@ import { Nm, Up } from '../names.js';
 // DEAD over SECOND, two lines cut to the same measure. The O of SECOND is a clock face, its red second hand stopped
 // one second past twelve (the app icon's mark), standing a little proud of the rim as the sweep hand does.
 export const WORDMARK = { top: 134, gap: 16, low: 92, oX: 294 };       // row heights, and the clock O's middle
-function wordmark(c, x, y) {
+export function wordmark(c, x, y) {          // (exported for the opening's title card, src/render3d.js introCard)
   c.save(); c.translate(x, y);
   c.fillStyle = c.strokeStyle = BONE; c.lineJoin = 'miter';
   // A D: a stem and a half round, stroked (w the stroke, h the height).

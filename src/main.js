@@ -1,8 +1,8 @@
 import { G, feed } from './state.js';
 import { gen, places } from './world.js';
-import { initInput, hit, endFrame, anyPressed, pressed, holdTick } from './input.js';
+import { initInput, hit, endFrame, anyPressed, pressed, holdTick, keys, look as mouseLook } from './input.js';
 import { initPad, pollPad, padState } from './pad.js';
-import { initTouch, pollTouch } from './touch.js';
+import { initTouch, pollTouch, touchClear } from './touch.js';
 import { updateMenu, openSettings, openPause, toggleCalm, menuKeys, escPause } from './ui/menu.js';
 import './quality.js';
 import { initAudio, prepareAudio, sfx, updateAudio, restAudio } from './audio.js';
@@ -34,6 +34,7 @@ import { Nm, Cap, poss } from './names.js';
 import { updateExtras, extrasGone, clearExtras } from './extras.js';
 import { crowd } from './crowd.js';
 import { navWarm } from './nav.js';
+import { introDue, startIntro, introStep, introHooks } from './intro.js';      // INTRO HOOK: the opening, before the title
 
 const cv = document.getElementById('c');
 initAnalytics();                               // anonymous play data, if the owner set a key and the player allows it (src/analytics.js)
@@ -207,6 +208,11 @@ function begin(how) {
 }
 if (!PROD && urlParam('skipintro') !== null) { G.started = true; document.body?.classList?.add('playing'); }   // for automated screenshots (never in a deployment: src/env.js)
 else if (resumeNow && title.save) begin('continue');
+// INTRO HOOK (src/intro.js): on a first visit the opening plays before the title. Skipped or ended, every key, finger and
+// button held through it is let go, so nothing it was given reaches the title or the game. The pause menu plays it again.
+introHooks.clear = () => { pressed.clear(); keys.clear(); mouseLook.dx = mouseLook.dy = mouseLook.wheel = 0; touchClear(); padState().source?.clear?.(); };
+G.on.replayIntro = () => startIntro('replay');
+if (!G.started && G.is3d && introDue({ save: !!title.save, resume: resumeNow })) startIntro('first', (() => { const a = !PROD && +urlParam('introAt'); return a > 0 ? a : 0; })());
 // The title: Enter or a click starts a new game when there is nothing to continue. With a checkpoint there are two rows,
 // worked by the arrows, the pad or a tap on either one; New game asks again before it throws the save away.
 function titleInput() {
@@ -231,7 +237,7 @@ let inputAt = performance.now(), lastErr = '';
 const loop = makeLoop(
   { raf: f => requestAnimationFrame(f), timeout: (f, ms) => setTimeout(f, ms), clear: id => clearTimeout(id), now: () => performance.now(), hidden: () => document.hidden },
   { due: frameDue, wait: frameWait, refresh: refreshMs, reset: frameNow },
-  () => (G.idle = screenRate(G, !!padState().id)),
+  () => (G.idle = G.intro ? 0 : screenRate(G, !!padState().id)),      // (the opening runs at the full frame rate)
   (now, idle) => {
     // A pause nobody has touched for a minute lets the sound card rest too (any key or touch brings it back).
     restAudio(idle > 0 && !!(G.help || G.code) && now - inputAt > 60000);
@@ -264,6 +270,8 @@ function step(now) {
   }
   // The graphics context was taken away (a phone short of memory): hold the world still until the picture is back.
   if (G.gfxLost) { holdTick(dt, 'off'); render(); endFrame(); next(); return; }
+  // INTRO HOOK: the opening owns the frame while it plays. The game's clock, story and checkpoint stand still under it.
+  if (G.intro) { holdTick(dt, 'off'); introStep(dt); updateAudio(dt, cars); render(); endFrame(); next(); return; }
   // The game clock runs only while the game is being played: not on the title, the help, the loom editor or the ending.
   if (G.started && !G.code && !G.help && !G.over) G.t += wdt;
   if (!G.over) tickFade(dt);
