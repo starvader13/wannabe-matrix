@@ -127,3 +127,23 @@ test('Watch the opening: a pause-menu row in the City that plays it and returns 
   assert.ok(!pauseNames().includes(INTRO_ROW[0]));
   G.menu = null; G.help = false; G.realm = 'sim';
 });
+
+test('people still loading behind the title: the opening waits on the roof shot, then goes on the moment they arrive', () => {
+  mem.clear();
+  if (G.intro) I.endIntro?.('skip');
+  const was = G.peopleWait;
+  G.peopleWait = 0.4;                                   // still on their way (src/render3d.js peopleBehind)
+  assert.ok(I.startIntro('first'));
+  run(20);
+  assert.ok(G.intro.t >= I.WAIT_FROM && G.intro.t <= I.WAIT_AT + 1e-6, 'held over the roofs, never into the street: ' + G.intro.t);
+  assert.notEqual(I.introView().scene, 'hall');
+  G.peopleWait = null;                                  // they are in
+  run(2);
+  assert.ok(G.intro.t > I.WAIT_AT + 1.5, 'on at full speed: ' + G.intro.t);
+  G.intro.t = I.LENGTH - 0.1; G.intro.last = G.intro.t; run(0.3);
+  // And it never waits for ever: past WAIT_MAX it goes on regardless.
+  G.peopleWait = 0.4; assert.ok(I.startIntro('first')); run(I.WAIT_FROM + I.WAIT_MAX + 2);
+  assert.ok(G.intro.t > I.WAIT_AT, 'gave up waiting after WAIT_MAX: ' + G.intro.t);
+  G.intro.t = I.LENGTH - 0.1; G.intro.last = G.intro.t; run(0.3);
+  G.peopleWait = was;
+});

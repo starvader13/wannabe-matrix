@@ -188,7 +188,7 @@ const calmNow = () => !!G.calm || !!globalThis.matchMedia?.('(prefers-reduced-mo
 export function startIntro(mode = 'first', at = 0) {
   if (G.intro) return false;
   const now = globalThis.performance?.now?.() ?? 0;
-  G.intro = { mode, t: at, last: at, clock: now / 1000, rate: 1, held: 0, lit: -9, skipNow: false, hold: false, seen: false,
+  G.intro = { mode, t: at, last: at, clock: now / 1000, rate: 1, held: 0, lit: -9, skipNow: false, hold: false, seen: false, waited: 0,
     shots: plan(), still: calmNow(), sound: { city: 1, hall: false } };
   // A key that was down before it started (the Enter that chose the menu row) is not a hold.
   keysDown.clear(); ptrs.clear(); wasPad = true; padDown = false;
@@ -198,6 +198,8 @@ export function startIntro(mode = 'first', at = 0) {
 }
 
 // One frame of it, in real seconds.
+// (the roof shot runs 0 to 8 s; the street, with its passers-by, begins at 8)
+export const WAIT_FROM = 5.5, WAIT_AT = 7.6, WAIT_MAX = 30;
 export function introStep(dt) {
   const I = G.intro;
   if (!I) return;
@@ -206,7 +208,14 @@ export function introStep(dt) {
   if (I.skipNow) { endIntro('skip'); return; }
   if (introHeld()) { I.held += dt; I.lit = I.t; if (I.held >= HOLD_SKIP) { endIntro('skip'); return; } }
   else I.held = 0;
-  if (!I.hold) I.t += dt;
+  // People still on their way (src/render3d.js peopleBehind, the load behind the title): the opening's first shot is
+  // over the roofs and has nobody in it, so it slows to a drift and waits there, up to WAIT_MAX, rather than cut to an
+  // empty café and an empty Hall. A replay never waits (they are in by then).
+  const waiting = G.peopleWait != null && I.mode !== 'replay' && I.waited < WAIT_MAX;
+  if (!I.hold) {
+    if (waiting && I.t >= WAIT_FROM) { I.waited += dt; I.t = Math.min(WAIT_AT, I.t + dt * 0.12); }
+    else I.t += dt;
+  }
   const t = I.t;
   I.rate = rateAt(t);
   I.clock += dt * I.rate;
