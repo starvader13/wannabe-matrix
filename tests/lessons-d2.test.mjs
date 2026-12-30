@@ -1,4 +1,4 @@
-// Batch D-2, the lessons about people and Max (run9/story/lessons-design.md §4 L8-L11, L13-L15): Listen, Stand over
+// Batch D-2, the lessons about people and Max (docs/story/lessons-design.md §4 L8-L11, L13-L15): Listen, Stand over
 // them, Walk them home, The voice in your ear, The count, Max's chair, Walk them out together. Each one: passed by
 // doing it, a soft fail, the skip, and "I've played". Plus the D-1 leftovers: the gate lessons stand aside for a real
 // Watcher, and the touch button a step is about pulses. Every test here fails on the code before Batch D-2.

@@ -1,6 +1,6 @@
 // Where the public build may be written, and the only folder tools/release/build.mjs ever wipes.
 //
-// There is exactly one: RELEASE below, beside the run folders. A path is taken only if, with its parent folder's
+// There is exactly one: RELEASE below, inside the game folder (git-ignored). A path is taken only if, with its parent folder's
 // links resolved (realpath), it is that folder, and the folder itself is not a link. Anything else, a relative
 // path, ~/release, another project's dist/release, is refused before anything is touched. (The default used to be
 // worked out from the script's place, ../../release, which run from the main repo was ~/release.)
@@ -9,7 +9,7 @@
 import { existsSync, lstatSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 
-export const RELEASE = '/Users/starvader/Developer/matrix-game-sprint/release';
+export const RELEASE = '/Users/starvader/Developer/matrix-game/release';
 export const KEEP = ['.vercel'];
 
 // The real path of `out` if it is the release folder; throws otherwise.

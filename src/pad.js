@@ -8,7 +8,7 @@ import { padStyle, buttonName } from './prompts.js';
 import { lookScale, getSetting } from './settings.js';
 
 // The feel, in one place: every number a hand on the pad can feel, to be retuned here and nowhere else.
-// Defaults from the market research of 2026-12-20 (run9/research/defaults.md: XInput, Unity, the Xbox and Game
+// Defaults from the market research of 2026-12-20 (docs/research/defaults.md: XInput, Unity, the Xbox and Game
 // Accessibility Guidelines; values the research marks as estimates are noted). Angles in radians a second, times
 // in seconds, motors 0 to 1 (strong is the heavy low motor, weak the light high one), rumble lengths in
 // milliseconds, everything else a share of the stick's or trigger's full travel.

@@ -1,4 +1,4 @@
-// Batch D-1, the lessons (run9/story/lessons-design.md): the runner (src/lessons.js), its words (src/script/lessons.js),
+// Batch D-1, the lessons (docs/story/lessons-design.md): the runner (src/lessons.js), its words (src/script/lessons.js),
 // the card (src/ui/lesson.js), the save, the New Game question, the events the fight and the body send, and the wider
 // dodge window. The full play-throughs are tests/lessons.smoke.mjs (and tests/story.smoke.mjs with LESSONS=teach).
 // Every test here fails on the code before Batch D-1.

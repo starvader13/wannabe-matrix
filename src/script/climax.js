@@ -1,4 +1,4 @@
-// The climax, as written in the story treatment (run9/story/treatment.md §6, §3 Step 6, §7): the Warden, the Filing,
+// The climax, as written in the story treatment (docs/story/treatment.md §6, §3 Step 6, §7): the Warden, the Filing,
 // the gap between ticks, four eleven with Adrian, Lethe's cabinet and the two endings. Lines are the script: keep
 // them as they are. The logic that plays them is src/climax.js.
 import { Nm, Cap, Up, poss } from '../names.js';

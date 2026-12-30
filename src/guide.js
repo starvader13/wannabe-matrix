@@ -1,4 +1,4 @@
-// The help ladder for the first afternoon (run9/story/lessons-design.md §3.4 and L1, "the clock tower fix").
+// The help ladder for the first afternoon (docs/story/lessons-design.md §3.4 and L1, "the clock tower fix").
 // A Grok play-tester spent half an hour at the opening: the objective said "try: the clock tower" and nothing said
 // what to do there. Now the objective always names the action, and when nothing has been found for a while help
 // climbs, one rung at a time, and never past what is needed:

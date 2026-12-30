@@ -1,4 +1,4 @@
-// Lesson mastery (Batch D-3b; run9/story/lessons-design.md §3.5, §3.7, §3.8): the LESSONS page's model, replays,
+// Lesson mastery (Batch D-3b; docs/story/lessons-design.md §3.5, §3.7, §3.8): the LESSONS page's model, replays,
 // Ruth's Trials and Max's Bets, the Assist's slower world, and the field notes' power rows. Data lives in
 // src/trials.js (how each lesson is replayed, each Trial and Bet) and src/script/mastery.js (the words); the page is
 // drawn by src/ui/lessons-page.js; the lessons themselves run in src/lessons.js.

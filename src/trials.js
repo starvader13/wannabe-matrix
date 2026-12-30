@@ -1,4 +1,4 @@
-// Lesson mastery, as data (Batch D-3b; run9/story/lessons-design.md §3.5, §4): how each lesson is replayed, and its
+// Lesson mastery, as data (Batch D-3b; docs/story/lessons-design.md §3.5, §4): how each lesson is replayed, and its
 // optional Trial (Ruth's) or Bet (Max's). src/mastery.js runs them; src/script/mastery.js holds every word.
 //
 // A new lesson adds itself here and nothing else has to change (D-3a's L16-L25 included):

@@ -6,7 +6,7 @@
 //   the markers  Iris (an arrow that points where she faces), the objective's target, real threats, allies. Drawn
 //                every frame, and nothing else is (marks() decides who, and is what the tests read).
 // The colour language is src/ui/field.js's: green your goal and allies, red danger only, gold a seam and the help
-// ladder's "go here" ring (run9/story/lessons-design.md 3.4, rung 1), white the rest. The quiet HUD shows the target
+// ladder's "go here" ring (docs/story/lessons-design.md 3.4, rung 1), white the rest. The quiet HUD shows the target
 // and real threats; Settings › Camera › More HUD info brings everyone back.
 import { G } from '../state.js';
 import { PW, PH, T, W as TW, H as TH, tiles, cityStamp, buildings, parks, plaza, places, crossingAt, ROAD, GRASS, TREE, PLAZA, TOWER } from '../world.js';

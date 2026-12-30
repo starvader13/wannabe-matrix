@@ -1,4 +1,4 @@
-// Batch D-3b, lesson mastery (run9/story/lessons-design.md §3.4-§3.8, §5): the LESSONS page in the field notes,
+// Batch D-3b, lesson mastery (docs/story/lessons-design.md §3.4-§3.8, §5): the LESSONS page in the field notes,
 // replays (only when safe, never changing the story, only raising a grade), Ruth's Trials and Max's Bets (graded,
 // saved, resumed; data-driven so later lessons add theirs), Settings › Assist (timing assist and a slower world, off by
 // default), the field notes' power rows, and old saves. Every test here fails on the code before Batch D-3b.

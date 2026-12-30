@@ -1,4 +1,4 @@
-// Batch C, guidance (2026-12-24): the first afternoon's help ladder (run9/story/lessons-design.md L1). A new player
+// Batch C, guidance (2026-12-24): the first afternoon's help ladder (docs/story/lessons-design.md L1). A new player
 // who has read nothing stands at her door: the objective names the action, help climbs (a nudge, Control's line, a
 // gold "go here" marker, never green), a player who follows it finds each opening clue inside three minutes, and the
 // objective moves on the moment a clue is found. Fails on the code before Batch C (no ladder, "try: the clock tower").

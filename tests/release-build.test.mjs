@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
 const scratch = () => mkdtempSync(join(tmpdir(), 'release-test-'));
 
 test('the build writes to one folder only: ~/release, a relative path, another project\'s dist/release are refused', () => {
-  assert.equal(G.RELEASE, '/Users/starvader/Developer/matrix-game-sprint/release');
+  assert.equal(G.RELEASE, '/Users/starvader/Developer/matrix-game/release');
   assert.throws(() => G.releaseDir(join(homedir(), 'release')), /refusing/, '~/release (the old default, run from the main repo)');
   assert.throws(() => G.releaseDir('release'), /refusing/, 'a relative path');
   assert.throws(() => G.releaseDir('./release'), /refusing/);
@@ -25,15 +25,15 @@ test('the build writes to one folder only: ~/release, a relative path, another p
     symlinkSync(join(other, 'dist/release'), join(other, 'release'));
     assert.throws(() => G.releaseDir(join(other, 'release')), /refusing/);
   } finally { rmSync(other, { recursive: true, force: true }); }
-  for (const bad of ['', null, undefined, '/', root, join(root, 'release'), G.RELEASE + '/..', G.RELEASE + '/src']) assert.throws(() => G.releaseDir(bad), /refusing/, String(bad));
+  for (const bad of ['', null, undefined, '/', root, G.RELEASE + '/..', G.RELEASE + '/src']) assert.throws(() => G.releaseDir(bad), /refusing/, String(bad));
 });
 
-test('the one allowed release folder is taken, by its real path', { skip: !existsSync('/Users/starvader/Developer/matrix-game-sprint') && 'not on the owner\'s machine' }, () => {
+test('the one allowed release folder is taken, by its real path', { skip: !existsSync('/Users/starvader/Developer/matrix-game') && 'not on the owner\'s machine' }, () => {
   assert.equal(G.releaseDir(G.RELEASE), G.RELEASE);
   // Reached through a link to its parent folder: the same folder, so taken (and named by its real path).
   const d = scratch();
   try {
-    symlinkSync('/Users/starvader/Developer/matrix-game-sprint', join(d, 'sprint'));
+    symlinkSync('/Users/starvader/Developer/matrix-game', join(d, 'sprint'));
     assert.equal(G.releaseDir(join(d, 'sprint/release')), G.RELEASE);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });

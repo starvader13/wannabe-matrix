@@ -8,3 +8,6 @@ out/
 report-shots/
 qa-snaps.json
 node_modules/
+
+# The public website build (tools/release/build.mjs).
+release/

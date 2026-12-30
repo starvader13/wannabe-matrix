@@ -1,4 +1,4 @@
-// Batch D-3a, the later lessons (run9/story/lessons-design.md §4 L16-L26 and the micro-lessons): Off the ground, Off
+// Batch D-3a, the later lessons (docs/story/lessons-design.md §4 L16-L26 and the micro-lessons): Off the ground, Off
 // the wall, Over the traffic, Run for the seam, The ones who shout, Push the coat, Heavy, Hold up a hand, Rewrite the
 // notice, A touch, Between ticks (the Filing, graded in chalk), and the pistol, the fighters, the camp and Max's book.
 // Each one: passed by doing it, its soft fail, the skip, and "I've played". Plus the wave-2 lows that live in the

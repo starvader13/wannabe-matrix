@@ -1,4 +1,4 @@
-// The lessons (run9/story/lessons-design.md, Batch D-1): Ruth counts Iris's moves in chalk, in the real City, just
+// The lessons (docs/story/lessons-design.md, Batch D-1): Ruth counts Iris's moves in chalk, in the real City, just
 // before each skill is first needed. This module is the runner and nothing else: no drawing (src/ui/lesson.js draws
 // the card), no words (src/script/lessons.js holds them).
 //
