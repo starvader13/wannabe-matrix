@@ -13,7 +13,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..'), out = join(
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const port = +arg('port', 5185), sleep = ms => new Promise(r => setTimeout(r, ms));
 mkdirSync(out, { recursive: true });
-const server = spawn('python3', [join(root, '../../serve3.py'), root, String(port), out], { stdio: 'inherit' });
+const server = spawn('python3', [join(root, 'tools/serve3.py'), root, String(port), out], { stdio: 'inherit' });
 const chrome = await launch({ port: port + 4000 });
 let failed = 0; const ok = (cond, text) => { console.log((cond ? 'ok   ' : 'FAIL ') + text); if (!cond) failed++; };
 try {

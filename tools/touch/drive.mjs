@@ -1,6 +1,6 @@
 // Play the game as a phone would: every screen, by touch, in a separate headless Chrome (tools/touch/cdp.mjs).
 // Pictures go to out/, and every check is printed as ok or FAIL. Serve the game muted first:
-//   python3 serve3.py <this folder> 5187 /tmp/x &   then   node tools/touch/drive.mjs http://127.0.0.1:5187 [out]
+//   python3 tools/serve3.py <this folder> 5187 /tmp/x &   then   node tools/touch/drive.mjs http://127.0.0.1:5187 [out]
 import { phone } from './cdp.mjs';
 import { fileURLToPath } from 'node:url';
 

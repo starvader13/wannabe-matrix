@@ -1,5 +1,5 @@
 // Frame strips of Iris's wall moves in a real headless Chrome, on a stepped clock so every frame is the same
-// distance apart (1/60 s of game time). Not part of the test suite. Serve muted first (serve3.py), then:
+// distance apart (1/60 s of game time). Not part of the test suite. Serve muted first (tools/serve3.py), then:
 //   node tools/anim/climbshots.mjs http://127.0.0.1:5193 <out folder> [1280x720|844x390] [climb,climbbt,wall,drop]
 // Writes <scene>_<nn>.png per captured frame, and <scene>.json with what the game said at each.
 import { phone } from '../touch/cdp.mjs';

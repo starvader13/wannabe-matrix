@@ -1,6 +1,6 @@
 // A phone, pretended: a separate headless Chrome (its own profile, never the owner's browser) driven over the
 // DevTools protocol, with a phone's screen, a coarse pointer and real touch events. No dependencies.
-// Serve the game muted first (serve3.py); pass that address here.
+// Serve the game muted first (tools/serve3.py); pass that address here.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 

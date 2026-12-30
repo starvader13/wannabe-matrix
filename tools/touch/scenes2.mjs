@@ -1,5 +1,5 @@
 // Headless look at the climax's large subtitles and the gap's gold outlines, at 1280x720 (a desktop: no touch) and
-// 844x390 (a phone with safe areas). Not part of the test suite. Serve muted first (serve3.py), then:
+// 844x390 (a phone with safe areas). Not part of the test suite. Serve muted first (tools/serve3.py), then:
 //   node tools/touch/scenes2.mjs http://127.0.0.1:5186 <out folder>
 import { phone } from './cdp.mjs';
 const [base, out] = process.argv.slice(2);

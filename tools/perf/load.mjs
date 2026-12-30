@@ -9,7 +9,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const port = +arg('port', 5184), prof = arg('profile', 'phone-land'), q = arg('q', '');
 const PROFILES = { desktop: { w: 1440, h: 900, dpr: 2, cpu: 1 }, 'phone-land': { w: 844, h: 390, dpr: 3, cpu: 4, mobile: true }, phone: { w: 390, h: 844, dpr: 3, cpu: 4, mobile: true } };
-const server = spawn('python3', [join(root, '../../serve3.py'), root, String(port), join(root, 'out')], { stdio: 'inherit' });
+const server = spawn('python3', [join(root, 'tools/serve3.py'), root, String(port), join(root, 'out')], { stdio: 'inherit' });
 const chrome = await launch({ port: port + 4000 });
 try {
   await new Promise(r => setTimeout(r, 500));
