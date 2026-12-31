@@ -9,7 +9,7 @@
 import { existsSync, lstatSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 
-export const RELEASE = '/Users/starvader/Developer/matrix-game/release';
+export const RELEASE = '/Users/starvader/Developer/wannabe-matrix/release';
 export const KEEP = ['.vercel'];
 
 // The real path of `out` if it is the release folder; throws otherwise.

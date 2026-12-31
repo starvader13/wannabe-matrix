@@ -1,6 +1,6 @@
 // The public build: a clean static site for Vercel (or any static host), with only what the game loads.
 //   node tools/release/build.mjs
-// Output: /Users/starvader/Developer/matrix-game/release, and nowhere else (tools/release/guard.mjs: --out is
+// Output: /Users/starvader/Developer/wannabe-matrix/release, and nowhere else (tools/release/guard.mjs: --out is
 // taken only if it is that same folder). It is emptied first, except .vercel/ (the Vercel CLI's project link). The
 // page code is copied as is, except src/env.js, which gets PROD baked on, and src/assets.js, which gets the asset names.
 //

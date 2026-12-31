@@ -1,6 +1,6 @@
-import { launch } from '/Users/starvader/Developer/matrix-game/tools/perf/cdp.mjs';
+import { launch } from '/Users/starvader/Developer/wannabe-matrix/tools/perf/cdp.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
-const D = '/Users/starvader/Developer/matrix-game/icons/';
+const D = '/Users/starvader/Developer/wannabe-matrix/icons/';
 const jobs = JSON.parse(process.argv[2]); // [[svg, size, outPath]]
 const chrome = await launch({ port: 9800 + Math.floor(Math.random() * 100) });
 try {

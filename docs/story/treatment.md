@@ -2,7 +2,7 @@
 
 Narrative design for the owner's 2026-12-20 decisions. It keeps today's structure and mechanics (the looping 4:10 afternoon, the clues, the stutter, the Hall, the first fight, six rescues, the count and the seam between them, the boss, the cabinet). It fixes the spine and gives each rescue its own short story.
 
-Source of truth for the current story: `/private/tmp/claude-501/s/092210751141/scratchpad/storyline.md`. File references are to `/Users/starvader/Developer/matrix-game/src/`.
+Source of truth for the current story: `/private/tmp/claude-501/s/092210751141/scratchpad/storyline.md`. File references are to `/Users/starvader/Developer/wannabe-matrix/src/`.
 
 Conventions in this document:
 - **IRIS (thought)** is an italic `think()` line in the second person, as today.

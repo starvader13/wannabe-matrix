@@ -1,7 +1,7 @@
 // Plays the built release in a private headless Chrome, served the way Vercel would serve it (vercel.json's headers,
 // CSP included), on a desktop and on a phone held sideways.
 //   node tools/release/build.mjs && node tools/release/check.mjs [--port 0]
-// It plays /Users/starvader/Developer/matrix-game/release (tools/release/guard.mjs), the one folder the build writes.
+// It plays /Users/starvader/Developer/wannabe-matrix/release (tools/release/guard.mjs), the one folder the build writes.
 // Fails on: any request that is not answered 200 from the release folder, any request off the page's own origin
 // (localhost servers, /mind, /hall), a CSP refusal, an uncaught error, window.G or ?skipintro working, the game not
 // starting from the title, or Iris not moving under the keys. No network beyond the local server it starts and stops.
